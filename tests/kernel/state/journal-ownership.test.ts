@@ -1012,19 +1012,18 @@ supportingTest(
     await within(async (world) => {
       expectCompleted(await world.run(apply("a"), production));
       const paths = layout(world.root);
-      const child = world.start(apply("b"), {
+      const before = readdirSync(paths.operations).sort();
+      const outsideParent = join(world.base, "outside");
+      mkdirSync(outsideParent, { recursive: true });
+      const outside = join(outsideParent, "operations-staged-production");
+      const run = await world.run(apply("b"), {
         ...production,
-        SX_BARRIER: "staged",
+        BUN_OPTIONS: `--preload ${swapPreload}`,
+        SX_SWAP_MODE: "after-stage",
+        SX_SWAP_TRIGGER: paths.staging,
+        SX_SWAP_FOLDER: paths.operations,
+        SX_SWAP_OUTSIDE: outside,
       });
-      await child.reached("staged");
-      const outside = linkFolderOutside(
-        world,
-        paths.operations,
-        "operations-staged-production",
-      );
-      const before = readdirSync(outside).sort();
-      child.release("staged");
-      const run = await child.done;
       expectExactRefusal(
         run,
         "DOMAIN_SX_UNAVAILABLE",

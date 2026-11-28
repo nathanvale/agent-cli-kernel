@@ -20,7 +20,14 @@ function swapAfterOpen(): void {
 }
 
 function shouldSwap(path: Parameters<typeof fs.openSync>[0]): boolean {
-  return !swapped && trigger !== "" && outside !== "" && path === trigger;
+  if (swapped || trigger === "" || outside === "") return false;
+  if (mode === "after-stage")
+    return (
+      typeof path === "string" &&
+      path.startsWith(`${trigger}/`) &&
+      path.endsWith("/events")
+    );
+  return path === trigger;
 }
 
 function openSync(...args: Parameters<typeof fs.openSync>): number {
@@ -32,7 +39,11 @@ function openSync(...args: Parameters<typeof fs.openSync>): number {
   }
   const descriptor: number = Reflect.apply(orig.openSync, orig, args);
   if (mode === "after-open") swapAfterOpen();
-  else if (mode === "after-open-folder" && folder !== "") swapFolder();
+  else if (
+    (mode === "after-open-folder" || mode === "after-stage") &&
+    folder !== ""
+  )
+    swapFolder();
   return descriptor;
 }
 
