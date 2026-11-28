@@ -269,6 +269,8 @@ export function stageStoreUpgrade(
     if (journal === journals.two) return { kind: "current" };
     if (journal !== journals.one) return { kind: "failed" };
     const prepared = gate((done) => {
+      if (!privateRootedDirectory(paths.root, paths.staging))
+        return done(false);
       mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
       if (!privateDirectory(paths.settled)) return done(false);
       flushDirectory(paths.root);
@@ -289,13 +291,15 @@ export function publishStoreUpgrade(
 ): UpgradeProblem | undefined {
   let replaced = false;
   try {
-    gate((done) => {
+    const published = gate((done) => {
+      if (!privateRootedDirectory(paths.root, dirname(staged)))
+        return done(false);
       renameSync(staged, paths.format);
       replaced = true;
       flushDirectory(paths.root);
-      return done(undefined);
+      return done(true);
     });
-    return undefined;
+    return published ? undefined : "store-upgrade";
   } catch {
     if (replaced) return "store-upgrade-unconfirmed";
     discardStagedFile(staged);
@@ -859,6 +863,8 @@ export function stageOperation(
 ): StagedOperation {
   const staged = join(paths.staging, intent.operationId);
   return gate<StagedOperation>((done) => {
+    if (!privateRootedDirectory(paths.root, paths.staging))
+      throw new Error("Staging folder is not a private directory.");
     mkdirSync(staged, { mode: 0o700 });
     const releaseLease = lockLease(join(staged, "owner.lease"));
     if (!releaseLease) return done<StagedOperation>({ ok: false });
@@ -885,6 +891,8 @@ export function commitOperation(
   staged: string,
 ): string {
   gate((done) => {
+    if (!privateRootedDirectory(paths.root, paths.operations))
+      throw new Error("Operations folder is not a private directory.");
     renameSync(staged, paths.operation(operationId));
     flushDirectory(paths.operations);
     return done(undefined);
@@ -997,6 +1005,8 @@ export function stageClosure(
 ): string {
   const staged = join(paths.staging, `closure-${crypto.randomUUID()}`);
   return gate((done) => {
+    if (!privateRootedDirectory(paths.root, paths.staging))
+      throw new Error("Staging folder is not a private directory.");
     writeDurable(
       staged,
       encodeRecord(recordKinds.closure, { ...closure, settledAt: Date.now() }),
