@@ -524,18 +524,7 @@ function recheckWriteState(
     realRoot,
     originalPath,
   );
-  if (rechecked.kind !== "ok") {
-    if (rechecked.kind === "missing") {
-      const currentParent = realpathOptional(parentPath);
-      if (currentParent !== undefined && currentParent !== parentPath)
-        return refusal(
-          originalPath,
-          "linked-folder",
-          `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-        );
-    }
-    return rechecked;
-  }
+  if (rechecked.kind !== "ok") return rechecked;
   const parentCheck = recheckParentIdentity(
     parentPath,
     parentIdentity,
