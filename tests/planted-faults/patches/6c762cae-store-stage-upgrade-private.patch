@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -269,8 +269,6 @@ export function stageStoreUpgrade(
+     if (journal === journals.two) return { kind: "current" };
+     if (journal !== journals.one) return { kind: "failed" };
+     const prepared = gate((done) => {
+-      if (!privateRootedDirectory(paths.root, paths.staging))
+-        return done(false);
+       mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
+       if (!privateDirectory(paths.settled)) return done(false);
+       flushDirectory(paths.root);

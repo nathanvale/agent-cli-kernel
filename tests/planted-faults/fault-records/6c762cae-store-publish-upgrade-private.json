@@ -1,0 +1,7 @@
+{
+  "id": "6c762cae-store-publish-upgrade-private",
+  "patch": "tests/planted-faults/patches/6c762cae-store-publish-upgrade-private.patch",
+  "testFile": "tests/kernel/state/journal-ownership.test.ts",
+  "title": "publishStoreUpgrade refuses a linked staging/ folder or linked journal root and leaves format unchanged",
+  "source": "6c762cae fix(state): verify rooted directory ownership before staging and publication writes"
+}

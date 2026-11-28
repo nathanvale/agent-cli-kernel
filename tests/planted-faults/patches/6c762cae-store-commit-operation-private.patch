@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -891,8 +891,6 @@ export function commitOperation(
+   staged: string,
+ ): string {
+   gate((done) => {
+-    if (!privateRootedDirectory(paths.root, paths.operations))
+-      throw new Error("Operations folder is not a private directory.");
+     renameSync(staged, paths.operation(operationId));
+     flushDirectory(paths.operations);
+     return done(undefined);

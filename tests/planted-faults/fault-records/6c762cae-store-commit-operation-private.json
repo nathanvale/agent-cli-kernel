@@ -1,0 +1,7 @@
+{
+  "id": "6c762cae-store-commit-operation-private",
+  "patch": "tests/planted-faults/patches/6c762cae-store-commit-operation-private.patch",
+  "testFile": "tests/kernel/state/journal-ownership.test.ts",
+  "title": "committing a staged case refuses a linked operations/ folder across the staged pause through fixture\\.ts and index\\.ts",
+  "source": "6c762cae fix(state): verify rooted directory ownership before staging and publication writes"
+}

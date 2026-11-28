@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -1005,8 +1005,6 @@ export function stageClosure(
+ ): string {
+   const staged = join(paths.staging, `closure-${crypto.randomUUID()}`);
+   return gate((done) => {
+-    if (!privateRootedDirectory(paths.root, paths.staging))
+-      throw new Error("Staging folder is not a private directory.");
+     writeDurable(
+       staged,
+       encodeRecord(recordKinds.closure, { ...closure, settledAt: Date.now() }),

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -863,8 +863,6 @@ export function stageOperation(
+ ): StagedOperation {
+   const staged = join(paths.staging, intent.operationId);
+   return gate<StagedOperation>((done) => {
+-    if (!privateRootedDirectory(paths.root, paths.staging))
+-      throw new Error("Staging folder is not a private directory.");
+     mkdirSync(staged, { mode: 0o700 });
+     const releaseLease = lockLease(join(staged, "owner.lease"));
+     if (!releaseLease) return done<StagedOperation>({ ok: false });

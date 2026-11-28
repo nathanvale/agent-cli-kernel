@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -292,8 +292,6 @@ export function publishStoreUpgrade(
+   let replaced = false;
+   try {
+     const published = gate((done) => {
+-      if (!privateRootedDirectory(paths.root, dirname(staged)))
+-        return done(false);
+       renameSync(staged, paths.format);
+       replaced = true;
+       flushDirectory(paths.root);
