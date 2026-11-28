@@ -1,0 +1,7 @@
+{
+  "id": "d4678163-runtime-owner-reference",
+  "patch": "tests/planted-faults/patches/d4678163-runtime-owner-reference.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "no-stdin-read refuses each spelling of a stdin read in",
+  "source": "d4678163 fix(lint): resolve runtime owner via scope reference in default parameters"
+}
