@@ -24,6 +24,7 @@ export default [
   {
     files: ["kernel/src/addons/state/**/*.{ts,mts,cts}"],
     ignores: [
+      "kernel/src/addons/state/rooted-store.ts",
       "kernel/src/addons/state/store.ts",
       "kernel/src/addons/state/coordination.ts",
     ],

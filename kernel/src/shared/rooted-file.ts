@@ -2,14 +2,23 @@ import {
   closeSync,
   constants,
   fstatSync,
-  lstatSync,
   openSync,
   readSync,
   realpathSync,
 } from "node:fs";
-import type { Stats } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errorCode } from "./error-code.ts";
+import {
+  changedAfterOpenRefusal,
+  checkParentStep,
+  lstatOptional,
+  makeRefusal,
+  notFolderRootRefusal,
+  notRegularFileRefusal,
+  outsideRootRefusal,
+  symbolicLinkRefusal,
+  walkRootedAncestors,
+} from "./rooted-ancestors.ts";
 
 export type RootedRefusal = {
   readonly kind: "refused";
@@ -60,16 +69,7 @@ function refusal(
   reason: RootedRefusal["reason"],
   message: string,
 ): RootedRefusal {
-  return { kind: "refused", path, reason, message };
-}
-
-function lstatOptional(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
+  return makeRefusal(path, reason, message);
 }
 
 function realpathOptional(path: string): string | undefined {
@@ -100,12 +100,7 @@ function resolveRealRoot(root: string):
   if (realRoot === undefined) return { kind: "missing" };
   const status = lstatOptional(realRoot);
   if (status === undefined) return { kind: "missing" };
-  if (!status.isDirectory())
-    return refusal(
-      root,
-      "not-regular",
-      `${root} is not a folder. Repair: pass an existing folder as the root.`,
-    );
+  if (!status.isDirectory()) return notFolderRootRefusal(root);
   const lexicalRoot = resolve(root);
   const resolvedRoot =
     realpathOptional(lexicalRoot) === realRoot ? lexicalRoot : realRoot;
@@ -121,12 +116,7 @@ function relativeInside(
     ? (withinRoot(resolvedRoot, resolve(path)) ??
       withinRoot(realRoot, resolve(path)))
     : withinRoot(realRoot, resolve(realRoot, path));
-  if (rel === undefined)
-    return refusal(
-      path,
-      "outside-root",
-      `${path} is outside root ${realRoot}. Repair: pass a path inside ${realRoot}.`,
-    );
+  if (rel === undefined) return outsideRootRefusal(path, realRoot);
   if (rel === "")
     return refusal(
       path,
@@ -134,42 +124,6 @@ function relativeInside(
       `${path} is the root folder, not a regular file. Repair: pass a file path inside ${realRoot}.`,
     );
   return rel;
-}
-
-function checkParentStep(path: string): RootedRefusal | undefined {
-  if (path.split("/").includes(".."))
-    return refusal(
-      path,
-      "parent-step",
-      `${path} contains a ".." segment. Repair: pass the path as written, without "..".`,
-    );
-  return undefined;
-}
-
-function walkAncestors(
-  realRoot: string,
-  parentSegments: readonly string[],
-  originalPath: string,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedRefusal {
-  let current = realRoot;
-  for (const segment of parentSegments) {
-    current = join(current, segment);
-    const entry = lstatOptional(current);
-    if (entry === undefined) return { kind: "missing" };
-    if (entry.isSymbolicLink())
-      return refusal(
-        originalPath,
-        "linked-folder",
-        `${originalPath} crosses linked folder ${current}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-      );
-    if (!entry.isDirectory())
-      return refusal(
-        originalPath,
-        "not-regular",
-        `${originalPath} has non-folder ancestor ${current}. Repair: pass a file path whose parent levels are folders.`,
-      );
-  }
-  return { kind: "ok" };
 }
 
 function openNoFollow(
@@ -190,17 +144,8 @@ function openNoFollow(
     const code = errorCode(error);
     if (code === "ENOENT") return { kind: "missing" };
     if (code === "ELOOP" || code === "EMLINK")
-      return refusal(
-        originalPath,
-        "symbolic-link",
-        `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
-      );
-    if (code === "EISDIR")
-      return refusal(
-        originalPath,
-        "not-regular",
-        `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
-      );
+      return symbolicLinkRefusal(originalPath, realRoot);
+    if (code === "EISDIR") return notRegularFileRefusal(originalPath, realRoot);
     throw error;
   }
 }
@@ -212,12 +157,7 @@ function checkDescriptor(
   limitBytes: number,
 ): { readonly kind: "ok"; readonly status: OpenedStats } | RootedRefusal {
   const status = fstatSync(fd);
-  if (!status.isFile())
-    return refusal(
-      originalPath,
-      "not-regular",
-      `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
-    );
+  if (!status.isFile()) return notRegularFileRefusal(originalPath, realRoot);
   if (status.nlink !== 1)
     return refusal(
       originalPath,
@@ -243,17 +183,9 @@ function recheckOpened(
   const entry = lstatOptional(targetPath);
   if (entry === undefined) return { kind: "missing" };
   if (entry.isSymbolicLink())
-    return refusal(
-      originalPath,
-      "symbolic-link",
-      `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
-    );
+    return symbolicLinkRefusal(originalPath, realRoot);
   if (entry.dev !== status.dev || entry.ino !== status.ino)
-    return refusal(
-      originalPath,
-      "outside-root",
-      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
+    return changedAfterOpenRefusal(originalPath);
   const currentParent = realpathOptional(parentPath);
   if (currentParent === undefined) return { kind: "missing" };
   if (currentParent !== parentPath)
@@ -311,7 +243,9 @@ export function readRootedFile(
   if (typeof rel !== "string") return rel;
   const segments = rel.split(sep);
   const parentSegments = segments.slice(0, -1);
-  const walked = walkAncestors(realRoot, parentSegments, path);
+  const walked = walkRootedAncestors(realRoot, parentSegments, path, {
+    requirePrivate: false,
+  });
   if (walked.kind !== "ok") return walked;
   const targetPath = join(realRoot, ...segments);
   const parentPath = join(realRoot, ...parentSegments);

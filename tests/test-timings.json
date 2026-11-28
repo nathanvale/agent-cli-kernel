@@ -109,6 +109,7 @@
     "tests/kernel/state/linux-coordination-probe-folders.test.ts": 75,
     "tests/kernel/state/linux-coordination.probe.test.ts": 27907,
     "tests/kernel/state/recovery.test.ts": 29803,
+    "tests/kernel/state/rooted-store.test.ts": 500,
     "tests/kernel/state/route.test.ts": 613,
     "tests/kernel/state/seams.test.ts": 10947,
     "tests/kernel/state/state-addon.test.ts": 280,
