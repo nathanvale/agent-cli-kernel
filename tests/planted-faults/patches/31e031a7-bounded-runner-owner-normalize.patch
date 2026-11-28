@@ -1,7 +1,7 @@
 diff --git a/config/test-rules.mjs b/config/test-rules.mjs
 --- a/config/test-rules.mjs
 +++ b/config/test-rules.mjs
-@@ -211,7 +211,7 @@ function labelRefusal(source, block, placed) {
+@@ -217,7 +217,7 @@ function labelRefusal(source, block, placed) {
  }
  
  function normalizeFilePath(filePath) {
@@ -9,4 +9,4 @@ diff --git a/config/test-rules.mjs b/config/test-rules.mjs
 +  return filePath.replaceAll("\\", "/");
  }
  
- function refusalOf(source, block, placed) {
+ function refusalOf(source, block, placed, options) {

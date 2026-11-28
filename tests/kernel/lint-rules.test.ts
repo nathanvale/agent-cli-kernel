@@ -5,7 +5,13 @@ import ts from "typescript";
 import { loadFallowTargets } from "../../config/comment-directives.mjs";
 import {
   commentRefusalCases,
+  directiveReasonProblem,
+  directiveReasonRepair,
+  fullCommentMessage,
+  fullDirectiveReasonMessage,
+  kernelOnlyDirectiveRefusalCases,
   supportedFallowTargets,
+  templateDirectiveRefusalCases,
 } from "../support/lint-comment-cases.ts";
 import { treeFiles } from "../support/lint-rule-folder.ts";
 import { qualifiedSourceFiles } from "./state/capability-qualification-record.ts";
@@ -1284,10 +1290,7 @@ for (const item of commentRefusalCases)
     expect(found[0]?.message).toContain(item.repair);
   });
 
-const fullCommentMessage =
-  "A comment reads as permission, and the next agent builds on it. Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const). Repair: say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.";
-
-const refusedDirectiveLookalikes = [
+const refusedProseLookalikes = [
   "// global state is fine here: menu runs one at a time.\n// TODO remove the cast once the adapter types land.\nexport const a = 1;",
   "// global state is fine here.\nexport const a = 1;",
   "// globals are shared here.\nexport const a = 1;",
@@ -1297,6 +1300,21 @@ const refusedDirectiveLookalikes = [
   "// eslint-enable TODO smuggled prose\nexport const a = 1;",
   "// eslint-foo bar\nexport const a = 1;",
   "// eslint-disable-foo bar\nexport const a = 1;",
+  "/* eslint-disable TODO smuggled prose */\nexport const a = 1;",
+  "/* global state is fine here. */\nexport const a = 1;",
+  "/* exported from index. */\nexport const a = 1;",
+  "/* eslint is strict here. */\nexport const a = 1;",
+  "// eslint-disable\nexport const a = 1;",
+  "// eslint-enable\nexport const a = 1;",
+  "// eslint no-console: off\nexport const a = 1;",
+  "// global foo\nexport const a = 1;",
+  "// globals foo\nexport const a = 1;",
+  "// exported a\nexport const a = 1;",
+  "/* globals */\nexport const a = 1;",
+  "/* exported */\nexport const a = 1;",
+] as const;
+
+const refusedDirectiveLookalikes = [
   "// @ts-foo bar\nexport const a = 1;",
   "// @ts-expect-errors bar\nexport const a = 1;",
   "// biome-ignore-foo bar\nexport const a = 1;",
@@ -1321,18 +1339,6 @@ const refusedDirectiveLookalikes = [
   "// biome-ignore format\nexport const a = 1;",
   "// biome-ignore prose without colon\nexport const a = 1;",
   "// biome-ignore-all foo: reason\nexport const a = 1;",
-  "/* eslint-disable TODO smuggled prose */\nexport const a = 1;",
-  "/* global state is fine here. */\nexport const a = 1;",
-  "/* exported from index. */\nexport const a = 1;",
-  "/* eslint is strict here. */\nexport const a = 1;",
-  "// eslint-disable\nexport const a = 1;",
-  "// eslint-enable\nexport const a = 1;",
-  "// eslint no-console: off\nexport const a = 1;",
-  "// global foo\nexport const a = 1;",
-  "// globals foo\nexport const a = 1;",
-  "// exported a\nexport const a = 1;",
-  "/* globals */\nexport const a = 1;",
-  "/* exported */\nexport const a = 1;",
   "export const a = 1; /* fallow-ignore-file -- prose */",
   "/* fallow-ignore-file -- prose */ export const b = 1;",
   "export const a = 1; /* fallow-ignore-next-line unused-export -- prose */",
@@ -1396,15 +1402,36 @@ const admittedDirectives = [
 test("no-comments refuses directive-lookalike prose and trailing lines in kernel files, and admits exact directives", async () => {
   expect([...loadFallowTargets()].sort()).toEqual([...supportedFallowTargets]);
   const filePath = "kernel/src/addons/menu/index.ts";
-  for (const code of refusedDirectiveLookalikes) {
+  for (const code of refusedProseLookalikes) {
     expect(await hits("no-comments", filePath, code)).toEqual([
       { line: 1, message: fullCommentMessage },
+    ]);
+  }
+  for (const code of refusedDirectiveLookalikes) {
+    expect(await hits("no-comments", filePath, code)).toEqual([
+      { line: 1, message: fullDirectiveReasonMessage },
     ]);
   }
   for (const code of admittedDirectives) {
     expect(await hits("no-comments", filePath, code)).toEqual([]);
   }
 });
+
+for (const item of [
+  ...templateDirectiveRefusalCases,
+  ...kernelOnlyDirectiveRefusalCases,
+])
+  test(`no-comments refuses ${item.name} in kernel files with the template directive message`, async () => {
+    const found = await hits(
+      "no-comments",
+      "kernel/src/kernel/routing.ts",
+      item.code,
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(1);
+    expect(found[0]?.message).toStartWith(directiveReasonProblem);
+    expect(found[0]?.message).toContain(`Repair: ${directiveReasonRepair}`);
+  });
 
 const stateFsCases = [
   [

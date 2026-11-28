@@ -1,7 +1,8 @@
 diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 --- a/config/comment-directives.mjs
 +++ b/config/comment-directives.mjs
-@@ -194,13 +194,6 @@ function isBiomeDirective(text) {
+@@ -351,14 +351,7 @@
+ }
  
  function isFallowDirective(text) {
 -  const match = fallowDirective.exec(text);
@@ -15,4 +16,4 @@ diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 +  return /^fallow-ignore(?:-next-line|-file)?(?:\s|$)/.test(text);
  }
  
- function isFallowBlockPlaced(comment, source) {
+ function isAloneOnLine(comment, source) {

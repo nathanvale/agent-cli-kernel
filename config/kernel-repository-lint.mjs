@@ -10,7 +10,7 @@ export default [
       "tests/kernel/**/*.{ts,mts,cts,mjs}",
     ],
     plugins: { repository },
-    rules: { "repository/no-comments": "error" },
+    rules: { "repository/no-comments": ["error", { allowBiomeLint: true }] },
   },
   ...kernel,
   {

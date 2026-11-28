@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { isDirectiveBlock } from "./comment-directives.mjs";
+import { directiveBlockKind } from "./comment-directives.mjs";
 import { bare, origin, propertyName, staticString } from "./value-trace.mjs";
 
 const plainMarkers = ["Platform", "Interface"];
@@ -37,6 +37,12 @@ const refusals = {
   comment: {
     problem: "A comment reads as permission, and the next agent builds on it.",
     repair: "",
+  },
+  reason: {
+    problem:
+      "Without its exact form, its own line and a reason in words, nobody can tell whether this directive holds.",
+    repair:
+      "give the reason after the directive, alone on its line (fallow-ignore-next-line kind -- reason, @ts-expect-error reason, biome-ignore format: reason; Biome's linter is off here, so delete biome-ignore lint) or fix what it suppresses and ",
   },
   platform: {
     problem:
@@ -214,17 +220,26 @@ function normalizeFilePath(filePath) {
   return posix.normalize(filePath.replaceAll("\\", "/"));
 }
 
-function refusalOf(source, block, placed) {
-  return isDirectiveBlock(block, source)
-    ? undefined
-    : labelRefusal(source, block, placed);
+function refusalOf(source, block, placed, options) {
+  const kind = directiveBlockKind(block, source, options);
+  if (kind === "admitted") return undefined;
+  if (kind === "reason") return refusals.reason;
+  return labelRefusal(source, block, placed);
 }
 
 export const testRules = {
   "no-comments": {
     meta: {
       type: "problem",
-      schema: [],
+      schema: [
+        {
+          type: "object",
+          properties: {
+            allowBiomeLint: { type: "boolean" },
+          },
+          additionalProperties: false,
+        },
+      ],
       messages: {
         comment:
           "{{problem}} Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const). Repair: {{repair}}say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.",
@@ -232,6 +247,9 @@ export const testRules = {
     },
     create(context) {
       const source = context.sourceCode;
+      const options = {
+        allowBiomeLint: context.options[0]?.allowBiomeLint ?? true,
+      };
       const placed = new Set();
       const collect = (node) => {
         if (!isConstAssertion(node))
@@ -243,7 +261,7 @@ export const testRules = {
         TSTypeAssertion: collect,
         "Program:exit"() {
           for (const block of commentBlocks(source)) {
-            const refusal = refusalOf(source, block, placed);
+            const refusal = refusalOf(source, block, placed, options);
             if (!refusal) continue;
             context.report({
               loc: {

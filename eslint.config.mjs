@@ -63,7 +63,7 @@ export default defineConfig(
     ignores: [...kernelPaths, ...verifySkillPaths],
     plugins: { repository: localRules },
     rules: {
-      "repository/no-comments": "error",
+      "repository/no-comments": ["error", { allowBiomeLint: true }],
       "repository/no-host-path-literal": "error",
     },
   },
