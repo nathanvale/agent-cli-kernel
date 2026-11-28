@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -65,11 +65,7 @@ function readRefusal(checked: object): {
+ } {
+   const path = ownField(checked, "path");
+   const reason = ownField(checked, "reason");
+-  if (typeof path !== "string" || typeof reason !== "string")
+-    throw new TypeError(
+-      "contract.validate refusal must include string path and reason.",
+-    );
+-  return { ok: false, path, reason };
++  return { ok: false, path: String(path), reason: String(reason) };
+ }
+ 
+ function readEnvelopeExitCode(envelope: object): number {

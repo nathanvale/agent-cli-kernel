@@ -1,0 +1,7 @@
+{
+  "id": "0bedcf6-testing-contract-validate-function",
+  "patch": "tests/planted-faults/patches/0bedcf6-testing-contract-validate-function.patch",
+  "testFile": "tests/kernel/testing/read-process-result.test.ts",
+  "title": "rejects with TypeError when run fields or contract\\.validate are missing or wrong-typed$",
+  "source": "0bedcf6 feat(testing): add readProcessResult on agent-cli-kernel/testing"
+}

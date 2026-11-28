@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -39,8 +39,6 @@
+ }): (value: unknown) => Promise<Validation<E>> {
+   if (typeof contract !== "object" || contract === null)
+     throw new TypeError("contract must be an object with validate.");
+-  if (!Object.hasOwn(contract, "validate"))
+-    throw new TypeError("contract.validate must be a function.");
+   const validate = contract.validate;
+   if (typeof validate !== "function")
+     throw new TypeError("contract.validate must be a function.");

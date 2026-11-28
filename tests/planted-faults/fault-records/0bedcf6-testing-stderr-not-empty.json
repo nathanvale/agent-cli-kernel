@@ -1,0 +1,7 @@
+{
+  "id": "0bedcf6-testing-stderr-not-empty",
+  "patch": "tests/planted-faults/patches/0bedcf6-testing-stderr-not-empty.patch",
+  "testFile": "tests/kernel/testing/read-process-result.test.ts",
+  "title": "reads stray output on stderr as stderr-not-empty$",
+  "source": "0bedcf6 feat(testing): add readProcessResult on agent-cli-kernel/testing"
+}

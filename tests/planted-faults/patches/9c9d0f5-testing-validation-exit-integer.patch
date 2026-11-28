@@ -1,0 +1,17 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -78,12 +78,7 @@ function readEnvelopeExitCode(envelope: object): number {
+     throw new TypeError(
+       "envelope.result must be an object with an integer exitCode.",
+     );
+-  const envelopeExitCode = ownField(result, "exitCode");
+-  if (
+-    typeof envelopeExitCode !== "number" ||
+-    !Number.isInteger(envelopeExitCode)
+-  )
+-    throw new TypeError("envelope.result.exitCode must be an integer.");
++  const envelopeExitCode: number = Reflect.get(result, "exitCode");
+   return envelopeExitCode;
+ }
+ 

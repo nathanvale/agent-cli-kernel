@@ -1,0 +1,18 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -104,13 +104,7 @@ function readValidation<E extends Envelope>(
+     case false:
+       return readRefusal(checked);
+     case true: {
+-      const envelope = Object.hasOwn(checked, "value")
+-        ? checked.value
+-        : undefined;
+-      if (typeof envelope !== "object" || envelope === null)
+-        throw new TypeError(
+-          "contract.validate result.value must be an envelope object.",
+-        );
++      const envelope = checked.value;
+       return {
+         ok: true,
+         envelope,

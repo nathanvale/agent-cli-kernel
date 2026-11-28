@@ -1,0 +1,7 @@
+{
+  "id": "9c9d0f5-testing-validation-refusal-strings",
+  "patch": "tests/planted-faults/patches/9c9d0f5-testing-validation-refusal-strings.patch",
+  "testFile": "tests/kernel/testing/read-process-result.test.ts",
+  "title": "rejects with TypeError when the validator result or envelope fields are missing, inherited or wrong-typed$",
+  "source": "9c9d0f5 fix(testing): read validator result once as own data and tighten tests"
+}

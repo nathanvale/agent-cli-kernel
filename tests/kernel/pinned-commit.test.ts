@@ -164,9 +164,13 @@ const match = command({
     ),
 });
 
-await runProcess(
-  contractFor({ cli: "bare", commands: [status, match], installedAddons: [] }),
-)(process.argv.slice(2));
+export const bareContract = contractFor({
+  cli: "bare",
+  commands: [status, match],
+  installedAddons: [],
+});
+
+if (import.meta.main) await runProcess(bareContract)(process.argv.slice(2));
 `;
 
 const importEveryExport = `import {
@@ -328,6 +332,49 @@ console.log(
 );
 `;
 
+const testingCheck = `import {
+  readProcessResult,
+  type ProcessResultReading,
+} from "agent-cli-kernel/testing";
+import { bareContract } from "./cli.ts";
+
+const ran = Bun.spawnSync(
+  [process.execPath, "src/cli.ts", "status", "--json"],
+  {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 15_000,
+    killSignal: "SIGKILL",
+  },
+);
+if (ran.exitedDueToTimeout)
+  throw new Error("src/cli.ts did not exit within 15000 ms.");
+const stdout = ran.stdout.toString();
+const stderr = ran.stderr.toString();
+const exitCode = ran.exitCode;
+const valid: ProcessResultReading = await readProcessResult(bareContract, {
+  stdout,
+  stderr,
+  exitCode,
+});
+const strayStderr: ProcessResultReading = await readProcessResult(
+  bareContract,
+  {
+    stdout,
+    stderr: "STRAY\\n",
+    exitCode,
+  },
+);
+console.log(
+  JSON.stringify({
+    validKind: valid.kind,
+    validCause: valid.kind === "valid" ? valid.envelope.result.causeCode : null,
+    strayKind: strayStderr.kind,
+    strayReason: strayStderr.kind === "invalid" ? strayStderr.reason : null,
+  }),
+);
+`;
+
 const consumerLintConfig = `import { kernelLint } from "agent-cli-kernel/lint";
 
 export default kernelLint({
@@ -447,6 +494,7 @@ beforeAll(async () => {
     rootedFileTypes,
   );
   writeFileSync(join(world.consumer, "src/xdg-base-check.ts"), xdgBaseCheck);
+  writeFileSync(join(world.consumer, "src/testing-check.ts"), testingCheck);
   writeFileSync(
     join(world.consumer, "tsconfig.rooted-file.json"),
     `${JSON.stringify({
@@ -498,7 +546,7 @@ afterAll(() => {
   if (world.base !== "") rmSync(world.base, { recursive: true, force: true });
 });
 
-test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, lint, lint rules, the declaration and itself", () => {
+test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, testing, lint, lint rules, the declaration and itself", () => {
   expect(manifest.name).toBe("agent-cli-kernel");
   expect(manifest.type).toBe("module");
   expect(Object.hasOwn(manifest, "version")).toBe(false);
@@ -512,6 +560,7 @@ test("the kernel repository's manifest names agent-cli-kernel, is a module with 
     "./addons/state",
     "./rooted-file",
     "./xdg-base",
+    "./testing",
     "./lint",
     "./lint-rules",
     "./kernel-declaration.json",
@@ -617,6 +666,25 @@ test(
       ignoredRelative: "/home/alice/.cache",
       runtimeUnset: null,
       fallbackDisabled: null,
+    });
+  },
+  testBound,
+);
+
+test(
+  "a repository that installs the kernel imports readProcessResult from agent-cli-kernel/testing and reads envelopes",
+  async () => {
+    const ran = await run(
+      [process.execPath, "src/testing-check.ts"],
+      world.consumer,
+    );
+    expect(ran.stderr).toBe("");
+    expect(ran.exit).toBe(0);
+    expect(record(JSON.parse(ran.stdout))).toEqual({
+      validKind: "valid",
+      validCause: "SUCCESS_UNCHANGED",
+      strayKind: "invalid",
+      strayReason: "stderr-not-empty",
     });
   },
   testBound,
