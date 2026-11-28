@@ -310,19 +310,18 @@ function isAmbient(def) {
   return false;
 }
 
-function isRuntimeOwner(context, owner) {
-  if (owner?.type !== "Identifier" || !streamOwners.has(owner.name))
-    return false;
-  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+function isRuntimeDef(def) {
   return (
-    !variable ||
-    variable.defs.every(
-      (def) =>
-        isAmbient(def) ||
-        (def.type === "ImportBinding" &&
-          runtimeMemberModules.has(def.parent?.source?.value)),
-    )
+    isAmbient(def) ||
+    (def.type === "ImportBinding" &&
+      runtimeMemberModules.has(def.parent?.source?.value))
   );
+}
+
+function isRuntimeOwner(context, owner) {
+  if (!streamOwners.has(owner?.name)) return false;
+  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+  return !variable || variable.defs.every(isRuntimeDef);
 }
 
 function runtimeMemberRule(members, messageId, message) {
