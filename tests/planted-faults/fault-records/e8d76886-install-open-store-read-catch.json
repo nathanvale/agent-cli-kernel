@@ -1,0 +1,7 @@
+{
+  "id": "e8d76886-install-open-store-read-catch",
+  "patch": "tests/planted-faults/patches/e8d76886-install-open-store-read-catch.patch",
+  "testFile": "tests/kernel/state/journal-ownership.test.ts",
+  "title": "report and history return unreadable when state root open fails with ENOTDIR or EACCES through index.ts",
+  "source": "e8d76886 feat(state): add shared rooted-ancestors check and Rooted store"
+}

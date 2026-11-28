@@ -1211,7 +1211,7 @@ supportingTest(
 );
 
 supportingTest(
-  "journal ownership: coordination/ swapped during admission.lock wait refuses through index.ts with no preload or barrier",
+  "journal ownership: coordination/ swapped during admission.lock wait refuses through stateAddon (index.ts) in process with no preload or barrier",
   () =>
     within(async (world) => {
       expectCompleted(await world.run(apply("a"), production));
@@ -1268,6 +1268,7 @@ supportingTest(
       });
       expect(toctouRun.outcome).toBe("failed");
       expect(toctouRun.causeCode).toBe("DOMAIN_SX_CHANGE_UNKNOWN");
+      expect(toctouRun.message).toBe("An effect is unconfirmed.");
       expect(readFileSync(join(toctouOutside, "events"), "utf8")).toBe("");
       for (const name of readdirSync(join(world.root, "operations"))) {
         const opPath = join(world.root, "operations", name);
@@ -1288,6 +1289,7 @@ supportingTest(
       const applyDone = await applyHeld.done;
       expect(applyDone.result.outcome).toBe("failed");
       expect(applyDone.result.causeCode).toBe("DOMAIN_SX_CHANGE_UNKNOWN");
+      expect(applyDone.envelope.message).toBe("An effect is unconfirmed.");
       expect(readdirSync(opsApplyOutside)).toEqual(beforeApplyOps);
       rmSync(join(world.root, "operations"));
       renameSync(opsApplyOutside, join(world.root, "operations"));
@@ -1307,6 +1309,7 @@ supportingTest(
       });
       expect(flaggedRun.outcome).toBe("refused");
       expect(flaggedRun.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
+      expect(flaggedRun.message).toBe("State unavailable: store-publication.");
       expect(readdirSync(flaggedStagingOutside).length).toBeGreaterThan(0);
       expect(world.noteLedger("d")).toBe(0);
     }),
@@ -1332,6 +1335,9 @@ supportingTest(
       const closeDone = await closeHeld.done;
       expect(closeDone.result.outcome).toBe("failed");
       expect(closeDone.result.causeCode).toBe("DOMAIN_SX_CHANGE_UNKNOWN");
+      expect(closeDone.envelope.message).toBe(
+        "The closure record is unconfirmed.",
+      );
       expect(existsSync(join(opsCloseOutside, unresolvedId, "closure"))).toBe(
         false,
       );
