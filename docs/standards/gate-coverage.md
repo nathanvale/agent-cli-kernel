@@ -237,9 +237,11 @@ file extensions in those directories.
     TypeScript, Biome and Fallow, with a reason in words for
     `@ts-expect-error`, `@ts-ignore`, Biome and Fallow, and every line of a
     block judged on its own (refusing trailing prose or a directive on a later
-    line): line-only `@ts-nocheck` and `@ts-check`, `biome-ignore` (`-all`,
-    `-start`, `-end`) with valid categories (`lint` / `lint/...` gated by
-    `allowBiomeLint`, `true` here) and `: reason`, `fallow-ignore-next-line`
+    line): line-only `@ts-check` (`@ts-nocheck` is refused), `biome-ignore`
+    (`-all`, `-start`, `-end`) with valid categories (when `allowBiomeLint` is
+    `false`, only `biome-ignore` and `biome-ignore-all` with `format` stay; this
+    repository sets `allowBiomeLint: true` to keep today's behaviour) and
+    `: reason`, `fallow-ignore-next-line`
     and `fallow-ignore-file` with valid registry targets and `-- reason`,
     `eslint-disable-next-line` and `eslint-disable-line`, plus block-only
     `eslint`, `eslint-disable`, `eslint-enable`, `global`, `globals` and

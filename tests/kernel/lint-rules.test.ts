@@ -5,8 +5,6 @@ import ts from "typescript";
 import { loadFallowTargets } from "../../config/comment-directives.mjs";
 import {
   commentRefusalCases,
-  directiveReasonProblem,
-  directiveReasonRepair,
   fullCommentMessage,
   fullDirectiveReasonMessage,
   kernelOnlyDirectiveRefusalCases,
@@ -1291,6 +1289,11 @@ for (const item of commentRefusalCases)
   });
 
 const refusedProseLookalikes = [
+  "// eslint-foo bar\nexport const a = 1;",
+  "// eslint-disable-foo bar\nexport const a = 1;",
+] as const;
+
+const refusedDirectiveLookalikes = [
   "// global state is fine here: menu runs one at a time.\n// TODO remove the cast once the adapter types land.\nexport const a = 1;",
   "// global state is fine here.\nexport const a = 1;",
   "// globals are shared here.\nexport const a = 1;",
@@ -1298,8 +1301,6 @@ const refusedProseLookalikes = [
   "// eslint is strict here.\nexport const a = 1;",
   "// eslint-disable TODO smuggled prose\nexport const a = 1;",
   "// eslint-enable TODO smuggled prose\nexport const a = 1;",
-  "// eslint-foo bar\nexport const a = 1;",
-  "// eslint-disable-foo bar\nexport const a = 1;",
   "/* eslint-disable TODO smuggled prose */\nexport const a = 1;",
   "/* global state is fine here. */\nexport const a = 1;",
   "/* exported from index. */\nexport const a = 1;",
@@ -1312,9 +1313,7 @@ const refusedProseLookalikes = [
   "// exported a\nexport const a = 1;",
   "/* globals */\nexport const a = 1;",
   "/* exported */\nexport const a = 1;",
-] as const;
-
-const refusedDirectiveLookalikes = [
+  "// @ts-nocheck\nexport const a = 1;",
   "// @ts-foo bar\nexport const a = 1;",
   "// @ts-expect-errors bar\nexport const a = 1;",
   "// biome-ignore-foo bar\nexport const a = 1;",
@@ -1368,7 +1367,6 @@ const admittedDirectives = [
   "// @ts-expect-error -- lock test\nexport const a = 1;",
   "// @ts-expect-error: lock test\nexport const a = 1;",
   "// @ts-ignore reason\nexport const a = 1;",
-  "// @ts-nocheck\nexport const a = 1;",
   "// @ts-check\nexport const a = 1;",
   "// biome-ignore format: keep table\nexport const a = 1;",
   "// biome-ignore lint/style/useConst: keep binding mutable\nexport const a = 1;",
@@ -1422,15 +1420,17 @@ for (const item of [
   ...kernelOnlyDirectiveRefusalCases,
 ])
   test(`no-comments refuses ${item.name} in kernel files with the template directive message`, async () => {
-    const found = await hits(
-      "no-comments",
-      "kernel/src/kernel/routing.ts",
-      item.code,
-    );
-    expect(found).toHaveLength(1);
-    expect(found[0]?.line).toBe(1);
-    expect(found[0]?.message).toStartWith(directiveReasonProblem);
-    expect(found[0]?.message).toContain(`Repair: ${directiveReasonRepair}`);
+    expect(
+      (await messages("kernel/src/kernel/routing.ts", item.code)).filter(
+        ({ ruleId }) => ruleId === "repository/no-comments",
+      ),
+    ).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessage,
+      },
+    ]);
   });
 
 const stateFsCases = [

@@ -56,8 +56,9 @@ A lint rule's owner determines where to define, enable, and test it.
   through rule options in `eslint.config.mjs`, `config/kernel-repository-lint.mjs`,
   and `config/verify-skill-lint.mjs` rather than living inside
   `config/test-rules.mjs`: `owners` for `tests-use-bounded-runner`, and
-  `allowBiomeLint` for `no-comments` (`true` here, `false` where Biome's linter
-  is off).
+  `allowBiomeLint` for `no-comments` (`true` here to keep today's behaviour even
+  though `biome.json` has the linter off; `false` in the template where Biome's
+  linter is off).
 - `eslint-rules.mjs` re-exports the kernel's rule file, and
   `config/kernel-lint.mjs` passes this repository's folders to
   `kernelLint`, the lint that generated repositories run from the installed

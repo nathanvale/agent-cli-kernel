@@ -12,13 +12,14 @@ const eslintLineDirective = new RegExp(
 const eslintBlockDirective = new RegExp(
   `^(?:eslint-(?:disable|enable)${eslintRuleList}${eslintReason}|eslint\\s+${eslintRule}\\s*:\\s*\\S.*|globals?\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?)*|exported\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*)*)$`,
 );
-const tsLineOnlyDirective = /^@ts-(?:no)?check$/;
+const tsLineOnlyDirective = /^@ts-check$/;
 const tsCommentDirective = /^@ts-(?:expect-error|ignore)[\s:].*\p{L}/u;
-const directiveCandidate = /^[\s/*]*(@ts-|(?:biome|fallow)-ignore)/m;
+const directiveCandidate =
+  /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore|(?:eslint(?:-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$))/m;
 const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";
 const biomeCategoryToken = new RegExp(biomeCategory, "g");
 const biomeDirective = new RegExp(
-  `^biome-ignore(?:-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):\\s*.*\\p{L}`,
+  `^biome-ignore(-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):.*\\p{L}`,
   "u",
 );
 const fallowPolicyRule =
@@ -335,17 +336,17 @@ const fallowTargets = loadFallowTargets();
 
 function isBiomeDirective(text, { allowBiomeLint = true } = {}) {
   const match = biomeDirective.exec(text);
-  const entries = match === null ? null : match[1].match(biomeCategoryToken);
+  if (match === null) return false;
+  const variant = match[1];
+  if (!allowBiomeLint && (variant === "-start" || variant === "-end")) {
+    return false;
+  }
+  const entries = match[2].match(biomeCategoryToken);
   return (
     entries !== null &&
     entries.every((entry) => {
       const category = entry.replace(/\([^()]+\)$/, "");
-      if (
-        !allowBiomeLint &&
-        (category === "lint" || category.startsWith("lint/"))
-      ) {
-        return false;
-      }
+      if (!allowBiomeLint && category !== "format") return false;
       return biomeCategories.has(category);
     })
   );

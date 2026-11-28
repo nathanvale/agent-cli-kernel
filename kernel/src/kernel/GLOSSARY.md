@@ -57,9 +57,9 @@ _Avoid_: util, helper, common, core (for a shared edge)
 A comment a tool reads as an instruction rather than as prose, in that tool's
 exact form: `eslint-disable`, `eslint-disable-next-line`, `eslint-disable-line`,
 `eslint-enable`, `@ts-expect-error` or `@ts-ignore` with a reason in words,
-line-only `@ts-nocheck` or `@ts-check`, `biome-ignore` (`-all`, `-start`,
-`-end`) with a valid category (Biome `lint` categories gated by
-`allowBiomeLint`) and reason in words, or `fallow-ignore-next-line` or
+line-only `@ts-check` (`@ts-nocheck` is refused), `biome-ignore` (`-all`,
+`-start`, `-end`) with a valid category (when `allowBiomeLint` is `false`, only
+`biome-ignore` and `biome-ignore-all` with `format` stay) and reason in words, or `fallow-ignore-next-line` or
 `fallow-ignore-file` with `-- reason` in words. TypeScript, Biome and Fallow
 directives must sit alone on their line, and every line of a comment block is
 checked; prose after a directive-looking word or a directive hidden on a later
