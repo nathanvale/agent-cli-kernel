@@ -1,0 +1,18 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -355,15 +355,7 @@ function mapOpenError(
+   | undefined {
+   const code = errorCode(error);
+   if (code === "ENOENT") {
+-    const walked = walkRootedAncestors(
+-      realRoot,
+-      target.parentSegments,
+-      path,
+-      policy,
+-    );
+-    if (walked.kind === "refused") return walked;
+     return { kind: "missing" };
+   }
+   if (code === "EEXIST") return { kind: "exists" };
+   if (code === "EAGAIN" || code === "EWOULDBLOCK") return { kind: "busy" };

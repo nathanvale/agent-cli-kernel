@@ -1,0 +1,7 @@
+{
+  "id": "7e42ebb1-rooted-ancestors-check-root-symlink",
+  "patch": "tests/planted-faults/patches/7e42ebb1-rooted-ancestors-check-root-symlink.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "refuses a root swapped for a symlink after open on read, before rename on write, and during cleanup",
+  "source": "7e42ebb1 fix(state): always lstat root in walk, recheck ancestors on ENOENT, and tighten test standards"
+}
