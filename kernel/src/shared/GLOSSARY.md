@@ -32,3 +32,10 @@ exposes no `renameat`.
 A user-scoped base folder for config, data, state, cache or runtime files,
 resolved with `xdgBaseFolder` from `agent-cli-kernel/xdg-base` (implemented in
 `kernel/src/shared/xdg-base.ts`).
+
+**Process result reading**:
+The verdict `readProcessResult` gives on one real `--json` run: a valid
+envelope of the contract, or the first reason it is not (`not-one-json-value`,
+`stderr-not-empty`, `contract-refused` or `exit-disagrees`). Exported with
+`ProcessResultReading` from `agent-cli-kernel/testing` (implemented in
+`kernel/src/shared/testing.ts`).

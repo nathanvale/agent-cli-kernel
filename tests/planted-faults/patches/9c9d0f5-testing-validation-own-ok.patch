@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -98,8 +98,6 @@ function readValidation<E extends Envelope>(
+   | { readonly ok: false; readonly path: string; readonly reason: string } {
+   if (typeof checked !== "object" || checked === null)
+     throw new TypeError("contract.validate must return a validation object.");
+-  if (!Object.hasOwn(checked, "ok"))
+-    throw new TypeError("contract.validate result.ok must be a boolean.");
+   switch (checked.ok) {
+     case false:
+       return readRefusal(checked);

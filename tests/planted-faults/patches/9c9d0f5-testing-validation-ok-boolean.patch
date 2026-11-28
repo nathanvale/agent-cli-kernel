@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -118,7 +118,7 @@ function readValidation<E extends Envelope>(
+       };
+     }
+     default:
+-      throw new TypeError("contract.validate result.ok must be a boolean.");
++      return { ok: false, path: "$", reason: "invalid" };
+   }
+ }
+ 

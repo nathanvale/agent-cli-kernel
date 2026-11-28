@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -137,10 +137,6 @@
+     );
+   const stdout = ownString(run, "stdout");
+   const stderr = ownString(run, "stderr");
+-  const exitCode: unknown = Object.hasOwn(run, "exitCode")
+-    ? run.exitCode
+-    : undefined;
+-  if (typeof exitCode !== "number" || !Number.isInteger(exitCode))
+-    throw new TypeError("run.exitCode must be an integer.");
++  const exitCode: number = Reflect.get(run, "exitCode");
+   return { stdout, stderr, exitCode };
+ }

@@ -12,6 +12,7 @@
     "./addons/state": "./kernel/src/addons/state/index.ts",
     "./rooted-file": "./kernel/src/shared/rooted-file-entry.ts",
     "./xdg-base": "./kernel/src/shared/xdg-base.ts",
+    "./testing": "./kernel/src/shared/testing.ts",
     "./lint": "./kernel/config/kernel/eslint.mjs",
     "./lint-rules": "./kernel/config/kernel/eslint-rules.mjs",
     "./kernel-declaration.json": "./kernel/config/kernel/kernel-declaration.json",
