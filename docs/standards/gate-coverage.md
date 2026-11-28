@@ -90,16 +90,22 @@ the kernel. They are plugin rules, so a host block that sets its own
 - Lint `repository/no-domain-output` refuses `process.stdout`,
   `process.stderr`, `Bun.stdout` and `Bun.stderr` by name or by a fixed
   key (string or template literal), destructured, or imported by value
-  from `node:process` or `"bun"`. A type-only import passes. Fault
-  `f822a0ca-no-domain-output` drops the destructured, `Bun` and `"bun"`
-  matchers.
+  from `node:process`, `process` or `"bun"`. A type-only import passes.
+  Fault `f822a0ca-no-domain-output` drops the destructured, `Bun` and
+  `"bun"` matchers.
+- Lint `repository/no-stdin-read` refuses `process.stdin` and `Bun.stdin`
+  by name or by a fixed key (string or template literal), destructured, or
+  imported by value from `node:process`, `process` or `"bun"`. A type-only
+  import passes. The kernel's own `process-host.ts` keeps its terminal
+  check through the `kernelOnly` per-file override.
 - Lint `repository/no-process-reach` works from an allowlist,
   `allowedRuntimeMembers` in `kernel/config/kernel/eslint-rules.mjs`:
   - A member that source reads or destructures from `Bun` or `process`
     passes when the list names it (including Bun's pure parsers and formatters
     such as `TOML`, `YAML`, `markdown`, `JSON5`, `JSONC`, `JSONL` and `XML`),
-    or when another rule judges it: the stream names (`no-domain-output`) and
-    `Bun.spawn`, `Bun.spawnSync` and `Bun.$` (`no-restricted-properties`).
+    or when another rule judges it: the output stream names
+    (`no-domain-output`), `stdin` (`no-stdin-read`), and `Bun.spawn`,
+    `Bun.spawnSync` and `Bun.$` (`no-restricted-properties`).
     Chainable `process` listener methods (`on`, `once`, `off`, `addListener`,
     `removeListener`, `removeAllListeners`, `prependListener`,
     `prependOnceListener`, `setMaxListeners`) pass only as a call on `process`
