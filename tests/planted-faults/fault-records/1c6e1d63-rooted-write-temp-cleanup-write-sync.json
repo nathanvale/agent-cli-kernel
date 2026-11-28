@@ -1,0 +1,7 @@
+{
+  "id": "1c6e1d63-rooted-write-temp-cleanup-write-sync",
+  "patch": "tests/planted-faults/patches/1c6e1d63-rooted-write-temp-cleanup-write-sync.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile removes the temporary file when (writeAll|sync) fails$",
+  "source": "1c6e1d63 fix(rooted-file): recheck parent, temp, and target before write and rename"
+}

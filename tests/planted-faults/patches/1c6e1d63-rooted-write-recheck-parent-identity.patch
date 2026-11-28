@@ -1,0 +1,23 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -294,19 +294,5 @@ function recheckParent(
+       "linked-folder",
+       `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+     );
+-  if (parentIdentity !== undefined) {
+-    const parentEntry = lstatOptional(parentPath);
+-    if (parentEntry === undefined) return { kind: "missing" };
+-    if (
+-      !parentEntry.isDirectory() ||
+-      parentEntry.dev !== parentIdentity.dev ||
+-      parentEntry.ino !== parentIdentity.ino
+-    )
+-      return refusal(
+-        originalPath,
+-        "outside-root",
+-        `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
+-      );
+-  }
+   return { kind: "ok" };
+ }

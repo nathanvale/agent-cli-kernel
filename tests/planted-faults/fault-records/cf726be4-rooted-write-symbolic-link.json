@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-symbolic-link",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-symbolic-link.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses every link and escape class member with its full Repair message and leaves targets unchanged$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}

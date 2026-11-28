@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-bytes-tag",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-bytes-tag.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile rejects forged Uint8Array inputs and ignores a shadowed byteLength property$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}

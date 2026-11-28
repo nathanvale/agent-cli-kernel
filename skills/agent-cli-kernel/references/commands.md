@@ -277,8 +277,9 @@ checks it.
   opening. Recurse only into real folders (`isDirectory()` and not
   `isSymbolicLink()`), refuse symbolic links, FIFOs, sockets and devices
   without opening them, and read each regular file with `readRootedFile`.
-- Rooted writes and deletes: `agent-cli-kernel` provides no rooted write or
-  rooted delete helper today.
+- Rooted writes and deletes: `writeRootedFile(root, path, bytes)` writes one
+  file inside a root, refusing what `readRootedFile` refuses; the kernel has
+  no rooted delete.
 
 ## What the kernel's lint refuses
 

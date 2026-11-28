@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-cleanup-parent-check",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-cleanup-parent-check.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses a parent folder swapped before rename and writes nothing outside the root$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}
