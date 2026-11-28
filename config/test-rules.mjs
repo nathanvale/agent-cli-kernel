@@ -191,21 +191,30 @@ function opensAbove(source, block, placed) {
   );
 }
 
-function refusalOf(source, block, placed) {
-  if (isDirectiveBlock(block, source)) return undefined;
+function namesPlatform(text) {
+  return platformForms.some((form) => form.test(text));
+}
+
+function labelRefusal(source, block, placed) {
   const lines = block.map((comment) => comment.value.trim());
   const [first = ""] = lines;
   const text = lines.join(" ");
   const platform = first.startsWith("Platform:");
+  if (commentMarker.test(first) && (!platform || namesPlatform(text)))
+    return undefined;
   if (
-    (commentMarker.test(first) &&
-      (!platform || platformForms.some((form) => form.test(text)))) ||
     decisionCitation.test(text) ||
     (safetyJustification.test(first) && opensAbove(source, block, placed))
   )
     return undefined;
   if (platform) return refusals.platform;
   return acceptedDecision.test(text) ? refusals.decision : refusals.comment;
+}
+
+function refusalOf(source, block, placed) {
+  return isDirectiveBlock(block, source)
+    ? undefined
+    : labelRefusal(source, block, placed);
 }
 
 export const testRules = {

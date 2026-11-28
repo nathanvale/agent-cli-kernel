@@ -1,9 +1,9 @@
 diff --git a/config/test-rules.mjs b/config/test-rules.mjs
 --- a/config/test-rules.mjs
 +++ b/config/test-rules.mjs
-@@ -201,7 +201,7 @@ function refusalOf(source, block, placed) {
-     (commentMarker.test(first) &&
-       (!platform || platformForms.some((form) => form.test(text)))) ||
+@@ -204,7 +204,7 @@ function labelRefusal(source, block, placed) {
+     return undefined;
+   if (
      decisionCitation.test(text) ||
 -    (safetyJustification.test(first) && opensAbove(source, block, placed))
 +    safetyJustification.test(first)
