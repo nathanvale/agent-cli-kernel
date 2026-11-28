@@ -356,7 +356,7 @@ export function writeSyntheticOperation(
     options.id ??
     `op-${createHash("sha256").update(path).digest("hex").slice(0, 32)}`;
   const directory = join(root, "operations", id);
-  mkdirSync(directory);
+  mkdirSync(directory, { mode: 0o700 });
   writeFileSync(
     join(directory, "intent"),
     framed("intent", {
@@ -528,7 +528,7 @@ export function settlingAppendFault(
   };
 }
 
-const defaultChildBound = 60_000;
+export const defaultChildBound = 60_000;
 
 export function makeWorld(
   options: {
@@ -558,7 +558,12 @@ export function makeWorld(
   ): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env))
-      if (value !== undefined && !key.startsWith("SX_")) out[key] = value;
+      if (
+        value !== undefined &&
+        !key.startsWith("SX_") &&
+        key !== "BUN_OPTIONS"
+      )
+        out[key] = value;
     const environment = {
       ...out,
       SX_ROOT: root,
@@ -734,6 +739,7 @@ export function makeWorld(
     root,
     world,
     bars,
+    env,
     start,
     run,
     ledger,

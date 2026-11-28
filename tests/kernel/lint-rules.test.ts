@@ -1447,14 +1447,34 @@ const stateFsCases = [
     [1],
   ],
   [
-    "kernel/src/addons/state/store.ts",
+    "kernel/src/addons/state/rooted-store.ts",
     'import { mkdirSync } from "node:fs"; export const a = mkdirSync;',
     [],
   ],
   [
+    "kernel/src/addons/state/store.ts",
+    'import { mkdirSync } from "node:fs"; export const a = mkdirSync;',
+    [1],
+  ],
+  [
+    "kernel/src/addons/state/store.ts",
+    'import { readFileSync } from "fs"; export const a = readFileSync;',
+    [1],
+  ],
+  [
+    "kernel/src/addons/state/store.ts",
+    'import { readFile } from "fs/promises"; export const a = readFile;',
+    [1],
+  ],
+  [
+    "kernel/src/addons/state/store.ts",
+    'import { readFile } from "node:fs/promises"; export const a = readFile;',
+    [1],
+  ],
+  [
     "kernel/src/addons/state/coordination.ts",
     'import { openSync } from "node:fs"; export const a = openSync;',
-    [],
+    [1],
   ],
   [
     "kernel/src/addons/state/install.ts",
@@ -2094,22 +2114,21 @@ for (const typed of installedSource)
   });
 
 const framingFile = "kernel/src/addons/state/framing.ts";
-const stateFiles =
-  "Files in kernel/src/addons/state outside store.ts and coordination.ts";
+const stateFiles = "Files in kernel/src/addons/state outside rooted-store.ts";
 const member = (line: number, name: string) =>
   [
     line,
-    `${stateFiles} must not use Bun.${name}: only Bun members that touch no path are allowed here. Repair: route filesystem access through store.ts (using WriteGate for writes) or coordination.ts.`,
+    `${stateFiles} must not use Bun.${name}: only Bun members that touch no path are allowed here. Repair: route filesystem access through rooted-store.ts (using WriteGate for writes).`,
   ] as const;
 const use = (line: number) =>
   [
     line,
-    `${stateFiles} may use the Bun object only as Bun.<member> with a plain member name, read from Bun, globalThis.Bun, global.Bun or self.Bun, or as a named import from "bun". An alias, destructuring, spread, computed key, whole-module load of "bun", or bare globalThis, global or self hides which member is used. Repair: write Bun.<member> in place, or route filesystem access through store.ts or coordination.ts.`,
+    `${stateFiles} may use the Bun object only as Bun.<member> with a plain member name, read from Bun, globalThis.Bun, global.Bun or self.Bun, or as a named import from "bun". An alias, destructuring, spread, computed key, whole-module load of "bun", or bare globalThis, global or self hides which member is used. Repair: write Bun.<member> in place, or route filesystem access through rooted-store.ts.`,
   ] as const;
 const filesystemImport = (line: number, specifier: string) =>
   [
     line,
-    `${stateFiles} must not import filesystem module "${specifier}". Repair: route filesystem access through store.ts (using WriteGate for writes) or coordination.ts.`,
+    `${stateFiles} must not import filesystem module "${specifier}". Repair: route filesystem access through rooted-store.ts (using WriteGate for writes).`,
   ] as const;
 const aliasChain = Array.from(
   { length: 10 },
@@ -2261,14 +2280,19 @@ const stateBunFileReachCases = [
     [],
   ],
   [
-    "kernel/src/addons/state/store.ts",
+    "kernel/src/addons/state/rooted-store.ts",
     "export const a = (p: string) => Bun.write(p, Bun.file(p));",
     [],
   ],
   [
+    "kernel/src/addons/state/store.ts",
+    "export const a = (p: string) => Bun.file(p);",
+    [member(1, "file")],
+  ],
+  [
     "kernel/src/addons/state/coordination.ts",
-    "const { file } = Bun; export const a = (p: string) => file(p);",
-    [],
+    "export const a = (p: string) => Bun.file(p);",
+    [member(1, "file")],
   ],
   [
     framingFile,
