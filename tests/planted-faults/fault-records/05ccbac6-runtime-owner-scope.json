@@ -1,0 +1,7 @@
+{
+  "id": "05ccbac6-runtime-owner-scope",
+  "patch": "tests/planted-faults/patches/05ccbac6-runtime-owner-scope.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "no-stdin-read refuses each spelling of a stdin read in",
+  "source": "05ccbac6 fix(lint): resolve runtime owner scope in runtimeMemberRule"
+}

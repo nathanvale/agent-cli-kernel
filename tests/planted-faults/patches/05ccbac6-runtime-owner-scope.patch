@@ -1,0 +1,21 @@
+diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
+--- a/kernel/config/kernel/eslint-rules.mjs
++++ b/kernel/config/kernel/eslint-rules.mjs
+@@ -313,17 +313,7 @@ function isAmbient(def) {
+ function isRuntimeOwner(context, owner) {
+   if (owner?.type !== "Identifier" || !streamOwners.has(owner.name))
+     return false;
+-  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+-  return (
+-    !variable ||
+-    variable.defs.every(
+-      (def) =>
+-        isAmbient(def) ||
+-        (def.type === "ImportBinding" &&
+-          runtimeMemberModules.has(def.parent?.source?.value)),
+-    )
+-  );
++  return true;
+ }
+ 
+ function runtimeMemberRule(members, messageId, message) {
