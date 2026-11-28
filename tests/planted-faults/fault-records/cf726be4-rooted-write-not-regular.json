@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-not-regular",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-not-regular.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses directories and FIFOs as not-regular without blocking$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}

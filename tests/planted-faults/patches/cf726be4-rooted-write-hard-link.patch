@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -429,12 +429,6 @@ function checkExistingTarget(
+       "not-regular",
+       `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+     );
+-  if (entry.nlink !== 1)
+-    return refusal(
+-      originalPath,
+-      "hard-link",
+-      `${originalPath} is a hard link (link count ${String(entry.nlink)}). Repair: replace it with a copy, or remove the other link.`,
+-    );
+   return undefined;
+ }
+ 

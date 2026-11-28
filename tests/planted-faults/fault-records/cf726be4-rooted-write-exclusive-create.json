@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-exclusive-create",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-exclusive-create.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile creates the sibling temporary file exclusively and leaves an existing collision untouched$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}
