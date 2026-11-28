@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -73,11 +73,7 @@ function readRefusal(checked: object): {
+ }
+ 
+ function readEnvelopeExitCode(envelope: object): number {
+-  const result = ownField(envelope, "result");
+-  if (typeof result !== "object" || result === null)
+-    throw new TypeError(
+-      "envelope.result must be an object with an integer exitCode.",
+-    );
++  const result: object = Reflect.get(envelope, "result");
+   const envelopeExitCode = ownField(result, "exitCode");
+   if (
+     typeof envelopeExitCode !== "number" ||
