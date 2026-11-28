@@ -116,7 +116,7 @@ index 94692028..4665bfe2 100644
          };
          const patternUse = (properties, name) => {
            for (const property of properties) {
-@@ -611,38 +577,22 @@ export default {
+@@ -668,32 +634,22 @@ export default {
              if (
                property.type === "RestElement" ||
                key === undefined ||
@@ -137,12 +137,6 @@ index 94692028..4665bfe2 100644
 -          if (call?.type === "CallExpression" && call.callee === callee)
 -            load(call, call.arguments[0]);
 -          else if (!typeUse(call)) report(callee, "require");
--        };
--        const isAmbient = (def) => {
--          if (def.type === "Type" || def.type === "TypeParameter") return true;
--          for (let node = def.node; node; node = node.parent)
--            if (node.declare || typeOnly(node)) return true;
--          return false;
 -        };
 -        const judge = (identifier, name, ambient) => {
 +          ["TSTypeQuery", "TSQualifiedName"].includes(parent.type) ||

@@ -299,6 +299,32 @@ function isAllowedRuntimeMember(owner, key, route) {
   );
 }
 
+function typeOnly(node) {
+  return node.importKind === "type" || node.exportKind === "type";
+}
+
+function isAmbient(def) {
+  if (def.type === "Type" || def.type === "TypeParameter") return true;
+  for (let node = def.node; node; node = node.parent)
+    if (node.declare || typeOnly(node)) return true;
+  return false;
+}
+
+function isRuntimeOwner(context, owner) {
+  if (owner?.type !== "Identifier" || !streamOwners.has(owner.name))
+    return false;
+  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+  return (
+    !variable ||
+    variable.defs.every(
+      (def) =>
+        isAmbient(def) ||
+        (def.type === "ImportBinding" &&
+          runtimeMemberModules.has(def.parent?.source?.value)),
+    )
+  );
+}
+
 function runtimeMemberRule(members, messageId, message) {
   return {
     meta: {
@@ -309,7 +335,7 @@ function runtimeMemberRule(members, messageId, message) {
     create(context) {
       const report = (node) => context.report({ node, messageId });
       const owned = (owner, key) =>
-        streamOwners.has(owner?.name) && members.has(key);
+        isRuntimeOwner(context, owner) && members.has(key);
       return {
         ImportSpecifier(node) {
           if (node.importKind === "type" || node.parent.importKind === "type")
@@ -573,8 +599,6 @@ export default {
             ? runtimeModules.get(name.replace(/^node:/, ""))
             : undefined;
         };
-        const typeOnly = (node) =>
-          node.importKind === "type" || node.exportKind === "type";
         const specifierAdmitted = (specifier, owner, route) => {
           const key = specifierKey(specifier);
           return (
@@ -664,12 +688,6 @@ export default {
           if (call?.type === "CallExpression" && call.callee === callee)
             load(call, call.arguments[0]);
           else if (!typeUse(call)) report(callee, "require");
-        };
-        const isAmbient = (def) => {
-          if (def.type === "Type" || def.type === "TypeParameter") return true;
-          for (let node = def.node; node; node = node.parent)
-            if (node.declare || typeOnly(node)) return true;
-          return false;
         };
         const judge = (identifier, name, ambient) => {
           const { parent } = identifier;

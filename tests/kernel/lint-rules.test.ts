@@ -1823,6 +1823,26 @@ const stdinSpellings = [
   ['export { stdin } from "bun";', program],
   ['export const read = (key: "stdin") => process[key];', output],
   ["export const read = () => globalThis.process.stdin;", output],
+  [
+    "declare const process: { stdin: string }; export const read = process.stdin;",
+    stdinRead,
+  ],
+  [
+    "declare const Bun: { stdin: string }; export const read = Bun.stdin;",
+    stdinRead,
+  ],
+  [
+    'import process from "node:process"; export const read = process.stdin;',
+    [output, stdinRead],
+  ],
+  [
+    'import process from "process"; export const read = process.stdin;',
+    [output, stdinRead],
+  ],
+  [
+    'import Bun from "bun"; export const read = Bun.stdin;',
+    [program, stdinRead],
+  ],
 ] as const;
 const honestStdin = [
   'import type { stdin } from "bun"; export type Input = typeof stdin;',
@@ -1830,6 +1850,13 @@ const honestStdin = [
   'import type { stdin } from "process"; export type Input = typeof stdin;',
   "export const terminal = (host: { stdin: { isTTY: boolean } }) => host.stdin.isTTY;",
   'const { stdin } = { stdin: "ignore" }; export const mode = stdin;',
+  'import process from "./local"; export const imported = process.stdin;',
+  "export const shadowedProcessParam = (process: { stdin: string }) => process.stdin;",
+  "export const shadowedBunParam = (Bun: { stdin: string }) => Bun.stdin;",
+  "export const shadowedProcessDestructure = (process: { stdin: string }) => { const { stdin } = process; return stdin; };",
+  "export const shadowedBunDestructure = (Bun: { stdin: string }) => { const { stdin } = Bun; return stdin; };",
+  'export const shadowedProcessLocal = () => { const process = { stdin: "a" }; return process.stdin; };',
+  'export const shadowedBunLocal = () => { const Bun = { stdin: "a" }; return Bun.stdin; };',
 ];
 const honestRuntime = [
   'import type { Subprocess } from "bun"; export type Child = Subprocess;',
@@ -1875,6 +1902,10 @@ const honestRuntime = [
   'import type { createRequire } from "module"; export type Loader = typeof createRequire;',
   'import type * as mod from "node:module"; export type Mod = typeof mod;',
   "export const shadowed = (process: { env: string }) => process;",
+  "export const shadowedProcessStdout = (process: { stdout: string }) => process.stdout;",
+  "export const shadowedBunStdout = (Bun: { stdout: string }) => Bun.stdout;",
+  "export const shadowedProcessStdoutDestructure = (process: { stdout: string }) => { const { stdout } = process; return stdout; };",
+  'export const shadowedProcessStdoutLocal = () => { const process = { stdout: "a" }; return process.stdout; };',
 ];
 
 async function runtimeHits(filePath: string, code: string) {
@@ -1915,7 +1946,12 @@ for (const filePath of [
       const found = [];
       for (const [code] of stdinSpellings)
         found.push([code, await runtimeHits(filePath, code)]);
-      expect(found).toEqual(stdinSpellings.map(([code, hit]) => [code, [hit]]));
+      expect(found).toEqual(
+        stdinSpellings.map(([code, hit]) => [
+          code,
+          typeof hit === "string" ? [hit] : [...hit],
+        ]),
+      );
       for (const code of honestStdin)
         expect(await runtimeHits(filePath, code)).toEqual([]);
     },

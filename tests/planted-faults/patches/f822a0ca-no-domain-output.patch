@@ -1,11 +1,11 @@
 diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
 --- a/kernel/config/kernel/eslint-rules.mjs
 +++ b/kernel/config/kernel/eslint-rules.mjs
-@@ -309,28 +309,18 @@ function runtimeMemberRule(members, messageId, message) {
+@@ -335,32 +335,22 @@ function runtimeMemberRule(members, messageId, message) {
      create(context) {
        const report = (node) => context.report({ node, messageId });
        const owned = (owner, key) =>
--        streamOwners.has(owner?.name) && members.has(key);
+-        isRuntimeOwner(context, owner) && members.has(key);
 +        owner?.name === "process" && members.has(key);
        return {
          ImportSpecifier(node) {
