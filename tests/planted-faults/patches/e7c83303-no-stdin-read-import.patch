@@ -1,0 +1,20 @@
+diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
+--- a/kernel/config/kernel/eslint-rules.mjs
++++ b/kernel/config/kernel/eslint-rules.mjs
+@@ -311,16 +311,6 @@ function runtimeMemberRule(members, messageId, message) {
+       const owned = (owner, key) =>
+         streamOwners.has(owner?.name) && members.has(key);
+       return {
+-        ImportSpecifier(node) {
+-          if (node.importKind === "type" || node.parent.importKind === "type")
+-            return;
+-          const source = node.parent.source.value;
+-          if (
+-            runtimeMemberModules.has(source) &&
+-            members.has(node.imported.name ?? node.imported.value)
+-          )
+-            report(node);
+-        },
+         MemberExpression(node) {
+           if (owned(node.object, staticKey(node.property, node.computed)))
+             report(node);

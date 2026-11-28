@@ -97,7 +97,10 @@ the kernel. They are plugin rules, so a host block that sets its own
   by name or by a fixed key (string or template literal), destructured, or
   imported by value from `node:process`, `process` or `"bun"`. A type-only
   import passes. The kernel's own `process-host.ts` keeps its terminal
-  check through the `kernelOnly` per-file override.
+  check through the `kernelOnly` per-file override. Faults
+  `e7c83303-no-stdin-read-config`, `e7c83303-no-stdin-read-import`,
+  `e7c83303-no-stdin-read-member`, `e7c83303-no-stdin-read-pattern` and
+  `e7c83303-no-stdin-read-export` drop each guard in turn.
 - Lint `repository/no-process-reach` works from an allowlist,
   `allowedRuntimeMembers` in `kernel/config/kernel/eslint-rules.mjs`:
   - A member that source reads or destructures from `Bun` or `process`

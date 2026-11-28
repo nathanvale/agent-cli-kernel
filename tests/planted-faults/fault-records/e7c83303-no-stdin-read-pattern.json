@@ -1,0 +1,7 @@
+{
+  "id": "e7c83303-no-stdin-read-pattern",
+  "patch": "tests/planted-faults/patches/e7c83303-no-stdin-read-pattern.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "no-stdin-read refuses each spelling of a stdin read in",
+  "source": "e7c83303 fix(lint): refuse stdin reads outside kernel process host with no-stdin-read"
+}

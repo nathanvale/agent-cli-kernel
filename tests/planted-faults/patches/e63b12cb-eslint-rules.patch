@@ -14,8 +14,8 @@ index 94692028..4665bfe2 100644
      ),
    ),
    process: new Set(
--    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title stdin features isBun revision".split(
-+    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage on once off addListener removeListener removeAllListeners listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title stdin features isBun revision".split(
+-    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title features isBun revision".split(
++    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage on once off addListener removeListener removeAllListeners listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title features isBun revision".split(
        " ",
      ),
    ),
@@ -42,8 +42,8 @@ index 94692028..4665bfe2 100644
    if (route === "export") return false;
    if (owner === "console") return route === "member";
    return (
--    (streamOwners.has(owner) && streams.has(key)) ||
-+    streams.has(key) ||
+-    (streamOwners.has(owner) && dedicatedStreamMembers.has(key)) ||
++    dedicatedStreamMembers.has(key) ||
      (route !== "import" && owner === "Bun" && bunStartMembers.has(key))
    );
  }
