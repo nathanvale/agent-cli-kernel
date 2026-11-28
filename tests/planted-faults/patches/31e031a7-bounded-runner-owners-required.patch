@@ -1,0 +1,11 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -377,7 +377,6 @@ export const testRules = {
+                 },
+               },
+             },
+-            required: ["owners"],
+             additionalProperties: false,
+           },
+         ],

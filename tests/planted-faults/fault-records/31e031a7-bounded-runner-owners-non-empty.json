@@ -1,0 +1,7 @@
+{
+  "id": "31e031a7-bounded-runner-owners-non-empty",
+  "patch": "tests/planted-faults/patches/31e031a7-bounded-runner-owners-non-empty.patch",
+  "testFile": "tests/template/lint/lint-bounded-runner-owners.test.ts",
+  "title": "^tests-use-bounded-runner refuses malformed owners option: empty owners array$",
+  "source": "31e031a7 fix(lint): validate and normalize tests-use-bounded-runner owners option"
+}

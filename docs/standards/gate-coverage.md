@@ -67,9 +67,10 @@ gates and their witnesses.
 - Lint `repository/tests-use-bounded-runner` refuses `Bun.spawn`,
   `Bun.spawnSync`, and `node:child_process` (`spawn`, `spawnSync`, `exec`,
   `execSync`, `execFile`, `execFileSync`, `fork`) in `tests/`, outside the
-  three bounded runner owners: `tests/support/process.ts`,
-  `tests/kernel/kernel-repair/swarm-process.ts` and
-  `tests/kernel/lifecycle/harness.ts`.
+  owner paths supplied by its required `owners` option (`eslint.config.mjs`
+  passes `/tests/support/process.ts` and `config/kernel-repository-lint.mjs`
+  passes `/tests/kernel/kernel-repair/swarm-process.ts` and
+  `/tests/kernel/lifecycle/harness.ts`).
 - It traces each callee through named, renamed, default and namespace imports,
   `require()`, `import()`, destructuring, aliases, computed string keys and
   type wrappers.
@@ -224,13 +225,13 @@ file extensions in those directories.
   Consecutive line comments are one block. The kernel's lint rule
   covers `kernel/` and `tests/kernel/`.
 - A block stays only when it is one of these:
-  - `Platform:` on its first line: behaviour of a runtime, operating system
-    or tool this repository cannot change, such as an errno meaning or a Bun
-    limit.
+  - `Platform:` on its first line, naming a platform, tool or mechanism (such
+    as Bun, git, macOS, Linux, POSIX, TypeScript, an errno/signal or a
+    JavaScript built-in) that this repository cannot change.
   - `Interface:` on its first line: a public contract the types cannot
     state.
-  - The phrase "accepted decision" or "accepted decisions" anywhere in
-    the block.
+  - An `accepted decision` or `accepted decisions` citation naming an id,
+    ruling date or question number right after the words.
   - A directive in its exact tool syntax, single-line across every ECMAScript
     line terminator (`LF`, `CR`, `U+2028`, `U+2029`) and with every comment in
     the block judged on its own (never admitting following prose lines):
@@ -257,6 +258,11 @@ file extensions in those directories.
 - Fault `bbfce9a-test-rules` admits a `SAFETY:` block anywhere in
   `config/test-rules.mjs`; the lint test that refuses one above a statement
   with no cast kills it.
+- Fault `dc2d34fd-no-comments-platform-name` drops the platform-name check in
+  `config/test-rules.mjs`; the `Platform:` refusal test kills it.
+- Fault `dc2d34fd-no-comments-decision-citation` admits uncited `accepted
+  decision` comments in `config/test-rules.mjs`; the `accepted decision`
+  refusal test kills it.
 - In review, verify what a `Platform:` or `Interface:` comment claims and
   whether it names something outside this repository.
 - In review, verify each accepted decision citation. Require a Command

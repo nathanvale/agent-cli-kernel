@@ -177,7 +177,72 @@ export const commentCases = [
   ],
   [
     templateSourceFile,
+    "// Platform: Avoid collisions even when the parser normalizes escaped literal text.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: Resolved, so fileSeparation judges real directories.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: the lint-view parser overflows its stack\n// on deep nesting.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
+    "// This follows an accepted decision.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
+    "// The station (accepted decisions of 17:06 and 17:24, form H)\n// declares the ruled words.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
+    "// Accepted decision (Nathan, in chat): keep the loop.\nexport const a = 1;",
+    [1],
+  ],
+  [
+    templateSourceFile,
     "// Platform: Bun drains spawn pipes.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: EPERM is another user's live process; only ESRCH\n// proves it is gone.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: <sys/file.h> LOCK_EX LOCK_NB\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: A Map keeps names such as __proto__ as data.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: Every object type resolves the Object.prototype members.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: existsSync follows a symlink; lstatSync reads the link.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: a write follows a symbolic link at the path.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Platform: Both compilers skip type checking when a file fails to parse.\nexport const a = 1;",
     [],
   ],
   [
@@ -188,6 +253,21 @@ export const commentCases = [
   [
     "tests/template/doctor/doctor.test.ts",
     "// The accepted\n// decision N4a keeps the line on stdout.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Accepted decision (Nathan, 19 November 2026, 12:08 AEDT): at most\n// 64 moves per hold.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// Accepted decision (Command Contract 3 question 4): the summary is\n// any proof the add-on issued.\nexport const a = 1;",
+    [],
+  ],
+  [
+    templateSourceFile,
+    "// O_CLOEXEC is set here (accepted decision BN-03).\nexport const a = 1;",
     [],
   ],
   [
@@ -225,4 +305,22 @@ export const commentCases = [
     'export const text = "// not a comment";\nexport const tpl = `/* nor this */`;',
     [],
   ],
+] as const;
+
+export const commentRefusalCases = [
+  {
+    name: "Platform: comment naming no platform or tool",
+    code: "// Platform: Avoid collisions when the parser normalizes text.\nexport const a = 1;",
+    problem:
+      "This Platform: comment names no platform or tool to check it against.",
+    repair:
+      "Repair: name the platform or tool the fact belongs to (for example Bun, git, macOS, Linux, POSIX, TypeScript or a JavaScript built-in such as Map); if the fact is about this repository's own code, ",
+  },
+  {
+    name: "accepted decision comment citing no id or ruling date",
+    code: "// This follows an accepted decision.\nexport const a = 1;",
+    problem: "This comment names an accepted decision but cites none.",
+    repair:
+      "Repair: cite the decision by its id or ruling date right after the words (accepted decision N4a, or Accepted decision (Nathan, 19 November 2026, 12:08 AEDT), or Accepted decision (Command Contract 3 question 4)); if no ruling exists, ",
+  },
 ] as const;
