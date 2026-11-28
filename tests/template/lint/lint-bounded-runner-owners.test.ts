@@ -47,36 +47,84 @@ test("tests-use-bounded-runner normalizes dot-slash and backslash owner paths", 
   }
 });
 
-const invalidBoundedRunnerConfigs: readonly [string, Linter.RuleEntry][] = [
-  ["missing option", "error"],
-  ["empty option tuple", ["error"]],
-  ["empty object", ["error", {}]],
-  ["non-array owners", ["error", { owners: "tests/support/test-folder.ts" }]],
-  ["null option", ["error", null]],
-  ["null owners", ["error", { owners: null }]],
-  ["non-string owner item", ["error", { owners: [123] }]],
-  ["empty string owner", ["error", { owners: [""] }]],
-  ["blank owner", ["error", { owners: ["   "] }]],
-  ["root owner", ["error", { owners: ["/"] }]],
+const invalidBoundedRunnerConfigs: readonly [
+  string,
+  Linter.RuleEntry,
+  string,
+][] = [
+  [
+    "missing option",
+    "error",
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue [] should NOT have fewer than 1 items.\n',
+  ],
+  [
+    "empty option tuple",
+    ["error"],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue [] should NOT have fewer than 1 items.\n',
+  ],
+  [
+    "extra option object",
+    ["error", { owners: ["/tests/support/test-folder.ts"] }, {}],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue [{"owners":["/tests/support/test-folder.ts"]},{}] should NOT have more than 1 items.\n',
+  ],
+  [
+    "empty object",
+    ["error", {}],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue {} should have required property \'owners\'.\n',
+  ],
+  [
+    "non-array owners",
+    ["error", { owners: "tests/support/test-folder.ts" }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue "tests/support/test-folder.ts" should be array.\n',
+  ],
+  [
+    "null option",
+    ["error", null],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue null should be object.\n',
+  ],
+  [
+    "null owners",
+    ["error", { owners: null }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue null should be array.\n',
+  ],
+  [
+    "non-string owner item",
+    ["error", { owners: [123] }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue 123 should be string.\n',
+  ],
+  [
+    "empty string owner",
+    ["error", { owners: [""] }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue "" should NOT be shorter than 1 characters.\n',
+  ],
+  [
+    "blank owner",
+    ["error", { owners: ["   "] }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue "   " should match pattern "[^\\s./\\\\]".\n',
+  ],
+  [
+    "root owner",
+    ["error", { owners: ["/"] }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue "/" should match pattern "[^\\s./\\\\]".\n',
+  ],
   [
     "extra key",
     ["error", { owners: ["/tests/support/test-folder.ts"], extra: true }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue {"owners":["/tests/support/test-folder.ts"],"extra":true} should NOT have additional properties.\n\t\tUnexpected property "extra". Expected properties: "owners".\n',
   ],
-  ["empty owners array", ["error", { owners: [] }]],
+  [
+    "empty owners array",
+    ["error", { owners: [] }],
+    'Key "rules": Key "repository/tests-use-bounded-runner":\n\tValue [] should NOT have fewer than 1 items.\n',
+  ],
 ];
 
-for (const [label, ruleConfig] of invalidBoundedRunnerConfigs)
-  test(`tests-use-bounded-runner refuses malformed owners option: ${label}`, async () => {
+for (const [label, ruleConfig, expectedMessage] of invalidBoundedRunnerConfigs)
+  test(`tests-use-bounded-runner refuses malformed owners option: ${label}`, () => {
     const configured = boundedRunnerLinter(templateRuleSet, ruleConfig);
-    const error = await configured
-      .lintText("export const value = 1;", {
+    return expect(
+      configured.lintText("export const value = 1;", {
         filePath: "tests/support/test-folder.ts",
-      })
-      .then(
-        () => undefined,
-        (caught: unknown) => caught,
-      );
-    expect(error instanceof Error ? error.message : "").toContain(
-      'Key "rules": Key "repository/tests-use-bounded-runner":',
-    );
+      }),
+    ).rejects.toThrow(expectedMessage);
   });
