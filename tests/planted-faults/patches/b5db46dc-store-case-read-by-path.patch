@@ -1,13 +1,13 @@
-diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
-index 6d6a31a1..f68b8a06 100644
---- a/kernel/src/addons/state/store.ts
-+++ b/kernel/src/addons/state/store.ts
-@@ -548,7 +548,7 @@ export type ReadResult =
- 
- function readOptional(path: string): Uint8Array | undefined {
-   try {
--    return readJournalFile(path);
-+    return readFileSync(path);
-   } catch (error) {
-     if (Reflect.get(Object(error), "code") === "ENOENT") return undefined;
-     throw error;
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..c28015d5 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -566,7 +566,7 @@ function createStoreInstance(
+       if (verified.kind !== "ok") return verified;
+       return {
+         kind: "read",
+-        bytes: new Uint8Array(readFileSync(fd)),
++        bytes: new Uint8Array(readFileSync(target.realTarget)),
+         facts: verified.facts,
+       };
+     } finally {

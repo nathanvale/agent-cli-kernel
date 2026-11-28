@@ -1,16 +1,16 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index f17b409e..0057c11e 100644
+index 3ab6b34d..689228b8 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1554,6 +1554,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1644,6 +1644,7 @@ export function install(options: StateOptions, seams: Seams) {
        }
        recording.ended = true;
        await settled(recording.records);
 +      held.releaseLease();
        const observation = finish(
+         store,
          held.events,
-         observationOf(declared, recording.confirmed, recording.started),
-@@ -1562,7 +1563,6 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1653,7 +1654,6 @@ export function install(options: StateOptions, seams: Seams) {
      } finally {
        active.delete(runId);
        held.releaseKeyLocks();

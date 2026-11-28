@@ -1,24 +1,30 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..aaebdeef 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -200,7 +200,11 @@ export function stageStoreUpgrade(
-       mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
-       if (!privateDirectory(paths.settled)) return done(false);
-       flushDirectory(paths.root);
--      writeDurable(staged, encodeRecord("format", { journal: journals.two }));
-+      writeDurable(
-+        paths.format,
-+        encodeRecord("format", { journal: journals.two }),
-+        false,
-+      );
+@@ -162,9 +162,10 @@ export function stageStoreUpgrade(
+       if (store.makeFolder(storePaths.settled).kind === "refused")
+         return done(false);
+       flushFolder(store, storePaths.root);
++      store.remove(storePaths.format);
+       writeDurable(
+         store,
+-        staged,
++        storePaths.format,
+         encodeRecord("format", { journal: journals.two }),
+       );
        return done(true);
-     });
-     return prepared ? { kind: "staged", staged } : { kind: "failed" };
-@@ -218,7 +222,6 @@ export function publishStoreUpgrade(
+@@ -184,12 +185,7 @@ export function publishStoreUpgrade(
    let replaced = false;
    try {
      gate((done) => {
--      renameSync(staged, paths.format);
+-      const moved = store.rename(staged, storePaths.format, {
+-        overwrite: true,
+-      });
+-      if (moved.kind === "refused") throw refusalError(moved);
+-      if (moved.kind !== "ok")
+-        throw new Error(`Cannot publish store upgrade: ${moved.kind}.`);
++      void staged;
        replaced = true;
-       flushDirectory(paths.root);
+       flushFolder(store, storePaths.root);
        return done(undefined);

@@ -1,15 +1,13 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..95e89d34 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -200,7 +200,10 @@ export function stageStoreUpgrade(
-       mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
-       if (!privateDirectory(paths.settled)) return done(false);
-       flushDirectory(paths.root);
--      writeDurable(staged, encodeRecord("format", { journal: journals.two }));
-+      writeDurable(
-+        staged,
+@@ -165,7 +165,7 @@ export function stageStoreUpgrade(
+       writeDurable(
+         store,
+         staged,
+-        encodeRecord("format", { journal: journals.two }),
 +        encodeRecord("format", { journal: journals.one, version: 2 }),
-+      );
+       );
        return done(true);
      });
-     return prepared ? { kind: "staged", staged } : { kind: "failed" };

@@ -1,15 +1,17 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..16073ccb 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -861,10 +861,7 @@ export function stageClosure(
- ): string {
-   const staged = join(paths.staging, `closure-${crypto.randomUUID()}`);
+@@ -903,11 +903,7 @@ export function stageClosure(
+ ): StorePath {
+   const staged = storePaths.stagedFile(`closure-${crypto.randomUUID()}`);
    return gate((done) => {
 -    writeDurable(
+-      store,
 -      staged,
 -      encodeRecord(recordKinds.closure, { ...closure, settledAt: Date.now() }),
 -    );
-+    writeDurable(staged, encodeRecord(recordKinds.closure, closure));
++    writeDurable(store, staged, encodeRecord(recordKinds.closure, closure));
      return done(staged);
    });
  }

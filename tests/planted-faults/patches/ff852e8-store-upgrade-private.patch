@@ -1,11 +1,14 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..1c09940f 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -198,7 +198,6 @@ export function stageStoreUpgrade(
+@@ -159,8 +159,7 @@ export function stageStoreUpgrade(
+     if (journal === journals.two) return { kind: "current" };
      if (journal !== journals.one) return { kind: "failed" };
      const prepared = gate((done) => {
-       mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
--      if (!privateDirectory(paths.settled)) return done(false);
-       flushDirectory(paths.root);
-       writeDurable(staged, encodeRecord("format", { journal: journals.two }));
-       return done(true);
+-      if (store.makeFolder(storePaths.settled).kind === "refused")
+-        return done(false);
++      store.makeFolder(storePaths.settled);
+       flushFolder(store, storePaths.root);
+       writeDurable(
+         store,

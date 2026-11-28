@@ -1,17 +1,18 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..5095858b 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -714,6 +714,13 @@ export function moveSettledCase(
-   }
-   return gate((done) => {
-     renameSync(paths.operation(id), paths.settledCase(id));
-+    writeSync(
-+      openSync(
-+        join(paths.settledCase(id), "events"),
-+        constants.O_WRONLY | constants.O_APPEND,
-+      ),
-+      "\n",
-+    );
+@@ -765,6 +765,13 @@ export function moveSettledCase(
+     if (moved.kind === "exists") return done("occupied");
+     if (moved.kind === "missing")
+       throw new Error(`Case ${id} vanished before move.`);
++    const extra = store.openWrite(storePaths.settledFile(id, "events"), {
++      mode: "append",
++    });
++    if (extra.kind === "opened") {
++      extra.handle.writeAll(new TextEncoder().encode("\n"));
++      extra.handle.close();
++    }
      return done("moved");
    });
  }

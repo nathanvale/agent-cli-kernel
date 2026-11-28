@@ -1,7 +1,8 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..18180476 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1789,12 +1789,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1915,12 +1915,7 @@ export function install(options: StateOptions, seams: Seams) {
          readonly superseded: readonly string[] | undefined;
        }
    > {
@@ -10,8 +11,8 @@ diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/instal
 -        ok: false,
 -        refusal: { kind: "unavailable", reason: "closure-publication" },
 -      };
--    const opened = await begin(gate, runId, intent, true).catch(
-+    const opened = await begin(unflaggedWriteGate(), runId, intent, true).catch(
+-    const opened = await begin(access, gate, runId, intent, true).catch(
++    const opened = await begin(access, unflaggedWriteGate(), runId, intent, true).catch(
        () => undefined,
      );
      if (!opened)

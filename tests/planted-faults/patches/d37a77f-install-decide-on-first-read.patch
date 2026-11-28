@@ -1,9 +1,10 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..5a433291 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -486,10 +486,7 @@ function caseRead(
+@@ -550,10 +550,7 @@ function caseRead(
    | { readonly ok: true; readonly target: Operation } {
-   const read = readCase(paths, request.operationId);
+   const read = readCase(access.store, request.operationId);
    if (typeof read === "string") return { ok: false, stop: readProblem(read) };
 -  const stop: CloseResultBody | undefined =
 -    read.revision === request.revision
@@ -13,12 +14,12 @@ diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/instal
    return stop ? { ok: false, stop } : { ok: true, target: read };
  }
  
-@@ -2002,7 +1999,8 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2470,7 +2467,8 @@ export function install(options: StateOptions, seams: Seams) {
              ? { kind: "owner-live" }
              : { kind: "unavailable", reason: "lease-unreadable" },
        };
--    return caseRead(paths, request);
-+    const read = caseRead(paths, request);
+-    return caseRead(access, request);
++    const read = caseRead(access, request);
 +    return read.ok ? { ok: true, target: found } : read;
    }
  

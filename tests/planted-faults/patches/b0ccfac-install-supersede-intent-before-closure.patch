@@ -1,32 +1,49 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 51793044..0054c308 100644
+index 3ab6b34d..5fcaa726 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1824,6 +1824,8 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1920,6 +1920,14 @@ export function install(options: StateOptions, seams: Seams) {
          ok: false,
          refusal: { kind: "unavailable", reason: "closure-publication" },
        };
-+    const closed = await publishSupersedeClosures(gate, issuer, runId, targets);
++    const closed = await publishSupersedeClosures(
++      access.store,
++      gate,
++      issuer,
++      runId,
++      targets,
++    );
 +    if (!closed.ok) return closed;
-     const opened = await begin(gate, runId, intent, true).catch(
+     const opened = await begin(access, gate, runId, intent, true).catch(
        () => undefined,
      );
-@@ -1833,18 +1835,6 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1929,29 +1937,6 @@ export function install(options: StateOptions, seams: Seams) {
          refusal: { kind: "unavailable", reason: "store-publication" },
        };
      owner.holdRunLease(opened.releaseLease);
 -    let closed: Awaited<ReturnType<typeof publishSupersedeClosures>>;
 -    try {
--      closed = await publishSupersedeClosures(gate, issuer, runId, targets);
+-      closed = await publishSupersedeClosures(
+-        access.store,
+-        gate,
+-        issuer,
+-        runId,
+-        targets,
+-      );
 -    } catch (error) {
--      settleUnusedIntent(runId, opened.events, declared);
+-      settleUnusedIntent(access.store, runId, opened.events, declared);
 -      throw error;
 -    }
 -    if (!closed.ok)
 -      return {
 -        ...closed,
--        settled: settleUnusedIntent(runId, opened.events, declared),
+-        settled: settleUnusedIntent(
+-          access.store,
+-          runId,
+-          opened.events,
+-          declared,
+-        ),
 -      };
-     moveSettledIfOpen(gate, operations, closed.ids.length > 0);
+     moveSettledIfOpen(access, gate, operations, closed.ids.length > 0);
      owner.releaseAdmission();
      return {

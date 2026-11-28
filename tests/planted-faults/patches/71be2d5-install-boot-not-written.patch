@@ -1,17 +1,19 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..9c2d6a6f 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2076,12 +2076,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2307,13 +2307,7 @@ export function install(options: StateOptions, seams: Seams) {
                new Error("The recorded effect is not active for this run."),
              );
            try {
 -            appendDelegateStart(
 -              gate,
+-              store,
 -              events,
 -              effect,
 -              seams.qualification.bootIdentity(),
 -            );
-+            appendDelegateStart(gate, events, effect, undefined);
++            appendDelegateStart(gate, store, events, effect, undefined);
            } catch (error) {
              return Promise.reject(
                error instanceof Error

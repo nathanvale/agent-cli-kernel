@@ -1,14 +1,15 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index f17b409e..79dfc7b6 100644
+index 3ab6b34d..f5d39678 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1552,12 +1552,14 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1642,13 +1642,14 @@ export function install(options: StateOptions, seams: Seams) {
        } catch {
          workFailed = true;
        }
 -      recording.ended = true;
        await settled(recording.records);
 -      const observation = finish(
+-        store,
 -        held.events,
 -        observationOf(declared, recording.confirmed, recording.started),
 +      const observed = observationOf(
@@ -16,7 +17,7 @@ index f17b409e..79dfc7b6 100644
 +        recording.confirmed,
 +        recording.started,
        );
-+      const observation = finish(held.events, observed);
++      const observation = finish(store, held.events, observed);
 +      recording.ended = observation === observed;
        return { observation, workFailed };
      } finally {

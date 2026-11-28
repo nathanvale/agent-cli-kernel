@@ -1,19 +1,20 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..626a65c3 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1272,8 +1272,14 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1347,8 +1347,14 @@ export function install(options: StateOptions, seams: Seams) {
      if (!staged.ok) return undefined;
-     let events: string;
+     let events: StorePath;
      try {
 +      gate((done) => done(undefined));
        await phase("staged");
--      events = commitOperation(gate, paths, operationId, staged.staged);
+-      events = commitOperation(gate, access.store, operationId, staged.staged);
 +      events = commitOperation(
 +        unflaggedWriteGate(),
-+        paths,
++        access.store,
 +        operationId,
 +        staged.staged,
 +      );
      } catch (error) {
        staged.releaseLease();
-       if (removeOnFailure) discardStagedOperation(staged.staged);
+       if (removeOnFailure) discardStagedOperation(access.store, staged.staged);

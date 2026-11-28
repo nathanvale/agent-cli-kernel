@@ -1,17 +1,19 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
-index a056567..55603b2 100644
+index 11555e84..4b190e25 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -593,12 +593,6 @@ export function moveSettledCase(
-   paths: Layout,
+@@ -756,11 +756,10 @@ export function moveSettledCase(
    id: string,
  ): "moved" | "occupied" {
--  try {
--    lstatSync(paths.settledCase(id));
--    return "occupied";
--  } catch (error) {
--    if (errorCode(error) !== "ENOENT") throw error;
--  }
-   renameSync(paths.operation(id), paths.settledCase(id));
-   return "moved";
- }
+   const destination = storePaths.settledCase(id);
+-  const existing = store.inspectFolder(destination);
+-  if (existing.kind === "refused") throw refusalError(existing);
+-  if (existing.kind === "directory") return "occupied";
+   return gate((done) => {
+-    const moved = store.rename(storePaths.operation(id), destination);
++    const moved = store.rename(storePaths.operation(id), destination, {
++      overwrite: true,
++    });
+     if (moved.kind === "refused") throw refusalError(moved);
+     if (moved.kind === "exists") return done("occupied");
+     if (moved.kind === "missing")
