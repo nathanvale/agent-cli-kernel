@@ -20,5 +20,4 @@ export const limits = {
   lockWaitMilliseconds: 200,
   lockRetryMilliseconds: 10,
   foreignLockStaleMilliseconds: 60_000,
-  secretFileBytes: 65_536,
 } as const;

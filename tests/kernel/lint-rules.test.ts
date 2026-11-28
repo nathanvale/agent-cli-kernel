@@ -2559,9 +2559,9 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
     "addons/approval/store.ts",
     "addons/diagnostics/custody.ts",
     "addons/diagnostics/io.ts",
-    "addons/diagnostics/run.ts",
     "kernel/process-host.ts",
     "shared/rooted-file.ts",
+    "shared/secrets.ts",
   ];
   expect(excluded.sort()).toEqual(
     [...new Set([...qualified, ...pinnedOwners])].sort(),

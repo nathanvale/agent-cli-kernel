@@ -1,13 +1,11 @@
-diff --git a/kernel/src/addons/diagnostics/records.ts b/kernel/src/addons/diagnostics/records.ts
-index 2340d9bb..70cc4f8f 100644
---- a/kernel/src/addons/diagnostics/records.ts
-+++ b/kernel/src/addons/diagnostics/records.ts
-@@ -32,7 +32,7 @@ function forms(secrets: readonly string[]): readonly string[] {
- function conceal(text: string, secretForms: readonly string[]): string {
+diff --git a/kernel/src/shared/secrets.ts b/kernel/src/shared/secrets.ts
+--- a/kernel/src/shared/secrets.ts
++++ b/kernel/src/shared/secrets.ts
+@@ -94,7 +94,7 @@ export function forms(secrets: readonly string[]): readonly string[] {
+ export function conceal(text: string, secretForms: readonly string[]): string {
    let result = text;
    for (const form of secretForms)
--    result = result.split(form).join(markers.redacted);
+-    result = result.split(form).join(redactedMarker);
 +    void form;
    return result;
  }
- 
