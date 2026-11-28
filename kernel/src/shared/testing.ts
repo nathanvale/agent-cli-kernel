@@ -47,13 +47,79 @@ function readValidator<E extends Envelope>(contract: {
   return validate;
 }
 
+function ownField(value: object, key: string): unknown {
+  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
+}
+
 function ownString(value: object, key: string): string {
-  const field: unknown = Object.hasOwn(value, key)
-    ? Reflect.get(value, key)
-    : undefined;
+  const field = ownField(value, key);
   if (typeof field !== "string")
     throw new TypeError(`run.${key} must be a string.`);
   return field;
+}
+
+function readRefusal(checked: object): {
+  readonly ok: false;
+  readonly path: string;
+  readonly reason: string;
+} {
+  const path = ownField(checked, "path");
+  const reason = ownField(checked, "reason");
+  if (typeof path !== "string" || typeof reason !== "string")
+    throw new TypeError(
+      "contract.validate refusal must include string path and reason.",
+    );
+  return { ok: false, path, reason };
+}
+
+function readEnvelopeExitCode(envelope: object): number {
+  const result = ownField(envelope, "result");
+  if (typeof result !== "object" || result === null)
+    throw new TypeError(
+      "envelope.result must be an object with an integer exitCode.",
+    );
+  const envelopeExitCode = ownField(result, "exitCode");
+  if (
+    typeof envelopeExitCode !== "number" ||
+    !Number.isInteger(envelopeExitCode)
+  )
+    throw new TypeError("envelope.result.exitCode must be an integer.");
+  return envelopeExitCode;
+}
+
+function readValidation<E extends Envelope>(
+  checked: Validation<E>,
+):
+  | {
+      readonly ok: true;
+      readonly envelope: E;
+      readonly envelopeExitCode: number;
+    }
+  | { readonly ok: false; readonly path: string; readonly reason: string } {
+  if (typeof checked !== "object" || checked === null)
+    throw new TypeError("contract.validate must return a validation object.");
+  if (!Object.hasOwn(checked, "ok"))
+    throw new TypeError("contract.validate result.ok must be a boolean.");
+  switch (checked.ok) {
+    case false:
+      return readRefusal(checked);
+    case true: {
+      const envelope = Object.hasOwn(checked, "value")
+        ? checked.value
+        : undefined;
+      if (typeof envelope !== "object" || envelope === null)
+        throw new TypeError(
+          "contract.validate result.value must be an envelope object.",
+        );
+      return {
+        ok: true,
+        envelope,
+        envelopeExitCode: readEnvelopeExitCode(envelope),
+      };
+    }
+    default:
+      throw new TypeError("contract.validate result.ok must be a boolean.");
+  }
 }
 
 function readRun(run: {
@@ -107,7 +173,7 @@ export async function readProcessResult<E extends Envelope = Envelope>(
       detail: stderr,
     };
 
-  const checked = await validate.call(contract, parsed.value);
+  const checked = readValidation(await validate.call(contract, parsed.value));
   if (!checked.ok)
     return {
       kind: "invalid",
@@ -115,13 +181,12 @@ export async function readProcessResult<E extends Envelope = Envelope>(
       detail: `${checked.path}: ${checked.reason}`,
     };
 
-  const envelope = checked.value;
-  if (envelope.result.exitCode !== exitCode)
+  if (checked.envelopeExitCode !== exitCode)
     return {
       kind: "invalid",
       reason: "exit-disagrees",
-      detail: `process exited ${exitCode}, envelope reported ${envelope.result.exitCode}`,
+      detail: `process exited ${exitCode}, envelope reported ${checked.envelopeExitCode}`,
     };
 
-  return { kind: "valid", envelope };
+  return { kind: "valid", envelope: checked.envelope };
 }

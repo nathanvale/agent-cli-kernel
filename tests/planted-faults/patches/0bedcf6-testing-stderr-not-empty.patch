@@ -1,7 +1,7 @@
 diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
 --- a/kernel/src/shared/testing.ts
 +++ b/kernel/src/shared/testing.ts
-@@ -100,13 +100,6 @@ export async function readProcessResult<E extends Envelope = Envelope>(
+@@ -163,13 +163,6 @@ export async function readProcessResult<E extends Envelope = Envelope>(
        detail: parsed.detail,
      };
  
@@ -12,6 +12,6 @@ diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
 -      detail: stderr,
 -    };
 -
-   const checked = await validate.call(contract, parsed.value);
+   const checked = readValidation(await validate.call(contract, parsed.value));
    if (!checked.ok)
      return {

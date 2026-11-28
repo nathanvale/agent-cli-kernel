@@ -2,24 +2,10 @@ import {
   command,
   commonCauses,
   contractFor,
+  emptyInput,
   runProcess,
+  unchangedEffects,
 } from "agent-cli-kernel";
-
-const emptyInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: true,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-const unchanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 const status = command({
   identity: "probe.status",
@@ -36,7 +22,7 @@ const status = command({
       {
         message: "Probe is ready.",
         data: { ready: true },
-        effects: unchanged,
+        effects: unchangedEffects,
       },
     ),
 });

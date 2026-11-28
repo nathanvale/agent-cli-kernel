@@ -1,16 +1,16 @@
 diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
 --- a/kernel/src/shared/testing.ts
 +++ b/kernel/src/shared/testing.ts
-@@ -116,12 +116,5 @@ export async function readProcessResult<E extends Envelope = Envelope>(
+@@ -178,12 +178,5 @@ export async function readProcessResult<E extends Envelope = Envelope>(
+       detail: `${checked.path}: ${checked.reason}`,
      };
  
-   const envelope = checked.value;
--  if (envelope.result.exitCode !== exitCode)
+-  if (checked.envelopeExitCode !== exitCode)
 -    return {
 -      kind: "invalid",
 -      reason: "exit-disagrees",
--      detail: `process exited ${exitCode}, envelope reported ${envelope.result.exitCode}`,
+-      detail: `process exited ${exitCode}, envelope reported ${checked.envelopeExitCode}`,
 -    };
 -
-   return { kind: "valid", envelope };
+   return { kind: "valid", envelope: checked.envelope };
  }
