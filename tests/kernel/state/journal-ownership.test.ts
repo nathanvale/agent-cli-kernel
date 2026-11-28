@@ -3,26 +3,33 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   appendSettlingEvent,
   appendStartedEvent,
   commitClosure,
   layout,
   moveSettledCase,
+  publishStoreUpgrade,
   readCase,
   readClosure,
   stageClosure,
+  stageOperation,
+  stageStoreUpgrade,
   storeProblem,
   unflaggedWriteGate,
 } from "../../../kernel/src/addons/state/store.ts";
-import type { Closure } from "../../../kernel/src/addons/state/store.ts";
+import type {
+  Closure,
+  Intent,
+} from "../../../kernel/src/addons/state/store.ts";
 import { readRootedFile } from "../../../kernel/src/shared/rooted-file.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import {
@@ -107,6 +114,22 @@ function sampleClosure(id: string): Closure {
     journalRevision: "r-test",
     qualification: "fixture:specimen",
     recoveryRunId: "run-test",
+  };
+}
+
+function sampleIntent(id: string): Intent {
+  return {
+    operationId: id,
+    commandIdentity: "specimen.apply",
+    runId: "run-test",
+    effects: ["note.write"],
+    scope: { resources: [], invariants: [], unknown: true, keys: [] },
+    revisions: {},
+    facts: null,
+    approval: null,
+    closes: null,
+    owner: { lease: "owner.lease", pid: process.pid, startedAt: Date.now() },
+    coordination: [],
   };
 }
 
@@ -959,4 +982,159 @@ supportingTest(
       }
     }),
   sequentialTimeout(2, 1),
+);
+
+supportingTest(
+  "journal ownership: committing a staged case refuses a linked operations/ folder across the staged pause through fixture.ts and index.ts",
+  async () => {
+    await within(async (world) => {
+      expectCompleted(await world.run(apply("a")));
+      const paths = layout(world.root);
+      const child = world.start(apply("b"), { SX_BARRIER: "staged" });
+      await child.reached("staged");
+      const outside = linkFolderOutside(
+        world,
+        paths.operations,
+        "operations-staged-fixture",
+      );
+      const before = readdirSync(outside).sort();
+      child.release("staged");
+      const run = await child.done;
+      expectExactRefusal(
+        run,
+        "DOMAIN_SX_UNAVAILABLE",
+        "State unavailable: store-publication.",
+      );
+      expect(readdirSync(outside).sort()).toEqual(before);
+      expect(world.noteLedger("b")).toBe(0);
+    });
+
+    await within(async (world) => {
+      expectCompleted(await world.run(apply("a"), production));
+      const paths = layout(world.root);
+      const child = world.start(apply("b"), {
+        ...production,
+        SX_BARRIER: "staged",
+      });
+      await child.reached("staged");
+      const outside = linkFolderOutside(
+        world,
+        paths.operations,
+        "operations-staged-production",
+      );
+      const before = readdirSync(outside).sort();
+      child.release("staged");
+      const run = await child.done;
+      expectExactRefusal(
+        run,
+        "DOMAIN_SX_UNAVAILABLE",
+        "State unavailable: store-publication.",
+      );
+      expect(readdirSync(outside).sort()).toEqual(before);
+      expect(world.noteLedger("b")).toBe(0);
+      expect(world.count("entry production")).toBe(2);
+    }, {});
+  },
+  sequentialTimeout(4),
+);
+
+supportingTest(
+  "journal ownership: stageOperation refuses a linked staging/ folder and writes nothing outside the journal root",
+  () =>
+    within(async (world) => {
+      expectCompleted(await world.run(apply("a")));
+      const paths = layout(world.root);
+      const gate = unflaggedWriteGate();
+      const outside = linkFolderOutside(world, paths.staging, "staging-op");
+      const id = "op-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+      expectExactError(
+        () =>
+          stageOperation(gate, paths, sampleIntent(id), () => () => {}, true),
+        "Staging folder is not a private directory.",
+      );
+      expect(existsSync(join(outside, id))).toBe(false);
+      expect(readdirSync(outside)).toEqual([]);
+    }),
+  sequentialTimeout(2),
+);
+
+supportingTest(
+  "journal ownership: stageClosure refuses a linked staging/ folder and writes nothing outside the journal root",
+  () =>
+    within(async (world) => {
+      const id = await unresolvedCase(world);
+      const paths = layout(world.root);
+      const gate = unflaggedWriteGate();
+      const outside = linkFolderOutside(
+        world,
+        paths.staging,
+        "staging-closure",
+      );
+
+      expectExactError(
+        () => stageClosure(gate, paths, sampleClosure(id)),
+        "Staging folder is not a private directory.",
+      );
+      expect(readdirSync(outside)).toEqual([]);
+    }),
+  sequentialTimeout(2),
+);
+
+supportingTest(
+  "journal ownership: stageStoreUpgrade refuses a linked staging/ folder and writes nothing outside the journal root",
+  () =>
+    within(async (world) => {
+      expectCompleted(await world.run(apply("a")));
+      const paths = layout(world.root);
+      const gate = unflaggedWriteGate();
+      writeFileSync(paths.format, formatRecord(journals.one), { mode: 0o600 });
+      const outside = linkFolderOutside(
+        world,
+        paths.staging,
+        "staging-upgrade",
+      );
+
+      expect(stageStoreUpgrade(gate, paths)).toEqual({ kind: "failed" });
+      expect(readdirSync(outside)).toEqual([]);
+    }),
+  sequentialTimeout(2),
+);
+
+supportingTest(
+  "journal ownership: publishStoreUpgrade refuses a linked staging/ folder or linked journal root and leaves format unchanged",
+  () =>
+    within(async (world) => {
+      expectCompleted(await world.run(apply("a")));
+      const paths = layout(world.root);
+      const gate = unflaggedWriteGate();
+      writeFileSync(paths.format, formatRecord(journals.one), { mode: 0o600 });
+      const staged = stageStoreUpgrade(gate, paths);
+      expect(staged.kind).toBe("staged");
+      if (staged.kind !== "staged") return;
+      const beforeFormat = readFileSync(paths.format);
+
+      const outside = linkFolderOutside(
+        world,
+        paths.staging,
+        "staging-publish",
+      );
+      expect(publishStoreUpgrade(gate, paths, staged.staged)).toBe(
+        "store-upgrade",
+      );
+      expect(readFileSync(paths.format).equals(beforeFormat)).toBe(true);
+      expect(existsSync(join(outside, basename(staged.staged)))).toBe(true);
+      rmSync(paths.staging);
+      renameSync(outside, paths.staging);
+
+      const linkRoot = join(world.base, "linked-upgrade-root");
+      symlinkSync(world.root, linkRoot);
+      const linkedPaths = layout(linkRoot);
+      const linkedStaged = join(linkedPaths.staging, basename(staged.staged));
+      expect(publishStoreUpgrade(gate, linkedPaths, linkedStaged)).toBe(
+        "store-upgrade",
+      );
+      expect(readFileSync(paths.format).equals(beforeFormat)).toBe(true);
+    }),
+  sequentialTimeout(2),
 );
