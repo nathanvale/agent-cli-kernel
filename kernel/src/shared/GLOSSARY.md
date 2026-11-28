@@ -23,7 +23,10 @@ read, `{ kind: "missing" }` when the path does not exist, or a
 Writing one file inside a folder root through an exclusive temporary file and a
 rename, refusing parent steps, links and escapes, and comparing the written
 bytes. Provided by `writeRootedFile` from `agent-cli-kernel/rooted-file`
-(returning `RootedWriteResult`).
+(returning `RootedWriteResult`). It rechecks the parent folder, temporary file
+and target after opening the temporary file and immediately before `renameSync`;
+the remaining window inside `renameSync` itself cannot be closed because Node
+exposes no `renameat`.
 
 **XDG base folder**:
 A user-scoped base folder for config, data, state, cache or runtime files,

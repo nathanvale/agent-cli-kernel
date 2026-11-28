@@ -273,7 +273,7 @@ function recheckOpened(
   parentPath: string,
   realRoot: string,
   originalPath: string,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedRefusal {
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
   const entry = lstatOptional(targetPath);
   if (entry === undefined) return { kind: "missing" };
   if (entry.isSymbolicLink())
@@ -457,28 +457,131 @@ function bytesEqual(
   return true;
 }
 
+type FileIdentity = {
+  readonly dev: number;
+  readonly ino: number;
+};
+
+type WriteTarget = {
+  readonly realRoot: string;
+  readonly parentPath: string;
+  readonly parentIdentity: FileIdentity;
+  readonly targetPath: string;
+  readonly tempPath: string;
+  readonly originalPath: string;
+};
+
+type WriteSeam = {
+  readonly beforeCreate?: (tempPath: string) => void;
+  readonly write?: (
+    fd: number,
+    bytes: Uint8Array,
+    offset: number,
+    length: number,
+  ) => number;
+  readonly sync?: (fd: number) => void;
+  readonly close?: (fd: number) => void;
+  readonly beforeRename?: (tempPath: string) => void;
+  readonly afterRename?: () => void;
+};
+
+function recheckParentIdentity(
+  parentPath: string,
+  parentIdentity: FileIdentity,
+  originalPath: string,
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+  const parentEntry = lstatOptional(parentPath);
+  if (parentEntry === undefined) return { kind: "missing" };
+  if (
+    !parentEntry.isDirectory() ||
+    parentEntry.dev !== parentIdentity.dev ||
+    parentEntry.ino !== parentIdentity.ino
+  )
+    return refusal(
+      originalPath,
+      "outside-root",
+      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
+    );
+  return { kind: "ok" };
+}
+
+function recheckWriteState(
+  tempStatus: OpenedStats,
+  target: WriteTarget,
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+  const {
+    realRoot,
+    parentPath,
+    parentIdentity,
+    targetPath,
+    tempPath,
+    originalPath,
+  } = target;
+  const rechecked = recheckOpened(
+    tempStatus,
+    tempPath,
+    parentPath,
+    realRoot,
+    originalPath,
+  );
+  if (rechecked.kind !== "ok") {
+    if (rechecked.kind === "missing") {
+      const currentParent = realpathOptional(parentPath);
+      if (currentParent !== undefined && currentParent !== parentPath)
+        return refusal(
+          originalPath,
+          "linked-folder",
+          `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+        );
+    }
+    return rechecked;
+  }
+  const parentCheck = recheckParentIdentity(
+    parentPath,
+    parentIdentity,
+    originalPath,
+  );
+  if (parentCheck.kind !== "ok") return parentCheck;
+  const tempCheck = checkExistingTarget(tempPath, realRoot, originalPath);
+  if (tempCheck !== undefined) return tempCheck;
+  const targetCheck = checkExistingTarget(targetPath, realRoot, originalPath);
+  if (targetCheck !== undefined) return targetCheck;
+  return { kind: "ok" };
+}
+
 function writeAll(
   fd: number,
   bytes: Uint8Array,
   length: number,
   originalPath: string,
+  write: (
+    fd: number,
+    bytes: Uint8Array,
+    offset: number,
+    length: number,
+  ) => number,
 ): void {
   let offset = 0;
   while (offset < length) {
-    const written = writeSync(fd, bytes, offset, length - offset);
+    const written = write(fd, bytes, offset, length - offset);
     if (written === 0)
       throw new Error(`Short write to temporary file for ${originalPath}.`);
     offset += written;
   }
 }
 
-function writeAndSyncTemporary(
-  tempPath: string,
-  originalPath: string,
-  bytes: Uint8Array,
-  length: number,
-  sync: (fd: number) => void,
-): void {
+function openCheckedTemporary(
+  target: WriteTarget,
+  close: (fd: number) => void,
+):
+  | {
+      readonly kind: "ok";
+      readonly fd: number;
+      readonly tempStatus: OpenedStats;
+    }
+  | { readonly kind: "missing" }
+  | RootedWriteRefusal {
+  const { tempPath } = target;
   const fd = openSync(
     tempPath,
     constants.O_CREAT |
@@ -487,51 +590,85 @@ function writeAndSyncTemporary(
       constants.O_NOFOLLOW,
   );
   try {
-    writeAll(fd, bytes, length, originalPath);
-    sync(fd);
+    const tempStatus = fstatSync(fd);
+    const rechecked = recheckWriteState(tempStatus, target);
+    if (rechecked.kind !== "ok") {
+      try {
+        close(fd);
+      } finally {
+        removeTemporary(tempPath);
+      }
+      return rechecked;
+    }
+    return { kind: "ok", fd, tempStatus };
   } catch (error) {
     try {
-      closeSync(fd);
+      close(fd);
+    } finally {
+      removeTemporary(tempPath);
+    }
+    throw error;
+  }
+}
+
+function writeAndSyncTemporary(
+  target: WriteTarget,
+  bytes: Uint8Array,
+  length: number,
+  seam?: WriteSeam,
+):
+  | { readonly kind: "ok"; readonly tempStatus: OpenedStats }
+  | { readonly kind: "missing" }
+  | RootedWriteRefusal {
+  const { tempPath, originalPath } = target;
+  const write = seam?.write ?? writeSync;
+  const sync = seam?.sync ?? fsyncSync;
+  const close = seam?.close ?? closeSync;
+  const opened = openCheckedTemporary(target, close);
+  if (opened.kind !== "ok") return opened;
+  try {
+    writeAll(opened.fd, bytes, length, originalPath, write);
+    sync(opened.fd);
+  } catch (error) {
+    try {
+      close(opened.fd);
     } finally {
       removeTemporary(tempPath);
     }
     throw error;
   }
   try {
-    closeSync(fd);
+    close(opened.fd);
   } catch (error) {
     removeTemporary(tempPath);
     throw error;
   }
+  return { kind: "ok", tempStatus: opened.tempStatus };
 }
 
 function writeAndRename(
-  tempPath: string,
-  targetPath: string,
-  originalPath: string,
+  target: WriteTarget,
   bytes: Uint8Array,
   length: number,
-  seam?: {
-    readonly beforeCreate?: (tempPath: string) => void;
-    readonly sync?: (fd: number) => void;
-    readonly beforeRename?: (tempPath: string) => void;
-  },
-): void {
+  seam?: WriteSeam,
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+  const { tempPath, targetPath } = target;
   seam?.beforeCreate?.(tempPath);
-  writeAndSyncTemporary(
-    tempPath,
-    originalPath,
-    bytes,
-    length,
-    seam?.sync ?? fsyncSync,
-  );
+  const prepared = writeAndSyncTemporary(target, bytes, length, seam);
+  if (prepared.kind !== "ok") return prepared;
   try {
     seam?.beforeRename?.(tempPath);
+    const rechecked = recheckWriteState(prepared.tempStatus, target);
+    if (rechecked.kind !== "ok") {
+      removeTemporary(tempPath);
+      return rechecked;
+    }
     renameSync(tempPath, targetPath);
   } catch (error) {
     removeTemporary(tempPath);
     throw error;
   }
+  return { kind: "ok" };
 }
 
 export function writeRootedFile(
@@ -540,7 +677,14 @@ export function writeRootedFile(
   bytes: Uint8Array,
   seam?: {
     readonly beforeCreate?: (tempPath: string) => void;
+    readonly write?: (
+      fd: number,
+      bytes: Uint8Array,
+      offset: number,
+      length: number,
+    ) => number;
     readonly sync?: (fd: number) => void;
+    readonly close?: (fd: number) => void;
     readonly beforeRename?: (tempPath: string) => void;
     readonly afterRename?: () => void;
   },
@@ -549,13 +693,28 @@ export function writeRootedFile(
   const resolved = resolveRootedTarget(root, path);
   if (resolved.kind !== "ok") return resolved;
   const { realRoot, parentPath, targetPath } = resolved;
+  const parentEntry = lstatOptional(parentPath);
+  if (parentEntry === undefined) return { kind: "missing" };
   const existing = checkExistingTarget(targetPath, realRoot, path);
   if (existing !== undefined) return existing;
   const tempPath = join(
     parentPath,
     `.${basename(targetPath)}.tmp-${String(process.pid)}-${crypto.randomUUID()}`,
   );
-  writeAndRename(tempPath, targetPath, path, bytes, length, seam);
+  const renamed = writeAndRename(
+    {
+      realRoot,
+      parentPath,
+      parentIdentity: { dev: parentEntry.dev, ino: parentEntry.ino },
+      targetPath,
+      tempPath,
+      originalPath: path,
+    },
+    bytes,
+    length,
+    seam,
+  );
+  if (renamed.kind !== "ok") return renamed;
   seam?.afterRename?.();
   const readBack = readRootedFile(root, path, length);
   if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))
