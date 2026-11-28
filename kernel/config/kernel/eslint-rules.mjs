@@ -218,6 +218,7 @@ const unlistedMemberMessage =
   "{{owner}}.{{member}} is not on the kernel's runtime allowlist. Repair: use a listed member, or propose adding a pure member to the allowlist in the kernel.";
 const streams = new Set(["stdout", "stderr"]);
 const stdinMembers = new Set(["stdin"]);
+const dedicatedStreamMembers = new Set([...streams, ...stdinMembers]);
 const streamOwners = new Set(["process", "Bun"]);
 const runtimeMemberModules = new Set(["node:process", "process", "bun"]);
 const runtimeGlobals = {
@@ -283,8 +284,7 @@ function specifierKey(specifier) {
 
 function isUnlistedRuntimeMember(owner, key) {
   if (!streamOwners.has(owner) || typeof key !== "string") return false;
-  if (key === "default" || streams.has(key) || stdinMembers.has(key))
-    return false;
+  if (key === "default" || dedicatedStreamMembers.has(key)) return false;
   if (owner === "Bun" && bunProgramStarts.has(key)) return false;
   return !(owner === "process" && chainableProcess.has(key));
 }
@@ -294,7 +294,7 @@ function isAllowedRuntimeMember(owner, key, route) {
   if (route === "export") return false;
   if (owner === "console") return route === "member";
   return (
-    (streamOwners.has(owner) && (streams.has(key) || stdinMembers.has(key))) ||
+    (streamOwners.has(owner) && dedicatedStreamMembers.has(key)) ||
     (route !== "import" && owner === "Bun" && bunStartMembers.has(key))
   );
 }
