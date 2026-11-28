@@ -47,12 +47,15 @@ What the gates of the test rows refuse and where, what stays with the reviewer, 
 
 - Lint `repository/tests-use-bounded-runner` refuses direct `Bun.spawn`,
   `Bun.spawnSync` and `child_process` process calls in `tests/`, outside the
-  three bounded runner owners (`tests/support/process.ts`,
+  owner paths passed through its `owners` option (`eslint.config.mjs` passes
+  `tests/support/process.ts`; `config/kernel-repository-lint.mjs` passes
   `tests/kernel/kernel-repair/swarm-process.ts` and
   `tests/kernel/lifecycle/harness.ts`). See
   [the gate's coverage](gate-coverage.md#process-lint).
 - Fault `d7109e2-bounded-runner` drops `spawn` from `bunSpawns` in
   `config/test-rules.mjs`; the `tests-use-bounded-runner` witness test kills it.
+- Fault `dc2d34fd-bounded-runner-owners-option` ignores the `owners` option in
+  `config/test-rules.mjs`; the caller-supplied owner test kills it.
 - Review only: test timeouts covering the sum of sequential child bounds,
   teardown order, and process-group `SIGKILL`.
 - Witnessed: [9086c3b], [0ab74b8].
