@@ -1,0 +1,11 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -265,7 +265,6 @@ export function kernelLint(options) {
+       plugins: { repository },
+       rules: {
+         "repository/no-domain-output": "error",
+-        "repository/no-stdin-read": "error",
+         "repository/no-process-reach": "error",
+         "repository/no-locale-compare": "error",
+         "no-restricted-syntax": [...rules["no-restricted-syntax"], ffiImport],

@@ -265,6 +265,7 @@ export function kernelLint(options) {
       plugins: { repository },
       rules: {
         "repository/no-domain-output": "error",
+        "repository/no-stdin-read": "error",
         "repository/no-process-reach": "error",
         "repository/no-locale-compare": "error",
         "no-restricted-syntax": [...rules["no-restricted-syntax"], ffiImport],
@@ -389,7 +390,10 @@ export function kernelLint(options) {
     }),
     ...kernelOnly({
       files: [`${srcDir}/kernel/process-host.ts`],
-      rules: { "repository/no-domain-output": "off" },
+      rules: {
+        "repository/no-domain-output": "off",
+        "repository/no-stdin-read": "off",
+      },
     }),
     {
       files: [source],

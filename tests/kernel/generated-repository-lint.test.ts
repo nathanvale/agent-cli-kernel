@@ -21,6 +21,7 @@ const planted = {
     'export const needed = (codes: string[]) => codes.includes("DOMAIN_DEADLINE_UNKNOWN");',
   "src/app/in.ts": 'export const has = (o: object) => "a" in o;',
   "src/app/output.ts": 'export const out = () => process.stdout.write("x");',
+  "src/app/stdin.ts": "export const read = async () => await Bun.stdin.text();",
   "src/app/locale.ts": 'export const c = "a".localeCompare("b");',
   "src/app/kernel-deep.ts":
     'export { commonCauses } from "../kernel/causes.ts";',
@@ -48,6 +49,7 @@ const plantedFindings = [
   { file: "src/app/predicate.ts", ruleId: "no-restricted-syntax" },
   { file: "src/app/script.mjs", ruleId: "repository/typescript-source" },
   { file: "src/app/spawn.ts", ruleId: "no-restricted-properties" },
+  { file: "src/app/stdin.ts", ruleId: "repository/no-stdin-read" },
   {
     file: "src/kernel/validation/planted.ts",
     ruleId: "no-restricted-syntax",

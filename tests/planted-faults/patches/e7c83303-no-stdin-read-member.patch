@@ -1,0 +1,14 @@
+diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
+--- a/kernel/config/kernel/eslint-rules.mjs
++++ b/kernel/config/kernel/eslint-rules.mjs
+@@ -321,10 +321,6 @@ function runtimeMemberRule(members, messageId, message) {
+           )
+             report(node);
+         },
+-        MemberExpression(node) {
+-          if (owned(node.object, staticKey(node.property, node.computed)))
+-            report(node);
+-        },
+         "ObjectPattern > Property"(node) {
+           const { parent } = node.parent;
+           if (

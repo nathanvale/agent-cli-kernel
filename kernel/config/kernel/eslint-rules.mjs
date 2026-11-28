@@ -212,10 +212,15 @@ const programStartMessage =
   "Contract 3 source starts programs only through the programs add-on.";
 const outputMessage =
   "Return domain data to the CLI output owner instead of accessing process streams.";
+const stdinMessage =
+  "Handlers must not read standard input; a held-open pipe hangs the command. Repair: take structured input through command options or arguments, or use the menu add-on for interactive input.";
 const unlistedMemberMessage =
   "{{owner}}.{{member}} is not on the kernel's runtime allowlist. Repair: use a listed member, or propose adding a pure member to the allowlist in the kernel.";
 const streams = new Set(["stdout", "stderr"]);
+const stdinMembers = new Set(["stdin"]);
+const dedicatedStreamMembers = new Set([...streams, ...stdinMembers]);
 const streamOwners = new Set(["process", "Bun"]);
+const runtimeMemberModules = new Set(["node:process", "process", "bun"]);
 const runtimeGlobals = {
   Bun: "program",
   process: "output",
@@ -240,12 +245,12 @@ const chainableProcess = new Set(
 );
 const allowedRuntimeMembers = {
   Bun: new Set(
-    "version version_with_sha revision main env argv which file write stdin sleep sleepSync nanoseconds hash sha SHA1 SHA224 SHA256 SHA384 SHA512 SHA512_256 MD4 MD5 CryptoHasher password deepEquals deepMatch inspect peek semver Glob Transpiler fileURLToPath pathToFileURL resolveSync stringWidth stripANSI sliceAnsi wrapAnsi escapeHTML indexOfLine concatArrayBuffers randomUUIDv5 randomUUIDv7 gzipSync gunzipSync deflateSync inflateSync zstdCompress zstdCompressSync zstdDecompress zstdDecompressSync readableStreamToArray readableStreamToBlob readableStreamToFormData readableStreamToText readableStreamToJSON readableStreamToBytes readableStreamToArrayBuffer ArrayBufferSink color Cookie CookieMap CSRF TOML YAML markdown JSON5 JSONC JSONL XML enableANSIColors isMainThread isStandaloneExecutable".split(
+    "version version_with_sha revision main env argv which file write sleep sleepSync nanoseconds hash sha SHA1 SHA224 SHA256 SHA384 SHA512 SHA512_256 MD4 MD5 CryptoHasher password deepEquals deepMatch inspect peek semver Glob Transpiler fileURLToPath pathToFileURL resolveSync stringWidth stripANSI sliceAnsi wrapAnsi escapeHTML indexOfLine concatArrayBuffers randomUUIDv5 randomUUIDv7 gzipSync gunzipSync deflateSync inflateSync zstdCompress zstdCompressSync zstdDecompress zstdDecompressSync readableStreamToArray readableStreamToBlob readableStreamToFormData readableStreamToText readableStreamToJSON readableStreamToBytes readableStreamToArrayBuffer ArrayBufferSink color Cookie CookieMap CSRF TOML YAML markdown JSON5 JSONC JSONL XML enableANSIColors isMainThread isStandaloneExecutable".split(
       " ",
     ),
   ),
   process: new Set(
-    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title stdin features isBun revision".split(
+    "env argv argv0 execArgv execPath exit exitCode pid ppid platform arch version versions release cwd uptime hrtime memoryUsage cpuUsage resourceUsage listeners listenerCount nextTick kill getuid geteuid getgid getegid getgroups umask title features isBun revision".split(
       " ",
     ),
   ),
@@ -279,7 +284,7 @@ function specifierKey(specifier) {
 
 function isUnlistedRuntimeMember(owner, key) {
   if (!streamOwners.has(owner) || typeof key !== "string") return false;
-  if (key === "default" || streams.has(key)) return false;
+  if (key === "default" || dedicatedStreamMembers.has(key)) return false;
   if (owner === "Bun" && bunProgramStarts.has(key)) return false;
   return !(owner === "process" && chainableProcess.has(key));
 }
@@ -289,9 +294,85 @@ function isAllowedRuntimeMember(owner, key, route) {
   if (route === "export") return false;
   if (owner === "console") return route === "member";
   return (
-    (streamOwners.has(owner) && streams.has(key)) ||
+    (streamOwners.has(owner) && dedicatedStreamMembers.has(key)) ||
     (route !== "import" && owner === "Bun" && bunStartMembers.has(key))
   );
+}
+
+function typeOnly(node) {
+  return node.importKind === "type" || node.exportKind === "type";
+}
+
+function isAmbient(def) {
+  if (def.type === "Type" || def.type === "TypeParameter") return true;
+  for (let node = def.node; node; node = node.parent)
+    if (node.declare || typeOnly(node)) return true;
+  return false;
+}
+
+function isRuntimeDef(def) {
+  return (
+    isAmbient(def) ||
+    (def.type === "ImportBinding" &&
+      runtimeMemberModules.has(def.parent?.source?.value))
+  );
+}
+
+function resolvedVariable(scope, identifier) {
+  for (let current = scope; current; current = current.upper) {
+    const reference = current.references.find(
+      (ref) => ref.identifier === identifier,
+    );
+    if (reference) return reference.resolved;
+  }
+  return undefined;
+}
+
+function isRuntimeOwner(context, owner) {
+  if (!streamOwners.has(owner?.name)) return false;
+  const variable = resolvedVariable(context.sourceCode.getScope(owner), owner);
+  return !variable || variable.defs.every(isRuntimeDef);
+}
+
+function runtimeMemberRule(members, messageId, message) {
+  return {
+    meta: {
+      type: "problem",
+      schema: [],
+      messages: { [messageId]: message },
+    },
+    create(context) {
+      const report = (node) => context.report({ node, messageId });
+      const owned = (owner, key) =>
+        isRuntimeOwner(context, owner) && members.has(key);
+      return {
+        ImportSpecifier(node) {
+          if (node.importKind === "type" || node.parent.importKind === "type")
+            return;
+          const source = node.parent.source.value;
+          if (
+            runtimeMemberModules.has(source) &&
+            members.has(node.imported.name ?? node.imported.value)
+          )
+            report(node);
+        },
+        MemberExpression(node) {
+          if (owned(node.object, staticKey(node.property, node.computed)))
+            report(node);
+        },
+        "ObjectPattern > Property"(node) {
+          const { parent } = node.parent;
+          if (
+            owned(
+              parent.init ?? parent.right,
+              staticKey(node.key, node.computed),
+            )
+          )
+            report(node);
+        },
+      };
+    },
+  };
 }
 
 export default {
@@ -490,44 +571,8 @@ export default {
         };
       },
     },
-    "no-domain-output": {
-      meta: {
-        type: "problem",
-        schema: [],
-        messages: { output: outputMessage },
-      },
-      create(context) {
-        const report = (node) => context.report({ node, messageId: "output" });
-        const owned = (owner, key) =>
-          streamOwners.has(owner?.name) && streams.has(key);
-        return {
-          ImportSpecifier(node) {
-            if (node.importKind === "type" || node.parent.importKind === "type")
-              return;
-            const source = node.parent.source.value;
-            if (
-              ["node:process", "process", "bun"].includes(source) &&
-              streams.has(node.imported.name ?? node.imported.value)
-            )
-              report(node);
-          },
-          MemberExpression(node) {
-            if (owned(node.object, staticKey(node.property, node.computed)))
-              report(node);
-          },
-          "ObjectPattern > Property"(node) {
-            const { parent } = node.parent;
-            if (
-              owned(
-                parent.init ?? parent.right,
-                staticKey(node.key, node.computed),
-              )
-            )
-              report(node);
-          },
-        };
-      },
-    },
+    "no-domain-output": runtimeMemberRule(streams, "output", outputMessage),
+    "no-stdin-read": runtimeMemberRule(stdinMembers, "stdin", stdinMessage),
     "no-process-reach": {
       meta: {
         type: "problem",
@@ -563,8 +608,6 @@ export default {
             ? runtimeModules.get(name.replace(/^node:/, ""))
             : undefined;
         };
-        const typeOnly = (node) =>
-          node.importKind === "type" || node.exportKind === "type";
         const specifierAdmitted = (specifier, owner, route) => {
           const key = specifierKey(specifier);
           return (
@@ -654,12 +697,6 @@ export default {
           if (call?.type === "CallExpression" && call.callee === callee)
             load(call, call.arguments[0]);
           else if (!typeUse(call)) report(callee, "require");
-        };
-        const isAmbient = (def) => {
-          if (def.type === "Type" || def.type === "TypeParameter") return true;
-          for (let node = def.node; node; node = node.parent)
-            if (node.declare || typeOnly(node)) return true;
-          return false;
         };
         const judge = (identifier, name, ambient) => {
           const { parent } = identifier;
