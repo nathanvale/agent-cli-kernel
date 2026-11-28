@@ -693,8 +693,7 @@ export function writeRootedFile(
   const resolved = resolveRootedTarget(root, path);
   if (resolved.kind !== "ok") return resolved;
   const { realRoot, parentPath, targetPath } = resolved;
-  const parentEntry = lstatOptional(parentPath);
-  if (parentEntry === undefined) return { kind: "missing" };
+  const parentEntry = lstatSync(parentPath);
   const existing = checkExistingTarget(targetPath, realRoot, path);
   if (existing !== undefined) return existing;
   const tempPath = join(

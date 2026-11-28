@@ -1,8 +1,8 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -558,7 +558,7 @@ export function writeRootedFile(
-   writeAndRename(tempPath, targetPath, path, bytes, length, seam);
+@@ -717,7 +717,7 @@ export function writeRootedFile(
+   if (renamed.kind !== "ok") return renamed;
    seam?.afterRename?.();
    const readBack = readRootedFile(root, path, length);
 -  if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))

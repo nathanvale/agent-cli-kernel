@@ -15,6 +15,7 @@ import {
   symlinkSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { join, sep } from "node:path";
 import {
@@ -833,6 +834,7 @@ describe("writeRootedFile", () => {
     mkdirSync(outsideDir, { recursive: true });
     writeFileSync(outsideFile, "secret");
 
+    let wroteOutside = false;
     const linkedResult = writeRootedFile(
       root,
       "sub/secret.txt",
@@ -842,6 +844,10 @@ describe("writeRootedFile", () => {
           rmSync(sub, { recursive: true });
           symlinkSync(outsideDir, sub);
         },
+        write: (fd, bytes, offset, length) => {
+          wroteOutside = true;
+          return writeSync(fd, bytes, offset, length);
+        },
       },
     );
     expect(linkedResult).toEqual({
@@ -850,6 +856,7 @@ describe("writeRootedFile", () => {
       reason: "linked-folder",
       message: `sub/secret.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
     });
+    expect(wroteOutside).toBe(false);
     expect(readFileSync(outsideFile, "utf8")).toBe("secret");
     expect(readdirSync(outsideDir)).toEqual(["secret.txt"]);
 

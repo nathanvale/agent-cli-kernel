@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -338,8 +338,6 @@ function resolveRootedTarget(
+     }
+   | { readonly kind: "missing" }
+   | RootedWriteRefusal {
+-  const parentStep = checkParentStep(path);
+-  if (parentStep !== undefined) return parentStep;
+   const resolved = resolveRealRoot(root);
+   if (resolved.kind !== "ok") return resolved;
+   const { resolvedRoot, realRoot } = resolved;
