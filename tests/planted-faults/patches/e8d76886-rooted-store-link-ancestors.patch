@@ -1,0 +1,18 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..40113a3f 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -628,8 +628,11 @@ function createStoreInstance(
+   }
+ 
+   function link(from: StorePath, to: StorePath): StoreLinkResult {
+-    const endpoints = resolveEndpoints(realRoot, policy, from, to);
+-    if (endpoints.kind !== "ok") return endpoints;
++    const fromTarget = validateStorePath(realRoot, from, false);
++    if (fromTarget.kind !== "ok") return fromTarget;
++    const toTarget = validateStorePath(realRoot, to, false);
++    if (toTarget.kind !== "ok") return toTarget;
++    const endpoints = { kind: "ok" as const, fromTarget, toTarget };
+     const checked = checkLinkEndpoints(
+       realRoot,
+       from,

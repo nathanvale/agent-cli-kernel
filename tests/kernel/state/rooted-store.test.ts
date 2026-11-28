@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   linkSync,
   mkdirSync,
   renameSync,
@@ -85,6 +86,14 @@ test("RootedStore and readRootedFile agree on parent-step, outside-root, symboli
     expect(folderFile.reason).toBe("linked-folder");
     expect(folderStore.message).toBe(folderFile.message);
   }
+  const writeLinked = store.openWrite("dir-link/new.lock", {
+    mode: "lock",
+    create: true,
+  });
+  expect(writeLinked.kind).toBe("refused");
+  if (writeLinked.kind === "refused")
+    expect(writeLinked.reason).toBe("linked-folder");
+  expect(existsSync(join(linkedDirOutside, "new.lock"))).toBe(false);
 
   const fifo = join(root, "pipe");
   const made = await spawnBounded(["mkfifo", fifo], {

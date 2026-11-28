@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+index dc4af9ae..5d24b1e6 100644
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -183,9 +183,9 @@ export function rootChangedRefusal(
+ }
+ 
+ export function checkParentStep(
+-  path: string,
++  _path: string,
+ ): SharedRefusal<"parent-step"> | undefined {
+-  if (path.split("/").includes("..")) return parentStepRefusal(path);
++  void parentStepRefusal;
+   return undefined;
+ }
+ 

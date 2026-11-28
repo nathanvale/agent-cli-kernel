@@ -1,0 +1,18 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..98c82cc0 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -612,8 +612,11 @@ function createStoreInstance(
+     to: StorePath,
+     options?: { readonly overwrite?: boolean },
+   ): StoreRenameResult {
+-    const endpoints = resolveEndpoints(realRoot, policy, from, to);
+-    if (endpoints.kind !== "ok") return endpoints;
++    const fromTarget = validateStorePath(realRoot, from, false);
++    if (fromTarget.kind !== "ok") return fromTarget;
++    const toTarget = validateStorePath(realRoot, to, false);
++    if (toTarget.kind !== "ok") return toTarget;
++    const endpoints = { kind: "ok" as const, fromTarget, toTarget };
+     const checked = checkRenameEndpoints(
+       realRoot,
+       from,

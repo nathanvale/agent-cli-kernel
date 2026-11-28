@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+index dc4af9ae..ece74cf8 100644
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -43,10 +43,7 @@ export function makeRefusal<Reason extends string>(
+ }
+ 
+ export function stripTrailingSlashes(path: string): string {
+-  if (path === "/") return path;
+-  let end = path.length;
+-  while (end > 1 && path.codePointAt(end - 1) === 47) end -= 1;
+-  return path.slice(0, end);
++  return path;
+ }
+ 
+ export function lstatOptional(path: string): Stats | undefined {
