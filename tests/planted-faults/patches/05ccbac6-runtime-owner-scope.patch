@@ -1,10 +1,10 @@
 diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
 --- a/kernel/config/kernel/eslint-rules.mjs
 +++ b/kernel/config/kernel/eslint-rules.mjs
-@@ -321,7 +321,6 @@ function isRuntimeDef(def) {
+@@ -331,7 +331,6 @@
  function isRuntimeOwner(context, owner) {
    if (!streamOwners.has(owner?.name)) return false;
--  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+-  const variable = resolvedVariable(context.sourceCode.getScope(owner), owner);
 -  return !variable || variable.defs.every(isRuntimeDef);
 +  return true;
  }

@@ -1582,6 +1582,22 @@ const runtimeSpellings = [
   ['export const out = () => process["stderr"].write("x");', domainOutput],
   ['export const out = (key: "stdout") => process[key];', output],
   ['export const out = () => process.stdout.write("x");', domainOutput],
+  [
+    'export const out = (stream = process.stdout) => { const process = { stdout: "a" }; return [stream, process.stdout]; };',
+    domainOutput,
+  ],
+  [
+    'export const out = ({ stdout } = process) => { const process = { stdout: "a" }; return [stdout, process.stdout]; };',
+    domainOutput,
+  ],
+  [
+    'export const out = (get = () => process.stdout) => { const process = { stdout: "a" }; return [get, process.stdout]; };',
+    domainOutput,
+  ],
+  [
+    'export class Writer { write(stream = process.stdout) { const process = { stdout: "a" }; return [stream, process.stdout]; } }',
+    domainOutput,
+  ],
   ["const printer = console; export const out = printer;", output],
   ['export const out = () => console.log("x");', consoleCall],
   ["const { log } = console; export const out = log;", output],
@@ -1843,6 +1859,26 @@ const stdinSpellings = [
     'import Bun from "bun"; export const read = Bun.stdin;',
     [program, stdinRead],
   ],
+  [
+    'export const read = (input = Bun.stdin) => { const Bun = { stdin: "a" }; return [input, Bun.stdin]; };',
+    stdinRead,
+  ],
+  [
+    'export const read = (input = process.stdin) => { const process = { stdin: "a" }; return [input, process.stdin]; };',
+    stdinRead,
+  ],
+  [
+    'export const read = ({ stdin } = process) => { const process = { stdin: "a" }; return [stdin, process.stdin]; };',
+    stdinRead,
+  ],
+  [
+    'export const read = (get = () => Bun.stdin.text()) => { const Bun = { stdin: { text: () => Promise.resolve("a") } }; return [get, Bun.stdin]; };',
+    stdinRead,
+  ],
+  [
+    'export class Reader { read(input = Bun.stdin) { const Bun = { stdin: "a" }; return [input, Bun.stdin]; } }',
+    stdinRead,
+  ],
 ] as const;
 const honestStdin = [
   'import type { stdin } from "bun"; export type Input = typeof stdin;',
@@ -1857,6 +1893,7 @@ const honestStdin = [
   "export const shadowedBunDestructure = (Bun: { stdin: string }) => { const { stdin } = Bun; return stdin; };",
   'export const shadowedProcessLocal = () => { const process = { stdin: "a" }; return process.stdin; };',
   'export const shadowedBunLocal = () => { const Bun = { stdin: "a" }; return Bun.stdin; };',
+  "export const shadowedEarlierParam = (process: { stdin: string }, input = process.stdin) => input;",
 ];
 const honestRuntime = [
   'import type { Subprocess } from "bun"; export type Child = Subprocess;',
@@ -1906,6 +1943,7 @@ const honestRuntime = [
   "export const shadowedBunStdout = (Bun: { stdout: string }) => Bun.stdout;",
   "export const shadowedProcessStdoutDestructure = (process: { stdout: string }) => { const { stdout } = process; return stdout; };",
   'export const shadowedProcessStdoutLocal = () => { const process = { stdout: "a" }; return process.stdout; };',
+  "export const shadowedEarlierParamStdout = (process: { stdout: string }, out = process.stdout) => out;",
 ];
 
 async function runtimeHits(filePath: string, code: string) {

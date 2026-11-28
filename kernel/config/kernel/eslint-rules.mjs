@@ -318,9 +318,19 @@ function isRuntimeDef(def) {
   );
 }
 
+function resolvedVariable(scope, identifier) {
+  for (let current = scope; current; current = current.upper) {
+    const reference = current.references.find(
+      (ref) => ref.identifier === identifier,
+    );
+    if (reference) return reference.resolved;
+  }
+  return undefined;
+}
+
 function isRuntimeOwner(context, owner) {
   if (!streamOwners.has(owner?.name)) return false;
-  const variable = findVariable(context.sourceCode.getScope(owner), owner.name);
+  const variable = resolvedVariable(context.sourceCode.getScope(owner), owner);
   return !variable || variable.defs.every(isRuntimeDef);
 }
 
