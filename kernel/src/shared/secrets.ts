@@ -70,6 +70,7 @@ export function secretValues(input: {
   readonly argv?: readonly string[];
   readonly secrets?: SecretSources;
 }): string[] | undefined {
+  const { environment } = input;
   const argv = input.argv ?? [];
   const sources = input.secrets ?? {};
   const files = optionValues(argv, sources.fileOptions ?? []).map(fileSecret);
@@ -78,8 +79,8 @@ export function secretValues(input: {
     ...optionValues(argv, sources.options ?? []),
     ...files.flatMap((contents) => contents ?? []),
     ...(sources.environment ?? []).flatMap((name) => {
-      if (!Object.hasOwn(input.environment, name)) return [];
-      const value = input.environment[name];
+      if (!Object.hasOwn(environment, name)) return [];
+      const value = environment[name];
       return typeof value === "string" ? [value] : [];
     }),
   ].filter((value) => value.length > 0);

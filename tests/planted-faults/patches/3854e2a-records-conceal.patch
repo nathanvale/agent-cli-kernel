@@ -1,7 +1,7 @@
 diff --git a/kernel/src/shared/secrets.ts b/kernel/src/shared/secrets.ts
 --- a/kernel/src/shared/secrets.ts
 +++ b/kernel/src/shared/secrets.ts
-@@ -94,7 +94,7 @@ export function forms(secrets: readonly string[]): readonly string[] {
+@@ -94,6 +94,6 @@ export function forms(secrets: readonly string[]): readonly string[] {
  export function conceal(text: string, secretForms: readonly string[]): string {
    let result = text;
    for (const form of secretForms)
