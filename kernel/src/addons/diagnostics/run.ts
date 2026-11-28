@@ -1,4 +1,3 @@
-import { constants, fstatSync, openSync, readSync } from "node:fs";
 import type { LogRecord } from "@logtape/logtape";
 import type {
   AttachedAddon,
@@ -9,13 +8,9 @@ import type {
   RunAddon,
   RunControl,
 } from "../../kernel/index.ts";
-import {
-  allocate,
-  closeIfPossible,
-  confirmClosed,
-  locate,
-  prepare,
-} from "./custody.ts";
+import { secretValues } from "../../shared/secrets.ts";
+import type { SecretSources } from "../../shared/secrets.ts";
+import { allocate, confirmClosed, locate, prepare } from "./custody.ts";
 import type { Opened } from "./custody.ts";
 import type { DiagnosticsIo } from "./io.ts";
 import { limits } from "./limits.ts";
@@ -29,14 +24,6 @@ type Trusted = Extract<
   { readonly status: "unavailable" }
 >["trusted"];
 
-// Interface: Which invocation inputs are secret (DIAG-12). Option names take the next
-// token or `--name=value`; file options name a file whose contents are
-// secret; environment names are variables whose values are secret.
-export type SecretSources = {
-  readonly options?: readonly string[];
-  readonly fileOptions?: readonly string[];
-  readonly environment?: readonly string[];
-};
 export type DiagnosticsOptions = {
   readonly cli: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
@@ -67,65 +54,6 @@ const listedLevels: Readonly<Record<DiagnosticsLevel, true>> = {
   error: true,
   fatal: true,
 };
-
-function optionValues(
-  argv: readonly string[],
-  names: readonly string[],
-): string[] {
-  const values: string[] = [];
-  argv.forEach((token, index) => {
-    for (const name of names) {
-      const next = argv[index + 1];
-      if (token === name && next !== undefined) values.push(next);
-      else if (token.startsWith(`${name}=`))
-        values.push(token.slice(name.length + 1));
-    }
-  });
-  return values;
-}
-
-function fileSecret(path: string): string[] | undefined {
-  let descriptor: number | undefined;
-  try {
-    descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-    const info = fstatSync(descriptor);
-    if (!info.isFile() || info.size > limits.secretFileBytes) return undefined;
-    const buffer = new Uint8Array(info.size);
-    let filled = 0;
-    while (filled < info.size) {
-      const read = readSync(
-        descriptor,
-        buffer,
-        filled,
-        info.size - filled,
-        filled,
-      );
-      if (read <= 0) return undefined;
-      filled += read;
-    }
-    const text = new TextDecoder().decode(buffer);
-    return [text, text.trim()];
-  } catch {
-    return undefined;
-  } finally {
-    if (descriptor !== undefined) closeIfPossible(descriptor);
-  }
-}
-
-function secretValues(options: DiagnosticsOptions): string[] | undefined {
-  const argv = options.argv ?? [];
-  const sources = options.secrets ?? {};
-  const files = optionValues(argv, sources.fileOptions ?? []).map(fileSecret);
-  if (files.some((contents) => contents === undefined)) return undefined;
-  return [
-    ...optionValues(argv, sources.options ?? []),
-    ...files.flatMap((contents) => contents ?? []),
-    ...(sources.environment ?? []).flatMap((name) => {
-      const value = options.environment[name];
-      return value === undefined ? [] : [value];
-    }),
-  ].filter((value) => value.length > 0);
-}
 
 function budgetFor(milliseconds: number): number {
   return Number.isFinite(milliseconds)

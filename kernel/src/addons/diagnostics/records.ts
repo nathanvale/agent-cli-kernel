@@ -1,10 +1,11 @@
 import type { LogRecord } from "@logtape/logtape";
 import { DEFAULT_REDACT_FIELDS, redactByField } from "@logtape/redaction";
 import type { DiagnosticsLevel } from "../../kernel/index.ts";
+import { conceal, forms, redactedMarker } from "../../shared/secrets.ts";
 import { limits } from "./limits.ts";
 
 const markers = {
-  redacted: "[REDACTED]",
+  redacted: redactedMarker,
   depth: "[truncated: depth]",
   cycle: "[truncated: cycle]",
   unserialisable: "[unserialisable]",
@@ -23,23 +24,6 @@ type Walk = { readonly seen: Set<object>; visited: number };
 function nullPrototypeRecord(): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   Object.setPrototypeOf(result, null);
-  return result;
-}
-
-function forms(secrets: readonly string[]): readonly string[] {
-  const all = new Set<string>();
-  for (const secret of secrets)
-    if (secret.length > 0) {
-      all.add(secret);
-      all.add(JSON.stringify(secret).slice(1, -1));
-    }
-  return [...all].sort((a, b) => b.length - a.length);
-}
-
-function conceal(text: string, secretForms: readonly string[]): string {
-  let result = text;
-  for (const form of secretForms)
-    result = result.split(form).join(markers.redacted);
   return result;
 }
 

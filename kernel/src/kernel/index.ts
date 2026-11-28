@@ -686,3 +686,4 @@ export type {
   SelectedRow,
 } from "./command-result.ts";
 export type { InputTable } from "./future-input.ts";
+export type { SecretSources } from "../shared/secrets.ts";

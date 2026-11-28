@@ -88,6 +88,7 @@
     "tests/kernel/programs/timers.test.ts": 1682,
     "tests/kernel/result-copy.test.ts": 43,
     "tests/kernel/rooted-file.test.ts": 26,
+    "tests/kernel/secrets.test.ts": 15,
     "tests/kernel/self-verification/refusals.test.ts": 13,
     "tests/kernel/self-verification/self-verification.test.ts": 9858,
     "tests/kernel/state-seam.test.ts": 20,

@@ -436,7 +436,7 @@ function heldInCustody(
   }
 }
 
-export function closeIfPossible(descriptor: number): boolean {
+function closeIfPossible(descriptor: number): boolean {
   try {
     closeSync(descriptor);
     return true;
