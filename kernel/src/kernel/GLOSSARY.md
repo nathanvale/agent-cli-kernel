@@ -15,6 +15,10 @@ A station the kernel adds to a command without an author declaration, covering
 usage refusals and internal failures.
 _Avoid_: built-in station (for a kernel station)
 
+**Station defaults**:
+The station fields most stations share: required reachability, no unreachable
+rationale and no retry delay.
+
 **Full discovery**:
 `--discover-all`: every command's `--discover-command` data, less station prose.
 
@@ -61,8 +65,8 @@ _Avoid_: pragma, annotation (for a directive)
 
 **Contract boundary**:
 The public set of authority identity, resource identity and absolute path
-constructors exposed as `contractFor().boundary`. Their values carry the
-kernel's validated identity and path types into a command's code.
+constructors exposed as `boundary` and `contractFor().boundary`. Their values
+carry the kernel's validated identity and path types into a command's code.
 
 **Names check result**:
 The names check's `NamesCheckResult`: stderr text and a numeric process exit

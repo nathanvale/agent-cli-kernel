@@ -1039,8 +1039,8 @@ describe("kernel behaviour the author skill states in words", () => {
     });
   }
 
-  test("commands.md: the package exports no empty input", () => {
-    expect(Object.keys(kernel)).not.toContain("emptyInput");
+  test("commands.md: the package exports emptyInput", () => {
+    expect(Object.keys(kernel)).toContain("emptyInput");
     expect(Object.keys(kernel)).toContain("commonCauses");
   });
 
