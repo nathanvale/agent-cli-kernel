@@ -118,33 +118,24 @@ function workingTreeCommit(source: string, destination: string): string {
   return gitOutput(destination, "rev-parse", "HEAD").trim();
 }
 
-const noAddOnCli = `import { command, contractFor, runProcess } from "agent-cli-kernel";
-
-const noEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-const input = (options: readonly object[]) => ({
-  arguments: [],
-  options,
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-});
+const noAddOnCli = `import {
+  command,
+  contractFor,
+  emptyInput,
+  runProcess,
+  unchangedEffects,
+} from "agent-cli-kernel";
 
 const status = command({
   identity: "bare.status",
   route: ["status"],
   summary: "Report that this command-line tool runs.",
-  input: input([]),
+  input: emptyInput,
   capabilities: {},
   run: (_input, context) =>
     context.result(
       { commandIdentity: "bare.status", causeCode: "SUCCESS_UNCHANGED" },
-      { message: "The tool runs.", data: { ready: true }, effects: noEffects },
+      { message: "The tool runs.", data: { ready: true }, effects: unchangedEffects },
     ),
 });
 
@@ -152,21 +143,24 @@ const match = command({
   identity: "bare.match",
   route: ["match"],
   summary: "Accept a name that matches a pattern.",
-  input: input([
-    {
-      name: "--name",
-      aliases: [],
-      summary: "A lower-case name.",
-      required: true,
-      repeatable: false,
-      value: { kind: "string", minLength: 1, maxLength: 64, choices: null, pattern: "[a-z]+" },
-    },
-  ]),
+  input: {
+    ...emptyInput,
+    options: [
+      {
+        name: "--name",
+        aliases: [],
+        summary: "A lower-case name.",
+        required: true,
+        repeatable: false,
+        value: { kind: "string", minLength: 1, maxLength: 64, choices: null, pattern: "[a-z]+" },
+      },
+    ],
+  },
   capabilities: {},
   run: (_input, context) =>
     context.result(
       { commandIdentity: "bare.match", causeCode: "SUCCESS_UNCHANGED" },
-      { message: "The name matches.", data: { matched: true }, effects: noEffects },
+      { message: "The name matches.", data: { matched: true }, effects: unchangedEffects },
     ),
 });
 
@@ -175,7 +169,13 @@ await runProcess(
 )(process.argv.slice(2));
 `;
 
-const importEveryExport = `const names = JSON.parse(process.argv[2] ?? "[]");
+const importEveryExport = `import {
+  boundary,
+  emptyInput,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
+const names = JSON.parse(process.argv[2] ?? "[]");
 const loaded = {};
 for (const name of names) {
   const specifier = name === "." ? "agent-cli-kernel" : \`agent-cli-kernel/\${name.slice(2)}\`;
@@ -184,11 +184,17 @@ for (const name of names) {
     : await import(specifier);
   loaded[name] = Object.keys(module).length;
 }
+const declarationPieces = {
+  emptyInput: Object.isFrozen(emptyInput),
+  unchangedEffects: Object.isFrozen(unchangedEffects),
+  stationDefaults: Object.isFrozen(stationDefaults),
+  boundary: Object.isFrozen(boundary) && typeof boundary.path === "function",
+};
 const deep = await import("agent-cli-kernel/kernel/src/kernel/index.ts").then(
   () => "imported",
   (error) => (error instanceof Error ? error.message : String(error)),
 );
-console.log(JSON.stringify({ loaded, deep }));
+console.log(JSON.stringify({ loaded, declarationPieces, deep }));
 `;
 
 const rootedFileCheck = `import {
@@ -625,12 +631,20 @@ test(
     );
     expect(imported.stderr).toBe("");
     expect(imported.exit).toBe(0);
-    const { loaded, deep } = record(JSON.parse(imported.stdout));
+    const { loaded, declarationPieces, deep } = record(
+      JSON.parse(imported.stdout),
+    );
     const counts = record(loaded);
     expect(Object.keys(counts)).toEqual(exportNames);
     expect(exportNames.filter((name) => !(Number(counts[name]) > 0))).toEqual(
       [],
     );
+    expect(record(declarationPieces)).toEqual({
+      emptyInput: true,
+      unchangedEffects: true,
+      stationDefaults: true,
+      boundary: true,
+    });
     expect(
       existsSync(
         join(

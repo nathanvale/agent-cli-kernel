@@ -25,7 +25,7 @@ import { proofValue } from "./validation/state.ts";
 import { invocationTokens, refused, resolveInvocation } from "./routing.ts";
 import { recordRuntime } from "./runtime.ts";
 import type { Attach, Enter, KernelFacts } from "./runtime.ts";
-import { authority, resource, path } from "./validation/brands.ts";
+import { boundary } from "./validation/brands.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import { preparerOf } from "./declarations.ts";
 import type { DeclaredStation } from "./stations.ts";
@@ -54,7 +54,10 @@ export type {
   RunSetup,
   TerminalAdapter,
 } from "./process-types.ts";
-export { station } from "./stations.ts";
+export { station, stationDefaults } from "./stations.ts";
+export { emptyInput } from "./input.ts";
+export { unchangedEffects } from "./state-causes.ts";
+export { boundary } from "./validation/brands.ts";
 export { issuedScope } from "./state-seam.ts";
 export { commonCauses } from "./causes.ts";
 export const defaultCommandDisclosure =
@@ -480,7 +483,7 @@ export function contractFor<
   }
 
   const contract = {
-    boundary: { authority, resource, path },
+    boundary,
     execute(
       identity: D[number]["commandIdentity"],
       argv: unknown,

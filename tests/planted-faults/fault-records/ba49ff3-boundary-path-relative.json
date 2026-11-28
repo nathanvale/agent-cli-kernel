@@ -1,0 +1,7 @@
+{
+  "id": "ba49ff3-boundary-path-relative",
+  "patch": "tests/planted-faults/patches/ba49ff3-boundary-path-relative.patch",
+  "testFile": "tests/kernel/contract.test.ts",
+  "title": "the main entry exports frozen emptyInput, unchangedEffects, stationDefaults and boundary matching contract\\.boundary",
+  "source": "ba49ff3 feat(kernel): export emptyInput, unchangedEffects, stationDefaults and boundary"
+}

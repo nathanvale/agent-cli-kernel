@@ -15,14 +15,14 @@ import type {
 import type { Validation } from "./types.ts";
 import type { InputFault, Slot, ValueCheck } from "./usage.ts";
 import { parsedInput } from "./validation/input.ts";
-export const emptyInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
+export const emptyInput = Object.freeze({
+  arguments: Object.freeze([] as const),
+  options: Object.freeze([] as const),
+  constraints: Object.freeze([] as const),
   deadlineSupported: false,
   additionalArguments: false,
   additionalOptions: false,
-} as const satisfies InputSchema;
+} as const) satisfies InputSchema;
 export type PatternResult = "match" | "mismatch" | "invalid" | "budget";
 const patternPrefix = "^(?:";
 const patternSuffix = ")$";

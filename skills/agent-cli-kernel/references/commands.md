@@ -102,8 +102,8 @@ const list = command({
 
 ## Input
 
-`input` always has all six keys. The kernel exports no empty input, so
-declare one and spread it:
+`input` always has all six keys. Import `emptyInput` from `agent-cli-kernel`
+and spread it, or declare an equivalent object:
 
 ```ts
 const noInput = {

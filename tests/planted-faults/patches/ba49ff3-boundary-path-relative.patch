@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/validation/brands.ts b/kernel/src/kernel/validation/brands.ts
+--- a/kernel/src/kernel/validation/brands.ts
++++ b/kernel/src/kernel/validation/brands.ts
+@@ -13,7 +13,6 @@ export function resource(value: unknown): ResourceId {
+ }
+ export function path(value: unknown): ParsedPath {
+   const valid = identity(value);
+-  if (!valid.startsWith("/")) throw new Error("Expected absolute path.");
+   return valid as ParsedPath;
+ }
+ export const boundary = Object.freeze({ authority, resource, path });
