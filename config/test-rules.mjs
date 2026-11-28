@@ -58,7 +58,6 @@ const castOwners = new Set([
   "VariableDeclaration",
 ]);
 const testFolderOwner = "/tests/support/test-folder.ts";
-const defaultBoundedRunnerOwners = ["/tests/support/process.ts"];
 const bunSpawns = new Set(["spawn", "spawnSync"]);
 const childProcessSpawns = new Set([
   "spawn",
@@ -211,6 +210,10 @@ function labelRefusal(source, block, placed) {
   return acceptedDecision.test(text) ? refusals.decision : refusals.comment;
 }
 
+function normalizeFilePath(filePath) {
+  return posix.normalize(filePath.replaceAll("\\", "/"));
+}
+
 function refusalOf(source, block, placed) {
   return isDirectiveBlock(block, source)
     ? undefined
@@ -358,31 +361,39 @@ export const testRules = {
   "tests-use-bounded-runner": {
     meta: {
       type: "problem",
-      schema: [
-        {
-          type: "object",
-          properties: {
-            owners: {
-              type: "array",
-              items: { type: "string", minLength: 1 },
+      schema: {
+        type: "array",
+        items: [
+          {
+            type: "object",
+            properties: {
+              owners: {
+                type: "array",
+                minItems: 1,
+                items: {
+                  type: "string",
+                  minLength: 1,
+                  pattern: "[^\\s./\\\\]",
+                },
+              },
             },
+            required: ["owners"],
+            additionalProperties: false,
           },
-          additionalProperties: false,
-        },
-      ],
+        ],
+        minItems: 1,
+        maxItems: 1,
+      },
       messages: {
         unbounded:
           "{{what}} starts a child process outside a bounded runner, so a hung child can stall the suite or outlive teardown. Repair: run children through spawnBounded from tests/support/process.ts (template tests) or tests/kernel/kernel-repair/swarm-process.ts, or exitWithin from tests/kernel/lifecycle/harness.ts (kernel tests).",
       },
     },
     create(context) {
-      const owners = (
-        context.options[0]?.owners ?? defaultBoundedRunnerOwners
-      ).map((owner) => {
-        const posixOwner = owner.replaceAll("\\", "/");
-        return posixOwner.startsWith("/") ? posixOwner : `/${posixOwner}`;
-      });
-      const normalized = context.filename.replaceAll("\\", "/");
+      const owners = context.options[0].owners.map((owner) =>
+        normalizeFilePath(`/${owner}`),
+      );
+      const normalized = normalizeFilePath(context.filename);
       if (owners.some((owner) => normalized.endsWith(owner))) return {};
       return {
         CallExpression({ callee }) {
