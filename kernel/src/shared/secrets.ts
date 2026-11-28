@@ -21,19 +21,55 @@ function closeDescriptor(descriptor: number): void {
   }
 }
 
+function ownProperty<T extends object, K extends keyof T>(
+  record: T,
+  key: K,
+): T[K] | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function ownStrings(items: readonly string[] | undefined): readonly string[] {
+  if (!Array.isArray(items)) return [];
+  const result: string[] = [];
+  const { length } = items;
+  for (let index = 0; index < length; index += 1) {
+    if (!Object.hasOwn(items, index)) continue;
+    const item: unknown = items[index];
+    if (typeof item === "string") result.push(item);
+  }
+  return result;
+}
+
+function ownArgv(
+  items: readonly string[] | undefined,
+): readonly (string | undefined)[] {
+  if (!Array.isArray(items)) return [];
+  const { length } = items;
+  const result: (string | undefined)[] = Array.from({ length });
+  for (let index = 0; index < length; index += 1) {
+    if (!Object.hasOwn(items, index)) continue;
+    const item: unknown = items[index];
+    if (typeof item === "string") result[index] = item;
+  }
+  return result;
+}
+
 function optionValues(
-  argv: readonly string[],
+  argv: readonly (string | undefined)[],
   names: readonly string[],
 ): string[] {
+  if (names.length === 0) return [];
   const values: string[] = [];
-  argv.forEach((token, index) => {
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === undefined) continue;
+    const next = argv[index + 1];
     for (const name of names) {
-      const next = argv[index + 1];
       if (token === name && next !== undefined) values.push(next);
       else if (token.startsWith(`${name}=`))
         values.push(token.slice(name.length + 1));
     }
-  });
+  }
   return values;
 }
 
@@ -70,16 +106,26 @@ export function secretValues(input: {
   readonly argv?: readonly string[];
   readonly secrets?: SecretSources;
 }): string[] | undefined {
-  const { environment } = input;
-  const argv = input.argv ?? [];
-  const sources = input.secrets ?? {};
-  const files = optionValues(argv, sources.fileOptions ?? []).map(fileSecret);
+  const environment = ownProperty(input, "environment");
+  const argv = ownArgv(ownProperty(input, "argv"));
+  const sources = ownProperty(input, "secrets");
+  const fileOptions = sources
+    ? [...new Set(ownStrings(ownProperty(sources, "fileOptions")))]
+    : [];
+  const options = sources
+    ? [...new Set(ownStrings(ownProperty(sources, "options")))]
+    : [];
+  const environmentNames = sources
+    ? [...new Set(ownStrings(ownProperty(sources, "environment")))]
+    : [];
+  const files = optionValues(argv, fileOptions).map(fileSecret);
   if (files.some((contents) => contents === undefined)) return undefined;
   return [
-    ...optionValues(argv, sources.options ?? []),
+    ...optionValues(argv, options),
     ...files.flatMap((contents) => contents ?? []),
-    ...(sources.environment ?? []).flatMap((name) => {
-      if (!Object.hasOwn(environment, name)) return [];
+    ...environmentNames.flatMap((name) => {
+      if (environment === undefined || !Object.hasOwn(environment, name))
+        return [];
       const value = environment[name];
       return typeof value === "string" ? [value] : [];
     }),
