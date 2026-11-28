@@ -533,15 +533,9 @@ test("the main entry exports frozen emptyInput, unchangedEffects, stationDefault
   expect(boundary.authority).toBe(contract.boundary.authority);
   expect(boundary.resource).toBe(contract.boundary.resource);
   expect(boundary.path).toBe(contract.boundary.path);
-  expect(boundary.authority("specimen")).toBe(
-    contract.boundary.authority("specimen"),
-  );
-  expect(boundary.resource("item-1")).toBe(
-    contract.boundary.resource("item-1"),
-  );
-  expect(boundary.path("/tmp/specimen")).toBe(
-    contract.boundary.path("/tmp/specimen"),
-  );
+  expect<string>(boundary.authority("specimen")).toBe("specimen");
+  expect<string>(boundary.resource("item-1")).toBe("item-1");
+  expect<string>(boundary.path("/tmp/specimen")).toBe("/tmp/specimen");
   expect(() => boundary.path("relative/x")).toThrow(
     new Error("Expected absolute path."),
   );
