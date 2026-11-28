@@ -363,17 +363,29 @@ const contract = contractFor({
   installedAddons: [],
 });
 
-const executed = await contract.execute("bare.status", [], "run-1");
-if (!executed.ok) throw new Error(executed.reason);
+const ran = Bun.spawnSync(
+  [process.execPath, "src/cli.ts", "status", "--json"],
+  {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 15_000,
+    killSignal: "SIGKILL",
+  },
+);
+if (ran.exitedDueToTimeout)
+  throw new Error("src/cli.ts did not exit within 15000 ms.");
+const stdout = ran.stdout.toString();
+const stderr = ran.stderr.toString();
+const exitCode = ran.exitCode;
 const valid: ProcessResultReading = await readProcessResult(contract, {
-  stdout: \`\${JSON.stringify(executed.value)}\\n\`,
-  stderr: "",
-  exitCode: 0,
+  stdout,
+  stderr,
+  exitCode,
 });
 const strayStderr: ProcessResultReading = await readProcessResult(contract, {
-  stdout: \`\${JSON.stringify(executed.value)}\\n\`,
+  stdout,
   stderr: "STRAY\\n",
-  exitCode: 0,
+  exitCode,
 });
 console.log(
   JSON.stringify({
