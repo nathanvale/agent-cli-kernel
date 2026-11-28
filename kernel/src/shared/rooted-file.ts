@@ -2,13 +2,17 @@ import {
   closeSync,
   constants,
   fstatSync,
+  fsyncSync,
   lstatSync,
   openSync,
   readSync,
   realpathSync,
+  renameSync,
+  unlinkSync,
+  writeSync,
 } from "node:fs";
 import type { Stats } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errorCode } from "./error-code.ts";
 
 export type RootedRefusal = {
@@ -23,6 +27,13 @@ export type RootedRefusal = {
     | "hard-link"
     | "not-regular"
     | "over-limit";
+};
+
+type RootedWriteRefusal = {
+  readonly kind: "refused";
+  readonly path: string;
+  readonly message: string;
+  readonly reason: Exclude<RootedRefusal["reason"], "over-limit">;
 };
 
 export type RootedFacts = {
@@ -44,6 +55,24 @@ export type RootedFileResult =
   | { readonly kind: "missing" }
   | RootedRefusal;
 
+export type RootedWriteResult =
+  | {
+      readonly kind: "written";
+      readonly facts: RootedFacts;
+    }
+  | { readonly kind: "missing" }
+  | {
+      readonly kind: "refused";
+      readonly path: string;
+      readonly message: string;
+      readonly reason: Exclude<RootedRefusal["reason"], "over-limit">;
+    }
+  | {
+      readonly kind: "unconfirmed";
+      readonly path: string;
+      readonly message: string;
+    };
+
 type OpenedStats = {
   readonly dev: number;
   readonly ino: number;
@@ -55,11 +84,16 @@ type OpenedStats = {
   readonly nlink: number;
 };
 
-function refusal(
+function refusal<R extends RootedRefusal["reason"]>(
   path: string,
-  reason: RootedRefusal["reason"],
+  reason: R,
   message: string,
-): RootedRefusal {
+): {
+  readonly kind: "refused";
+  readonly path: string;
+  readonly reason: R;
+  readonly message: string;
+} {
   return { kind: "refused", path, reason, message };
 }
 
@@ -95,7 +129,7 @@ function resolveRealRoot(root: string):
       readonly realRoot: string;
     }
   | { readonly kind: "missing" }
-  | RootedRefusal {
+  | RootedWriteRefusal {
   const realRoot = realpathOptional(root);
   if (realRoot === undefined) return { kind: "missing" };
   const status = lstatOptional(realRoot);
@@ -116,7 +150,7 @@ function relativeInside(
   resolvedRoot: string,
   realRoot: string,
   path: string,
-): string | RootedRefusal {
+): string | RootedWriteRefusal {
   const rel = isAbsolute(path)
     ? (withinRoot(resolvedRoot, resolve(path)) ??
       withinRoot(realRoot, resolve(path)))
@@ -136,7 +170,7 @@ function relativeInside(
   return rel;
 }
 
-function checkParentStep(path: string): RootedRefusal | undefined {
+function checkParentStep(path: string): RootedWriteRefusal | undefined {
   if (path.split("/").includes(".."))
     return refusal(
       path,
@@ -150,7 +184,7 @@ function walkAncestors(
   realRoot: string,
   parentSegments: readonly string[],
   originalPath: string,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedRefusal {
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
   let current = realRoot;
   for (const segment of parentSegments) {
     current = join(current, segment);
@@ -292,16 +326,18 @@ function readBounded(
   return buffer.subarray(0, length);
 }
 
-export function readRootedFile(
+function resolveRootedTarget(
   root: string,
   path: string,
-  limitBytes: number,
-  seam?: { readonly afterOpen?: () => void },
-): RootedFileResult {
-  if (!Number.isSafeInteger(limitBytes) || limitBytes < 0)
-    throw new RangeError(
-      `Rooted file limit must be a non-negative integer, got ${String(limitBytes)}.`,
-    );
+):
+  | {
+      readonly kind: "ok";
+      readonly realRoot: string;
+      readonly parentPath: string;
+      readonly targetPath: string;
+    }
+  | { readonly kind: "missing" }
+  | RootedWriteRefusal {
   const parentStep = checkParentStep(path);
   if (parentStep !== undefined) return parentStep;
   const resolved = resolveRealRoot(root);
@@ -313,8 +349,27 @@ export function readRootedFile(
   const parentSegments = segments.slice(0, -1);
   const walked = walkAncestors(realRoot, parentSegments, path);
   if (walked.kind !== "ok") return walked;
-  const targetPath = join(realRoot, ...segments);
-  const parentPath = join(realRoot, ...parentSegments);
+  return {
+    kind: "ok",
+    realRoot,
+    parentPath: join(realRoot, ...parentSegments),
+    targetPath: join(realRoot, ...segments),
+  };
+}
+
+export function readRootedFile(
+  root: string,
+  path: string,
+  limitBytes: number,
+  seam?: { readonly afterOpen?: () => void },
+): RootedFileResult {
+  if (!Number.isSafeInteger(limitBytes) || limitBytes < 0)
+    throw new RangeError(
+      `Rooted file limit must be a non-negative integer, got ${String(limitBytes)}.`,
+    );
+  const resolved = resolveRootedTarget(root, path);
+  if (resolved.kind !== "ok") return resolved;
+  const { realRoot, parentPath, targetPath } = resolved;
   const opened = openNoFollow(targetPath, realRoot, path);
   if (opened.kind !== "fd") return opened;
   try {
@@ -340,4 +395,174 @@ export function readRootedFile(
   } finally {
     closeSync(opened.fd);
   }
+}
+
+function verifiedByteLength(bytes: Uint8Array): number {
+  const proto: unknown = Object.getPrototypeOf(Uint8Array.prototype);
+  try {
+    if (bytes instanceof Uint8Array) {
+      const length: unknown = Reflect.get(Object(proto), "byteLength", bytes);
+      if (typeof length === "number") return length;
+    }
+  } catch {
+    throw new TypeError("Rooted write bytes must be a Uint8Array.");
+  }
+  throw new TypeError("Rooted write bytes must be a Uint8Array.");
+}
+
+function checkExistingTarget(
+  targetPath: string,
+  realRoot: string,
+  originalPath: string,
+): RootedWriteRefusal | undefined {
+  const entry = lstatOptional(targetPath);
+  if (entry === undefined) return undefined;
+  if (entry.isSymbolicLink())
+    return refusal(
+      originalPath,
+      "symbolic-link",
+      `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
+    );
+  if (!entry.isFile())
+    return refusal(
+      originalPath,
+      "not-regular",
+      `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+    );
+  if (entry.nlink !== 1)
+    return refusal(
+      originalPath,
+      "hard-link",
+      `${originalPath} is a hard link (link count ${String(entry.nlink)}). Repair: replace it with a copy, or remove the other link.`,
+    );
+  return undefined;
+}
+
+function removeTemporary(tempPath: string): void {
+  try {
+    unlinkSync(tempPath);
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") throw error;
+  }
+}
+
+function bytesEqual(
+  actual: Uint8Array,
+  expected: Uint8Array,
+  length: number,
+): boolean {
+  if (actual.byteLength !== length) return false;
+  for (let index = 0; index < length; index += 1)
+    if (actual[index] !== expected[index]) return false;
+  return true;
+}
+
+function writeAll(
+  fd: number,
+  bytes: Uint8Array,
+  length: number,
+  originalPath: string,
+): void {
+  let offset = 0;
+  while (offset < length) {
+    const written = writeSync(fd, bytes, offset, length - offset);
+    if (written === 0)
+      throw new Error(`Short write to temporary file for ${originalPath}.`);
+    offset += written;
+  }
+}
+
+function writeAndSyncTemporary(
+  tempPath: string,
+  originalPath: string,
+  bytes: Uint8Array,
+  length: number,
+  sync: (fd: number) => void,
+): void {
+  const fd = openSync(
+    tempPath,
+    constants.O_CREAT |
+      constants.O_EXCL |
+      constants.O_WRONLY |
+      constants.O_NOFOLLOW,
+  );
+  try {
+    writeAll(fd, bytes, length, originalPath);
+    sync(fd);
+  } catch (error) {
+    try {
+      closeSync(fd);
+    } finally {
+      removeTemporary(tempPath);
+    }
+    throw error;
+  }
+  try {
+    closeSync(fd);
+  } catch (error) {
+    removeTemporary(tempPath);
+    throw error;
+  }
+}
+
+function writeAndRename(
+  tempPath: string,
+  targetPath: string,
+  originalPath: string,
+  bytes: Uint8Array,
+  length: number,
+  seam?: {
+    readonly beforeCreate?: (tempPath: string) => void;
+    readonly sync?: (fd: number) => void;
+    readonly beforeRename?: (tempPath: string) => void;
+  },
+): void {
+  seam?.beforeCreate?.(tempPath);
+  writeAndSyncTemporary(
+    tempPath,
+    originalPath,
+    bytes,
+    length,
+    seam?.sync ?? fsyncSync,
+  );
+  try {
+    seam?.beforeRename?.(tempPath);
+    renameSync(tempPath, targetPath);
+  } catch (error) {
+    removeTemporary(tempPath);
+    throw error;
+  }
+}
+
+export function writeRootedFile(
+  root: string,
+  path: string,
+  bytes: Uint8Array,
+  seam?: {
+    readonly beforeCreate?: (tempPath: string) => void;
+    readonly sync?: (fd: number) => void;
+    readonly beforeRename?: (tempPath: string) => void;
+    readonly afterRename?: () => void;
+  },
+): RootedWriteResult {
+  const length = verifiedByteLength(bytes);
+  const resolved = resolveRootedTarget(root, path);
+  if (resolved.kind !== "ok") return resolved;
+  const { realRoot, parentPath, targetPath } = resolved;
+  const existing = checkExistingTarget(targetPath, realRoot, path);
+  if (existing !== undefined) return existing;
+  const tempPath = join(
+    parentPath,
+    `.${basename(targetPath)}.tmp-${String(process.pid)}-${crypto.randomUUID()}`,
+  );
+  writeAndRename(tempPath, targetPath, path, bytes, length, seam);
+  seam?.afterRename?.();
+  const readBack = readRootedFile(root, path, length);
+  if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))
+    return {
+      kind: "unconfirmed",
+      path,
+      message: `${path} was renamed, but read-back did not match the written bytes.`,
+    };
+  return { kind: "written", facts: readBack.facts };
 }

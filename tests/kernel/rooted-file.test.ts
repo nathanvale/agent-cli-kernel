@@ -2,21 +2,31 @@ import { describe, expect, test } from "bun:test";
 import {
   appendFileSync,
   chmodSync,
+  existsSync,
+  fsyncSync,
   linkSync,
   mkdirSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, sep } from "node:path";
-import { readRootedFile } from "../../kernel/src/shared/rooted-file.ts";
+import {
+  readRootedFile,
+  writeRootedFile,
+} from "../../kernel/src/shared/rooted-file.ts";
+import { writeRootedFile as publicWriteRootedFile } from "../../kernel/src/shared/rooted-file-entry.ts";
 import { ownedFolders } from "../support/fixture-files.ts";
 import { spawnBounded } from "./kernel-repair/swarm-process.ts";
 
 const folder = ownedFolders();
 const limitBytes = 1024;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const encode = (value: string) => new TextEncoder().encode(value);
 
 describe("readRootedFile", () => {
   test("refuses every link and escape class member with its full Repair message", () => {
@@ -470,5 +480,320 @@ describe("readRootedFile", () => {
         chmodSync(locked, 0o600);
       }
     }
+  });
+});
+
+describe("writeRootedFile", () => {
+  test("writes new bytes and replaces old bytes, returning facts matching a following readRootedFile", () => {
+    const base = folder("rooted-write-basic-");
+    const root = join(base, "root");
+    mkdirSync(join(root, "nested"), { recursive: true });
+
+    const created = writeRootedFile(root, "nested/note.txt", encode("first"));
+    expect(created.kind).toBe("written");
+    const readFirst = readRootedFile(root, "nested/note.txt", limitBytes);
+    expect(readFirst.kind).toBe("read");
+    if (created.kind === "written" && readFirst.kind === "read") {
+      expect(text(readFirst.bytes)).toBe("first");
+      expect(created.facts).toEqual(readFirst.facts);
+    }
+
+    const replaced = writeRootedFile(
+      root,
+      "nested/note.txt",
+      encode("second-version"),
+    );
+    expect(replaced.kind).toBe("written");
+    const readSecond = readRootedFile(root, "nested/note.txt", limitBytes);
+    expect(readSecond.kind).toBe("read");
+    if (replaced.kind === "written" && readSecond.kind === "read") {
+      expect(text(readSecond.bytes)).toBe("second-version");
+      expect(replaced.facts).toEqual(readSecond.facts);
+    }
+
+    const empty = writeRootedFile(root, "empty.txt", new Uint8Array(0));
+    expect(empty.kind).toBe("written");
+    const readEmpty = readRootedFile(root, "empty.txt", limitBytes);
+    expect(readEmpty.kind).toBe("read");
+    if (empty.kind === "written" && readEmpty.kind === "read") {
+      expect(readEmpty.bytes.byteLength).toBe(0);
+      expect(empty.facts).toEqual(readEmpty.facts);
+    }
+
+    const linkedRoot = join(base, "linked-root");
+    symlinkSync(root, linkedRoot);
+    const viaLinkedRoot = writeRootedFile(
+      linkedRoot,
+      "via-link.txt",
+      encode("through-linked-root"),
+    );
+    expect(viaLinkedRoot.kind).toBe("written");
+    const readLinked = readRootedFile(root, "via-link.txt", limitBytes);
+    expect(readLinked.kind).toBe("read");
+    if (viaLinkedRoot.kind === "written" && readLinked.kind === "read") {
+      expect(text(readLinked.bytes)).toBe("through-linked-root");
+      expect(viaLinkedRoot.facts).toEqual(readLinked.facts);
+    }
+  });
+
+  test("returns missing for a missing root or missing parent folder and creates nothing", () => {
+    const base = folder("rooted-write-missing-");
+    const missingRoot = join(base, "no-root");
+    expect(writeRootedFile(missingRoot, "note.txt", encode("data"))).toEqual({
+      kind: "missing",
+    });
+    expect(existsSync(missingRoot)).toBe(false);
+
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    expect(writeRootedFile(root, "no-parent/note.txt", encode("data"))).toEqual(
+      {
+        kind: "missing",
+      },
+    );
+    expect(existsSync(join(root, "no-parent"))).toBe(false);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  test("refuses every link and escape class member with its full Repair message and leaves targets unchanged", () => {
+    const base = folder("rooted-write-refusals-");
+    const root = join(base, "root");
+    const realBase = realpathSync.native(base);
+    const realRoot = join(realBase, "root");
+    const outsideDir = join(base, "outside");
+    const outsideFile = join(outsideDir, "secret.txt");
+    mkdirSync(root, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    writeFileSync(outsideFile, "secret");
+
+    symlinkSync(outsideFile, join(root, "file-link.txt"));
+    symlinkSync(join(outsideDir, "missing.txt"), join(root, "dangling.txt"));
+    linkSync(outsideFile, join(root, "hard-link.txt"));
+    symlinkSync(outsideDir, join(root, "linked"));
+
+    const cases = [
+      {
+        path: "file-link.txt",
+        reason: "symbolic-link",
+        message: `file-link.txt is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
+      },
+      {
+        path: "dangling.txt",
+        reason: "symbolic-link",
+        message: `dangling.txt is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
+      },
+      {
+        path: "hard-link.txt",
+        reason: "hard-link",
+        message:
+          "hard-link.txt is a hard link (link count 2). Repair: replace it with a copy, or remove the other link.",
+      },
+      {
+        path: "linked/secret.txt",
+        reason: "linked-folder",
+        message: `linked/secret.txt crosses linked folder ${join(realRoot, "linked")}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+      },
+      {
+        path: "linked/new-file.txt",
+        reason: "linked-folder",
+        message: `linked/new-file.txt crosses linked folder ${join(realRoot, "linked")}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+      },
+      {
+        path: "../outside/secret.txt",
+        reason: "parent-step",
+        message:
+          '../outside/secret.txt contains a ".." segment. Repair: pass the path as written, without "..".',
+      },
+      {
+        path: outsideFile,
+        reason: "outside-root",
+        message: `${outsideFile} is outside root ${realRoot}. Repair: pass a path inside ${realRoot}.`,
+      },
+    ] as const;
+
+    for (const row of cases) {
+      expect(writeRootedFile(root, row.path, encode("overwrite"))).toEqual({
+        kind: "refused",
+        path: row.path,
+        reason: row.reason,
+        message: row.message,
+      });
+    }
+
+    expect(readFileSync(outsideFile, "utf8")).toBe("secret");
+    expect(existsSync(join(outsideDir, "missing.txt"))).toBe(false);
+    expect(existsSync(join(outsideDir, "new-file.txt"))).toBe(false);
+  });
+
+  test("refuses directories and FIFOs as not-regular without blocking", async () => {
+    const base = folder("rooted-write-not-regular-");
+    const root = join(base, "root");
+    const realRoot = join(realpathSync.native(base), "root");
+    mkdirSync(join(root, "sub"), { recursive: true });
+    const fifoPath = join(root, "pipe");
+    const madeFifo = await spawnBounded(["mkfifo", fifoPath], {
+      boundMilliseconds: 3_000,
+    });
+    expect(madeFifo.exit).toBe(0);
+
+    expect(writeRootedFile(root, "sub", encode("data"))).toEqual({
+      kind: "refused",
+      path: "sub",
+      reason: "not-regular",
+      message: `sub is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+    });
+
+    expect(writeRootedFile(root, "pipe", encode("data"))).toEqual({
+      kind: "refused",
+      path: "pipe",
+      reason: "not-regular",
+      message: `pipe is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
+    });
+  }, 10_000);
+
+  test("creates the sibling temporary file exclusively and leaves an existing collision untouched", () => {
+    const base = folder("rooted-write-excl-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, "target.txt"), "original");
+    let collidedPath = "";
+
+    expect(() =>
+      writeRootedFile(root, "target.txt", encode("replacement"), {
+        beforeCreate: (tempPath) => {
+          collidedPath = tempPath;
+          writeFileSync(tempPath, "pre-existing");
+        },
+      }),
+    ).toThrow(/EEXIST|File exists/);
+
+    expect(readFileSync(collidedPath, "utf8")).toBe("pre-existing");
+    expect(readFileSync(join(root, "target.txt"), "utf8")).toBe("original");
+  });
+
+  test("syncs the sibling temporary file before renaming it over the target", () => {
+    const base = folder("rooted-write-sync-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const events: string[] = [];
+
+    const result = writeRootedFile(root, "target.txt", encode("synced"), {
+      sync: (fd) => {
+        events.push("sync");
+        fsyncSync(fd);
+      },
+      beforeRename: () => {
+        events.push("beforeRename");
+      },
+    });
+
+    expect(result.kind).toBe("written");
+    expect(events).toEqual(["sync", "beforeRename"]);
+  });
+
+  test("throws on a read-only parent folder and cleans up the temporary file when interrupted before rename", () => {
+    const base = folder("rooted-write-cleanup-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const target = join(root, "target.txt");
+    writeFileSync(target, "original");
+
+    let createdTemp = "";
+    expect(() =>
+      writeRootedFile(root, "target.txt", encode("partial"), {
+        beforeRename: (tempPath) => {
+          createdTemp = tempPath;
+          expect(existsSync(tempPath)).toBe(true);
+          throw new Error("interrupted before rename");
+        },
+      }),
+    ).toThrow("interrupted before rename");
+
+    expect(createdTemp).not.toBe("");
+    expect(existsSync(createdTemp)).toBe(false);
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+    expect(readFileSync(target, "utf8")).toBe("original");
+
+    if (process.getuid?.() !== 0) {
+      chmodSync(root, 0o555);
+      try {
+        expect(() =>
+          writeRootedFile(root, "target.txt", encode("blocked")),
+        ).toThrow(/EACCES|Permission denied/);
+        expect(readFileSync(target, "utf8")).toBe("original");
+      } finally {
+        chmodSync(root, 0o755);
+      }
+    }
+  });
+
+  test("returns unconfirmed when read-back bytes differ, are missing, or are refused", () => {
+    const base = folder("rooted-write-unconfirmed-");
+    const root = join(base, "root");
+    const outsideFile = join(base, "outside.txt");
+    mkdirSync(root, { recursive: true });
+    writeFileSync(outsideFile, "elsewhere");
+
+    const different = writeRootedFile(root, "changed.txt", encode("abcd"), {
+      afterRename: () => {
+        writeFileSync(join(root, "changed.txt"), "wxyz");
+      },
+    });
+    expect(different).toEqual({
+      kind: "unconfirmed",
+      path: "changed.txt",
+      message:
+        "changed.txt was renamed, but read-back did not match the written bytes.",
+    });
+
+    const vanished = writeRootedFile(root, "vanished.txt", encode("abcd"), {
+      afterRename: () => {
+        unlinkSync(join(root, "vanished.txt"));
+      },
+    });
+    expect(vanished).toEqual({
+      kind: "unconfirmed",
+      path: "vanished.txt",
+      message:
+        "vanished.txt was renamed, but read-back did not match the written bytes.",
+    });
+
+    const swappedToLink = writeRootedFile(root, "swapped.txt", encode("abcd"), {
+      afterRename: () => {
+        unlinkSync(join(root, "swapped.txt"));
+        symlinkSync(outsideFile, join(root, "swapped.txt"));
+      },
+    });
+    expect(swappedToLink).toEqual({
+      kind: "unconfirmed",
+      path: "swapped.txt",
+      message:
+        "swapped.txt was renamed, but read-back did not match the written bytes.",
+    });
+  });
+
+  test("public entry exports writeRootedFile with arity 3 and hides the test seam", () => {
+    const base = folder("rooted-write-entry-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    let seamCalled = false;
+
+    Reflect.apply(publicWriteRootedFile, undefined, [
+      root,
+      "public.txt",
+      encode("via-entry"),
+      {
+        afterRename: () => {
+          seamCalled = true;
+        },
+      },
+    ]);
+
+    expect(publicWriteRootedFile.length).toBe(3);
+    expect(seamCalled).toBe(false);
+    const readBack = readRootedFile(root, "public.txt", limitBytes);
+    expect(readBack.kind).toBe("read");
+    if (readBack.kind === "read")
+      expect(text(readBack.bytes)).toBe("via-entry");
   });
 });

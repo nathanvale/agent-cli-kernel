@@ -19,6 +19,12 @@ What `readRootedFile` returns: `{ kind: "read", bytes, facts }` for a file it
 read, `{ kind: "missing" }` when the path does not exist, or a
 `RootedRefusal`. Exported from `agent-cli-kernel/rooted-file`.
 
+**Rooted write**:
+Writing one file inside a folder root through an exclusive temporary file and a
+rename, refusing parent steps, links and escapes, and comparing the written
+bytes. Provided by `writeRootedFile` from `agent-cli-kernel/rooted-file`
+(returning `RootedWriteResult`).
+
 **XDG base folder**:
 A user-scoped base folder for config, data, state, cache or runtime files,
 resolved with `xdgBaseFolder` from `agent-cli-kernel/xdg-base` (implemented in

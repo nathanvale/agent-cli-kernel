@@ -210,6 +210,8 @@ import {
   type RootedFacts,
   type RootedFileResult,
   type RootedRefusal,
+  type RootedWriteResult,
+  writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
 
 const base = process.argv[2] ?? "";
@@ -254,6 +256,22 @@ Reflect.apply(readRootedFile, undefined, [
     },
   },
 ]);
+const written: RootedWriteResult = writeRootedFile(
+  root,
+  "written.txt",
+  new TextEncoder().encode("written"),
+);
+let writeSeamCalled = false;
+Reflect.apply(writeRootedFile, undefined, [
+  root,
+  "written.txt",
+  new TextEncoder().encode("written"),
+  {
+    afterRename: () => {
+      writeSeamCalled = true;
+    },
+  },
+]);
 
 const readFacts: RootedFacts | null =
   plain.kind === "read" ? plain.facts : null;
@@ -263,6 +281,12 @@ console.log(
   JSON.stringify({
     arity: readRootedFile.length,
     seamCalled,
+    writeArity: writeRootedFile.length,
+    writeSeamCalled,
+    written:
+      written.kind === "written"
+        ? { kind: written.kind, size: written.facts.size }
+        : written,
     realRoot: realpathSync.native(root),
     plain:
       plain.kind === "read"
@@ -287,11 +311,17 @@ const rootedFileTypes = `import {
   type RootedFacts,
   type RootedFileResult,
   type RootedRefusal,
+  type RootedWriteResult,
+  writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
 
 type PublicParameters = Parameters<typeof readRootedFile>;
 export const publicArity: PublicParameters["length"] extends 3 ? true : never =
   true;
+type PublicWriteParameters = Parameters<typeof writeRootedFile>;
+export const publicWriteArity: PublicWriteParameters["length"] extends 3
+  ? true
+  : never = true;
 export function inspectRooted(
   root: string,
 ): RootedFacts | RootedRefusal | null {
@@ -299,6 +329,9 @@ export function inspectRooted(
   if (result.kind === "read") return result.facts;
   if (result.kind === "refused") return result;
   return null;
+}
+export function writeRooted(root: string): RootedWriteResult {
+  return writeRootedFile(root, "plain.txt", new Uint8Array(0));
 }
 `;
 
@@ -538,6 +571,9 @@ test(
     expect(observed).toEqual({
       arity: 3,
       seamCalled: false,
+      writeArity: 3,
+      writeSeamCalled: false,
+      written: { kind: "written", size: 7 },
       realRoot,
       plain: { kind: "read", text: "hello", size: 5 },
       linked: {
