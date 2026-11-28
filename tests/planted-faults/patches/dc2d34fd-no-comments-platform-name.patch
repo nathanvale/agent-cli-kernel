@@ -1,0 +1,12 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -200,7 +200,7 @@ function labelRefusal(source, block, placed) {
+   const [first = ""] = lines;
+   const text = lines.join(" ");
+   const platform = first.startsWith("Platform:");
+-  if (commentMarker.test(first) && (!platform || namesPlatform(text)))
++  if (commentMarker.test(first))
+     return undefined;
+   if (
+     decisionCitation.test(text) ||

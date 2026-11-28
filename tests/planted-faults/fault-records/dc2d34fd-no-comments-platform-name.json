@@ -1,0 +1,7 @@
+{
+  "id": "dc2d34fd-no-comments-platform-name",
+  "patch": "tests/planted-faults/patches/dc2d34fd-no-comments-platform-name.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments refuses a Platform: comment naming no platform or tool with the template message$",
+  "source": "dc2d34fd feat(lint): unify no-comments refusals and configurable bounded-runner owners"
+}
