@@ -796,4 +796,27 @@ describe("writeRootedFile", () => {
     if (readBack.kind === "read")
       expect(text(readBack.bytes)).toBe("via-entry");
   });
+
+  test("rejects forged Uint8Array inputs and ignores a shadowed byteLength property", () => {
+    const base = folder("rooted-write-brand-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const forged: unknown = Object.create(Uint8Array.prototype);
+    expect(() => {
+      Reflect.apply(writeRootedFile, undefined, [root, "bad.txt", forged]);
+    }).toThrow("Rooted write bytes must be a Uint8Array.");
+
+    const { proxy, revoke } = Proxy.revocable(encode("x"), {});
+    revoke();
+    expect(() => {
+      Reflect.apply(writeRootedFile, undefined, [root, "revoked.txt", proxy]);
+    }).toThrow("Rooted write bytes must be a Uint8Array.");
+
+    const shadowed = encode("real");
+    Object.defineProperty(shadowed, "byteLength", { value: 0 });
+    const result = writeRootedFile(root, "shadowed.txt", shadowed);
+    expect(result.kind).toBe("written");
+    if (result.kind === "written") expect(result.facts.size).toBe(4);
+  });
 });
