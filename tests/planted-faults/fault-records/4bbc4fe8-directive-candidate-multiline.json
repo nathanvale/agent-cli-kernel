@@ -1,0 +1,7 @@
+{
+  "id": "4bbc4fe8-directive-candidate-multiline",
+  "patch": "tests/planted-faults/patches/4bbc4fe8-directive-candidate-multiline.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments checks every line of a comment block for directives$",
+  "source": "4bbc4fe8 fix(lint): close no-comments directive gaps and require allowBiomeLint option"
+}

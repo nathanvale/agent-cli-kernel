@@ -266,10 +266,7 @@ file extensions in those directories.
 - Fault `dc2d34fd-no-comments-decision-citation` admits uncited `accepted
   decision` comments in `config/test-rules.mjs`; the `accepted decision`
   refusal test kills it.
-- Faults `ba18fb32-ts-directive-reason`, `ba18fb32-fallow-directive-reason`,
-  `ba18fb32-directive-alone-on-line`, `ba18fb32-directive-biome-lint-option`,
-  `ba18fb32-directive-later-line-in-block`, `ba18fb32-directive-reason-message`
-  and `ba18fb32-no-comments-biome-lint-option` each drop one directive guard;
+- Faults `ba18fb32-*` and `4bbc4fe8-*` each drop one directive or option guard;
   `lint-comments.test.ts` kills each.
 - In review, verify what a `Platform:` or `Interface:` comment claims and
   whether it names something outside this repository.

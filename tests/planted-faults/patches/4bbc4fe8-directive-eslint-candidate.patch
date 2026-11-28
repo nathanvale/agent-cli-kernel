@@ -1,0 +1,12 @@
+diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
+--- a/config/comment-directives.mjs
++++ b/config/comment-directives.mjs
+@@ -15,7 +15,7 @@ const eslintBlockDirective = new RegExp(
+ const tsLineOnlyDirective = /^@ts-check$/;
+ const tsCommentDirective = /^@ts-(?:expect-error|ignore)[\s:].*\p{L}/u;
+ const directiveCandidate =
+-  /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore|(?:eslint(?:-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$))/m;
++  /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore)/m;
+ const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";
+ const biomeCategoryToken = new RegExp(biomeCategory, "g");
+ const biomeDirective = new RegExp(

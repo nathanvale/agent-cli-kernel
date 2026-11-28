@@ -1,16 +1,11 @@
 diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 --- a/config/comment-directives.mjs
 +++ b/config/comment-directives.mjs
-@@ -340,12 +340,6 @@
+@@ -346,7 +346,6 @@ function isBiomeDirective(text, { allowBiomeLint = true } = {}) {
      entries !== null &&
      entries.every((entry) => {
        const category = entry.replace(/\([^()]+\)$/, "");
--      if (
--        !allowBiomeLint &&
--        (category === "lint" || category.startsWith("lint/"))
--      ) {
--        return false;
--      }
+-      if (!allowBiomeLint && category !== "format") return false;
        return biomeCategories.has(category);
      })
    );

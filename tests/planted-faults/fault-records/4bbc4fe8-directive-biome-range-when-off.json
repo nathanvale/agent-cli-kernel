@@ -1,0 +1,7 @@
+{
+  "id": "4bbc4fe8-directive-biome-range-when-off",
+  "patch": "tests/planted-faults/patches/4bbc4fe8-directive-biome-range-when-off.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments enforces allowBiomeLint option for Biome lint ignores$",
+  "source": "4bbc4fe8 fix(lint): close no-comments directive gaps and require allowBiomeLint option"
+}

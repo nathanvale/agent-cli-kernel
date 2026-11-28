@@ -1,11 +1,16 @@
 diff --git a/config/test-rules.mjs b/config/test-rules.mjs
 --- a/config/test-rules.mjs
 +++ b/config/test-rules.mjs
-@@ -223,7 +223,6 @@
+@@ -225,12 +225,6 @@ function normalizeFilePath(filePath) {
  function refusalOf(source, block, placed, options) {
    const kind = directiveBlockKind(block, source, options);
    if (kind === "admitted") return undefined;
--  if (kind === "reason") return refusals.reason;
+-  if (kind === "reason") {
+-    return {
+-      problem: directiveReasonProblem,
+-      repair: directiveReasonRepair(options.allowBiomeLint),
+-    };
+-  }
    return labelRefusal(source, block, placed);
  }
  

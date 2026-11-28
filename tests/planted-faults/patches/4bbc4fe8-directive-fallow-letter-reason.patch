@@ -1,0 +1,12 @@
+diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
+--- a/config/comment-directives.mjs
++++ b/config/comment-directives.mjs
+@@ -27,7 +27,7 @@ const fallowPolicyRule =
+ const fallowTargetList =
+   "(?:[a-z0-9][a-z0-9:/-]*(?:(?:\\s*,\\s*|\\s+)[a-z0-9][a-z0-9:/-]*)*)";
+ const fallowDirective = new RegExp(
+-  `^fallow-ignore-(?:next-line|file)(?:\\s+(${fallowTargetList}))?\\s+--\\s+.*\\p{L}`,
++  `^fallow-ignore-(?:next-line|file)(?:\\s+(${fallowTargetList}))?\\s+--\\s+.*\\S`,
+   "u",
+ );
+ const fallowSuppressComment =
