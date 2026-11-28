@@ -1475,6 +1475,7 @@ const runtimeGates = new Set([
   "no-restricted-properties",
   "repository/no-domain-output",
   "repository/no-process-reach",
+  "repository/no-stdin-read",
 ]);
 const installedSource = [
   "kernel/src/addons/menu/index.ts",
@@ -1484,11 +1485,14 @@ const startMessage =
   "Contract 3 source starts programs only through the programs add-on.";
 const streamMessage =
   "Return domain data to the CLI output owner instead of accessing process streams.";
+const stdinMessage =
+  "Handlers must not read standard input; a held-open pipe hangs the command. Repair: take structured input through command options or arguments, or use the menu add-on for interactive input.";
 const program = `repository/no-process-reach: ${startMessage}`;
 const output = `repository/no-process-reach: ${streamMessage}`;
 const unlisted = (member: string) =>
   `repository/no-process-reach: ${member} is not on the kernel's runtime allowlist. Repair: use a listed member, or propose adding a pure member to the allowlist in the kernel.`;
 const domainOutput = `repository/no-domain-output: ${streamMessage}`;
+const stdinRead = `repository/no-stdin-read: ${stdinMessage}`;
 const restricted = (name: string) =>
   `no-restricted-properties: '${name}' is restricted from being used.`;
 const patternRestriction = (specifier: string) =>
@@ -1784,6 +1788,49 @@ const runtimeSpellings = [
     program,
   ],
 ] as const;
+const stdinSpellings = [
+  ["export const read = async () => await Bun.stdin.text();", stdinRead],
+  [
+    'export const read = () => { process.stdin.on("data", () => {}); };',
+    stdinRead,
+  ],
+  ['export const read = () => process["stdin"];', stdinRead],
+  ["export const read = () => process[`stdin`];", stdinRead],
+  ['export const read = () => Bun["stdin"];', stdinRead],
+  ["export const read = () => Bun[`stdin`];", stdinRead],
+  ["export const read = () => process?.stdin;", stdinRead],
+  [
+    'import { stdin } from "node:process"; export const read = stdin;',
+    stdinRead,
+  ],
+  ['import { stdin } from "process"; export const read = stdin;', stdinRead],
+  ['import { stdin } from "bun"; export const read = stdin;', stdinRead],
+  [
+    'import { "stdin" as input } from "node:process"; export const read = input;',
+    stdinRead,
+  ],
+  ["const { stdin } = process; export const read = stdin;", stdinRead],
+  ["const { stdin } = Bun; export const read = stdin;", stdinRead],
+  [
+    "let input: unknown; ({ stdin: input } = process); export { input };",
+    stdinRead,
+  ],
+  ["export const read = ({ stdin } = process) => stdin;", stdinRead],
+  ['const { "stdin": input } = process; export { input };', stdinRead],
+  ["const { [`stdin`]: input } = process; export { input };", stdinRead],
+  ['export { stdin } from "node:process";', output],
+  ['export { stdin } from "process";', output],
+  ['export { stdin } from "bun";', program],
+  ['export const read = (key: "stdin") => process[key];', output],
+  ["export const read = () => globalThis.process.stdin;", output],
+] as const;
+const honestStdin = [
+  'import type { stdin } from "bun"; export type Input = typeof stdin;',
+  'import { type stdin } from "node:process"; export type Input = typeof stdin;',
+  'import type { stdin } from "process"; export type Input = typeof stdin;',
+  "export const terminal = (host: { stdin: { isTTY: boolean } }) => host.stdin.isTTY;",
+  'const { stdin } = { stdin: "ignore" }; export const mode = stdin;',
+];
 const honestRuntime = [
   'import type { Subprocess } from "bun"; export type Child = Subprocess;',
   'import { type Subprocess } from "bun"; export type Child = Subprocess;',
@@ -1857,6 +1904,68 @@ for (const filePath of installedSource)
     },
     runtimeLintBound,
   );
+
+for (const filePath of [
+  "skills/verify-cli/helper/place.ts",
+  "kernel/src/kernel/routing.ts",
+])
+  test(
+    `no-stdin-read refuses each spelling of a stdin read in ${filePath}, and admits type-only and non-runtime stdin`,
+    async () => {
+      const found = [];
+      for (const [code] of stdinSpellings)
+        found.push([code, await runtimeHits(filePath, code)]);
+      expect(found).toEqual(stdinSpellings.map(([code, hit]) => [code, [hit]]));
+      for (const code of honestStdin)
+        expect(await runtimeHits(filePath, code)).toEqual([]);
+    },
+    runtimeLintBound,
+  );
+
+test(
+  "kernel process-host keeps its stdin terminal check through the per-file override",
+  async () => {
+    expect(
+      await runtimeHits(
+        "kernel/src/kernel/process-host.ts",
+        "export const isTty = () => process.stdin.isTTY === true;",
+      ),
+    ).toEqual([]);
+  },
+  runtimeLintBound,
+);
+
+test(
+  "NEON-laptop stdin-hang prototype handler calling await Bun.stdin.text() is refused by kernelLint",
+  async () => {
+    const prototypeSource = [
+      'import { command, contractFor } from "agent-cli-kernel";',
+      "export const cli = contractFor({",
+      '  cli: "stdin-hang",',
+      "  commands: [",
+      "    command({",
+      '      identity: "read.input",',
+      '      route: ["read"],',
+      '      summary: "Read input from stdin.",',
+      "      input: { options: [], arguments: [] },",
+      "      capabilities: {},",
+      "      run: async (_input, context) => {",
+      "        const raw = await Bun.stdin.text();",
+      "        return context.result(",
+      '          { commandIdentity: "read.input", causeCode: "SUCCESS_UNCHANGED" },',
+      "          { message: raw, data: { raw }, effects: [] },",
+      "        );",
+      "      },",
+      "    }),",
+      "  ],",
+      "});",
+    ].join("\n");
+    expect(
+      await runtimeHits("skills/verify-cli/helper/place.ts", prototypeSource),
+    ).toEqual([stdinRead]);
+  },
+  runtimeLintBound,
+);
 
 test("the kernel lint admits type-only node:child_process imports in kernel/src/kernel/types.ts and refuses value and test imports across source paths", async () => {
   const kernelFile = "kernel/src/kernel/types.ts";
