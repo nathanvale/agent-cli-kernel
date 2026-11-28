@@ -140,6 +140,7 @@
     "kernel/src/addons/state/index.ts",
     "kernel/src/shared/rooted-file-entry.ts",
     "kernel/src/shared/xdg-base.ts",
+    "kernel/src/shared/testing.ts",
     "tests/kernel/state/capability-qualification-run.ts",
     "tests/kernel/author-guide/example-document.ts",
     "skills/verify-cli/helper/cli.ts",

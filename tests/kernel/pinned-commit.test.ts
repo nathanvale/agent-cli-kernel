@@ -322,6 +322,69 @@ console.log(
 );
 `;
 
+const testingCheck = `import { command, contractFor } from "agent-cli-kernel";
+import {
+  readProcessResult,
+  type ProcessResultReading,
+} from "agent-cli-kernel/testing";
+
+const status = command({
+  identity: "bare.status",
+  route: ["status"],
+  summary: "Report bare status.",
+  input: {
+    arguments: [],
+    options: [],
+    constraints: [],
+    deadlineSupported: false,
+    additionalArguments: false,
+    additionalOptions: false,
+  },
+  capabilities: {},
+  run: (_input, context) =>
+    context.result(
+      { commandIdentity: "bare.status", causeCode: "SUCCESS_UNCHANGED" },
+      {
+        message: "Bare is ready.",
+        data: { ready: true },
+        effects: {
+          completed: [],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+      },
+    ),
+});
+
+const contract = contractFor({
+  cli: "bare",
+  commands: [status],
+  installedAddons: [],
+});
+
+const executed = await contract.execute("bare.status", [], "run-1");
+if (!executed.ok) throw new Error(executed.reason);
+const valid: ProcessResultReading = await readProcessResult(contract, {
+  stdout: \`\${JSON.stringify(executed.value)}\\n\`,
+  stderr: "",
+  exitCode: 0,
+});
+const strayStderr: ProcessResultReading = await readProcessResult(contract, {
+  stdout: \`\${JSON.stringify(executed.value)}\\n\`,
+  stderr: "STRAY\\n",
+  exitCode: 0,
+});
+console.log(
+  JSON.stringify({
+    validKind: valid.kind,
+    validCause: valid.kind === "valid" ? valid.envelope.result.causeCode : null,
+    strayKind: strayStderr.kind,
+    strayReason: strayStderr.kind === "invalid" ? strayStderr.reason : null,
+  }),
+);
+`;
+
 const consumerLintConfig = `import { kernelLint } from "agent-cli-kernel/lint";
 
 export default kernelLint({
@@ -441,6 +504,7 @@ beforeAll(async () => {
     rootedFileTypes,
   );
   writeFileSync(join(world.consumer, "src/xdg-base-check.ts"), xdgBaseCheck);
+  writeFileSync(join(world.consumer, "src/testing-check.ts"), testingCheck);
   writeFileSync(
     join(world.consumer, "tsconfig.rooted-file.json"),
     `${JSON.stringify({
@@ -492,7 +556,7 @@ afterAll(() => {
   if (world.base !== "") rmSync(world.base, { recursive: true, force: true });
 });
 
-test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, lint, lint rules, the declaration and itself", () => {
+test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, testing, lint, lint rules, the declaration and itself", () => {
   expect(manifest.name).toBe("agent-cli-kernel");
   expect(manifest.type).toBe("module");
   expect(Object.hasOwn(manifest, "version")).toBe(false);
@@ -506,6 +570,7 @@ test("the kernel repository's manifest names agent-cli-kernel, is a module with 
     "./addons/state",
     "./rooted-file",
     "./xdg-base",
+    "./testing",
     "./lint",
     "./lint-rules",
     "./kernel-declaration.json",
@@ -611,6 +676,25 @@ test(
       ignoredRelative: "/home/alice/.cache",
       runtimeUnset: null,
       fallbackDisabled: null,
+    });
+  },
+  testBound,
+);
+
+test(
+  "a repository that installs the kernel imports readProcessResult from agent-cli-kernel/testing and reads envelopes",
+  async () => {
+    const ran = await run(
+      [process.execPath, "src/testing-check.ts"],
+      world.consumer,
+    );
+    expect(ran.stderr).toBe("");
+    expect(ran.exit).toBe(0);
+    expect(record(JSON.parse(ran.stdout))).toEqual({
+      validKind: "valid",
+      validCause: "SUCCESS_UNCHANGED",
+      strayKind: "invalid",
+      strayReason: "stderr-not-empty",
     });
   },
   testBound,
