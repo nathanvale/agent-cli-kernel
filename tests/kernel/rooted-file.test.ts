@@ -453,6 +453,24 @@ describe("readRootedFile", () => {
       reason: "linked-folder",
       message: `sub/target.txt parent folder ${sub} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
     });
+
+    const emptyOutside = join(realBase, "empty-outside");
+    mkdirSync(emptyOutside, { recursive: true });
+    rmSync(sub);
+    renameSync(movedSub, sub);
+    expect(
+      readRootedFile(root, "sub/target.txt", limitBytes, {
+        afterOpen: () => {
+          renameSync(sub, movedSub);
+          symlinkSync(emptyOutside, sub);
+        },
+      }),
+    ).toEqual({
+      kind: "refused",
+      path: "sub/target.txt",
+      reason: "linked-folder",
+      message: `sub/target.txt parent folder ${sub} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
   });
 
   test("returns missing for absent files and folders, and rethrows non-ENOENT errors", () => {

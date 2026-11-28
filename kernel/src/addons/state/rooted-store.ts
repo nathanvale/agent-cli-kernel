@@ -791,7 +791,9 @@ function prepareRootPath(root: string): string | StoreRefusal {
   if (parentStep !== undefined) return parentStep;
   if (!isAbsolute(root) || root.includes("\0"))
     return outsideRootRefusal(root, root);
-  return stripTrailingSlashes(root);
+  let clean = stripTrailingSlashes(root);
+  while (clean.endsWith("/.")) clean = stripTrailingSlashes(clean.slice(0, -2));
+  return clean === "" ? "/" : clean;
 }
 
 export function openRootedStore(root: string): RootedStoreResult {

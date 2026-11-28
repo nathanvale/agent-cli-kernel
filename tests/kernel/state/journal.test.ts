@@ -1175,7 +1175,7 @@ caseTest(
         completed: true,
       });
     for (const id of ids.slice(0, 128))
-      mkdirSync(join(world.root, "settled", id));
+      mkdirSync(join(world.root, "settled", id), { mode: 0o700 });
     const eligible = ids[128] ?? "";
     await world.killAt(apply("a"), "intent", {
       SX_MOVER_REPORT: "1",

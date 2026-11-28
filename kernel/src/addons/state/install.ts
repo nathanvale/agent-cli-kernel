@@ -2721,10 +2721,25 @@ export function install(options: StateOptions, seams: Seams) {
     return { ...outcome, proof };
   }
 
+  function openStoreForRead():
+    | { readonly ok: true; readonly store: RootedStore }
+    | {
+        readonly ok: false;
+        readonly reason: "missing" | "corrupt" | "unreadable";
+      } {
+    try {
+      const opened = openRootedStore(root);
+      if (opened.kind === "missing") return { ok: false, reason: "missing" };
+      if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+      return { ok: true, store: opened.store };
+    } catch {
+      return { ok: false, reason: "unreadable" };
+    }
+  }
+
   function report(): ReportResult {
-    const opened = openRootedStore(root);
-    if (opened.kind === "missing") return { ok: false, reason: "missing" };
-    if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+    const opened = openStoreForRead();
+    if (!opened.ok) return opened;
     const store = readStore(opened.store);
     if (!store.ok) return store;
     return {
@@ -2743,9 +2758,8 @@ export function install(options: StateOptions, seams: Seams) {
   async function history(operationId: string): Promise<HistoryResult> {
     if (!operationPattern.test(operationId))
       return { ok: false, reason: "not-found" };
-    const opened = openRootedStore(root);
-    if (opened.kind === "missing") return { ok: false, reason: "missing" };
-    if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+    const opened = openStoreForRead();
+    if (!opened.ok) return opened;
     const problem = storeProblem(opened.store);
     if (problem) return { ok: false, reason: problem };
     const operation = readCase(opened.store, operationId);

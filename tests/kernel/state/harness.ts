@@ -47,7 +47,7 @@ export function productionRowMatch(base?: string): Match {
   const folder = testFolder("c3-row-match-", base);
   try {
     for (const name of deviceFolders)
-      if (name !== "root") mkdirSync(join(folder, name));
+      if (name !== "root") mkdirSync(join(folder, name), { mode: 0o700 });
     const match = resolveQualification().match(
       folder,
       route.available ? route.route : undefined,

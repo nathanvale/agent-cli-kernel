@@ -676,8 +676,9 @@ caseTest("Q01.b-fixture-never-enables", async () => {
     const qualification = resolveQualification();
     expect(qualification.source).toBe("production");
     const store = join(root, "b");
+    mkdirSync(store, { recursive: true, mode: 0o700 });
     for (const folder of ["coordination", "operations", "settled", "staging"])
-      mkdirSync(join(store, folder), { recursive: true });
+      mkdirSync(join(store, folder), { mode: 0o700 });
     const unmatched = qualification.match(store, "any route");
     expect(unmatched.matched).toBe(false);
     const detail = unmatched.matched ? "" : unmatched.detail;
@@ -724,7 +725,7 @@ test("X27 supporting: in process, a candidate row names the one field that diffe
   const root = temporaryRoot("c3-state-x27-");
   try {
     for (const folder of ["coordination", "operations", "settled", "staging"])
-      mkdirSync(join(root, folder));
+      mkdirSync(join(root, folder), { mode: 0o700 });
     const row = candidateRow;
     const readable: FactOverrides = {
       release: "7.9.0",
@@ -779,7 +780,7 @@ test("X27 supporting: the exported boot identity source and major release rule a
   const root = temporaryRoot("c3-state-x27-exported-");
   try {
     for (const folder of ["coordination", "operations", "settled", "staging"])
-      mkdirSync(join(root, folder));
+      mkdirSync(join(root, folder), { mode: 0o700 });
     expect(bootIdentitySource).toBe("/proc/sys/kernel/random/boot_id");
     for (const [release, major] of [
       ["7.2.12-orbstack-00394-gbecdd6130068", "7"],

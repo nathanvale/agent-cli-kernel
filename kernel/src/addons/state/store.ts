@@ -532,9 +532,17 @@ function folderRefusalProblem(refusal: StoreRefusal): "corrupt" | "unreadable" {
     : "corrupt";
 }
 
-function caseFolderMoved(store: RootedStore, directory: StorePath): boolean {
+function caseFolderMoved(
+  store: RootedStore,
+  directory: StorePath,
+  id: string,
+): boolean {
+  if (directory !== storePaths.operation(id)) return false;
   try {
-    return store.inspectFolder(directory).kind === "missing";
+    return (
+      store.inspectFolder(directory).kind === "missing" &&
+      store.inspectFolder(storePaths.settledCase(id)).kind === "directory"
+    );
   } catch {
     return false;
   }
@@ -549,18 +557,21 @@ type LeafRead =
 function readCaseLeaf(
   store: RootedStore,
   directory: StorePath,
+  id: string,
   name: string,
 ): LeafRead {
   try {
     const result = store.openRead(`${directory}/${name}`);
     if (result.kind === "read") return { kind: "read", bytes: result.bytes };
     if (result.kind === "missing")
-      return caseFolderMoved(store, directory)
+      return caseFolderMoved(store, directory, id)
         ? { kind: "moved" }
         : { kind: "missing" };
-    return caseFolderMoved(store, directory)
-      ? { kind: "moved" }
-      : { kind: "unreadable" };
+    if (result.reason === "outside-root")
+      return caseFolderMoved(store, directory, id)
+        ? { kind: "moved" }
+        : { kind: "unreadable" };
+    return { kind: "unreadable" };
   } catch {
     return { kind: "unreadable" };
   }
@@ -611,15 +622,26 @@ function statusOf(
       : "unresolved";
 }
 
+function inspectCaseFolder(
+  store: RootedStore,
+  directory: StorePath,
+  id: string,
+): "corrupt" | "unreadable" | "moved" | undefined {
+  const folder = store.inspectFolder(directory);
+  if (folder.kind === "missing")
+    return caseFolderMoved(store, directory, id) ? "moved" : "unreadable";
+  if (folder.kind === "refused") return folderRefusalProblem(folder);
+  return undefined;
+}
+
 function readCaseIn(
   store: RootedStore,
   directory: StorePath,
   id: string,
 ): Operation | "corrupt" | "unreadable" | "moved" {
-  const folder = store.inspectFolder(directory);
-  if (folder.kind === "missing") return "moved";
-  if (folder.kind === "refused") return folderRefusalProblem(folder);
-  const intentLeaf = readCaseLeaf(store, directory, "intent");
+  const folderProblem = inspectCaseFolder(store, directory, id);
+  if (folderProblem !== undefined) return folderProblem;
+  const intentLeaf = readCaseLeaf(store, directory, id, "intent");
   if (intentLeaf.kind === "moved") return "moved";
   if (intentLeaf.kind === "unreadable") return "unreadable";
   const intent =
@@ -627,7 +649,7 @@ function readCaseIn(
       ? parseIntentBytes(intentLeaf.bytes, id)
       : undefined;
   if (!intent) return "corrupt";
-  const eventsLeaf = readCaseLeaf(store, directory, "events");
+  const eventsLeaf = readCaseLeaf(store, directory, id, "events");
   if (eventsLeaf.kind === "moved") return "moved";
   if (eventsLeaf.kind === "unreadable") return "unreadable";
   const events =
@@ -635,7 +657,7 @@ function readCaseIn(
       ? parseEventsBytes(eventsLeaf.bytes, intent.intent.effects)
       : undefined;
   if (!events) return "corrupt";
-  const closureLeaf = readCaseLeaf(store, directory, "closure");
+  const closureLeaf = readCaseLeaf(store, directory, id, "closure");
   if (closureLeaf.kind === "moved") return "moved";
   if (closureLeaf.kind === "unreadable") return "unreadable";
   const { closure, closureDamaged } =
@@ -970,7 +992,7 @@ function closureIn(
   directory: StorePath,
   id: string,
 ): ClosureRead | "moved" {
-  const leaf = readCaseLeaf(store, directory, "closure");
+  const leaf = readCaseLeaf(store, directory, id, "closure");
   if (leaf.kind === "moved") return "moved";
   if (leaf.kind === "unreadable") return "unreadable";
   if (leaf.kind === "missing") return undefined;
