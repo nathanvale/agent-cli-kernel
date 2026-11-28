@@ -1,5 +1,4 @@
 diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
-index 0a1979e8..0c51bfab 100644
 --- a/kernel/src/addons/state/rooted-store.ts
 +++ b/kernel/src/addons/state/rooted-store.ts
 @@ -549,7 +549,7 @@ function createStoreInstance(
@@ -11,17 +10,3 @@ index 0a1979e8..0c51bfab 100644
        );
      } catch (error) {
        const mapped = mapOpenError(error, path, realRoot);
-@@ -562,12 +562,10 @@ function createStoreInstance(
-       throw error;
-     }
-     try {
--      const verified = verifyOpenedFile(fd, realRoot, policy, target, path);
--      if (verified.kind !== "ok") return verified;
-       return {
-         kind: "read",
-         bytes: new Uint8Array(readFileSync(fd)),
--        facts: verified.facts,
-+        facts: toFileFacts(fstatSync(fd)),
-       };
-     } finally {
-       closeSync(fd);

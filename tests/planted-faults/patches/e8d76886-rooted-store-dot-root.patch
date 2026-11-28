@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -792,7 +792,6 @@ function prepareRootPath(root: string): string | StoreRefusal {
+   if (!isAbsolute(root) || root.includes("\0"))
+     return outsideRootRefusal(root, root);
+   let clean = stripTrailingSlashes(root);
+-  while (clean.endsWith("/.")) clean = stripTrailingSlashes(clean.slice(0, -2));
+   return clean === "" ? "/" : clean;
+ }
+ 

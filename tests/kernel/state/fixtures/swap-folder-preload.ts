@@ -43,8 +43,18 @@ function swapAfterOpen(): void {
 }
 
 function shouldSwap(path: Parameters<typeof fs.openSync>[0]): boolean {
-  if (swapped || trigger === "" || outside === "") return false;
-  if (mode === "after-stage" || mode === "after-stage-symlink-op")
+  if (swapped || trigger === "") return false;
+  if (
+    mode !== "after-open-unlink-leaf" &&
+    mode !== "after-open-remove-folder" &&
+    outside === ""
+  )
+    return false;
+  if (
+    mode === "after-stage" ||
+    mode === "after-stage-symlink-op" ||
+    mode === "after-open-operation-events"
+  )
     return (
       typeof path === "string" &&
       path.startsWith(`${trigger}/`) &&
@@ -62,6 +72,10 @@ function openSync(...args: Parameters<typeof fs.openSync>): number {
   }
   const descriptor: number = Reflect.apply(orig.openSync, orig, args);
   if (mode === "after-open") swapAfterOpen();
+  else if (mode === "after-open-unlink-leaf")
+    orig.rmSync(trigger, { force: true });
+  else if (mode === "after-open-remove-folder" && folder !== "")
+    orig.rmSync(folder, { recursive: true, force: true });
   else if (
     (mode === "after-open-folder" || mode === "after-stage") &&
     folder !== ""
@@ -71,7 +85,11 @@ function openSync(...args: Parameters<typeof fs.openSync>): number {
     swapFolderToEmptyLink();
   else if (mode === "after-open-dangling-link" && folder !== "")
     swapFolderToDanglingLink();
-  else if (mode === "after-stage-symlink-op" && typeof args[0] === "string")
+  else if (
+    (mode === "after-stage-symlink-op" ||
+      mode === "after-open-operation-events") &&
+    typeof args[0] === "string"
+  )
     swapStagedOperationToSymlink(args[0]);
   else if (mode === "after-open-root-swap" && folder !== "")
     swapRootDirectory();

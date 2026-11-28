@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -540,8 +540,7 @@ function caseFolderMoved(
+   if (directory !== storePaths.operation(id)) return false;
+   try {
+     return (
+-      store.inspectFolder(directory).kind === "missing" &&
+-      store.inspectFolder(storePaths.settledCase(id)).kind === "directory"
++      store.inspectFolder(directory).kind === "missing"
+     );
+   } catch {
+     return false;

@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   createRootedStore,
   inspectHostPath,
@@ -23,6 +23,15 @@ import { ownedFolders } from "../../support/fixture-files.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 
 const folder = ownedFolders();
+const swapPreload = resolve(import.meta.dir, "fixtures/swap-folder-preload.ts");
+const rootedStoreModule = resolve(
+  import.meta.dir,
+  "../../../kernel/src/addons/state/rooted-store.ts",
+);
+const rootedFileModule = resolve(
+  import.meta.dir,
+  "../../../kernel/src/shared/rooted-file.ts",
+);
 
 function openedStore(root: string): RootedStore {
   const result = createRootedStore(root);
@@ -100,18 +109,44 @@ test("RootedStore and readRootedFile agree on parent-step, outside-root, symboli
     boundMilliseconds: 10_000,
   });
   expect(made.exit).toBe(0);
-  const fifoStore = store.openRead("pipe");
-  const fifoFile = readRootedFile(root, "pipe", 1024);
-  expect(fifoStore.kind).toBe("refused");
-  expect(fifoFile.kind).toBe("refused");
-  if (fifoStore.kind === "refused" && fifoFile.kind === "refused") {
-    expect(fifoStore.reason).toBe("not-regular");
-    expect(fifoFile.reason).toBe("not-regular");
-    expect(fifoStore.message).toBe(fifoFile.message);
+  const fifoProbe = await spawnBounded(
+    [
+      process.execPath,
+      "-e",
+      `import { openRootedStore } from ${JSON.stringify(rootedStoreModule)};
+import { readRootedFile } from ${JSON.stringify(rootedFileModule)};
+const root = process.argv[1] ?? "";
+const opened = openRootedStore(root);
+if (opened.kind !== "opened") throw new Error("unexpected root state");
+const storeResult = opened.store.openRead("pipe");
+const fileResult = readRootedFile(root, "pipe", 1024);
+console.log(JSON.stringify({ storeResult, fileResult }));`,
+      root,
+    ],
+    { boundMilliseconds: 10_000 },
+  );
+  expect(fifoProbe.exit).toBe(0);
+  const parsed: unknown = JSON.parse(fifoProbe.stdout.trim());
+  const fifoStore: unknown =
+    typeof parsed === "object" && parsed !== null
+      ? Reflect.get(parsed, "storeResult")
+      : undefined;
+  const fifoFile: unknown =
+    typeof parsed === "object" && parsed !== null
+      ? Reflect.get(parsed, "fileResult")
+      : undefined;
+  expect(typeof fifoStore).toBe("object");
+  expect(fifoStore).not.toBeNull();
+  if (typeof fifoStore === "object" && fifoStore !== null) {
+    expect(Reflect.get(fifoStore, "kind")).toBe("refused");
+    expect(Reflect.get(fifoStore, "path")).toBe("pipe");
+    expect(Reflect.get(fifoStore, "reason")).toBe("not-regular");
+    expect(typeof Reflect.get(fifoStore, "message")).toBe("string");
   }
+  expect(fifoFile).toEqual(fifoStore);
 }, 30_000);
 
-test("RootedStore refuses trailing-slash linked root, non-private folders, and root identity change, and allows hard-linked reads", () => {
+test("RootedStore refuses trailing-slash and dot linked roots, non-private folders, direct symlink removal, post-open leaf vanish, and root identity change, and allows hard-linked reads", async () => {
   const base = folder("c3-rooted-store-");
   const root = join(base, "state");
   const store = openedStore(root);
@@ -137,6 +172,48 @@ test("RootedStore refuses trailing-slash linked root, non-private folders, and r
     expect(listed.entries.map((entry) => entry.name)).toEqual(["a", "b"]);
   expect(store.filesystemType().kind).toBe("ok");
 
+  const directLink = join(root, "staging", "leaf-link");
+  symlinkSync(join(root, "staging", "a"), directLink);
+  const removedLink = store.remove("staging/leaf-link");
+  expect(removedLink.kind).toBe("refused");
+  if (removedLink.kind === "refused")
+    expect(removedLink.reason).toBe("symbolic-link");
+  expect(existsSync(directLink)).toBe(true);
+  rmSync(directLink);
+
+  const vanishTarget = join(root, "staging", "vanish.txt");
+  writeFileSync(vanishTarget, "payload", { mode: 0o600 });
+  const vanishProbe = await spawnBounded(
+    [
+      process.execPath,
+      "-e",
+      `import { openRootedStore } from ${JSON.stringify(rootedStoreModule)};
+const root = process.argv[1] ?? "";
+const opened = openRootedStore(root);
+if (opened.kind !== "opened") throw new Error("unexpected root state");
+console.log(JSON.stringify(opened.store.openRead("staging/vanish.txt")));`,
+      root,
+    ],
+    {
+      boundMilliseconds: 10_000,
+      env: {
+        ...process.env,
+        BUN_OPTIONS: `--preload ${swapPreload}`,
+        SX_SWAP_MODE: "after-open-unlink-leaf",
+        SX_SWAP_TRIGGER: vanishTarget,
+      },
+    },
+  );
+  expect(vanishProbe.exit).toBe(0);
+  const vanishResult: unknown = JSON.parse(vanishProbe.stdout.trim());
+  expect(vanishResult).toEqual({
+    kind: "refused",
+    path: "staging/vanish.txt",
+    reason: "outside-root",
+    message:
+      "staging/vanish.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
+  });
+
   chmodSync(join(root, "staging"), 0o775);
   const notPrivate = store.openRead("staging/a");
   expect(notPrivate.kind).toBe("refused");
@@ -146,10 +223,21 @@ test("RootedStore refuses trailing-slash linked root, non-private folders, and r
 
   const linkRoot = join(base, "link-root");
   symlinkSync(root, linkRoot);
-  const trailing = openRootedStore(`${linkRoot}/`);
-  expect(trailing.kind).toBe("refused");
-  if (trailing.kind === "refused")
-    expect(trailing.reason).toBe("symbolic-link");
+  for (const spelling of [
+    `${linkRoot}/`,
+    `${linkRoot}//`,
+    `${linkRoot}/.`,
+    `${linkRoot}/./`,
+  ]) {
+    const openedLink = openRootedStore(spelling);
+    expect(openedLink.kind).toBe("refused");
+    if (openedLink.kind === "refused")
+      expect(openedLink.reason).toBe("symbolic-link");
+    const createdLink = createRootedStore(spelling);
+    expect(createdLink.kind).toBe("refused");
+    if (createdLink.kind === "refused")
+      expect(createdLink.reason).toBe("symbolic-link");
+  }
 
   const movedRoot = join(base, "moved-root");
   renameSync(root, movedRoot);
@@ -165,4 +253,4 @@ test("RootedStore refuses trailing-slash linked root, non-private folders, and r
   expect(readHostBootIdentity(probeFile)).toBe("boot-123");
   expect(typeof readHostFilesystemType(base)).toBe("number");
   expect(inspectHostPath(probeFile).kind).toBe("existing");
-});
+}, 30_000);
