@@ -67,10 +67,9 @@ gates and their witnesses.
 - Lint `repository/tests-use-bounded-runner` refuses `Bun.spawn`,
   `Bun.spawnSync`, and `node:child_process` (`spawn`, `spawnSync`, `exec`,
   `execSync`, `execFile`, `execFileSync`, `fork`) in `tests/`, outside the
-  owner paths supplied by its `owners` option (defaulting to
-  `/tests/support/process.ts`; `eslint.config.mjs` passes
-  `/tests/support/process.ts` and `config/kernel-repository-lint.mjs` passes
-  `/tests/kernel/kernel-repair/swarm-process.ts` and
+  owner paths supplied by its required `owners` option (`eslint.config.mjs`
+  passes `/tests/support/process.ts` and `config/kernel-repository-lint.mjs`
+  passes `/tests/kernel/kernel-repair/swarm-process.ts` and
   `/tests/kernel/lifecycle/harness.ts`).
 - It traces each callee through named, renamed, default and namespace imports,
   `require()`, `import()`, destructuring, aliases, computed string keys and

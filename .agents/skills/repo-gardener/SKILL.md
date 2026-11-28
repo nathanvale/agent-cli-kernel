@@ -53,7 +53,7 @@ A lint rule's owner determines where to define, enable, and test it.
 - A rule both owners need lives once in `config/test-rules.mjs`, imported and
   spread by `config/template-rules.mjs` and `config/kernel-repository-rules.mjs`,
   with a case in each owner's cases file. Repository-specific owner paths for
-  `tests-use-bounded-runner` pass through its `owners` rule option in
+  `tests-use-bounded-runner` pass through its required `owners` rule option in
   `eslint.config.mjs` and `config/kernel-repository-lint.mjs` rather than
   living inside `config/test-rules.mjs`.
 - `eslint-rules.mjs` re-exports the kernel's rule file, and

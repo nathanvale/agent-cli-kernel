@@ -47,8 +47,8 @@ What the gates of the test rows refuse and where, what stays with the reviewer, 
 
 - Lint `repository/tests-use-bounded-runner` refuses direct `Bun.spawn`,
   `Bun.spawnSync` and `child_process` process calls in `tests/`, outside the
-  owner paths passed through its `owners` option (`eslint.config.mjs` passes
-  `tests/support/process.ts`; `config/kernel-repository-lint.mjs` passes
+  owner paths passed through its required `owners` option (`eslint.config.mjs`
+  passes `tests/support/process.ts`; `config/kernel-repository-lint.mjs` passes
   `tests/kernel/kernel-repair/swarm-process.ts` and
   `tests/kernel/lifecycle/harness.ts`). See
   [the gate's coverage](gate-coverage.md#process-lint).
