@@ -374,21 +374,29 @@ function isAloneOnLine(comment, source) {
   );
 }
 
-function isDirectiveComment(comment, source, options) {
-  if (lineBreak.test(comment.value)) return false;
-  const text = comment.value.trim();
-  if (
+function isEslintDirective(comment, text) {
+  return (
     eslintLineDirective.test(text) ||
     (comment.type === "Block" && eslintBlockDirective.test(text))
-  ) {
-    return true;
-  }
-  if (!isAloneOnLine(comment, source)) return false;
-  if (comment.type === "Line" && tsLineOnlyDirective.test(text)) return true;
+  );
+}
+
+function isStandaloneDirective(comment, text, options) {
   return (
+    (comment.type === "Line" && tsLineOnlyDirective.test(text)) ||
     tsCommentDirective.test(text) ||
     isBiomeDirective(text, options) ||
     isFallowDirective(text)
+  );
+}
+
+function isDirectiveComment(comment, source, options) {
+  if (lineBreak.test(comment.value)) return false;
+  const text = comment.value.trim();
+  if (isEslintDirective(comment, text)) return true;
+  return (
+    isAloneOnLine(comment, source) &&
+    isStandaloneDirective(comment, text, options)
   );
 }
 

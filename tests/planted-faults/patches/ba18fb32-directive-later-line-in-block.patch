@@ -1,0 +1,12 @@
+diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
+--- a/config/comment-directives.mjs
++++ b/config/comment-directives.mjs
+@@ -409,7 +409,7 @@
+   const kinds = block.map((comment) =>
+     classifyDirectiveComment(comment, source, options),
+   );
+-  if (kinds.every((kind) => kind === "text")) return "text";
++  if (kinds[0] === "text") return "text";
+   if (kinds.every((kind) => kind === "admitted")) return "admitted";
+   return "reason";
+ }

@@ -1,0 +1,7 @@
+{
+  "id": "ba18fb32-directive-later-line-in-block",
+  "patch": "tests/planted-faults/patches/ba18fb32-directive-later-line-in-block.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments refuses template directive case: directive on a later line of a comment block$",
+  "source": "ba18fb32 feat(lint): unify no-comments directive policy and add allowBiomeLint option"
+}

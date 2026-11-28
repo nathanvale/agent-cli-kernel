@@ -320,6 +320,27 @@ for (const item of kernelOnlyDirectiveRefusalCases)
     expect(found[0]?.message).toContain(`Repair: ${directiveReasonRepair}`);
   });
 
+async function assertBiomeLintCase(
+  disallowed: ESLint,
+  allowed: ESLint,
+  code: string,
+) {
+  const [refused] = await disallowed.lintText(code, {
+    filePath: templateSourceFile,
+  });
+  expect(refused?.messages).toHaveLength(1);
+  expect(refused?.messages[0]?.line).toBe(1);
+  expect(refused?.messages[0]?.message).toStartWith(directiveReasonProblem);
+  expect(refused?.messages[0]?.message).toContain(
+    `Repair: ${directiveReasonRepair}`,
+  );
+
+  const [admitted] = await allowed.lintText(code, {
+    filePath: templateSourceFile,
+  });
+  expect(admitted?.messages ?? []).toEqual([]);
+}
+
 test("no-comments enforces allowBiomeLint option for Biome lint ignores", async () => {
   const biomeLintCases = [
     "// biome-ignore lint/style/useConst: the fixture needs it\nexport let a = 1;",
@@ -339,20 +360,7 @@ test("no-comments enforces allowBiomeLint option for Biome lint ignores", async 
       { allowBiomeLint: true },
     ]);
     for (const code of biomeLintCases) {
-      const [refused] = await disallowed.lintText(code, {
-        filePath: templateSourceFile,
-      });
-      expect(refused?.messages).toHaveLength(1);
-      expect(refused?.messages[0]?.line).toBe(1);
-      expect(refused?.messages[0]?.message).toStartWith(directiveReasonProblem);
-      expect(refused?.messages[0]?.message).toContain(
-        `Repair: ${directiveReasonRepair}`,
-      );
-
-      const [admitted] = await allowed.lintText(code, {
-        filePath: templateSourceFile,
-      });
-      expect(admitted?.messages ?? []).toEqual([]);
+      await assertBiomeLintCase(disallowed, allowed, code);
     }
     const [formatWhenOff] = await disallowed.lintText(biomeFormat, {
       filePath: templateSourceFile,

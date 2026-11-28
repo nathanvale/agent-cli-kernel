@@ -1,0 +1,7 @@
+{
+  "id": "ba18fb32-directive-alone-on-line",
+  "patch": "tests/planted-faults/patches/ba18fb32-directive-alone-on-line.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments refuses template directive case: directive trailing code$",
+  "source": "ba18fb32 feat(lint): unify no-comments directive policy and add allowBiomeLint option"
+}

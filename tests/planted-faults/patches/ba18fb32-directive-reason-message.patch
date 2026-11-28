@@ -1,0 +1,11 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -223,7 +223,6 @@
+ function refusalOf(source, block, placed, options) {
+   const kind = directiveBlockKind(block, source, options);
+   if (kind === "admitted") return undefined;
+-  if (kind === "reason") return refusals.reason;
+   return labelRefusal(source, block, placed);
+ }
+ 

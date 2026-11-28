@@ -1,0 +1,12 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -248,7 +248,7 @@
+     create(context) {
+       const source = context.sourceCode;
+       const options = {
+-        allowBiomeLint: context.options[0]?.allowBiomeLint ?? true,
++        allowBiomeLint: true,
+       };
+       const placed = new Set();
+       const collect = (node) => {

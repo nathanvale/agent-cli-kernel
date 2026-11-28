@@ -1,0 +1,7 @@
+{
+  "id": "ba18fb32-no-comments-biome-lint-option",
+  "patch": "tests/planted-faults/patches/ba18fb32-no-comments-biome-lint-option.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments enforces allowBiomeLint option for Biome lint ignores$",
+  "source": "ba18fb32 feat(lint): unify no-comments directive policy and add allowBiomeLint option"
+}

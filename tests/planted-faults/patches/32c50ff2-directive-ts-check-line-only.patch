@@ -2,11 +2,11 @@ diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 --- a/config/comment-directives.mjs
 +++ b/config/comment-directives.mjs
 @@ -382,7 +382,7 @@
-     return true;
-   }
-   if (!isAloneOnLine(comment, source)) return false;
--  if (comment.type === "Line" && tsLineOnlyDirective.test(text)) return true;
-+  if (tsLineOnlyDirective.test(text)) return true;
+ 
+ function isStandaloneDirective(comment, text, options) {
    return (
+-    (comment.type === "Line" && tsLineOnlyDirective.test(text)) ||
++    tsLineOnlyDirective.test(text) ||
      tsCommentDirective.test(text) ||
      isBiomeDirective(text, options) ||
+     isFallowDirective(text)

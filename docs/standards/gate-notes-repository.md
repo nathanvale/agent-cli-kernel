@@ -147,8 +147,10 @@ What the gates of the repository rows refuse and where, what stays with the revi
 
 - The lint checks comment markers (requiring a named platform, tool or
   mechanism after `Platform:` and an id, ruling date or question number after
-  `accepted decision`), exact directives and cast placement. Review the truth
-  of `Platform:` and `Interface:` claims. See [the gate's coverage](gate-coverage.md#comments).
+  `accepted decision`), exact directives (alone on their line with a reason in
+  words, every line of a comment block checked, and `allowBiomeLint` set per
+  repository configuration), and cast placement. Review the truth of
+  `Platform:` and `Interface:` claims. See [the gate's coverage](gate-coverage.md#comments).
 - Witnessed: [08284b7], [887b514].
 
 ## Recorded hits
