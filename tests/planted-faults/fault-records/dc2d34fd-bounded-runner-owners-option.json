@@ -1,0 +1,7 @@
+{
+  "id": "dc2d34fd-bounded-runner-owners-option",
+  "patch": "tests/planted-faults/patches/dc2d34fd-bounded-runner-owners-option.patch",
+  "testFile": "tests/template/lint/lint-rules.test.ts",
+  "title": "^tests-use-bounded-runner admits a caller-supplied owner and refuses unlisted paths$",
+  "source": "dc2d34fd feat(lint): unify no-comments refusals and configurable bounded-runner owners"
+}

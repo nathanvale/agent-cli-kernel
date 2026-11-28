@@ -1,0 +1,12 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -390,7 +390,7 @@ export const testRules = {
+       },
+     },
+     create(context) {
+-      const owners = context.options[0].owners.map((owner) =>
++      const owners = ["/tests/support/process.ts"].map((owner) =>
+         normalizeFilePath(`/${owner}`),
+       );
+       const normalized = normalizeFilePath(context.filename);

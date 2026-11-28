@@ -1,12 +1,11 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -184,8 +184,6 @@ function recheckOpened(
+@@ -267,7 +267,5 @@ function recheckOpened(
    if (entry === undefined) return { kind: "missing" };
    if (entry.isSymbolicLink())
      return symbolicLinkRefusal(originalPath, realRoot);
 -  if (entry.dev !== status.dev || entry.ino !== status.ino)
 -    return changedAfterOpenRefusal(originalPath);
-   const currentParent = realpathOptional(parentPath);
-   if (currentParent === undefined) return { kind: "missing" };
-   if (currentParent !== parentPath)
+   return { kind: "ok" };
+ }

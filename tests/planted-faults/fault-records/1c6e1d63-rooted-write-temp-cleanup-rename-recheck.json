@@ -1,0 +1,7 @@
+{
+  "id": "1c6e1d63-rooted-write-temp-cleanup-rename-recheck",
+  "patch": "tests/planted-faults/patches/1c6e1d63-rooted-write-temp-cleanup-rename-recheck.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses a target or temporary file swapped before rename and removes the temporary file$",
+  "source": "1c6e1d63 fix(rooted-file): recheck parent, temp, and target before write and rename"
+}

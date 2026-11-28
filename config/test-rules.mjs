@@ -7,6 +7,49 @@ const safetyMarker = "SAFETY";
 const commentMarker = new RegExp(`^(?:${plainMarkers.join("|")}):`);
 const safetyJustification = new RegExp(`^${safetyMarker}:\\s*\\S`);
 const acceptedDecision = /accepted decisions?\b/i;
+const decisionId = String.raw`\b[A-Z][A-Z0-9]*-?\d+[a-z]?\b`;
+const rulingDate = String.raw`\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b`;
+const decisionCitation = new RegExp(
+  String.raw`[Aa]ccepted\s+decisions?\s+(?:${decisionId}|\([^)]*?(?:${decisionId}|${rulingDate}|\bquestion\s+\d+\b))`,
+);
+const platformNames =
+  "APFS Biome Bun bun bun-types Darwin ESLint ext4 Fallow git Git GitHub JavaScript launchd libc Linux LogTape macOS Node npm POSIX systemd tsc tsgo TypeScript Ubuntu Unix V8 Windows AbortController AbortSignal ArrayBuffer instanceof Map Proxy queueMicrotask ReadableStream setImmediate setInterval setTimeout structuredClone TextDecoder TextEncoder typeof Uint8Array WeakMap WeakRef".split(
+    " ",
+  );
+const platformMechanisms =
+  "compiler, decoder, event loop, file system, filesystem, fsync, hard link, promise, rename, runner, runtime, symbolic link".split(
+    ", ",
+  );
+const escaped = (text) => text.replace(/[.+-]/g, "\\$&");
+const platformForms = [
+  new RegExp(
+    String.raw`(?<![\w.-])(?:${platformNames.map(escaped).join("|")})(?![\w-])`,
+  ),
+  new RegExp(String.raw`\b(?:${platformMechanisms.join("|")})s?\b`, "i"),
+  /<[\w/]+\.h>/,
+  /\b(?:E[A-Z]{3,}|SIG[A-Z]{2,}|O_[A-Z]+|errno)\b/,
+  /\b[a-z_]+\(\d\)/,
+  /\/proc\b|\/dev\//,
+  /\b(?:Object|Function|Array|Math|Date|JSON|Reflect|Promise|Symbol|Intl|Number|String)\.\w/,
+  /\bnode:[a-z_/]+|\b[a-z]+Sync\b|\bprocess\.[a-z]+/,
+];
+const refusals = {
+  comment: {
+    problem: "A comment reads as permission, and the next agent builds on it.",
+    repair: "",
+  },
+  platform: {
+    problem:
+      "This Platform: comment names no platform or tool to check it against.",
+    repair:
+      "name the platform or tool the fact belongs to (for example Bun, git, macOS, Linux, POSIX, TypeScript or a JavaScript built-in such as Map); if the fact is about this repository's own code, ",
+  },
+  decision: {
+    problem: "This comment names an accepted decision but cites none.",
+    repair:
+      "cite the decision by its id or ruling date right after the words (accepted decision N4a, or Accepted decision (Nathan, 19 November 2026, 12:08 AEDT), or Accepted decision (Command Contract 3 question 4)); if no ruling exists, ",
+  },
+};
 const castOwners = new Set([
   "ExpressionStatement",
   "PropertyDefinition",
@@ -15,11 +58,6 @@ const castOwners = new Set([
   "VariableDeclaration",
 ]);
 const testFolderOwner = "/tests/support/test-folder.ts";
-const boundedRunnerOwners = [
-  "/tests/support/process.ts",
-  "/tests/kernel/kernel-repair/swarm-process.ts",
-  "/tests/kernel/lifecycle/harness.ts",
-];
 const bunSpawns = new Set(["spawn", "spawnSync"]);
 const childProcessSpawns = new Set([
   "spawn",
@@ -144,18 +182,42 @@ function castPlacements(source, assertion) {
   return placements;
 }
 
-function isAdmitted(source, block, placed) {
-  const lines = block.map((comment) => comment.value.trim());
-  const [first = ""] = lines;
+function opensAbove(source, block, placed) {
   const { start } = block[0].loc;
   return (
-    isDirectiveBlock(block, source) ||
-    commentMarker.test(first) ||
-    acceptedDecision.test(lines.join(" ")) ||
-    (safetyJustification.test(first) &&
-      source.lines[start.line - 1].slice(0, start.column).trim() === "" &&
-      placed.has(block[block.length - 1]))
+    source.lines[start.line - 1].slice(0, start.column).trim() === "" &&
+    placed.has(block[block.length - 1])
   );
+}
+
+function namesPlatform(text) {
+  return platformForms.some((form) => form.test(text));
+}
+
+function labelRefusal(source, block, placed) {
+  const lines = block.map((comment) => comment.value.trim());
+  const [first = ""] = lines;
+  const text = lines.join(" ");
+  const platform = first.startsWith("Platform:");
+  if (commentMarker.test(first) && (!platform || namesPlatform(text)))
+    return undefined;
+  if (
+    decisionCitation.test(text) ||
+    (safetyJustification.test(first) && opensAbove(source, block, placed))
+  )
+    return undefined;
+  if (platform) return refusals.platform;
+  return acceptedDecision.test(text) ? refusals.decision : refusals.comment;
+}
+
+function normalizeFilePath(filePath) {
+  return posix.normalize(filePath.replaceAll("\\", "/"));
+}
+
+function refusalOf(source, block, placed) {
+  return isDirectiveBlock(block, source)
+    ? undefined
+    : labelRefusal(source, block, placed);
 }
 
 export const testRules = {
@@ -165,7 +227,7 @@ export const testRules = {
       schema: [],
       messages: {
         comment:
-          "A comment reads as permission, and the next agent builds on it. Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const). Repair: say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.",
+          "{{problem}} Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const). Repair: {{repair}}say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.",
       },
     },
     create(context) {
@@ -181,13 +243,15 @@ export const testRules = {
         TSTypeAssertion: collect,
         "Program:exit"() {
           for (const block of commentBlocks(source)) {
-            if (isAdmitted(source, block, placed)) continue;
+            const refusal = refusalOf(source, block, placed);
+            if (!refusal) continue;
             context.report({
               loc: {
                 start: block[0].loc.start,
                 end: block[block.length - 1].loc.end,
               },
               messageId: "comment",
+              data: refusal,
             });
           }
         },
@@ -297,16 +361,40 @@ export const testRules = {
   "tests-use-bounded-runner": {
     meta: {
       type: "problem",
-      schema: [],
+      schema: {
+        type: "array",
+        items: [
+          {
+            type: "object",
+            properties: {
+              owners: {
+                type: "array",
+                minItems: 1,
+                items: {
+                  type: "string",
+                  minLength: 1,
+                  pattern: "[^\\s./\\\\]",
+                },
+              },
+            },
+            required: ["owners"],
+            additionalProperties: false,
+          },
+        ],
+        minItems: 1,
+        maxItems: 1,
+      },
       messages: {
         unbounded:
           "{{what}} starts a child process outside a bounded runner, so a hung child can stall the suite or outlive teardown. Repair: run children through spawnBounded from tests/support/process.ts (template tests) or tests/kernel/kernel-repair/swarm-process.ts, or exitWithin from tests/kernel/lifecycle/harness.ts (kernel tests).",
       },
     },
     create(context) {
-      const normalized = context.filename.replaceAll("\\", "/");
-      if (boundedRunnerOwners.some((owner) => normalized.endsWith(owner)))
-        return {};
+      const owners = context.options[0].owners.map((owner) =>
+        normalizeFilePath(`/${owner}`),
+      );
+      const normalized = normalizeFilePath(context.filename);
+      if (owners.some((owner) => normalized.endsWith(owner))) return {};
       return {
         CallExpression({ callee }) {
           const traced = origin(context, callee);

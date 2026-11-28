@@ -1,10 +1,10 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -308,8 +308,6 @@ export function readRootedFile(
-     throw new RangeError(
-       `Rooted file limit must be a non-negative integer, got ${String(limitBytes)}.`,
-     );
+@@ -312,8 +312,6 @@ function resolveRootedTarget(
+     }
+   | { readonly kind: "missing" }
+   | RootedWriteRefusal {
 -  const parentStep = checkParentStep(path);
 -  if (parentStep !== undefined) return parentStep;
    const resolved = resolveRealRoot(root);

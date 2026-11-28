@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-read-back",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-read-back.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile returns unconfirmed when read-back bytes differ, are missing, or are refused$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}

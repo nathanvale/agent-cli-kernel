@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-cleanup-temp-identity",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-cleanup-temp-identity.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses a target or temporary file swapped before rename and removes the temporary file$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}

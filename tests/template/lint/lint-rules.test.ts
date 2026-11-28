@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { ESLint } from "eslint";
 import ts from "typescript";
+import tseslint from "typescript-eslint";
+import kernelRepositoryRuleSet from "../../../config/kernel-repository-rules.mjs";
 import platformRuleSet from "../../../config/platform-rules.mjs";
 import templateRuleSet from "../../../config/template-rules.mjs";
 import { commentCases } from "../../support/lint-comment-cases.ts";
@@ -381,6 +384,57 @@ for (const item of cases)
       await hits(item.rule, item.filePath, item.passing.join("\n")),
     ).toEqual([]);
   });
+
+test("tests-use-bounded-runner admits a caller-supplied owner and refuses unlisted paths", async () => {
+  const customOwner = "tests/support/test-folder.ts";
+  const spawnCode =
+    'export const run = () => Bun.spawn(["git", "status"], { stdout: "pipe" });';
+  expect(
+    (await hits("tests-use-bounded-runner", customOwner, spawnCode)).map(
+      ({ line }) => line,
+    ),
+  ).toEqual([1]);
+
+  for (const plugin of [templateRuleSet, kernelRepositoryRuleSet]) {
+    const configured = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: [
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tseslint.parser },
+          plugins: { repository: plugin },
+          rules: {
+            "repository/tests-use-bounded-runner": [
+              "error",
+              { owners: [`/${customOwner}`] },
+            ],
+          },
+        },
+      ],
+    });
+    const [admitted] = await configured.lintText(spawnCode, {
+      filePath: customOwner,
+    });
+    expect(admitted?.messages ?? []).toEqual([]);
+
+    for (const unlisted of [
+      "tests/support/process.ts",
+      "tests/kernel/kernel-repair/swarm-process.ts",
+      "tests/kernel/lifecycle/harness.ts",
+    ]) {
+      const [refusedResult] = await configured.lintText(spawnCode, {
+        filePath: unlisted,
+      });
+      expect(
+        (refusedResult?.messages ?? []).map(({ ruleId, line }) => [
+          ruleId,
+          line,
+        ]),
+      ).toEqual([["repository/tests-use-bounded-runner", 1]]);
+    }
+  }
+});
 
 test("every template rule refuses a case on a template file", async () => {
   const proved = new Set<string>();

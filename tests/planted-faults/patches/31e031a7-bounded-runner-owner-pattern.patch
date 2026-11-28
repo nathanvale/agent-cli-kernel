@@ -1,0 +1,11 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -373,7 +373,6 @@ export const testRules = {
+                 items: {
+                   type: "string",
+                   minLength: 1,
+-                  pattern: "[^\\s./\\\\]",
+                 },
+               },
+             },

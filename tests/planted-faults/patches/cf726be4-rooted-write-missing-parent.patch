@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -253,7 +253,7 @@ export function walkRootedAncestors(
+   for (const segment of ancestorSegments) {
+     current = join(current, segment);
+     const entry = lstatOptional(current);
+-    if (entry === undefined) return { kind: "missing" };
++    if (entry === undefined) continue;
+     if (entry.isSymbolicLink())
+       return linkedFolderRefusal(originalPath, current, realRoot);
+     if (!entry.isDirectory())

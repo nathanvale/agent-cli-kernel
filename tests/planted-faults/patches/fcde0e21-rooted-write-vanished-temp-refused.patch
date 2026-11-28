@@ -1,0 +1,21 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -512,7 +512,7 @@ function cleanupTemporary(
+ function recheckWriteState(
+   tempStatus: OpenedStats,
+   target: WriteTarget,
+-): { readonly kind: "ok" } | RootedWriteRefusal {
++): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+   const {
+     realRoot,
+     parentSegments,
+@@ -531,8 +531,6 @@ function recheckWriteState(
+     originalPath,
+     parentIdentity,
+   );
+-  if (rechecked.kind === "missing")
+-    return changedAfterOpenRefusal(originalPath);
+   if (rechecked.kind !== "ok") return rechecked;
+   const tempCheck = checkExistingTarget(tempPath, realRoot, originalPath);
+   if (tempCheck !== undefined) return tempCheck;

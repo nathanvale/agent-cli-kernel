@@ -1,9 +1,8 @@
 diff --git a/config/kernel-repository-lint.mjs b/config/kernel-repository-lint.mjs
 --- a/config/kernel-repository-lint.mjs
 +++ b/config/kernel-repository-lint.mjs
-@@ -40,7 +40,7 @@ export default [
-       "kernel/src/kernel/state-seam.ts",
-       "kernel/src/shared/error-code.ts",
+@@ -39,7 +39,7 @@ export default [
+       "kernel/src/shared/rooted-ancestors.ts",
        "kernel/src/shared/rooted-file.ts",
        "kernel/src/shared/secrets.ts",
 -      "kernel/src/addons/approval/store.ts",

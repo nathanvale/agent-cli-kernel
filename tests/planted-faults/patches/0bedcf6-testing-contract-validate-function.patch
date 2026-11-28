@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -42,8 +42,6 @@
+   if (!Object.hasOwn(contract, "validate"))
+     throw new TypeError("contract.validate must be a function.");
+   const validate = contract.validate;
+-  if (typeof validate !== "function")
+-    throw new TypeError("contract.validate must be a function.");
+   return validate;
+ }
+ 

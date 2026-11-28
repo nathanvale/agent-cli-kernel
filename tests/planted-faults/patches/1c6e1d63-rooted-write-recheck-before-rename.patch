@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -682,11 +682,6 @@ function writeAndRename(
+     writeAll(fd, bytes, length, originalPath, write);
+     sync(fd);
+     seam?.beforeRename?.(tempPath);
+-    const rechecked = recheckWriteState(tempStatus, target);
+-    if (rechecked.kind !== "ok") {
+-      cleanupTemporary(fd, state, close, target, tempStatus);
+-      return rechecked;
+-    }
+     renameSync(tempPath, targetPath);
+   } catch (error) {
+     cleanupTemporary(fd, state, close, target, tempStatus);

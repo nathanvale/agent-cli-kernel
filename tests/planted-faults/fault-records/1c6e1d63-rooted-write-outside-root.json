@@ -1,0 +1,7 @@
+{
+  "id": "1c6e1d63-rooted-write-outside-root",
+  "patch": "tests/planted-faults/patches/1c6e1d63-rooted-write-outside-root.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses every link and escape class member with its full Repair message and leaves targets unchanged$",
+  "source": "1c6e1d63 fix(rooted-file): recheck parent, temp, and target before write and rename"
+}

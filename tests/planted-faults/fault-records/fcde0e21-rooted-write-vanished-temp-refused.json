@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-vanished-temp-refused",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-vanished-temp-refused.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile refuses a parent swapped to a new folder or a symlink without the temp file, and a vanished temp file$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}

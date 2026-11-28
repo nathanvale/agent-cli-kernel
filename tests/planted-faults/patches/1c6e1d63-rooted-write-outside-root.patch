@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -117,8 +117,6 @@ function realpathOptional(path: string): string | undefined {
+ 
+ function withinRoot(root: string, target: string): string | undefined {
+   const rel = relative(root, target);
+-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+-    return undefined;
+   return rel;
+ }
+ 

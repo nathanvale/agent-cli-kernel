@@ -3,7 +3,10 @@ import { join, resolve } from "node:path";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { loadFallowTargets } from "../../config/comment-directives.mjs";
-import { supportedFallowTargets } from "../support/lint-comment-cases.ts";
+import {
+  commentRefusalCases,
+  supportedFallowTargets,
+} from "../support/lint-comment-cases.ts";
 import { treeFiles } from "../support/lint-rule-folder.ts";
 import { qualifiedSourceFiles } from "./state/capability-qualification-record.ts";
 
@@ -1264,8 +1267,21 @@ for (const [filePath, code, lines] of commentCases)
     expect(found.map(({ line }) => line)).toEqual([...lines]);
     for (const { message } of found)
       expect(message).toContain(
-        "Repair: say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.",
+        "say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.",
       );
+  });
+
+for (const item of commentRefusalCases)
+  test(`no-comments refuses a ${item.name} in kernel files with the template message`, async () => {
+    const found = await hits(
+      "no-comments",
+      "kernel/src/kernel/routing.ts",
+      item.code,
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(1);
+    expect(found[0]?.message).toStartWith(item.problem);
+    expect(found[0]?.message).toContain(item.repair);
   });
 
 const fullCommentMessage =

@@ -164,9 +164,13 @@ const match = command({
     ),
 });
 
-await runProcess(
-  contractFor({ cli: "bare", commands: [status, match], installedAddons: [] }),
-)(process.argv.slice(2));
+export const bareContract = contractFor({
+  cli: "bare",
+  commands: [status, match],
+  installedAddons: [],
+});
+
+if (import.meta.main) await runProcess(bareContract)(process.argv.slice(2));
 `;
 
 const importEveryExport = `import {
@@ -210,6 +214,8 @@ import {
   type RootedFacts,
   type RootedFileResult,
   type RootedRefusal,
+  type RootedWriteResult,
+  writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
 
 const base = process.argv[2] ?? "";
@@ -254,6 +260,22 @@ Reflect.apply(readRootedFile, undefined, [
     },
   },
 ]);
+const written: RootedWriteResult = writeRootedFile(
+  root,
+  "written.txt",
+  new TextEncoder().encode("written"),
+);
+let writeSeamCalled = false;
+Reflect.apply(writeRootedFile, undefined, [
+  root,
+  "written.txt",
+  new TextEncoder().encode("written"),
+  {
+    afterRename: () => {
+      writeSeamCalled = true;
+    },
+  },
+]);
 
 const readFacts: RootedFacts | null =
   plain.kind === "read" ? plain.facts : null;
@@ -263,6 +285,12 @@ console.log(
   JSON.stringify({
     arity: readRootedFile.length,
     seamCalled,
+    writeArity: writeRootedFile.length,
+    writeSeamCalled,
+    written:
+      written.kind === "written"
+        ? { kind: written.kind, size: written.facts.size }
+        : written,
     realRoot: realpathSync.native(root),
     plain:
       plain.kind === "read"
@@ -287,11 +315,17 @@ const rootedFileTypes = `import {
   type RootedFacts,
   type RootedFileResult,
   type RootedRefusal,
+  type RootedWriteResult,
+  writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
 
 type PublicParameters = Parameters<typeof readRootedFile>;
 export const publicArity: PublicParameters["length"] extends 3 ? true : never =
   true;
+type PublicWriteParameters = Parameters<typeof writeRootedFile>;
+export const publicWriteArity: PublicWriteParameters["length"] extends 3
+  ? true
+  : never = true;
 export function inspectRooted(
   root: string,
 ): RootedFacts | RootedRefusal | null {
@@ -299,6 +333,9 @@ export function inspectRooted(
   if (result.kind === "read") return result.facts;
   if (result.kind === "refused") return result;
   return null;
+}
+export function writeRooted(root: string): RootedWriteResult {
+  return writeRootedFile(root, "plain.txt", new Uint8Array(0));
 }
 `;
 
@@ -324,6 +361,49 @@ console.log(
     runtimeUnset: xdgBaseFolder({ HOME: "/home/alice" }, "runtime") ?? null,
     fallbackDisabled:
       xdgBaseFolder({ HOME: "/home/alice" }, "data", noFallback) ?? null,
+  }),
+);
+`;
+
+const testingCheck = `import {
+  readProcessResult,
+  type ProcessResultReading,
+} from "agent-cli-kernel/testing";
+import { bareContract } from "./cli.ts";
+
+const ran = Bun.spawnSync(
+  [process.execPath, "src/cli.ts", "status", "--json"],
+  {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 15_000,
+    killSignal: "SIGKILL",
+  },
+);
+if (ran.exitedDueToTimeout)
+  throw new Error("src/cli.ts did not exit within 15000 ms.");
+const stdout = ran.stdout.toString();
+const stderr = ran.stderr.toString();
+const exitCode = ran.exitCode;
+const valid: ProcessResultReading = await readProcessResult(bareContract, {
+  stdout,
+  stderr,
+  exitCode,
+});
+const strayStderr: ProcessResultReading = await readProcessResult(
+  bareContract,
+  {
+    stdout,
+    stderr: "STRAY\\n",
+    exitCode,
+  },
+);
+console.log(
+  JSON.stringify({
+    validKind: valid.kind,
+    validCause: valid.kind === "valid" ? valid.envelope.result.causeCode : null,
+    strayKind: strayStderr.kind,
+    strayReason: strayStderr.kind === "invalid" ? strayStderr.reason : null,
   }),
 );
 `;
@@ -447,6 +527,7 @@ beforeAll(async () => {
     rootedFileTypes,
   );
   writeFileSync(join(world.consumer, "src/xdg-base-check.ts"), xdgBaseCheck);
+  writeFileSync(join(world.consumer, "src/testing-check.ts"), testingCheck);
   writeFileSync(
     join(world.consumer, "tsconfig.rooted-file.json"),
     `${JSON.stringify({
@@ -498,7 +579,7 @@ afterAll(() => {
   if (world.base !== "") rmSync(world.base, { recursive: true, force: true });
 });
 
-test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, lint, lint rules, the declaration and itself", () => {
+test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, xdg-base, testing, lint, lint rules, the declaration and itself", () => {
   expect(manifest.name).toBe("agent-cli-kernel");
   expect(manifest.type).toBe("module");
   expect(Object.hasOwn(manifest, "version")).toBe(false);
@@ -512,6 +593,7 @@ test("the kernel repository's manifest names agent-cli-kernel, is a module with 
     "./addons/state",
     "./rooted-file",
     "./xdg-base",
+    "./testing",
     "./lint",
     "./lint-rules",
     "./kernel-declaration.json",
@@ -538,6 +620,9 @@ test(
     expect(observed).toEqual({
       arity: 3,
       seamCalled: false,
+      writeArity: 3,
+      writeSeamCalled: false,
+      written: { kind: "written", size: 7 },
       realRoot,
       plain: { kind: "read", text: "hello", size: 5 },
       linked: {
@@ -617,6 +702,25 @@ test(
       ignoredRelative: "/home/alice/.cache",
       runtimeUnset: null,
       fallbackDisabled: null,
+    });
+  },
+  testBound,
+);
+
+test(
+  "a repository that installs the kernel imports readProcessResult from agent-cli-kernel/testing and reads envelopes",
+  async () => {
+    const ran = await run(
+      [process.execPath, "src/testing-check.ts"],
+      world.consumer,
+    );
+    expect(ran.stderr).toBe("");
+    expect(ran.exit).toBe(0);
+    expect(record(JSON.parse(ran.stdout))).toEqual({
+      validKind: "valid",
+      validCause: "SUCCESS_UNCHANGED",
+      strayKind: "invalid",
+      strayReason: "stderr-not-empty",
     });
   },
   testBound,

@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-sync",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-sync.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile syncs the sibling temporary file before renaming it over the target$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}

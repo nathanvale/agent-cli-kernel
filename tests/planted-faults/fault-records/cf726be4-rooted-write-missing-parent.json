@@ -1,0 +1,7 @@
+{
+  "id": "cf726be4-rooted-write-missing-parent",
+  "patch": "tests/planted-faults/patches/cf726be4-rooted-write-missing-parent.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile returns missing for a missing root or missing parent folder and creates nothing$",
+  "source": "cf726be4 feat(rooted-file): add writeRootedFile with atomic rename and read-back"
+}
