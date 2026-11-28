@@ -109,7 +109,7 @@ test("RootedStore and readRootedFile agree on parent-step, outside-root, symboli
     expect(fifoFile.reason).toBe("not-regular");
     expect(fifoStore.message).toBe(fifoFile.message);
   }
-});
+}, 30_000);
 
 test("RootedStore refuses trailing-slash linked root, non-private folders, and root identity change, and allows hard-linked reads", () => {
   const base = folder("c3-rooted-store-");

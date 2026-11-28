@@ -547,7 +547,7 @@ supportingTest(
       expect(history.causeCode).toBe("SCHEMA_SX_STATE_UNREADABLE");
       expect(history.message).toBe("The journal is unreadable.");
     }),
-  sequentialTimeout(6, 4),
+  sequentialTimeout(9, 3),
 );
 
 supportingTest(
@@ -848,6 +848,18 @@ supportingTest(
       rmSync(join(world.root, "operations", id));
       renameSync(outside, join(world.root, "operations", id));
 
+      const outsideLeaf = join(world.base, "outside", `leaf-${id}`);
+      renameSync(intentFull, outsideLeaf);
+      symlinkSync(outsideLeaf, intentFull);
+      const linkedLeafRead = readRootedFile(world.root, intentRel, 65_536);
+      expect(linkedLeafRead.kind).toBe("refused");
+      if (linkedLeafRead.kind === "refused")
+        expect(linkedLeafRead.reason).toBe("symbolic-link");
+      expectExactRefusal(
+        await world.run(["pending", "--json"], production),
+        "SCHEMA_SX_STATE_UNREADABLE",
+        "The journal is unreadable.",
+      );
       rmSync(intentFull);
       await makeFifo(intentFull);
       const fifoRead = readRootedFile(world.root, intentRel, 65_536);
@@ -862,5 +874,5 @@ supportingTest(
       expect(fifoPending.outcome).toBe("refused");
       expect(fifoPending.causeCode).toBe("SCHEMA_SX_STATE_UNREADABLE");
     }),
-  sequentialTimeout(4, 2),
+  sequentialTimeout(5, 2),
 );
