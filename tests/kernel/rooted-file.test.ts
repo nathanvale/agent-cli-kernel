@@ -816,6 +816,45 @@ describe("writeRootedFile", () => {
       Reflect.apply(writeRootedFile, undefined, [root, "revoked.txt", proxy]);
     }).toThrow("Rooted write bytes must be a Uint8Array.");
 
+    const forgedInt8: unknown = Object.setPrototypeOf(
+      new Int8Array([65, 66, 67]),
+      Uint8Array.prototype,
+    );
+    expect(() => {
+      Reflect.apply(writeRootedFile, undefined, [
+        root,
+        "forged-int8.txt",
+        forgedInt8,
+      ]);
+    }).toThrow("Rooted write bytes must be a Uint8Array.");
+    expect(existsSync(join(root, "forged-int8.txt"))).toBe(false);
+
+    const forgedInt32: unknown = Object.setPrototypeOf(
+      new Int32Array([0x04030201]),
+      Uint8Array.prototype,
+    );
+    expect(() => {
+      Reflect.apply(writeRootedFile, undefined, [
+        root,
+        "forged-int32.txt",
+        forgedInt32,
+      ]);
+    }).toThrow("Rooted write bytes must be a Uint8Array.");
+    expect(existsSync(join(root, "forged-int32.txt"))).toBe(false);
+
+    const forgedClamped: unknown = Object.setPrototypeOf(
+      new Uint8ClampedArray([65, 66, 67]),
+      Uint8Array.prototype,
+    );
+    expect(() => {
+      Reflect.apply(writeRootedFile, undefined, [
+        root,
+        "forged-clamped.txt",
+        forgedClamped,
+      ]);
+    }).toThrow("Rooted write bytes must be a Uint8Array.");
+    expect(existsSync(join(root, "forged-clamped.txt"))).toBe(false);
+
     const shadowed = encode("real");
     Object.defineProperty(shadowed, "byteLength", { value: 0 });
     const result = writeRootedFile(root, "shadowed.txt", shadowed);
@@ -858,7 +897,13 @@ describe("writeRootedFile", () => {
     });
     expect(wroteOutside).toBe(false);
     expect(readFileSync(outsideFile, "utf8")).toBe("secret");
-    expect(readdirSync(outsideDir)).toEqual(["secret.txt"]);
+    const outsideTemps = readdirSync(outsideDir).filter(
+      (name) => name !== "secret.txt",
+    );
+    expect(outsideTemps.length).toBe(1);
+    expect(readFileSync(join(outsideDir, outsideTemps[0] ?? ""), "utf8")).toBe(
+      "",
+    );
 
     const other = join(root, "other");
     mkdirSync(other, { recursive: true });
@@ -880,7 +925,30 @@ describe("writeRootedFile", () => {
       message:
         "other/note.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
     });
-    expect(readdirSync(other)).toEqual([]);
+    expect(existsSync(join(other, "note.txt"))).toBe(false);
+
+    const intact = join(root, "intact");
+    mkdirSync(intact, { recursive: true });
+    let intactTemp = "";
+    const targetSwappedBeforeCreate = writeRootedFile(
+      root,
+      "intact/link.txt",
+      encode("data"),
+      {
+        beforeCreate: (tempPath) => {
+          intactTemp = tempPath;
+          symlinkSync(outsideFile, join(intact, "link.txt"));
+        },
+      },
+    );
+    expect(targetSwappedBeforeCreate).toEqual({
+      kind: "refused",
+      path: "intact/link.txt",
+      reason: "symbolic-link",
+      message: `intact/link.txt is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
+    });
+    expect(existsSync(intactTemp)).toBe(false);
+    expect(readdirSync(intact)).toEqual(["link.txt"]);
   });
 
   test("refuses a parent folder swapped before rename and writes nothing outside the root", () => {
@@ -906,7 +974,7 @@ describe("writeRootedFile", () => {
       message: `sub/target.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
     });
     expect(existsSync(join(moved, "target.txt"))).toBe(false);
-    expect(readdirSync(moved)).toEqual([]);
+    expect(readdirSync(moved).length).toBe(1);
   });
 
   test("refuses a target or temporary file swapped before rename and removes the temporary file", async () => {
@@ -1002,7 +1070,7 @@ describe("writeRootedFile", () => {
       {
         beforeRename: (tempPath) => {
           tempReplacedPath = tempPath;
-          unlinkSync(tempPath);
+          renameSync(tempPath, join(root, "temp-old"));
           writeFileSync(tempPath, "forged");
         },
       },
@@ -1014,9 +1082,169 @@ describe("writeRootedFile", () => {
       message:
         "temp-replaced.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
     });
-    expect(existsSync(tempReplacedPath)).toBe(false);
+    expect(readFileSync(tempReplacedPath, "utf8")).toBe("forged");
     expect(existsSync(join(root, "temp-replaced.txt"))).toBe(false);
   }, 10_000);
+
+  test("leaves files outside the root untouched when the parent is swapped before rename", () => {
+    const base = folder("rooted-write-outside-victim-");
+    const root = join(base, "root");
+    const realRoot = join(realpathSync.native(base), "root");
+    const sub = join(root, "sub");
+    const moved = join(base, "moved");
+    const outsideDir = join(base, "outside");
+    mkdirSync(sub, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+
+    let victimPath = "";
+    const result = writeRootedFile(root, "sub/target.txt", encode("ESCAPED"), {
+      beforeRename: (tempPath) => {
+        victimPath = join(outsideDir, tempPath.slice(sub.length + 1));
+        writeFileSync(victimPath, "PRECIOUS_OUTSIDE_DATA");
+        renameSync(sub, moved);
+        symlinkSync(outsideDir, sub);
+      },
+    });
+    expect(result).toEqual({
+      kind: "refused",
+      path: "sub/target.txt",
+      reason: "linked-folder",
+      message: `sub/target.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    expect(readFileSync(victimPath, "utf8")).toBe("PRECIOUS_OUTSIDE_DATA");
+    expect(existsSync(join(outsideDir, "target.txt"))).toBe(false);
+  });
+
+  test("returns the refusal when the temporary file is replaced with a folder before rename", () => {
+    const base = folder("rooted-write-temp-dir-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    let dirTemp = "";
+    const result = writeRootedFile(root, "target.txt", encode("data"), {
+      beforeRename: (tempPath) => {
+        dirTemp = tempPath;
+        renameSync(tempPath, join(root, "temp-old"));
+        mkdirSync(tempPath);
+      },
+    });
+    expect(result).toEqual({
+      kind: "refused",
+      path: "target.txt",
+      reason: "outside-root",
+      message:
+        "target.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
+    });
+    expect(existsSync(dirTemp)).toBe(true);
+    expect(existsSync(join(root, "target.txt"))).toBe(false);
+  });
+
+  test("refuses a parent swapped to a new folder or a symlink without the temp file, and a vanished temp file", () => {
+    const base = folder("rooted-write-parent-before-missing-");
+    const root = join(base, "root");
+    const realRoot = join(realpathSync.native(base), "root");
+    const subLink = join(root, "sub-link");
+    const subNew = join(root, "sub-new");
+    const outsideEmpty = join(base, "outside-empty");
+    mkdirSync(subLink, { recursive: true });
+    mkdirSync(subNew, { recursive: true });
+    mkdirSync(outsideEmpty, { recursive: true });
+
+    const linked = writeRootedFile(root, "sub-link/a.txt", encode("data"), {
+      beforeRename: () => {
+        renameSync(subLink, join(base, "sub-link-old"));
+        symlinkSync(outsideEmpty, subLink);
+      },
+    });
+    expect(linked).toEqual({
+      kind: "refused",
+      path: "sub-link/a.txt",
+      reason: "linked-folder",
+      message: `sub-link/a.txt parent folder ${join(realRoot, "sub-link")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+
+    const replacedDir = writeRootedFile(root, "sub-new/b.txt", encode("data"), {
+      beforeRename: () => {
+        renameSync(subNew, join(base, "sub-new-old"));
+        mkdirSync(subNew);
+      },
+    });
+    expect(replacedDir).toEqual({
+      kind: "refused",
+      path: "sub-new/b.txt",
+      reason: "outside-root",
+      message:
+        "sub-new/b.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
+    });
+
+    const vanishedTemp = writeRootedFile(root, "vanished.txt", encode("data"), {
+      beforeRename: (tempPath) => {
+        unlinkSync(tempPath);
+      },
+    });
+    expect(vanishedTemp).toEqual({
+      kind: "refused",
+      path: "vanished.txt",
+      reason: "outside-root",
+      message:
+        "vanished.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
+    });
+  });
+
+  test("keeps the temporary descriptor open across pre-rename recheck and rename", () => {
+    const base = folder("rooted-write-pin-inode-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const events: string[] = [];
+
+    const result = writeRootedFile(root, "pinned.txt", encode("pinned"), {
+      sync: (fd) => {
+        events.push("sync");
+        fsyncSync(fd);
+      },
+      beforeRename: () => {
+        events.push("beforeRename");
+      },
+      close: (fd) => {
+        events.push("close");
+        closeSync(fd);
+      },
+    });
+
+    expect(result.kind).toBe("written");
+    expect(events).toEqual(["sync", "beforeRename", "close"]);
+  });
+
+  test("closes the temporary descriptor once and returns the refusal when close fails on a post-open refusal", () => {
+    const base = folder("rooted-write-no-double-close-");
+    const root = join(base, "root");
+    const realRoot = join(realpathSync.native(base), "root");
+    const sub = join(root, "sub");
+    const outsideDir = join(base, "outside");
+    mkdirSync(sub, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+
+    let closeCalls = 0;
+    const result = writeRootedFile(root, "sub/secret.txt", encode("data"), {
+      beforeCreate: () => {
+        rmSync(sub, { recursive: true });
+        symlinkSync(outsideDir, sub);
+      },
+      close: (fd) => {
+        closeCalls += 1;
+        closeSync(fd);
+        throw new Error("close boom on refused");
+      },
+    });
+
+    expect(result).toEqual({
+      kind: "refused",
+      path: "sub/secret.txt",
+      reason: "linked-folder",
+      message: `sub/secret.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    expect(closeCalls).toBe(1);
+  });
 
   test("removes the temporary file when writeAll fails", () => {
     const base = folder("rooted-write-writeall-fail-");
@@ -1054,23 +1282,26 @@ describe("writeRootedFile", () => {
     expect(readFileSync(target, "utf8")).toBe("original");
   });
 
-  test("removes the temporary file when closeSync fails", () => {
+  test("propagates closeSync failure after rename without leaving a temporary file", () => {
     const base = folder("rooted-write-close-fail-");
     const root = join(base, "root");
     mkdirSync(root, { recursive: true });
     const target = join(root, "target.txt");
     writeFileSync(target, "original");
 
+    let closeCalls = 0;
     expect(() =>
-      writeRootedFile(root, "target.txt", encode("partial"), {
+      writeRootedFile(root, "target.txt", encode("renamed"), {
         close: (fd) => {
+          closeCalls += 1;
           closeSync(fd);
           throw new Error("close failed");
         },
       }),
     ).toThrow("close failed");
 
+    expect(closeCalls).toBe(1);
     expect(readdirSync(root)).toEqual(["target.txt"]);
-    expect(readFileSync(target, "utf8")).toBe("original");
+    expect(readFileSync(target, "utf8")).toBe("renamed");
   });
 });

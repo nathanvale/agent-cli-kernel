@@ -267,13 +267,65 @@ function checkDescriptor(
   return { kind: "ok", status };
 }
 
+type FileIdentity = {
+  readonly dev: number;
+  readonly ino: number;
+};
+
+function recheckParent(
+  parentPath: string,
+  realRoot: string,
+  originalPath: string,
+  parentIdentity?: FileIdentity,
+): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+  const currentParent = realpathOptional(parentPath);
+  if (currentParent === undefined) {
+    if (lstatOptional(parentPath)?.isSymbolicLink())
+      return refusal(
+        originalPath,
+        "linked-folder",
+        `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+      );
+    return { kind: "missing" };
+  }
+  if (currentParent !== parentPath)
+    return refusal(
+      originalPath,
+      "linked-folder",
+      `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    );
+  if (parentIdentity !== undefined) {
+    const parentEntry = lstatOptional(parentPath);
+    if (parentEntry === undefined) return { kind: "missing" };
+    if (
+      !parentEntry.isDirectory() ||
+      parentEntry.dev !== parentIdentity.dev ||
+      parentEntry.ino !== parentIdentity.ino
+    )
+      return refusal(
+        originalPath,
+        "outside-root",
+        `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
+      );
+  }
+  return { kind: "ok" };
+}
+
 function recheckOpened(
   status: OpenedStats,
   targetPath: string,
   parentPath: string,
   realRoot: string,
   originalPath: string,
+  parentIdentity?: FileIdentity,
 ): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+  const parentCheck = recheckParent(
+    parentPath,
+    realRoot,
+    originalPath,
+    parentIdentity,
+  );
+  if (parentCheck.kind !== "ok") return parentCheck;
   const entry = lstatOptional(targetPath);
   if (entry === undefined) return { kind: "missing" };
   if (entry.isSymbolicLink())
@@ -287,14 +339,6 @@ function recheckOpened(
       originalPath,
       "outside-root",
       `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
-  const currentParent = realpathOptional(parentPath);
-  if (currentParent === undefined) return { kind: "missing" };
-  if (currentParent !== parentPath)
-    return refusal(
-      originalPath,
-      "linked-folder",
-      `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
     );
   return { kind: "ok" };
 }
@@ -401,8 +445,15 @@ function verifiedByteLength(bytes: Uint8Array): number {
   const proto: unknown = Object.getPrototypeOf(Uint8Array.prototype);
   try {
     if (bytes instanceof Uint8Array) {
-      const length: unknown = Reflect.get(Object(proto), "byteLength", bytes);
-      if (typeof length === "number") return length;
+      const tag: unknown = Reflect.get(
+        Object(proto),
+        Symbol.toStringTag,
+        bytes,
+      );
+      if (tag === "Uint8Array") {
+        const length: unknown = Reflect.get(Object(proto), "byteLength", bytes);
+        if (typeof length === "number") return length;
+      }
     }
   } catch {
     throw new TypeError("Rooted write bytes must be a Uint8Array.");
@@ -438,11 +489,26 @@ function checkExistingTarget(
   return undefined;
 }
 
-function removeTemporary(tempPath: string): void {
+function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
   try {
-    unlinkSync(tempPath);
-  } catch (error) {
-    if (errorCode(error) !== "ENOENT") throw error;
+    const parent = recheckParent(
+      target.parentPath,
+      target.realRoot,
+      target.originalPath,
+      target.parentIdentity,
+    );
+    if (parent.kind !== "ok") return;
+    const entry = lstatOptional(target.tempPath);
+    if (entry === undefined || entry.isSymbolicLink() || !entry.isFile())
+      return;
+    if (
+      tempStatus !== undefined &&
+      (entry.dev !== tempStatus.dev || entry.ino !== tempStatus.ino)
+    )
+      return;
+    unlinkSync(target.tempPath);
+  } catch {
+    return;
   }
 }
 
@@ -456,11 +522,6 @@ function bytesEqual(
     if (actual[index] !== expected[index]) return false;
   return true;
 }
-
-type FileIdentity = {
-  readonly dev: number;
-  readonly ino: number;
-};
 
 type WriteTarget = {
   readonly realRoot: string;
@@ -485,30 +546,39 @@ type WriteSeam = {
   readonly afterRename?: () => void;
 };
 
-function recheckParentIdentity(
-  parentPath: string,
-  parentIdentity: FileIdentity,
-  originalPath: string,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
-  const parentEntry = lstatOptional(parentPath);
-  if (parentEntry === undefined) return { kind: "missing" };
-  if (
-    !parentEntry.isDirectory() ||
-    parentEntry.dev !== parentIdentity.dev ||
-    parentEntry.ino !== parentIdentity.ino
-  )
-    return refusal(
-      originalPath,
-      "outside-root",
-      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
-  return { kind: "ok" };
+type DescriptorState = {
+  closed: boolean;
+};
+
+function closeOnce(
+  fd: number,
+  state: DescriptorState,
+  close: (fd: number) => void,
+): void {
+  if (state.closed) return;
+  state.closed = true;
+  close(fd);
+}
+
+function cleanupTemporary(
+  fd: number,
+  state: DescriptorState,
+  close: (fd: number) => void,
+  target: WriteTarget,
+  tempStatus?: OpenedStats,
+): void {
+  removeTemporary(target, tempStatus);
+  try {
+    closeOnce(fd, state, close);
+  } catch {
+    return;
+  }
 }
 
 function recheckWriteState(
   tempStatus: OpenedStats,
   target: WriteTarget,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+): { readonly kind: "ok" } | RootedWriteRefusal {
   const {
     realRoot,
     parentPath,
@@ -523,14 +593,15 @@ function recheckWriteState(
     parentPath,
     realRoot,
     originalPath,
-  );
-  if (rechecked.kind !== "ok") return rechecked;
-  const parentCheck = recheckParentIdentity(
-    parentPath,
     parentIdentity,
-    originalPath,
   );
-  if (parentCheck.kind !== "ok") return parentCheck;
+  if (rechecked.kind === "missing")
+    return refusal(
+      originalPath,
+      "outside-root",
+      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
+    );
+  if (rechecked.kind !== "ok") return rechecked;
   const tempCheck = checkExistingTarget(tempPath, realRoot, originalPath);
   if (tempCheck !== undefined) return tempCheck;
   const targetCheck = checkExistingTarget(targetPath, realRoot, originalPath);
@@ -566,73 +637,31 @@ function openCheckedTemporary(
   | {
       readonly kind: "ok";
       readonly fd: number;
+      readonly state: DescriptorState;
       readonly tempStatus: OpenedStats;
     }
-  | { readonly kind: "missing" }
   | RootedWriteRefusal {
-  const { tempPath } = target;
   const fd = openSync(
-    tempPath,
+    target.tempPath,
     constants.O_CREAT |
       constants.O_EXCL |
       constants.O_WRONLY |
       constants.O_NOFOLLOW,
   );
+  const state: DescriptorState = { closed: false };
+  let tempStatus: OpenedStats | undefined;
   try {
-    const tempStatus = fstatSync(fd);
+    tempStatus = fstatSync(fd);
     const rechecked = recheckWriteState(tempStatus, target);
     if (rechecked.kind !== "ok") {
-      try {
-        close(fd);
-      } finally {
-        removeTemporary(tempPath);
-      }
+      cleanupTemporary(fd, state, close, target, tempStatus);
       return rechecked;
     }
-    return { kind: "ok", fd, tempStatus };
+    return { kind: "ok", fd, state, tempStatus };
   } catch (error) {
-    try {
-      close(fd);
-    } finally {
-      removeTemporary(tempPath);
-    }
+    cleanupTemporary(fd, state, close, target, tempStatus);
     throw error;
   }
-}
-
-function writeAndSyncTemporary(
-  target: WriteTarget,
-  bytes: Uint8Array,
-  length: number,
-  seam?: WriteSeam,
-):
-  | { readonly kind: "ok"; readonly tempStatus: OpenedStats }
-  | { readonly kind: "missing" }
-  | RootedWriteRefusal {
-  const { tempPath, originalPath } = target;
-  const write = seam?.write ?? writeSync;
-  const sync = seam?.sync ?? fsyncSync;
-  const close = seam?.close ?? closeSync;
-  const opened = openCheckedTemporary(target, close);
-  if (opened.kind !== "ok") return opened;
-  try {
-    writeAll(opened.fd, bytes, length, originalPath, write);
-    sync(opened.fd);
-  } catch (error) {
-    try {
-      close(opened.fd);
-    } finally {
-      removeTemporary(tempPath);
-    }
-    throw error;
-  }
-  try {
-    close(opened.fd);
-  } catch (error) {
-    removeTemporary(tempPath);
-    throw error;
-  }
-  return { kind: "ok", tempStatus: opened.tempStatus };
 }
 
 function writeAndRename(
@@ -640,23 +669,30 @@ function writeAndRename(
   bytes: Uint8Array,
   length: number,
   seam?: WriteSeam,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
-  const { tempPath, targetPath } = target;
+): { readonly kind: "ok" } | RootedWriteRefusal {
+  const { tempPath, targetPath, originalPath } = target;
+  const write = seam?.write ?? writeSync;
+  const sync = seam?.sync ?? fsyncSync;
+  const close = seam?.close ?? closeSync;
   seam?.beforeCreate?.(tempPath);
-  const prepared = writeAndSyncTemporary(target, bytes, length, seam);
-  if (prepared.kind !== "ok") return prepared;
+  const opened = openCheckedTemporary(target, close);
+  if (opened.kind !== "ok") return opened;
+  const { fd, state, tempStatus } = opened;
   try {
+    writeAll(fd, bytes, length, originalPath, write);
+    sync(fd);
     seam?.beforeRename?.(tempPath);
-    const rechecked = recheckWriteState(prepared.tempStatus, target);
+    const rechecked = recheckWriteState(tempStatus, target);
     if (rechecked.kind !== "ok") {
-      removeTemporary(tempPath);
+      cleanupTemporary(fd, state, close, target, tempStatus);
       return rechecked;
     }
     renameSync(tempPath, targetPath);
   } catch (error) {
-    removeTemporary(tempPath);
+    cleanupTemporary(fd, state, close, target, tempStatus);
     throw error;
   }
+  closeOnce(fd, state, close);
   return { kind: "ok" };
 }
 
