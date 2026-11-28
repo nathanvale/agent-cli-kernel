@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -37,8 +37,6 @@
+ function readValidator<E extends Envelope>(contract: {
+   readonly validate: (value: unknown) => Promise<Validation<E>>;
+ }): (value: unknown) => Promise<Validation<E>> {
+-  if (typeof contract !== "object" || contract === null)
+-    throw new TypeError("contract must be an object with validate.");
+   if (!Object.hasOwn(contract, "validate"))
+     throw new TypeError("contract.validate must be a function.");
+   const validate = contract.validate;
