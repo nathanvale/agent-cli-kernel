@@ -2,6 +2,6 @@
   "id": "e8d76886-rooted-ancestors-not-private",
   "patch": "tests/planted-faults/patches/e8d76886-rooted-ancestors-not-private.patch",
   "testFile": "tests/kernel/state/rooted-store.test.ts",
-  "title": "RootedStore refuses trailing-slash linked root",
+  "title": "RootedStore refuses trailing-slash and dot linked roots",
   "source": "e8d76886 feat(state): add shared rooted-ancestors check and Rooted store"
 }

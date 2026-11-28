@@ -1,11 +1,10 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 3ab6b34d..47c9fe55 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2725,6 +2725,7 @@ export function install(options: StateOptions, seams: Seams) {
-     const opened = openRootedStore(root);
-     if (opened.kind === "missing") return { ok: false, reason: "missing" };
-     if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+@@ -2741,6 +2741,7 @@ export function install(
+   function report(): ReportResult {
+     const opened = openStoreForRead();
+     if (!opened.ok) return opened;
 +    opened.store.list(storePaths.settled);
      const store = readStore(opened.store);
      if (!store.ok) return store;
