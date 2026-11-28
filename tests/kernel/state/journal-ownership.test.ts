@@ -12,12 +12,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
 import { stateAddon } from "../../../kernel/src/addons/state/index.ts";
 import { openRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
-import { storePaths } from "../../../kernel/src/addons/state/store.ts";
 import {
-  changing,
+  readCase,
+  readClosure,
+} from "../../../kernel/src/addons/state/store.ts";
+import {
   command,
   commonCauses,
   contractFor,
@@ -282,180 +283,6 @@ async function runInProcessState(
   };
 }
 
-async function runInProcessWrite(
-  world: World,
-  name: string,
-): Promise<{
-  readonly outcome: string;
-  readonly causeCode: string;
-  readonly message: string;
-}> {
-  const state = stateAddon({ root: world.root, report: "sx.pending" });
-  const pendingCmd = command({
-    identity: "sx.pending",
-    route: ["pending"],
-    summary: "Report unresolved cases",
-    input: emptyInput,
-    capabilities: {},
-    stations: [
-      station(inProcessCauses, {
-        ...inProcessStationWords,
-        commandIdentity: "sx.pending" as const,
-        causeCode: "SUCCESS_UNCHANGED",
-        trigger: "Read.",
-        repairAction: null,
-        guidance: { next: { kind: "instruction", text: "Inspect." } },
-        independentObservable: "sx.pending:read",
-      }),
-    ],
-    run(_input, context) {
-      return context.result(
-        { commandIdentity: "sx.pending", causeCode: "SUCCESS_UNCHANGED" },
-        { message: "Read.", data: null, effects: emptyEffects },
-      );
-    },
-  });
-  const writeCmd = changing({
-    identity: "sx.apply",
-    route: ["apply"],
-    summary: "Apply note",
-    effectClass: "repository-local",
-    effects: ["write"] as const,
-    ifNoResult: state.descriptor.ifNoResult,
-    heldLockCause: "DOMAIN_SX_LOCK_HELD",
-    unresolvedCaseCause: "DOMAIN_SX_UNRESOLVED",
-    input: emptyInput,
-    capabilities: {},
-    stations: [
-      station(inProcessCauses, {
-        ...inProcessStationWords,
-        commandIdentity: "sx.apply" as const,
-        causeCode: "SUCCESS_COMPLETED",
-        trigger: "The note was applied.",
-        repairAction: null,
-        guidance: { next: { kind: "done" } },
-        independentObservable: "sx.apply:done",
-      }),
-      station(inProcessCauses, {
-        ...inProcessStationWords,
-        commandIdentity: "sx.apply" as const,
-        causeCode: "DOMAIN_SX_UNAVAILABLE",
-        trigger: "The state store is unavailable.",
-        repairAction: "Inspect the state store.",
-        guidance: {
-          handoff: {
-            owner: "operator",
-            reason: "The state store is unavailable.",
-            inspect: [
-              { kind: "instruction", text: "Inspect the state store." },
-            ],
-          },
-        },
-        independentObservable: "sx.apply:unavailable",
-      }),
-      station(inProcessCauses, {
-        ...inProcessStationWords,
-        commandIdentity: "sx.apply" as const,
-        causeCode: "DOMAIN_SX_LOCK_HELD",
-        trigger: "Lock held.",
-        repairAction: "Retry.",
-        guidance: {
-          handoff: {
-            owner: "operator",
-            reason: "Another run holds the scope lock.",
-            inspect: [{ kind: "instruction", text: "Retry once clear." }],
-          },
-        },
-        independentObservable: "sx.apply:locked",
-      }),
-      station(inProcessCauses, {
-        ...inProcessStationWords,
-        commandIdentity: "sx.apply" as const,
-        causeCode: "DOMAIN_SX_UNRESOLVED",
-        trigger: "Unresolved case.",
-        repairAction: "Close the unresolved case.",
-        guidance: {
-          handoff: {
-            owner: "operator",
-            reason: "An unresolved case blocks this scope.",
-            inspect: [{ kind: "instruction", text: "Inspect pending cases." }],
-          },
-        },
-        independentObservable: "sx.apply:unresolved",
-      }),
-    ],
-    async run(_input, context) {
-      const outcome = await state.transaction(
-        context.state,
-        {
-          command: "sx.apply",
-          scope: {
-            resources: [{ resource: `note:${name}`, path: world.note(name) }],
-          },
-          revisions: { [`note:${name}`]: "observed" },
-          facts: { path: world.note(name), content: "v1" },
-        },
-        async (transaction) => {
-          await transaction.record(
-            "write",
-            () => Promise.resolve(),
-            () => Promise.resolve(true),
-          );
-        },
-      );
-      if (outcome.kind === "unavailable")
-        return context.result(
-          { commandIdentity: "sx.apply", causeCode: "DOMAIN_SX_UNAVAILABLE" },
-          {
-            message: outcome.detail
-              ? `State unavailable: ${outcome.reason} (${outcome.detail}).`
-              : `State unavailable: ${outcome.reason}.`,
-            data: null,
-            effects: emptyEffects,
-          },
-        );
-      if (
-        outcome.kind === "ran" &&
-        outcome.proof.transactionState === "completed"
-      )
-        return context.result(
-          { commandIdentity: "sx.apply", causeCode: "SUCCESS_COMPLETED" },
-          {
-            message: "Applied.",
-            data: { kind: outcome.kind },
-            transaction: outcome.proof,
-          },
-        );
-      return context.result(
-        { commandIdentity: "sx.apply", causeCode: "DOMAIN_SX_UNAVAILABLE" },
-        {
-          message: `Unexpected outcome: ${outcome.kind}.`,
-          data: null,
-          effects: emptyEffects,
-        },
-      );
-    },
-  });
-  const contract = contractFor({
-    cli: "sx-in-process",
-    installedAddons: ["state"],
-    causes: inProcessCauses,
-    commands: [pendingCmd, writeCmd],
-    state: state.descriptor,
-  });
-  const entry = runInProcess(contract, {
-    emergencyRecord: state.emergencyRecord,
-  });
-  const run = await entry(["apply"]);
-  if (run.kind !== "envelope")
-    throw new Error(`Expected envelope result, got ${run.kind}.`);
-  return {
-    outcome: run.envelope.result.outcome,
-    causeCode: run.envelope.result.causeCode,
-    message: run.envelope.message,
-  };
-}
-
 supportingTest(
   "journal ownership: a linked case folder is refused on pending, history, apply, and close, and writes no closure outside the journal root",
   () =>
@@ -625,12 +452,17 @@ supportingTest(
         mode: 0o700,
       });
       const pending = await world.run(["pending", "--json"], production);
-      expect(pending.result.outcome).toBe("refused");
-      expect(pending.result.causeCode).toBe("SCHEMA_SX_STATE_UNREADABLE");
-      expect(pending.envelope.message).toContain("stray-folder");
+      expectExactRefusal(
+        pending,
+        "SCHEMA_SX_STATE_UNREADABLE",
+        "The journal is corrupt (unexpected folder in journal: stray-folder).",
+      );
       const admitted = await world.run(apply("b"), production);
-      expect(admitted.result.outcome).toBe("refused");
-      expect(admitted.result.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
+      expectExactRefusal(
+        admitted,
+        "DOMAIN_SX_UNAVAILABLE",
+        "State unavailable: store-corrupt (unexpected folder in journal: stray-folder).",
+      );
       expect(world.noteLedger("b")).toBe(0);
     }),
   sequentialTimeout(4),
@@ -761,6 +593,12 @@ supportingTest(
       const settled = join(world.root, "settled", id);
       if (existsSync(live)) renameSync(live, settled);
       linkFolderOutside(world, join(world.root, "operations"), "operations");
+      const opened = openRootedStore(world.root);
+      expect(opened.kind).toBe("opened");
+      if (opened.kind === "opened") {
+        expect(readCase(opened.store, id)).toBe("corrupt");
+        expect(readClosure(opened.store, id)).toBe("unreadable");
+      }
       expectExactRefusal(
         await world.run(["pending", "--json"], production),
         "SCHEMA_SX_STATE_UNREADABLE",
@@ -881,7 +719,7 @@ supportingTest(
       );
       expect(world.noteLedger("b")).toBe(0);
     }),
-  sequentialTimeout(6),
+  sequentialTimeout(8),
 );
 
 supportingTest(
@@ -930,6 +768,7 @@ supportingTest(
       });
       expect(opsRun.outcome).toBe("refused");
       expect(opsRun.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
+      expect(opsRun.message).toBe("State unavailable: store-publication.");
       expect(world.noteLedger("b")).toBe(0);
       rmSync(join(world.root, "operations"));
       renameSync(opsOutside, join(world.root, "operations"));
@@ -945,6 +784,7 @@ supportingTest(
       });
       expect(stagingRun.outcome).toBe("refused");
       expect(stagingRun.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
+      expect(stagingRun.message).toBe("State unavailable: store-publication.");
       expect(readdirSync(stagingOutside).length).toBeGreaterThan(0);
       expect(world.noteLedger("b")).toBe(0);
       rmSync(join(world.root, "staging"));
@@ -960,6 +800,9 @@ supportingTest(
       });
       expect(symlinkOpRun.outcome).toBe("refused");
       expect(symlinkOpRun.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
+      expect(symlinkOpRun.message).toBe(
+        "State unavailable: store-publication.",
+      );
       expect(world.noteLedger("b")).toBe(0);
       for (const name of readdirSync(join(world.root, "operations")))
         expect(
@@ -989,6 +832,8 @@ supportingTest(
       held.release("closure-staged");
       const done = await held.done;
       expect(done.result.outcome).toBe("failed");
+      expect(done.result.causeCode).toBe("DOMAIN_SX_CHANGE_UNKNOWN");
+      expect(done.envelope.message).toBe("The closure record is unconfirmed.");
       expect(readdirSync(outside)).toEqual(stagedFiles);
       expect(existsSync(join(world.root, "operations", id, "closure"))).toBe(
         false,
@@ -1108,7 +953,7 @@ supportingTest(
 );
 
 supportingTest(
-  "journal ownership: report and history return unreadable when state root open fails with ENOTDIR or EACCES through index.ts",
+  "journal ownership: report and history return unreadable when state root open fails with ENOTDIR through index.ts",
   () =>
     within(async (world) => {
       const blockingFile = join(world.base, "not-a-folder");
@@ -1133,38 +978,44 @@ supportingTest(
         "SCHEMA_SX_STATE_UNREADABLE",
         "The journal is unreadable.",
       );
+    }),
+  sequentialTimeout(3),
+);
 
-      if (process.getuid?.() !== 0) {
-        const lockedParent = join(world.base, "locked-parent");
-        mkdirSync(lockedParent, { mode: 0o700 });
-        const underLocked = join(lockedParent, "state");
-        chmodSync(lockedParent, 0o000);
-        try {
-          expectExactRefusal(
-            await world.run(["pending", "--json"], {
+supportingTest(
+  "journal ownership: report and history return unreadable when state root open fails with EACCES through index.ts",
+  () =>
+    within(async (world) => {
+      const lockedParent = join(world.base, "locked-parent");
+      mkdirSync(lockedParent, { mode: 0o700 });
+      const underLocked = join(lockedParent, "state");
+      chmodSync(lockedParent, 0o000);
+      try {
+        expectExactRefusal(
+          await world.run(["pending", "--json"], {
+            ...production,
+            SX_ROOT: underLocked,
+          }),
+          "SCHEMA_SX_STATE_UNREADABLE",
+          "The journal is unreadable.",
+        );
+        expectExactRefusal(
+          await world.run(
+            ["history", "op-00000000000000000000000000000001", "--json"],
+            {
               ...production,
               SX_ROOT: underLocked,
-            }),
-            "SCHEMA_SX_STATE_UNREADABLE",
-            "The journal is unreadable.",
-          );
-          expectExactRefusal(
-            await world.run(
-              ["history", "op-00000000000000000000000000000001", "--json"],
-              {
-                ...production,
-                SX_ROOT: underLocked,
-              },
-            ),
-            "SCHEMA_SX_STATE_UNREADABLE",
-            "The journal is unreadable.",
-          );
-        } finally {
-          chmodSync(lockedParent, 0o700);
-        }
+            },
+          ),
+          "SCHEMA_SX_STATE_UNREADABLE",
+          "The journal is unreadable.",
+        );
+      } finally {
+        chmodSync(lockedParent, 0o700);
       }
     }),
-  sequentialTimeout(5),
+  sequentialTimeout(3),
+  true,
 );
 
 supportingTest(
@@ -1211,7 +1062,7 @@ supportingTest(
 );
 
 supportingTest(
-  "journal ownership: coordination/ swapped during admission.lock wait refuses through stateAddon (index.ts) in process with no preload or barrier",
+  "journal ownership: coordination/ swapped at admission-wait barrier refuses without creating lock files outside root",
   () =>
     within(async (world) => {
       expectCompleted(await world.run(apply("a"), production));
@@ -1219,36 +1070,24 @@ supportingTest(
       const beforeFiles = new Set(readdirSync(coord));
       const outsideCoord = join(world.base, "outside", "coord-wait-swapped");
       mkdirSync(join(world.base, "outside"), { recursive: true, mode: 0o700 });
-      const opened = openRootedStore(world.root);
-      expect(opened.kind).toBe("opened");
-      if (opened.kind !== "opened") return;
-      const route = resolveCoordination();
-      expect(route.available).toBe(true);
-      if (!route.available) return;
-      const held = route.tryLock(opened.store, storePaths.admission, true);
-      expect(held.kind).toBe("held");
-      if (held.kind !== "held") return;
-      const pendingRun = runInProcessWrite(world, "b");
-      await new Promise<void>((resolve) => {
-        setImmediate(resolve);
+      const waiting = world.start(apply("b"), {
+        SX_BARRIER: "admission-wait",
       });
-      try {
-        renameSync(coord, outsideCoord);
-        symlinkSync(outsideCoord, coord);
-      } finally {
-        held.release();
-      }
-      const done = await pendingRun;
-      expect(done.outcome).toBe("refused");
-      expect(done.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
-      expect(done.message).toBe(
+      await waiting.reached("admission-wait");
+      renameSync(coord, outsideCoord);
+      symlinkSync(outsideCoord, coord);
+      waiting.release("admission-wait");
+      const done = await waiting.done;
+      expectExactRefusal(
+        done,
+        "DOMAIN_SX_UNAVAILABLE",
         "State unavailable: coordination-failed (admission.lock: linked-folder).",
       );
       const afterFiles = readdirSync(outsideCoord);
       expect(afterFiles.filter((name) => !beforeFiles.has(name))).toEqual([]);
       expect(world.noteLedger("b")).toBe(0);
     }),
-  sequentialTimeout(3, 1),
+  sequentialTimeout(3),
 );
 
 supportingTest(
@@ -1343,4 +1182,49 @@ supportingTest(
       );
     }),
   sequentialTimeout(4),
+);
+
+supportingTest(
+  "journal ownership: closed case swapped or removed before closure opens refuses pending and history as unreadable, never unresolved",
+  () =>
+    within(async () => {
+      for (const mode of [
+        "before-open-empty-link",
+        "before-open-dangling-link",
+        "before-open-remove-folder",
+      ] as const) {
+        for (const commandKind of ["pending", "history"] as const) {
+          const sub = makeWorld({ qualification: "fixture" });
+          try {
+            const id = await closedCase(sub);
+            const caseFolder = join(sub.root, "operations", id);
+            const outside = join(
+              sub.base,
+              "outside",
+              `${mode}-${commandKind}-${id}`,
+            );
+            const argv =
+              commandKind === "pending"
+                ? ["pending", "--json"]
+                : ["history", id, "--json"];
+            const run = await runBoundedSpecimen(sub, argv, {
+              ...production,
+              BUN_OPTIONS: `--preload ${swapPreload}`,
+              SX_SWAP_MODE: mode,
+              SX_SWAP_TRIGGER: join(caseFolder, "closure"),
+              SX_SWAP_FOLDER: caseFolder,
+              ...(mode === "before-open-remove-folder"
+                ? {}
+                : { SX_SWAP_OUTSIDE: outside }),
+            });
+            expect(run.outcome).toBe("refused");
+            expect(run.causeCode).toBe("SCHEMA_SX_STATE_UNREADABLE");
+            expect(run.message).toBe("The journal is unreadable.");
+          } finally {
+            sub.dispose();
+          }
+        }
+      }
+    }),
+  sequentialTimeout(18, 6),
 );

@@ -254,3 +254,88 @@ console.log(JSON.stringify(opened.store.openRead("staging/vanish.txt")));`,
   expect(typeof readHostFilesystemType(base)).toBe("number");
   expect(inspectHostPath(probeFile).kind).toBe("existing");
 }, 30_000);
+
+test("RootedStore rechecks ancestors on openSync ENOENT and refuses linked-folder for openRead and openWrite", async () => {
+  for (const mode of [
+    "before-open-empty-link",
+    "before-open-dangling-link",
+  ] as const) {
+    const base = folder(`c3-rooted-enoent-${mode}-`);
+    const root = join(base, "state");
+    const store = openedStore(root);
+    expect(store.makeFolder("cases")).toEqual({ kind: "created" });
+    expect(store.makeFolder("cases/op-1")).toEqual({ kind: "created" });
+    const leaf = join(root, "cases", "op-1", "closure");
+    writeFileSync(leaf, "closed\n", { mode: 0o600 });
+    const folderPath = join(root, "cases", "op-1");
+    const outside = join(base, "outside", mode);
+
+    const readProbe = await spawnBounded(
+      [
+        process.execPath,
+        "-e",
+        `import { openRootedStore } from ${JSON.stringify(rootedStoreModule)};
+const root = process.argv[1] ?? "";
+const opened = openRootedStore(root);
+if (opened.kind !== "opened") throw new Error("unexpected root state");
+console.log(JSON.stringify(opened.store.openRead("cases/op-1/closure")));`,
+        root,
+      ],
+      {
+        boundMilliseconds: 10_000,
+        env: {
+          ...process.env,
+          BUN_OPTIONS: `--preload ${swapPreload}`,
+          SX_SWAP_MODE: mode,
+          SX_SWAP_TRIGGER: leaf,
+          SX_SWAP_FOLDER: folderPath,
+          SX_SWAP_OUTSIDE: outside,
+        },
+      },
+    );
+    expect(readProbe.exit).toBe(0);
+    expect(JSON.parse(readProbe.stdout.trim())).toEqual({
+      kind: "refused",
+      path: "cases/op-1/closure",
+      reason: "linked-folder",
+      message: `cases/op-1/closure crosses linked folder ${folderPath}. Repair: replace the symbolic link with a real folder inside ${root}.`,
+    });
+
+    rmSync(folderPath, { force: true });
+    mkdirSync(folderPath, { mode: 0o700 });
+    const eventsLeaf = join(folderPath, "events");
+    writeFileSync(eventsLeaf, "event\n", { mode: 0o600 });
+    const outsideWrite = join(base, "outside", `${mode}-write`);
+
+    const writeProbe = await spawnBounded(
+      [
+        process.execPath,
+        "-e",
+        `import { openRootedStore } from ${JSON.stringify(rootedStoreModule)};
+const root = process.argv[1] ?? "";
+const opened = openRootedStore(root);
+if (opened.kind !== "opened") throw new Error("unexpected root state");
+console.log(JSON.stringify(opened.store.openWrite("cases/op-1/events", { mode: "append" })));`,
+        root,
+      ],
+      {
+        boundMilliseconds: 10_000,
+        env: {
+          ...process.env,
+          BUN_OPTIONS: `--preload ${swapPreload}`,
+          SX_SWAP_MODE: mode,
+          SX_SWAP_TRIGGER: eventsLeaf,
+          SX_SWAP_FOLDER: folderPath,
+          SX_SWAP_OUTSIDE: outsideWrite,
+        },
+      },
+    );
+    expect(writeProbe.exit).toBe(0);
+    expect(JSON.parse(writeProbe.stdout.trim())).toEqual({
+      kind: "refused",
+      path: "cases/op-1/events",
+      reason: "linked-folder",
+      message: `cases/op-1/events crosses linked folder ${folderPath}. Repair: replace the symbolic link with a real folder inside ${root}.`,
+    });
+  }
+}, 60_000);

@@ -563,10 +563,12 @@ function readCaseLeaf(
   try {
     const result = store.openRead(`${directory}/${name}`);
     if (result.kind === "read") return { kind: "read", bytes: result.bytes };
-    if (result.kind === "missing")
-      return caseFolderMoved(store, directory, id)
-        ? { kind: "moved" }
-        : { kind: "missing" };
+    if (result.kind === "missing") {
+      if (caseFolderMoved(store, directory, id)) return { kind: "moved" };
+      return store.inspectFolder(directory).kind === "directory"
+        ? { kind: "missing" }
+        : { kind: "unreadable" };
+    }
     if (result.reason === "outside-root")
       return caseFolderMoved(store, directory, id)
         ? { kind: "moved" }

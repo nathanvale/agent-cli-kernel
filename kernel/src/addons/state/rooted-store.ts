@@ -343,8 +343,10 @@ function verifyOpenedFile(
 
 function mapOpenError(
   error: unknown,
-  path: StorePath,
   realRoot: string,
+  policy: AncestorPolicy,
+  target: ResolvedTarget,
+  path: StorePath,
 ):
   | { readonly kind: "missing" }
   | { readonly kind: "exists" }
@@ -352,7 +354,16 @@ function mapOpenError(
   | StoreRefusal
   | undefined {
   const code = errorCode(error);
-  if (code === "ENOENT") return { kind: "missing" };
+  if (code === "ENOENT") {
+    const walked = walkRootedAncestors(
+      realRoot,
+      target.parentSegments,
+      path,
+      policy,
+    );
+    if (walked.kind === "refused") return walked;
+    return { kind: "missing" };
+  }
   if (code === "EEXIST") return { kind: "exists" };
   if (code === "EAGAIN" || code === "EWOULDBLOCK") return { kind: "busy" };
   if (code === "ELOOP" || code === "EMLINK")
@@ -552,7 +563,7 @@ function createStoreInstance(
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
       );
     } catch (error) {
-      const mapped = mapOpenError(error, path, realRoot);
+      const mapped = mapOpenError(error, realRoot, policy, target, path);
       if (
         mapped !== undefined &&
         mapped.kind !== "exists" &&
@@ -584,7 +595,7 @@ function createStoreInstance(
     try {
       fd = openSync(target.realTarget, writeFlags(options), 0o600);
     } catch (error) {
-      const mapped = mapOpenError(error, path, realRoot);
+      const mapped = mapOpenError(error, realRoot, policy, target, path);
       if (mapped !== undefined) return mapped;
       throw error;
     }

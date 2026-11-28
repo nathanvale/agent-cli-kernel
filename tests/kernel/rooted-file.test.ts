@@ -17,7 +17,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import {
   readRootedFile,
   writeRootedFile,
@@ -1321,5 +1321,121 @@ describe("writeRootedFile", () => {
     expect(closeCalls).toBe(1);
     expect(readdirSync(root)).toEqual(["target.txt"]);
     expect(readFileSync(target, "utf8")).toBe("renamed");
+  });
+
+  test("refuses a root swapped for a symlink after open on read, before rename on write, and during cleanup", () => {
+    const base = folder("rooted-root-swap-");
+    const root = join(base, "root");
+    const realBase = realpathSync.native(base);
+    const realRoot = join(realBase, "root");
+    mkdirSync(join(root, "sub"), { recursive: true });
+    writeFileSync(join(root, "target.txt"), "root-original");
+    writeFileSync(join(root, "sub", "target.txt"), "sub-original");
+
+    const swapTo = (name: string): string => {
+      const outside = join(realBase, name);
+      renameSync(realRoot, outside);
+      symlinkSync(outside, realRoot);
+      return outside;
+    };
+    const restoreFrom = (outside: string): void => {
+      rmSync(realRoot);
+      renameSync(outside, realRoot);
+    };
+
+    let readOutside = "";
+    const readDirect = readRootedFile(root, "target.txt", limitBytes, {
+      afterOpen: () => {
+        readOutside = swapTo("outside-read-direct");
+      },
+    });
+    expect(readDirect).toEqual({
+      kind: "refused",
+      path: "target.txt",
+      reason: "linked-folder",
+      message: `target.txt parent folder ${realRoot} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    expect(readFileSync(join(readOutside, "target.txt"), "utf8")).toBe(
+      "root-original",
+    );
+    restoreFrom(readOutside);
+
+    let readNestedOutside = "";
+    const readNested = readRootedFile(root, "sub/target.txt", limitBytes, {
+      afterOpen: () => {
+        readNestedOutside = swapTo("outside-read-nested");
+      },
+    });
+    expect(readNested).toEqual({
+      kind: "refused",
+      path: "sub/target.txt",
+      reason: "linked-folder",
+      message: `sub/target.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    restoreFrom(readNestedOutside);
+
+    let writeDirectOutside = "";
+    const writeDirect = writeRootedFile(root, "target.txt", encode("escaped"), {
+      beforeRename: () => {
+        writeDirectOutside = swapTo("outside-write-direct");
+      },
+    });
+    expect(writeDirect).toEqual({
+      kind: "refused",
+      path: "target.txt",
+      reason: "linked-folder",
+      message: `target.txt parent folder ${realRoot} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    expect(readFileSync(join(writeDirectOutside, "target.txt"), "utf8")).toBe(
+      "root-original",
+    );
+    expect(
+      readdirSync(writeDirectOutside).some((name) =>
+        name.startsWith(".target.txt.tmp-"),
+      ),
+    ).toBe(true);
+    restoreFrom(writeDirectOutside);
+
+    let writeNestedOutside = "";
+    const writeNested = writeRootedFile(
+      root,
+      "sub/new-file.txt",
+      encode("escaped-write"),
+      {
+        beforeRename: () => {
+          writeNestedOutside = swapTo("outside-write-nested");
+        },
+      },
+    );
+    expect(writeNested).toEqual({
+      kind: "refused",
+      path: "sub/new-file.txt",
+      reason: "linked-folder",
+      message: `sub/new-file.txt parent folder ${join(realRoot, "sub")} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+    });
+    expect(existsSync(join(writeNestedOutside, "sub", "new-file.txt"))).toBe(
+      false,
+    );
+    expect(
+      readdirSync(join(writeNestedOutside, "sub")).some((name) =>
+        name.startsWith(".new-file.txt.tmp-"),
+      ),
+    ).toBe(true);
+    restoreFrom(writeNestedOutside);
+
+    let cleanupOutside = "";
+    let createdTemp = "";
+    expect(() =>
+      writeRootedFile(root, "sub/cleanup.txt", encode("cleanup-escape"), {
+        beforeRename: (tempPath) => {
+          createdTemp = basename(tempPath);
+          cleanupOutside = swapTo("outside-write-cleanup");
+          throw new Error("swap before cleanup");
+        },
+      }),
+    ).toThrow("swap before cleanup");
+    expect(existsSync(join(cleanupOutside, "sub", "cleanup.txt"))).toBe(false);
+    expect(existsSync(join(cleanupOutside, "sub", createdTemp))).toBe(true);
+    restoreFrom(cleanupOutside);
   });
 });

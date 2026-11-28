@@ -47,6 +47,7 @@ function shouldSwap(path: Parameters<typeof fs.openSync>[0]): boolean {
   if (
     mode !== "after-open-unlink-leaf" &&
     mode !== "after-open-remove-folder" &&
+    mode !== "before-open-remove-folder" &&
     outside === ""
   )
     return false;
@@ -68,6 +69,18 @@ function openSync(...args: Parameters<typeof fs.openSync>): number {
   swapped = true;
   if (mode === "before-open" && folder !== "") {
     swapFolder();
+    return Reflect.apply(orig.openSync, orig, args);
+  }
+  if (mode === "before-open-empty-link" && folder !== "") {
+    swapFolderToEmptyLink();
+    return Reflect.apply(orig.openSync, orig, args);
+  }
+  if (mode === "before-open-dangling-link" && folder !== "") {
+    swapFolderToDanglingLink();
+    return Reflect.apply(orig.openSync, orig, args);
+  }
+  if (mode === "before-open-remove-folder" && folder !== "") {
+    orig.rmSync(folder, { recursive: true, force: true });
     return Reflect.apply(orig.openSync, orig, args);
   }
   const descriptor: number = Reflect.apply(orig.openSync, orig, args);

@@ -194,14 +194,16 @@ function checkRoot(
   originalPath: string,
   policy: AncestorPolicy,
 ):
+  | { readonly kind: "missing" }
   | SharedRefusal<
       "linked-folder" | "not-regular" | "not-private" | "root-changed"
     >
   | undefined {
-  if (!policy.requirePrivate && policy.expectedRoot === undefined)
-    return undefined;
   const stats = lstatOptional(realRoot);
-  if (stats === undefined) return rootChangedRefusal(realRoot);
+  if (stats === undefined)
+    return policy.requirePrivate || policy.expectedRoot !== undefined
+      ? rootChangedRefusal(realRoot)
+      : { kind: "missing" };
   if (stats.isSymbolicLink())
     return linkedFolderRefusal(originalPath, realRoot, realRoot);
   if (!stats.isDirectory()) return notFolderRootRefusal(realRoot);
