@@ -1,27 +1,5 @@
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  fsyncSync,
-  linkSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  readdirSync,
-  readlinkSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  statfsSync,
-  writeSync,
-} from "node:fs";
 import { createHash } from "node:crypto";
-import { isAbsolute, join } from "node:path";
 import type { StateIssuer } from "../../kernel/index.ts";
-import { errorCode } from "../../shared/error-code.ts";
 import {
   encodeRecord,
   parseRecords,
@@ -29,129 +7,102 @@ import {
   recordStartsMidLine,
 } from "./framing.ts";
 import type { ParsedRecord } from "./framing.ts";
+import { createRootedStore } from "./rooted-store.ts";
+import type { RootedStore, StorePath, StoreRefusal } from "./rooted-store.ts";
 import type { CanonicalScope } from "./scope.ts";
-
-export {
-  lstatSync as readLinkStats,
-  readFileSync as readStoreFile,
-  readlinkSync as readLinkTarget,
-  realpathSync as resolveRealPath,
-  statSync as readPathStats,
-  statfsSync as readFilesystemStats,
-};
 
 export const operationPattern = /^op-[0-9a-f]{32}$/;
 
-export function layout(root: string) {
-  return {
-    root,
-    format: join(root, "format"),
-    coordination: join(root, "coordination"),
-    admission: join(root, "coordination", "admission.lock"),
-    operations: join(root, "operations"),
-    settled: join(root, "settled"),
-    staging: join(root, "staging"),
-    operation: (id: string) => join(root, "operations", id),
-    settledCase: (id: string) => join(root, "settled", id),
-    keyLock: (key: string) =>
-      join(
-        root,
-        "coordination",
-        `k-${createHash("sha256").update(key).digest("hex").slice(0, 32)}.lock`,
-      ),
-  };
-}
-export type Layout = ReturnType<typeof layout>;
+export const storePaths = {
+  root: "",
+  format: "format",
+  coordination: "coordination",
+  admission: "coordination/admission.lock",
+  operations: "operations",
+  settled: "settled",
+  staging: "staging",
+  operation: (id: string): StorePath => `operations/${id}`,
+  operationFile: (id: string, name: string): StorePath =>
+    `operations/${id}/${name}`,
+  settledCase: (id: string): StorePath => `settled/${id}`,
+  settledFile: (id: string, name: string): StorePath => `settled/${id}/${name}`,
+  keyLock: (key: string): StorePath =>
+    `coordination/k-${createHash("sha256").update(key).digest("hex").slice(0, 32)}.lock`,
+  stagedOperation: (id: string): StorePath => `staging/${id}`,
+  stagedFile: (name: string): StorePath => `staging/${name}`,
+} as const;
 
-function flushDirectory(path: string): void {
-  const descriptor = openSync(path, constants.O_RDONLY);
+function refusalError(refusal: StoreRefusal): Error {
+  return new Error(refusal.message);
+}
+
+function flushFolder(store: RootedStore, path: StorePath): void {
+  const result = store.syncFolder(path);
+  if (result.kind === "refused") throw refusalError(result);
+  if (result.kind === "missing")
+    throw new Error(`Journal folder ${path || "."} is missing.`);
+}
+
+function writeDurable(
+  store: RootedStore,
+  path: StorePath,
+  bytes: Uint8Array,
+): void {
+  const opened = store.openWrite(path, { mode: "create-exclusive" });
+  if (opened.kind === "refused") throw refusalError(opened);
+  if (opened.kind !== "opened")
+    throw new Error(`Cannot create journal file ${path}: ${opened.kind}.`);
   try {
-    fsyncSync(descriptor);
+    opened.handle.writeAll(bytes);
+    opened.handle.sync();
   } finally {
-    closeSync(descriptor);
-  }
-}
-
-function readJournalFile(path: string): Uint8Array {
-  const descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    return readFileSync(descriptor);
-  } finally {
-    closeSync(descriptor);
-  }
-}
-
-function writeDurable(path: string, bytes: Uint8Array, exclusive = true): void {
-  const descriptor = openSync(
-    path,
-    constants.O_WRONLY |
-      constants.O_CREAT |
-      constants.O_NOFOLLOW |
-      (exclusive ? constants.O_EXCL : constants.O_TRUNC),
-    0o600,
-  );
-  try {
-    let offset = 0;
-    while (offset < bytes.byteLength)
-      offset += writeSync(descriptor, bytes, offset);
-    fsyncSync(descriptor);
-  } finally {
-    closeSync(descriptor);
-  }
-}
-
-function privateDirectory(path: string): boolean {
-  const stats = lstatSync(path);
-  return (
-    stats.isDirectory() &&
-    !stats.isSymbolicLink() &&
-    stats.uid === process.getuid?.() &&
-    (stats.mode & 0o022) === 0
-  );
-}
-
-export function ensureStore(paths: Layout): boolean {
-  if (!isAbsolute(paths.root)) return false;
-  try {
-    mkdirSync(paths.root, { recursive: true, mode: 0o700 });
-    if (!privateDirectory(paths.root)) return false;
-    for (const directory of [
-      paths.coordination,
-      paths.operations,
-      paths.staging,
-    ]) {
-      mkdirSync(directory, { recursive: true, mode: 0o700 });
-      if (!privateDirectory(directory)) return false;
-    }
-    try {
-      lstatSync(paths.format);
-    } catch {
-      const staged = join(paths.staging, `format-${crypto.randomUUID()}`);
-      writeDurable(staged, encodeRecord("format", { journal: journals.one }));
-      try {
-        linkSync(staged, paths.format);
-      } catch (error) {
-        if (errorCode(error) !== "EEXIST") throw error;
-      }
-      rmSync(staged, { force: true });
-      flushDirectory(paths.root);
-    }
-    return storeProblem(paths) === undefined;
-  } catch {
-    return false;
+    opened.handle.close();
   }
 }
 
 const journals = { one: "contract3.state", two: "contract3.state.2" } as const;
 type Journal = (typeof journals)[keyof typeof journals];
 
-function journalOf(paths: Layout): Journal | undefined {
-  const parsed = parseRecords(readJournalFile(paths.format));
+function parseJournalFormat(bytes: Uint8Array): Journal | undefined {
+  const parsed = parseRecords(bytes);
   const record = parsed.ok && !parsed.tornTail ? parsed.records : [];
   const journal = record[0]?.payload.journal;
   return record.length === 1 && record[0]?.kind === "format"
     ? Object.values(journals).find((known) => known === journal)
     : undefined;
+}
+
+export function ensureStore(root: string): RootedStore | undefined {
+  try {
+    const opened = createRootedStore(root);
+    if (opened.kind !== "opened") return undefined;
+    const { store } = opened;
+    for (const directory of [
+      storePaths.coordination,
+      storePaths.operations,
+      storePaths.staging,
+    ]) {
+      if (store.makeFolder(directory).kind === "refused") return undefined;
+    }
+    const format = store.openRead(storePaths.format);
+    if (format.kind === "refused") return undefined;
+    if (format.kind === "missing") {
+      const staged = storePaths.stagedFile(`format-${crypto.randomUUID()}`);
+      writeDurable(
+        store,
+        staged,
+        encodeRecord("format", { journal: journals.one }),
+      );
+      const linked = store.link(staged, storePaths.format);
+      store.remove(staged);
+      if (linked.kind === "refused" || linked.kind === "missing")
+        return undefined;
+      flushFolder(store, storePaths.root);
+    }
+    return storeProblem(store) === undefined ? store : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export type UpgradePhase = "upgrade-staged" | "upgraded";
@@ -194,71 +145,85 @@ export function unflaggedWriteGate(): WriteGate {
 export type StagedUpgrade =
   | { readonly kind: "current" }
   | { readonly kind: "failed" }
-  | { readonly kind: "staged"; readonly staged: string };
+  | { readonly kind: "staged"; readonly staged: StorePath };
 
 export function stageStoreUpgrade(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
 ): StagedUpgrade {
-  const staged = join(paths.staging, `format-${crypto.randomUUID()}`);
+  const staged = storePaths.stagedFile(`format-${crypto.randomUUID()}`);
   try {
-    const journal = journalOf(paths);
+    const format = store.openRead(storePaths.format);
+    if (format.kind !== "read") return { kind: "failed" };
+    const journal = parseJournalFormat(format.bytes);
     if (journal === journals.two) return { kind: "current" };
     if (journal !== journals.one) return { kind: "failed" };
     const prepared = gate((done) => {
-      mkdirSync(paths.settled, { recursive: true, mode: 0o700 });
-      if (!privateDirectory(paths.settled)) return done(false);
-      flushDirectory(paths.root);
-      writeDurable(staged, encodeRecord("format", { journal: journals.two }));
+      if (store.makeFolder(storePaths.settled).kind === "refused")
+        return done(false);
+      flushFolder(store, storePaths.root);
+      writeDurable(
+        store,
+        staged,
+        encodeRecord("format", { journal: journals.two }),
+      );
       return done(true);
     });
     return prepared ? { kind: "staged", staged } : { kind: "failed" };
   } catch {
-    discardStagedFile(staged);
+    discardStagedFile(store, staged);
     return { kind: "failed" };
   }
 }
 
 export function publishStoreUpgrade(
   gate: WriteGate,
-  paths: Layout,
-  staged: string,
+  store: RootedStore,
+  staged: StorePath,
 ): UpgradeProblem | undefined {
   let replaced = false;
   try {
     gate((done) => {
-      renameSync(staged, paths.format);
+      const moved = store.rename(staged, storePaths.format, {
+        overwrite: true,
+      });
+      if (moved.kind === "refused") throw refusalError(moved);
+      if (moved.kind !== "ok")
+        throw new Error(`Cannot publish store upgrade: ${moved.kind}.`);
       replaced = true;
-      flushDirectory(paths.root);
+      flushFolder(store, storePaths.root);
       return done(undefined);
     });
     return undefined;
   } catch {
     if (replaced) return "store-upgrade-unconfirmed";
-    discardStagedFile(staged);
+    discardStagedFile(store, staged);
     return "store-upgrade";
   }
 }
 
-export function discardStagedFile(staged: string): void {
+export function discardStagedFile(store: RootedStore, staged: StorePath): void {
   try {
-    rmSync(staged, { force: true });
+    store.remove(staged);
   } catch {
     return;
   }
 }
 
-export function discardStagedOperation(staged: string): void {
+export function discardStagedOperation(
+  store: RootedStore,
+  staged: StorePath,
+): void {
   try {
-    rmSync(staged, { recursive: true, force: true });
+    store.remove(staged, { recursive: true });
   } catch {
     return;
   }
 }
 
-export function settledIsPrivate(paths: Layout): boolean {
+export function settledIsPrivate(store: RootedStore): boolean {
   try {
-    return privateDirectory(paths.settled);
+    return store.inspectFolder(storePaths.settled).kind === "directory";
   } catch {
     return false;
   }
@@ -313,12 +278,14 @@ export type JournalEvent = {
 
 export function appendDelegateStart(
   gate: WriteGate,
-  eventsPath: string,
+  store: RootedStore,
+  eventsPath: StorePath,
   effect: string,
   boot: string | undefined,
 ): void {
   appendStartedEvent(
     gate,
+    store,
     eventsPath,
     "delegate-admitted",
     boot === undefined ? { effect } : { effect, boot },
@@ -549,16 +516,8 @@ export type ReadResult =
   | {
       readonly ok: false;
       readonly reason: "missing" | "unreadable" | "corrupt";
+      readonly detail?: string;
     };
-
-function readOptional(path: string): Uint8Array | undefined {
-  try {
-    return readJournalFile(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
-}
 
 export function revisionOf(
   intentBytes: Uint8Array,
@@ -567,9 +526,47 @@ export function revisionOf(
   return `r-${createHash("sha256").update(intentBytes).update("\n").update(eventBytes).digest("hex")}`;
 }
 
-function readIntent(directory: string, id: string) {
-  const bytes = readOptional(join(directory, "intent"));
-  if (!bytes) return undefined;
+function folderRefusalProblem(refusal: StoreRefusal): "corrupt" | "unreadable" {
+  return refusal.reason === "outside-root" || refusal.reason === "root-changed"
+    ? "unreadable"
+    : "corrupt";
+}
+
+function caseFolderMoved(store: RootedStore, directory: StorePath): boolean {
+  try {
+    return store.inspectFolder(directory).kind === "missing";
+  } catch {
+    return false;
+  }
+}
+
+type LeafRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array }
+  | { readonly kind: "missing" }
+  | { readonly kind: "moved" }
+  | { readonly kind: "unreadable" };
+
+function readCaseLeaf(
+  store: RootedStore,
+  directory: StorePath,
+  name: string,
+): LeafRead {
+  try {
+    const result = store.openRead(`${directory}/${name}`);
+    if (result.kind === "read") return { kind: "read", bytes: result.bytes };
+    if (result.kind === "missing")
+      return caseFolderMoved(store, directory)
+        ? { kind: "moved" }
+        : { kind: "missing" };
+    return caseFolderMoved(store, directory)
+      ? { kind: "moved" }
+      : { kind: "unreadable" };
+  } catch {
+    return { kind: "unreadable" };
+  }
+}
+
+function parseIntentBytes(bytes: Uint8Array, id: string) {
   const file = parseRecords(bytes);
   const record =
     file.ok && !file.tornTail && file.records.length === 1
@@ -579,9 +576,7 @@ function readIntent(directory: string, id: string) {
   return intent ? { intent, bytes } : undefined;
 }
 
-function readEvents(directory: string, effects: readonly string[]) {
-  const bytes = readOptional(join(directory, "events"));
-  if (!bytes) return undefined;
+function parseEventsBytes(bytes: Uint8Array, effects: readonly string[]) {
   const file = parseRecords(bytes);
   if (!file.ok) return undefined;
   const events = file.records.map((record) => parseEvent(record, effects));
@@ -591,9 +586,7 @@ function readEvents(directory: string, effects: readonly string[]) {
     : undefined;
 }
 
-function closureState(directory: string, id: string) {
-  const bytes = readOptional(join(directory, "closure"));
-  if (!bytes) return { closure: undefined, closureDamaged: false };
+function parseClosureBytes(bytes: Uint8Array, id: string) {
   const parsed = parseRecords(bytes);
   const record =
     parsed.ok && !parsed.tornTail && parsed.records.length === 1
@@ -618,11 +611,37 @@ function statusOf(
       : "unresolved";
 }
 
-function readOperationIn(directory: string, id: string): Operation | "corrupt" {
-  const intent = readIntent(directory, id);
-  const events = intent && readEvents(directory, intent.intent.effects);
-  if (!intent || !events) return "corrupt";
-  const { closure, closureDamaged } = closureState(directory, id);
+function readCaseIn(
+  store: RootedStore,
+  directory: StorePath,
+  id: string,
+): Operation | "corrupt" | "unreadable" | "moved" {
+  const folder = store.inspectFolder(directory);
+  if (folder.kind === "missing") return "moved";
+  if (folder.kind === "refused") return folderRefusalProblem(folder);
+  const intentLeaf = readCaseLeaf(store, directory, "intent");
+  if (intentLeaf.kind === "moved") return "moved";
+  if (intentLeaf.kind === "unreadable") return "unreadable";
+  const intent =
+    intentLeaf.kind === "read"
+      ? parseIntentBytes(intentLeaf.bytes, id)
+      : undefined;
+  if (!intent) return "corrupt";
+  const eventsLeaf = readCaseLeaf(store, directory, "events");
+  if (eventsLeaf.kind === "moved") return "moved";
+  if (eventsLeaf.kind === "unreadable") return "unreadable";
+  const events =
+    eventsLeaf.kind === "read"
+      ? parseEventsBytes(eventsLeaf.bytes, intent.intent.effects)
+      : undefined;
+  if (!events) return "corrupt";
+  const closureLeaf = readCaseLeaf(store, directory, "closure");
+  if (closureLeaf.kind === "moved") return "moved";
+  if (closureLeaf.kind === "unreadable") return "unreadable";
+  const { closure, closureDamaged } =
+    closureLeaf.kind === "read"
+      ? parseClosureBytes(closureLeaf.bytes, id)
+      : { closure: undefined, closureDamaged: false };
   return {
     intent: intent.intent,
     intentBytes: intent.bytes,
@@ -638,73 +657,87 @@ function readOperationIn(directory: string, id: string): Operation | "corrupt" {
   };
 }
 
-function folderRemains(directory: string): boolean {
-  try {
-    lstatSync(directory);
-    return true;
-  } catch (error) {
-    return errorCode(error) !== "ENOENT";
-  }
-}
-
 function fromCaseFolders<T>(
-  paths: Layout,
+  store: RootedStore,
   id: string,
-  read: (directory: string) => T,
+  read: (directory: StorePath) => T | "moved",
+  onRefusal: (refusal: StoreRefusal) => T,
 ): T | "not-found" {
-  for (const directory of [paths.operation(id), paths.settledCase(id)]) {
+  for (const directory of [
+    storePaths.operation(id),
+    storePaths.settledCase(id),
+  ]) {
+    const inspected = store.inspectFolder(directory);
+    if (inspected.kind === "refused") return onRefusal(inspected);
+    if (inspected.kind === "missing") continue;
     const value = read(directory);
-    if (folderRemains(directory)) return value;
+    if (value !== "moved") return value;
   }
   return "not-found";
 }
 
-function readCaseIn(
-  directory: string,
-  id: string,
-): Operation | "corrupt" | "unreadable" {
+export type CaseRead = Operation | "not-found" | "corrupt" | "unreadable";
+
+export function readCase(store: RootedStore, id: string): CaseRead {
   try {
-    return readOperationIn(directory, id);
+    return fromCaseFolders(
+      store,
+      id,
+      (directory) => readCaseIn(store, directory, id),
+      folderRefusalProblem,
+    );
   } catch {
     return "unreadable";
   }
-}
-
-export type CaseRead = Operation | "not-found" | "corrupt" | "unreadable";
-
-export function readCase(paths: Layout, id: string): CaseRead {
-  return fromCaseFolders(paths, id, (directory) => readCaseIn(directory, id));
 }
 
 export function storeProblem(
-  paths: Layout,
-): "missing" | "unreadable" | "corrupt" | undefined {
+  store: RootedStore,
+): "unreadable" | "corrupt" | undefined {
   try {
-    lstatSync(paths.root);
-  } catch {
-    return "missing";
-  }
-  try {
-    const journal = journalOf(paths);
-    return privateDirectory(paths.root) &&
-      journal !== undefined &&
-      (journal === journals.one || privateDirectory(paths.settled))
-      ? undefined
-      : "corrupt";
+    if (store.inspectFolder(storePaths.root).kind !== "directory")
+      return "corrupt";
+    const format = store.openRead(storePaths.format);
+    if (format.kind === "refused") return "unreadable";
+    if (format.kind === "missing") return "corrupt";
+    const journal = parseJournalFormat(format.bytes);
+    if (journal === undefined) return "corrupt";
+    if (store.inspectFolder(storePaths.operations).kind !== "directory")
+      return "corrupt";
+    const settled = store.inspectFolder(storePaths.settled);
+    if (journal === journals.two)
+      return settled.kind === "directory" ? undefined : "corrupt";
+    return settled.kind === "refused" ? "corrupt" : undefined;
   } catch {
     return "unreadable";
   }
 }
 
-export function readStore(paths: Layout): ReadResult {
-  const problem = storeProblem(paths);
+export function readStore(store: RootedStore): ReadResult {
+  const problem = storeProblem(store);
   if (problem) return { ok: false, reason: problem };
   try {
+    const listed = store.list(storePaths.operations);
+    if (listed.kind === "missing") return { ok: false, reason: "corrupt" };
+    if (listed.kind === "refused")
+      return { ok: false, reason: folderRefusalProblem(listed) };
     const operations: Operation[] = [];
-    for (const name of readdirSync(paths.operations).sort()) {
-      if (!operationPattern.test(name)) return { ok: false, reason: "corrupt" };
-      const read = readCaseIn(paths.operation(name), name);
-      if (!folderRemains(paths.operation(name))) continue;
+    for (const entry of listed.entries) {
+      if (!operationPattern.test(entry.name)) {
+        if (entry.kind === "directory")
+          return {
+            ok: false,
+            reason: "corrupt",
+            detail: `unexpected folder in journal: ${entry.name}`,
+          };
+        continue;
+      }
+      const read = readCaseIn(
+        store,
+        storePaths.operation(entry.name),
+        entry.name,
+      );
+      if (read === "moved") continue;
       if (read === "corrupt" || read === "unreadable")
         return { ok: false, reason: read };
       operations.push(read);
@@ -717,56 +750,62 @@ export function readStore(paths: Layout): ReadResult {
 
 export function moveSettledCase(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
   id: string,
 ): "moved" | "occupied" {
-  try {
-    lstatSync(paths.settledCase(id));
-    return "occupied";
-  } catch (error) {
-    if (errorCode(error) !== "ENOENT") throw error;
-  }
+  const destination = storePaths.settledCase(id);
+  const existing = store.inspectFolder(destination);
+  if (existing.kind === "refused") throw refusalError(existing);
+  if (existing.kind === "directory") return "occupied";
   return gate((done) => {
-    renameSync(paths.operation(id), paths.settledCase(id));
+    const moved = store.rename(storePaths.operation(id), destination);
+    if (moved.kind === "refused") throw refusalError(moved);
+    if (moved.kind === "exists") return done("occupied");
+    if (moved.kind === "missing")
+      throw new Error(`Case ${id} vanished before move.`);
     return done("moved");
   });
 }
 
-export function flushMoves(paths: Layout): void {
-  flushDirectory(paths.operations);
-  flushDirectory(paths.settled);
+export function flushMoves(store: RootedStore): void {
+  flushFolder(store, storePaths.operations);
+  flushFolder(store, storePaths.settled);
 }
 
 export type StagedOperation =
   | {
       readonly ok: true;
-      readonly staged: string;
+      readonly staged: StorePath;
       readonly releaseLease: () => void;
     }
   | { readonly ok: false };
 
 export function stageOperation(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
   intent: Intent,
-  lockLease: (path: string) => (() => void) | undefined,
+  lockLease: (path: StorePath) => (() => void) | undefined,
   removeOnFailure: boolean,
 ): StagedOperation {
-  const staged = join(paths.staging, intent.operationId);
+  const staged = storePaths.stagedOperation(intent.operationId);
   return gate<StagedOperation>((done) => {
-    mkdirSync(staged, { mode: 0o700 });
-    const releaseLease = lockLease(join(staged, "owner.lease"));
+    const made = store.makeFolder(staged);
+    if (made.kind === "refused") throw refusalError(made);
+    if (made.kind === "exists")
+      throw new Error(`Staged case ${intent.operationId} already exists.`);
+    const releaseLease = lockLease(`${staged}/owner.lease`);
     if (!releaseLease) return done<StagedOperation>({ ok: false });
     try {
       writeDurable(
-        join(staged, "intent"),
+        store,
+        `${staged}/intent`,
         encodeRecord(recordKinds.intent, intent),
       );
-      writeDurable(join(staged, "events"), new Uint8Array(0));
-      flushDirectory(staged);
+      writeDurable(store, `${staged}/events`, new Uint8Array(0));
+      flushFolder(store, staged);
     } catch (error) {
       releaseLease();
-      if (removeOnFailure) discardStagedOperation(staged);
+      if (removeOnFailure) discardStagedOperation(store, staged);
       throw error;
     }
     return done<StagedOperation>({ ok: true, staged, releaseLease });
@@ -775,30 +814,26 @@ export function stageOperation(
 
 export function commitOperation(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
   operationId: string,
-  staged: string,
-): string {
+  staged: StorePath,
+): StorePath {
+  const destination = storePaths.operation(operationId);
   gate((done) => {
-    renameSync(staged, paths.operation(operationId));
-    flushDirectory(paths.operations);
+    const moved = store.rename(staged, destination);
+    if (moved.kind === "refused") throw refusalError(moved);
+    if (moved.kind !== "ok")
+      throw new Error(`Cannot commit case ${operationId}: ${moved.kind}.`);
+    flushFolder(store, storePaths.operations);
     return done(undefined);
   });
-  return join(paths.operation(operationId), "events");
+  return storePaths.operationFile(operationId, "events");
 }
 
 const settlingEvents: readonly EventKind[] = ["completion", "not-applied"];
 
-function endsOnWholeRecord(descriptor: number): boolean {
-  const size = fstatSync(descriptor).size;
-  const bytes = new Uint8Array(size);
-  let read = 0;
-  while (read < size) {
-    const count = readSync(descriptor, bytes, read, size - read, read);
-    if (count === 0) break;
-    read += count;
-  }
-  const parsed = parseRecords(bytes.subarray(0, read));
+function endsOnWholeRecord(bytes: Uint8Array): boolean {
+  const parsed = parseRecords(bytes);
   return parsed.ok && !parsed.tornTail;
 }
 
@@ -810,16 +845,17 @@ function endsOnWholeRecord(descriptor: number): boolean {
 // cost time quadratic in its records: three per declared effect, one per
 // delegate start, and the final and emergency events.
 function writeEventRecord(
-  eventsPath: string,
+  store: RootedStore,
+  eventsPath: StorePath,
   kind: EventKind,
   payload: Readonly<Record<string, unknown>>,
 ): void {
-  const descriptor = openSync(
-    eventsPath,
-    constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW,
-  );
+  const opened = store.openWrite(eventsPath, { mode: "append" });
+  if (opened.kind === "refused") throw refusalError(opened);
+  if (opened.kind !== "opened")
+    throw new Error(`Cannot open ${eventsPath} for append: ${opened.kind}.`);
   try {
-    if (!endsOnWholeRecord(descriptor))
+    if (!endsOnWholeRecord(opened.handle.readAll()))
       throw new Error(
         "The events file does not end on a whole record, so nothing more is appended to this case.",
       );
@@ -829,53 +865,44 @@ function writeEventRecord(
         ? { ...payload, settledAt: Date.now() }
         : payload,
     );
-    let offset = 0;
-    while (offset < bytes.byteLength)
-      offset += writeSync(descriptor, bytes, offset);
-    fsyncSync(descriptor);
+    opened.handle.writeAll(bytes);
+    opened.handle.sync();
   } finally {
-    closeSync(descriptor);
+    opened.handle.close();
   }
 }
 
 export function appendStartedEvent(
   gate: WriteGate,
-  eventsPath: string,
+  store: RootedStore,
+  eventsPath: StorePath,
   kind: StartingEventKind,
   payload: Readonly<Record<string, unknown>>,
 ): void {
   gate((done) => {
-    writeEventRecord(eventsPath, kind, payload);
+    writeEventRecord(store, eventsPath, kind, payload);
     return done(undefined);
   });
 }
 
 export function appendSettlingEvent(
-  eventsPath: string,
+  store: RootedStore,
+  eventsPath: StorePath,
   kind: SettlingEventKind,
   payload: Readonly<Record<string, unknown>>,
 ): void {
-  writeEventRecord(eventsPath, kind, payload);
-}
-
-function linkStagedClosure(staged: string, target: string): boolean {
-  try {
-    linkSync(staged, target);
-    return true;
-  } catch (error) {
-    if (errorCode(error) === "EEXIST") return false;
-    throw error;
-  }
+  writeEventRecord(store, eventsPath, kind, payload);
 }
 
 export function stageClosure(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
   closure: Closure,
-): string {
-  const staged = join(paths.staging, `closure-${crypto.randomUUID()}`);
+): StorePath {
+  const staged = storePaths.stagedFile(`closure-${crypto.randomUUID()}`);
   return gate((done) => {
     writeDurable(
+      store,
       staged,
       encodeRecord(recordKinds.closure, { ...closure, settledAt: Date.now() }),
     );
@@ -885,17 +912,23 @@ export function stageClosure(
 
 export function commitClosure(
   gate: WriteGate,
-  paths: Layout,
+  store: RootedStore,
   operationId: string,
-  staged: string,
+  staged: StorePath,
   commitLink?: (link: () => boolean) => void,
 ): "published" | "exists" {
   const state: { outcome: "published" | "exists" } = { outcome: "exists" };
-  const target = join(paths.operation(operationId), "closure");
+  const target = storePaths.operationFile(operationId, "closure");
   const link = () => {
-    const linked = linkStagedClosure(staged, target);
-    if (linked) state.outcome = "published";
-    return linked;
+    const linked = store.link(staged, target);
+    if (linked.kind === "refused") throw refusalError(linked);
+    if (linked.kind === "missing")
+      throw new Error(`Cannot publish closure for ${operationId}: missing.`);
+    if (linked.kind === "ok") {
+      state.outcome = "published";
+      return true;
+    }
+    return false;
   };
   try {
     gate((done) => {
@@ -904,34 +937,38 @@ export function commitClosure(
       return done(undefined);
     });
   } finally {
-    rmSync(staged, { force: true });
+    discardStagedFile(store, staged);
   }
   if (state.outcome === "published")
-    flushDirectory(paths.operation(operationId));
+    flushFolder(store, storePaths.operation(operationId));
   return state.outcome;
 }
 
 export type ClosureRead = Closure | "damaged" | "unreadable" | undefined;
 
-export function readClosure(paths: Layout, id: string): ClosureRead {
-  const found = fromCaseFolders(paths, id, (directory) =>
-    closureIn(directory, id),
-  );
-  return found === "not-found" ? undefined : found;
-}
-
-function closureIn(directory: string, id: string): ClosureRead {
-  let bytes: Uint8Array | undefined;
+export function readClosure(store: RootedStore, id: string): ClosureRead {
   try {
-    bytes = readOptional(join(directory, "closure"));
+    const found = fromCaseFolders<ClosureRead>(
+      store,
+      id,
+      (directory) => closureIn(store, directory, id),
+      () => "unreadable",
+    );
+    return found === "not-found" ? undefined : found;
   } catch {
     return "unreadable";
   }
-  if (!bytes) return undefined;
-  const parsed = parseRecords(bytes);
-  const record =
-    parsed.ok && !parsed.tornTail && parsed.records.length === 1
-      ? parsed.records[0]
-      : undefined;
-  return (record && parseClosure(record, id)) ?? "damaged";
+}
+
+function closureIn(
+  store: RootedStore,
+  directory: StorePath,
+  id: string,
+): ClosureRead | "moved" {
+  const leaf = readCaseLeaf(store, directory, "closure");
+  if (leaf.kind === "moved") return "moved";
+  if (leaf.kind === "unreadable") return "unreadable";
+  if (leaf.kind === "missing") return undefined;
+  const { closure } = parseClosureBytes(leaf.bytes, id);
+  return closure ?? "damaged";
 }

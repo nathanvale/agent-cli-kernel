@@ -3,11 +3,11 @@ import { capabilityQualificationTable } from "./capability-qualification-table.t
 import type { CapabilityQualificationRow } from "./capability-qualification-table.ts";
 import { errorCode } from "../../shared/error-code.ts";
 import {
-  layout,
-  readFilesystemStats as statfsSync,
-  readLinkStats as lstatSync,
-  readStoreFile as readFileSync,
-} from "./store.ts";
+  openRootedStore,
+  readHostBootIdentity,
+  readHostFilesystemType,
+} from "./rooted-store.ts";
+import type { RootedStoreResult, StorePath } from "./rooted-store.ts";
 
 // Interface: the capability qualification run command uses these two, so a
 // capability qualification record carries the add-on's own values: the boot
@@ -105,7 +105,7 @@ function nonEmpty(fact: Fact<string>): Fact<string> {
 function readBootIdentity(overrides: FactOverrides): Fact<string> {
   return nonEmpty(
     overridden(overrides.bootIdentity, () =>
-      attempt(() => readFileSync(bootIdentitySource, "utf8").trim()),
+      attempt(() => readHostBootIdentity(bootIdentitySource)),
     ),
   );
 }
@@ -119,27 +119,68 @@ export function machineBootIdentity(): string | undefined {
   return bootIdentityOf({});
 }
 
+function openStoreForFacts(root: string): RootedStoreResult | undefined {
+  try {
+    return openRootedStore(root);
+  } catch {
+    return undefined;
+  }
+}
+
+function folderDevice(
+  opened: RootedStoreResult | undefined,
+  path: StorePath,
+): Fact<number> {
+  if (opened === undefined) return { read: false, why: "UNKNOWN" };
+  if (opened.kind === "missing") return { read: false, why: "ENOENT" };
+  if (opened.kind === "refused") return { read: false, why: opened.reason };
+  try {
+    const inspected = opened.store.inspectFolder(path);
+    if (inspected.kind === "directory")
+      return { read: true, value: inspected.facts.dev };
+    if (inspected.kind === "missing") return { read: false, why: "ENOENT" };
+    return { read: false, why: inspected.reason };
+  } catch (error) {
+    return { read: false, why: errorCode(error) ?? "UNKNOWN" };
+  }
+}
+
 function readDevices(
-  root: string,
+  opened: RootedStoreResult | undefined,
   overrides: FactOverrides,
 ): Readonly<Record<DeviceFolder, Fact<number>>> {
-  const paths = layout(root);
-  const device = (folder: DeviceFolder, path: string) => {
+  const device = (folder: DeviceFolder, path: StorePath) => {
     const given = overrides.devices;
     return overridden(
       given !== undefined && Object.hasOwn(given, folder)
         ? given[folder]
         : undefined,
-      () => attempt(() => lstatSync(path).dev),
+      () => folderDevice(opened, path),
     );
   };
   return {
-    root: device("root", paths.root),
-    coordination: device("coordination", paths.coordination),
-    operations: device("operations", paths.operations),
-    settled: device("settled", paths.settled),
-    staging: device("staging", paths.staging),
+    root: device("root", ""),
+    coordination: device("coordination", "coordination"),
+    operations: device("operations", "operations"),
+    settled: device("settled", "settled"),
+    staging: device("staging", "staging"),
   };
+}
+
+function readRootFilesystem(
+  opened: RootedStoreResult | undefined,
+): Fact<number> {
+  if (opened === undefined) return { read: false, why: "UNKNOWN" };
+  if (opened.kind === "missing") return { read: false, why: "ENOENT" };
+  if (opened.kind === "refused") return { read: false, why: opened.reason };
+  try {
+    const type = opened.store.filesystemType();
+    return type.kind === "ok"
+      ? { read: true, value: type.type }
+      : { read: false, why: type.reason };
+  } catch (error) {
+    return { read: false, why: errorCode(error) ?? "UNKNOWN" };
+  }
 }
 
 function readFacts(
@@ -148,19 +189,20 @@ function readFacts(
   overrides: FactOverrides,
 ): EnvironmentFacts {
   const observed = overrides.release ?? release();
+  const opened = openStoreForFacts(root);
   return {
     os: process.platform,
     release: observed,
     majorRelease: majorReleaseOf(observed),
     filesystem: overridden(overrides.filesystem, () =>
-      attempt(() => statfsSync(root).type),
+      readRootFilesystem(opened),
     ),
     primitive:
       primitive === undefined
         ? { read: false, why: "no coordination route" }
         : { read: true, value: primitive },
     bootIdentity: readBootIdentity(overrides),
-    devices: readDevices(root, overrides),
+    devices: readDevices(opened, overrides),
   };
 }
 
@@ -280,7 +322,7 @@ const linuxLocalFilesystems: ReadonlySet<number> = new Set([
 // WebDAV) and unknown filesystems without needing FFI or subprocesses.
 function darwinLocalFilesystemType(): number | undefined {
   try {
-    return statfsSync("/").type;
+    return readHostFilesystemType("/");
   } catch {
     return undefined;
   }

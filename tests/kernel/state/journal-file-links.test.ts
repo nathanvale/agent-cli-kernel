@@ -192,7 +192,7 @@ function fileReadCalls(): string[] {
 
 test("journal file links: every file read in the state add-on reads an open descriptor, except the host boot identity", () => {
   expect(fileReadCalls()).toEqual([
-    'qualification.ts: readFileSync(bootIdentitySource, "utf8")',
-    "store.ts: readFileSync(descriptor)",
+    "rooted-store.ts: readFileSync(fd)",
+    'rooted-store.ts: readFileSync(sourcePath, "utf8")',
   ]);
 });

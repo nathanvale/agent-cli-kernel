@@ -236,6 +236,7 @@ async function runInProcessState(
   });
   const contract = contractFor({
     cli: "sx-in-process",
+    installedAddons: ["state"],
     causes: inProcessCauses,
     commands: [pending],
     state: state.descriptor,
@@ -386,7 +387,11 @@ for (const leaf of fifoLeaves) {
         );
         expect(admitted.outcome).toBe("refused");
         expect(admitted.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
-        expect(admitted.message).toBe("State unavailable: store-unreadable.");
+        expect(admitted.message).toBe(
+          leaf === "format"
+            ? "State unavailable: store."
+            : "State unavailable: store-unreadable.",
+        );
         expect(world.noteLedger("b")).toBe(0);
       }),
     sequentialTimeout(3, 5),
@@ -438,7 +443,7 @@ supportingTest(
       expect(await world.pendingIds()).toEqual([id]);
       const blocked = await world.run(apply("a"), production);
       expect(blocked.result.outcome).toBe("refused");
-      expect(blocked.result.causeCode).toBe("DOMAIN_SX_UNRESOLVED_CASE");
+      expect(blocked.result.causeCode).toBe("DOMAIN_SX_UNRESOLVED");
       expect(world.noteLedger("a")).toBe(1);
     }),
   sequentialTimeout(4),
@@ -567,7 +572,7 @@ supportingTest(
       expectExactRefusal(
         await world.run(apply("b"), production),
         "DOMAIN_SX_UNAVAILABLE",
-        "State unavailable: store-corrupt.",
+        "State unavailable: store.",
       );
       expect(world.noteLedger("b")).toBe(0);
     }),
@@ -663,7 +668,9 @@ supportingTest(
       });
       expect(done.outcome).toBe("refused");
       expect(done.causeCode).toBe("DOMAIN_SX_UNAVAILABLE");
-      expect(done.message).toBe("State unavailable: coordination-failed.");
+      expect(done.message).toBe(
+        "State unavailable: coordination-failed (admission.lock: linked-folder).",
+      );
       const afterFiles = readdirSync(outsideCoord);
       expect(afterFiles.filter((name) => !beforeFiles.has(name))).toEqual([]);
       expect(world.noteLedger("b")).toBe(0);
@@ -746,7 +753,7 @@ supportingTest(
       expect(stagedFiles.length).toBeGreaterThan(0);
       held.release("closure-staged");
       const done = await held.done;
-      expect(done.result.outcome).toBe("refused");
+      expect(done.result.outcome).toBe("failed");
       expect(readdirSync(outside)).toEqual(stagedFiles);
       expect(existsSync(join(world.root, "operations", id, "closure"))).toBe(
         false,

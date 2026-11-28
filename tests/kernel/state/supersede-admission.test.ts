@@ -43,7 +43,11 @@ import type {
   CoordinationRoute,
   LockAttempt,
 } from "../../../kernel/src/addons/state/coordination.ts";
-import { layout, readCase } from "../../../kernel/src/addons/state/store.ts";
+import {
+  readCase,
+  storePaths,
+} from "../../../kernel/src/addons/state/store.ts";
+import { openTestStore } from "./harness.ts";
 import {
   emptyInput,
   refusedHandoff,
@@ -539,7 +543,7 @@ function assertStoredDifferential(
   row: DifferentialRow,
   operationId: string,
 ): void {
-  const stored = readCase(layout(root), operationId);
+  const stored = readCase(openTestStore(root), operationId);
   if (typeof stored === "string")
     throw new Error(`Expected stored case for ${row.name}, got ${stored}.`);
   if (row.expectedCommand !== undefined)
@@ -776,7 +780,7 @@ async function checkKeyOneShotDeclaration(): Promise<void> {
     expect({ label, seen }).toEqual({ label, seen: 1 });
   expect(counts.size).toBeGreaterThanOrEqual(28);
   if (healed.outcome?.kind !== "ran") return;
-  const stored = readCase(layout(root), healed.outcome.operationId);
+  const stored = readCase(openTestStore(root), healed.outcome.operationId);
   if (typeof stored === "string") throw new Error("Expected new case.");
   expect(stored.intent.scope.resources.map((item) => item.key)).toEqual([
     "alpha",
@@ -837,11 +841,14 @@ supportingTest(
 
 function closuresOnDiskByRun(root: string, runId: string): readonly string[] {
   const found: string[] = [];
-  const paths = layout(root);
-  for (const folder of [paths.operations, paths.settled]) {
+  const store = openTestStore(root);
+  for (const folder of [
+    join(root, storePaths.operations),
+    join(root, storePaths.settled),
+  ]) {
     if (!existsSync(folder)) continue;
     for (const id of readdirSync(folder).sort()) {
-      const read = readCase(paths, id);
+      const read = readCase(store, id);
       if (typeof read !== "string" && read.closure?.recoveryRunId === runId)
         found.push(id);
     }
@@ -861,7 +868,7 @@ function countingRoute(
   let token = 0;
   const route: CoordinationRoute = {
     ...base,
-    tryLock(path: string, create?: boolean): LockAttempt {
+    tryLock(store, path, create): LockAttempt {
       calls += 1;
       if (faultAt && calls === faultAt.call) {
         if (faultAt.mode === "throw") throw new Error(`lock throw ${calls}`);
@@ -869,7 +876,7 @@ function countingRoute(
           ? { kind: "busy" }
           : { kind: "failed", code: "EMFILE" };
       }
-      const attempt = base.tryLock(path, create);
+      const attempt = base.tryLock(store, path, create);
       if (attempt.kind !== "held") return attempt;
       token += 1;
       const key = `${token}:${path}`;
@@ -1146,8 +1153,8 @@ function assertRaceRound(
   runId: string,
   named: readonly string[],
 ): boolean {
-  const still = readCase(layout(root), deadId);
-  const mine = readCase(layout(root), operationId);
+  const still = readCase(openTestStore(root), deadId);
+  const mine = readCase(openTestStore(root), operationId);
   const shared =
     typeof still !== "string" && typeof mine !== "string"
       ? mine.intent.scope.keys.filter((key) =>
@@ -1343,7 +1350,7 @@ supportingTest(
         nonZero: true,
       });
       const closedPrior = seeded.ids.filter((id) => {
-        const read = readCase(layout(root), id);
+        const read = readCase(openTestStore(root), id);
         return (
           typeof read !== "string" &&
           read.status === "closed" &&
@@ -1434,7 +1441,10 @@ supportingTest(
     });
     expect(cleanRun.outcome?.kind).toBe("ran");
     if (cleanRun.outcome?.kind === "ran") {
-      const stored = readCase(layout(cleanRoot), cleanRun.outcome.operationId);
+      const stored = readCase(
+        openTestStore(cleanRoot),
+        cleanRun.outcome.operationId,
+      );
       if (typeof stored === "string") throw new Error("Expected stored case.");
       expect(stored.intent.commandIdentity).toBe("su.open");
     }
@@ -1747,7 +1757,10 @@ async function runOneDeadlineStop(
     held: counter.held.size,
     afterSettle: closuresOnDiskByRun(root, ran.runId),
     ...(stop.beforeIntent
-      ? { operationsCount: readdirSync(layout(root).operations).length }
+      ? {
+          operationsCount: readdirSync(join(root, storePaths.operations))
+            .length,
+        }
       : {}),
   }).toEqual({
     label: stop.label,

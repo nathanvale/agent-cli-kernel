@@ -757,6 +757,7 @@ const relativeSource = {
   "kernel/state-seam.ts": "seam\n",
   "kernel/index.ts": "kernel\n",
   "shared/error-code.ts": "error-code\n",
+  "shared/rooted-ancestors.ts": "rooted-ancestors\n",
 } as const;
 
 function sourceTreeUnder(
@@ -782,6 +783,7 @@ test("sourceHash covers the state and programs add-on files and the state seam, 
     "addons/state/install.ts",
     "kernel/state-seam.ts",
     "shared/error-code.ts",
+    "shared/rooted-ancestors.ts",
   ]);
   const expected = createHash("sha256");
   for (const file of files) {
@@ -791,15 +793,22 @@ test("sourceHash covers the state and programs add-on files and the state seam, 
   expect(sourceHash(files)).toBe(expected.digest("hex"));
 });
 
-test("sourceHash covers shared/error-code.ts and changes when it changes", () => {
-  expect(qualifiedSourceFiles(repository).map((file) => file.path)).toContain(
-    "shared/error-code.ts",
-  );
+test("sourceHash covers shared/error-code.ts and shared/rooted-ancestors.ts and changes when either changes", () => {
+  const paths = qualifiedSourceFiles(repository).map((file) => file.path);
+  expect(paths).toContain("shared/error-code.ts");
+  expect(paths).toContain("shared/rooted-ancestors.ts");
   const root = folder("c3-source-");
   layout(root, scratchSource);
   const before = sourceHash(qualifiedSourceFiles(root));
   layout(root, { "kernel/src/shared/error-code.ts": "error-code-changed\n" });
   expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
+  const rootTwo = folder("c3-source-");
+  layout(rootTwo, scratchSource);
+  const beforeTwo = sourceHash(qualifiedSourceFiles(rootTwo));
+  layout(rootTwo, {
+    "kernel/src/shared/rooted-ancestors.ts": "rooted-ancestors-changed\n",
+  });
+  expect(sourceHash(qualifiedSourceFiles(rootTwo))).not.toBe(beforeTwo);
 });
 
 test("sourceHash takes each file path from the kernel source folder, not the repository root", () => {
@@ -815,6 +824,7 @@ test("sourceHash takes each file path from the kernel source folder, not the rep
     "addons/state/install.ts",
     "kernel/state-seam.ts",
     "shared/error-code.ts",
+    "shared/rooted-ancestors.ts",
   ]);
   expect(fromSrc.map((file) => file.path)).toEqual(
     fromKernelSrc.map((file) => file.path),
@@ -827,6 +837,7 @@ test("sourceHash takes each file path from the kernel source folder, not the rep
     ["src/addons/programs/index.ts", "programz\n"],
     ["src/kernel/state-seam.ts", "seak\n"],
     ["src/shared/error-code.ts", "error-codf\n"],
+    ["src/shared/rooted-ancestors.ts", "rooted-ancestorz\n"],
   ] as const;
   for (const [path, text] of byteEdits) {
     const edited = folder("c3-source-");

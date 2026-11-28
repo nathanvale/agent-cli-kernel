@@ -32,7 +32,11 @@ import type {
   Declaration,
   TransactionResult,
 } from "../../../kernel/src/addons/state/index.ts";
-import { layout, readStore } from "../../../kernel/src/addons/state/store.ts";
+import {
+  readStore,
+  storePaths,
+} from "../../../kernel/src/addons/state/store.ts";
+import { openTestStore } from "./harness.ts";
 import {
   emptyInput,
   refusedHandoff,
@@ -309,7 +313,7 @@ supportingTest(
       await settled.promise;
       expect({
         stopPhase,
-        operationsCount: readdirSync(layout(root).operations).length,
+        operationsCount: readdirSync(join(root, storePaths.operations)).length,
       }).toEqual({ stopPhase, operationsCount: 0 });
     }
   },
@@ -534,7 +538,7 @@ supportingTest(
     }
     await settled.promise;
     expect(recordError).toContain("deadline");
-    const store = readStore(layout(root));
+    const store = readStore(openTestStore(root));
     expect(store.ok).toBe(true);
     if (!store.ok) return;
     const allEvents = store.operations.flatMap((op) =>
@@ -604,7 +608,7 @@ supportingTest(
     await settled.promise;
     expect(startCalled).toBe(0);
     expect(admitError).toContain("deadline");
-    const store = readStore(layout(root));
+    const store = readStore(openTestStore(root));
     expect(store.ok).toBe(true);
     if (!store.ok) return;
     const allEvents = store.operations.flatMap((op) =>
@@ -694,7 +698,7 @@ async function assertUnresolvedCaseRefusalReportsSuperseded(): Promise<void> {
         stagedSeen += 1;
         if (stagedSeen === 2)
           writeFileSync(
-            join(layout(root).operation(expectedConflicted), "closure"),
+            join(root, storePaths.operationFile(expectedConflicted, "closure")),
             "competing\n",
           );
       }
@@ -739,7 +743,7 @@ async function assertSecondClosureFaultReportsSuperseded(): Promise<void> {
 async function assertPostLinkCleanupFaultReportsSuperseded(): Promise<void> {
   const root = stateRoot();
   const alphaId = await seedUnresolvedCase(root, "alpha");
-  const stagingDir = layout(root).staging;
+  const stagingDir = join(root, storePaths.staging);
   let captured: TransactionResult<Effects> | undefined;
   try {
     const result = await runCapturingTransaction(

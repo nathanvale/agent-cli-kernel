@@ -118,6 +118,7 @@ const kernelSourceFolder = "kernel/src";
 const qualifiedFolders = ["addons/programs", "addons/state"] as const;
 const stateSeam = "kernel/state-seam.ts";
 const errorCodeHelper = "shared/error-code.ts";
+const rootedAncestorsHelper = "shared/rooted-ancestors.ts";
 const tableFile = "addons/state/capability-qualification-table.ts";
 
 export function messageOf(error: unknown): string {
@@ -142,6 +143,7 @@ export function qualifiedSourceFiles(
     ),
     stateSeam,
     errorCodeHelper,
+    rootedAncestorsHelper,
   ].filter((path) => path !== tableFile);
   return paths
     .map((path) => ({ path, bytes: readFileSync(join(sourceRoot, path)) }))

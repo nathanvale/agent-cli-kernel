@@ -12,6 +12,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { openRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
+import type { RootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import {
   deviceFolders,
   resolveQualification,
@@ -529,6 +531,15 @@ export function settlingAppendFault(
 }
 
 export const defaultChildBound = 60_000;
+
+export function openTestStore(root: string): RootedStore {
+  const opened = openRootedStore(root);
+  if (opened.kind !== "opened")
+    throw new Error(
+      `Expected open RootedStore at ${root}, got ${opened.kind}.`,
+    );
+  return opened.store;
+}
 
 export function makeWorld(
   options: {

@@ -23,11 +23,7 @@ export default [
   },
   {
     files: ["kernel/src/addons/state/**/*.{ts,mts,cts}"],
-    ignores: [
-      "kernel/src/addons/state/rooted-store.ts",
-      "kernel/src/addons/state/store.ts",
-      "kernel/src/addons/state/coordination.ts",
-    ],
+    ignores: ["kernel/src/addons/state/rooted-store.ts"],
     plugins: { repository },
     rules: {
       "repository/state-no-fs-import": "error",
@@ -40,6 +36,7 @@ export default [
       "kernel/src/addons/state/*.ts",
       "kernel/src/kernel/state-seam.ts",
       "kernel/src/shared/error-code.ts",
+      "kernel/src/shared/rooted-ancestors.ts",
       "kernel/src/shared/rooted-file.ts",
       "kernel/src/shared/secrets.ts",
       "kernel/src/addons/approval/store.ts",

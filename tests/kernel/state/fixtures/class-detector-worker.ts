@@ -24,7 +24,8 @@ import type {
   Declaration,
   TransactionResult,
 } from "../../../../kernel/src/addons/state/index.ts";
-import { layout, readCase } from "../../../../kernel/src/addons/state/store.ts";
+import { openRootedStore } from "../../../../kernel/src/addons/state/rooted-store.ts";
+import { readCase } from "../../../../kernel/src/addons/state/store.ts";
 import {
   emptyInput,
   refusedHandoff,
@@ -536,9 +537,12 @@ async function runClass1Close() {
   const folder = testFolder("c94-c1-close-");
   const root = join(folder, "state");
   await seed(root, "alpha", true);
-  const paths = layout(root);
-  const [operationId = ""] = fs.readdirSync(paths.operations);
-  const target = readCase(paths, operationId);
+  const opened = openRootedStore(root);
+  if (opened.kind !== "opened")
+    throw new Error(`Expected open store at ${root}, got ${opened.kind}.`);
+  const store = opened.store;
+  const [operationId = ""] = fs.readdirSync(join(root, "operations"));
+  const target = readCase(store, operationId);
   if (typeof target === "string")
     throw new Error(`close seed unreadable: ${target}`);
   const watch = createWatcher();
@@ -635,15 +639,18 @@ function snapshotTree(folder: string): Map<string, string> {
 function caseEvents(
   root: string,
 ): Map<string, { readonly runId: string; readonly kinds: readonly string[] }> {
-  const paths = layout(root);
+  const opened = openRootedStore(root);
+  if (opened.kind !== "opened")
+    throw new Error(`Expected open store at ${root}, got ${opened.kind}.`);
+  const store = opened.store;
   const out = new Map<
     string,
     { readonly runId: string; readonly kinds: readonly string[] }
   >();
-  for (const directory of [paths.operations, paths.settled]) {
+  for (const directory of [join(root, "operations"), join(root, "settled")]) {
     if (!fs.existsSync(directory)) continue;
     for (const id of fs.readdirSync(directory)) {
-      const read = readCase(paths, id);
+      const read = readCase(store, id);
       if (typeof read === "string") continue;
       out.set(id, {
         runId: read.intent.runId,

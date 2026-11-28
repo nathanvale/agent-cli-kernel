@@ -62,7 +62,6 @@ import {
   appendSettlingEvent,
   appendStartedEvent,
   delegateBoot,
-  layout,
   readCase,
   unflaggedWriteGate,
 } from "../../../kernel/src/addons/state/store.ts";
@@ -78,6 +77,7 @@ import {
   framed,
   machineBootIdentityRead,
   noAppendAfterDamage,
+  openTestStore,
   readFramed,
   readOperations,
   supportingTest,
@@ -885,10 +885,12 @@ test(`X28 supporting: in process, the boot identity honours a test entry's overr
 
 test("X28 supporting: in process, appendDelegateStart writes boot only when there is one", () => {
   const gate = unflaggedWriteGate();
-  const path = join(temporaryRoot("c3-state-delegate-"), "events");
+  const root = temporaryRoot("c3-state-delegate-");
+  const path = join(root, "events");
   writeFileSync(path, "");
-  appendDelegateStart(gate, path, "e", "boot-one");
-  appendDelegateStart(gate, path, "e", undefined);
+  const store = openTestStore(root);
+  appendDelegateStart(gate, store, "events", "e", "boot-one");
+  appendDelegateStart(gate, store, "events", "e", undefined);
   expect(
     readFramed(readFileSync(path)).records.map((record) => record.payload),
   ).toEqual([
@@ -899,10 +901,12 @@ test("X28 supporting: in process, appendDelegateStart writes boot only when ther
 
 test("K11.g supporting: in process, appendEvent appends after a whole record and refuses after torn or corrupt bytes", () => {
   const gate = unflaggedWriteGate();
-  const path = join(temporaryRoot("c3-state-append-"), "events");
+  const root = temporaryRoot("c3-state-append-");
+  const path = join(root, "events");
   writeFileSync(path, "");
-  appendStartedEvent(gate, path, "effect-started", { effect: "e" });
-  appendSettlingEvent(path, "effect-confirmed", { effect: "e" });
+  const store = openTestStore(root);
+  appendStartedEvent(gate, store, "events", "effect-started", { effect: "e" });
+  appendSettlingEvent(store, "events", "effect-confirmed", { effect: "e" });
   const whole = readFileSync(path);
   expect(readFramed(whole).records.map((record) => record.kind)).toEqual([
     "effect-started",
@@ -919,7 +923,7 @@ test("K11.g supporting: in process, appendEvent appends after a whole record and
     writeFileSync(path, Buffer.concat([whole, Buffer.from(tail)]));
     const before = readFileSync(path);
     expect(() => {
-      appendStartedEvent(gate, path, "delegate-admitted", {
+      appendStartedEvent(gate, store, "events", "delegate-admitted", {
         effect: "e",
         boot: "b",
       });
@@ -933,7 +937,7 @@ test("K11.f supporting: in process, the stopped-owner rule refuses journal-torn 
   versionTwoStore(root);
   const id = writeSyntheticOperation(root, join(root, "note"));
   const events = join(root, "operations", id, "events");
-  const paths = layout(root);
+  const store = openTestStore(root);
   const started = framed("effect-started", { effect: "note.write" });
   const hidden = framed("delegate-admitted", {
     effect: "note.write",
@@ -945,7 +949,7 @@ test("K11.f supporting: in process, the stopped-owner rule refuses journal-torn 
   });
   const read = (text: string) => {
     writeFileSync(events, text);
-    const found = readCase(paths, id);
+    const found = readCase(store, id);
     if (found === "not-found" || found === "unreadable")
       throw new Error(`The case read as ${found}.`);
     return found;
@@ -982,12 +986,12 @@ test("K11.a supporting: in process, a delegate start refuses on the same boot, o
   const root = temporaryRoot("c3-state-boots-");
   versionTwoStore(root);
   const id = writeSyntheticOperation(root, join(root, "note"));
-  const paths = layout(root);
+  const store = openTestStore(root);
   writeFileSync(
     join(root, "operations", id, "events"),
     `${framed("effect-started", { effect: "note.write" })}${framed("delegate-admitted", { effect: "note.write", boot: "boot-one" })}`,
   );
-  const target = readCase(paths, id);
+  const target = readCase(store, id);
   if (typeof target === "string")
     throw new Error(`The case read as ${target}.`);
   expect(stoppedOwnerProblem(target, "boot-two")).toBeUndefined();
@@ -1349,8 +1353,8 @@ supportingTest(
           stateAddonWithTestSeams(options, {
             coordination: {
               ...route,
-              tryLock(path, create) {
-                const attempt = route.tryLock(path, create);
+              tryLock(store, path, create) {
+                const attempt = route.tryLock(store, path, create);
                 if (attempt.kind !== "held") return attempt;
                 let held = true;
                 return {

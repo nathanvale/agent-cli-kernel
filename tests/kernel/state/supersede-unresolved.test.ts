@@ -51,10 +51,11 @@ import { stoppedOwnerProblem } from "../../../kernel/src/addons/state/install.ts
 import {
   appendDelegateStart,
   appendStartedEvent,
-  layout,
   readCase,
+  storePaths,
   unflaggedWriteGate,
 } from "../../../kernel/src/addons/state/store.ts";
+import { openTestStore } from "./harness.ts";
 import {
   emptyInput,
   refusedHandoff,
@@ -500,7 +501,8 @@ supportingTest(
         phase: (name) => {
           if (name === "closure-read") {
             const attempt = route.tryLock(
-              join(root, "operations", oldId, "owner.lease"),
+              openTestStore(root),
+              storePaths.operationFile(oldId, "owner.lease"),
               false,
             );
             if (attempt.kind !== "held")
@@ -621,7 +623,8 @@ supportingTest(
     const oldId = await seedUnresolved(root);
     appendDelegateStart(
       unflaggedWriteGate(),
-      join(root, "operations", oldId, "events"),
+      openTestStore(root),
+      storePaths.operationFile(oldId, "events"),
       "editor.launch",
       "same-boot-id",
     );
@@ -723,7 +726,8 @@ supportingTest(
         if (name === "closure-read")
           appendStartedEvent(
             unflaggedWriteGate(),
-            join(root, "operations", oldId, "events"),
+            openTestStore(root),
+            storePaths.operationFile(oldId, "events"),
             "effect-started",
             { effect: "editor.launch" },
           );
@@ -999,11 +1003,12 @@ supportingTest(
     const oldId = await seedUnresolved(root);
     appendDelegateStart(
       unflaggedWriteGate(),
-      join(root, "operations", oldId, "events"),
+      openTestStore(root),
+      storePaths.operationFile(oldId, "events"),
       "editor.launch",
       "boot-current",
     );
-    const read = readCase(layout(root), oldId);
+    const read = readCase(openTestStore(root), oldId);
     if (typeof read === "string") throw new Error("Expected case.");
     expect(stoppedOwnerProblem(read, "boot-current")).toBe("delegate-recorded");
 
@@ -1036,7 +1041,8 @@ supportingTest(
     const oldId = await seedUnresolved(root);
     appendDelegateStart(
       unflaggedWriteGate(),
-      join(root, "operations", oldId, "events"),
+      openTestStore(root),
+      storePaths.operationFile(oldId, "events"),
       "editor.launch",
       "boot-current",
     );
@@ -1047,7 +1053,7 @@ supportingTest(
     });
     expect(existsSync(join(root, "operations", oldId, "closure"))).toBe(false);
 
-    const read = readCase(layout(root), oldId);
+    const read = readCase(openTestStore(root), oldId);
     if (typeof read === "string") throw new Error("Expected case.");
     const fsType = read.intent.operationId.length > 0 ? 0x9123683e : 0;
     const closerState = stateAddonWithTestSeams(
@@ -1226,13 +1232,13 @@ supportingTest(
     let ownerLeaseAttempts = 0;
     const coordination: CoordinationRoute = {
       ...base,
-      tryLock(path, create) {
+      tryLock(store, path, create) {
         if (path.endsWith("owner.lease")) {
           ownerLeaseAttempts += 1;
           if (ownerLeaseAttempts === 1)
             return { kind: "failed", code: "EMFILE" };
         }
-        return base.tryLock(path, create);
+        return base.tryLock(store, path, create);
       },
     };
     const phases: Phase[] = [];
@@ -1723,7 +1729,10 @@ supportingTest(
     });
     expect(healed.outcome?.kind).toBe("ran");
     if (healed.outcome?.kind !== "ran") throw new Error("Expected ran.");
-    const publishedCase = readCase(layout(rootA), healed.outcome.operationId);
+    const publishedCase = readCase(
+      openTestStore(rootA),
+      healed.outcome.operationId,
+    );
     if (typeof publishedCase === "string")
       throw new Error(`Expected new case, got ${publishedCase}.`);
     expect(publishedCase.intent.commandIdentity).toBe("su.open");
@@ -1852,7 +1861,8 @@ supportingTest(
     if (!route.available) throw new Error("Coordination expected.");
     for (const id of [oldA, oldB]) {
       const check = route.tryLock(
-        join(root, "operations", id, "owner.lease"),
+        openTestStore(root),
+        storePaths.operationFile(id, "owner.lease"),
         false,
       );
       expect(check.kind).toBe("held");
@@ -1905,7 +1915,8 @@ supportingTest(
       false,
     );
     const probeAfterDeny = route.tryLock(
-      join(rootA, "operations", oldApproved, "owner.lease"),
+      openTestStore(rootA),
+      storePaths.operationFile(oldApproved, "owner.lease"),
       false,
     );
     expect(probeAfterDeny.kind).toBe("held");
@@ -1918,7 +1929,8 @@ supportingTest(
       phase: (name) => {
         if (name === "closure-staged") {
           const probe = route.tryLock(
-            join(rootA, "operations", oldApproved, "owner.lease"),
+            openTestStore(rootA),
+            storePaths.operationFile(oldApproved, "owner.lease"),
             false,
           );
           leaseBusyAtStaged = probe.kind === "busy";
@@ -1959,7 +1971,8 @@ supportingTest(
             if (readCount === 2) {
               for (const id of [oldOne, oldTwo]) {
                 const attempt = route.tryLock(
-                  join(rootB, "operations", id, "owner.lease"),
+                  openTestStore(rootB),
+                  storePaths.operationFile(id, "owner.lease"),
                   false,
                 );
                 if (attempt.kind === "held") {
@@ -2043,7 +2056,7 @@ supportingTest(
             );
             firstClosedId = aClosed ? oldA : oldB;
             secondFailedId = aClosed ? oldB : oldA;
-            const secondRead = readCase(layout(root), secondFailedId);
+            const secondRead = readCase(openTestStore(root), secondFailedId);
             if (typeof secondRead === "string")
               throw new Error(`Expected second case, got ${secondRead}.`);
             writePriorClosure(root, secondFailedId, secondRead.revision);

@@ -34,7 +34,7 @@ import {
 } from "./harness.ts";
 import type { Json, World } from "./harness.ts";
 import { holdLock } from "./holder.ts";
-import { layout } from "../../../kernel/src/addons/state/store.ts";
+import { storePaths } from "../../../kernel/src/addons/state/store.ts";
 
 const apply = (name: string, content = "v1") => [
   "apply",
@@ -878,7 +878,7 @@ async function closeCompleted(world: World, id: string): Promise<void> {
 }
 
 function caseLock(world: World, id: string): string {
-  return layout(world.root).keyLock(`case:${id}`);
+  return join(world.root, storePaths.keyLock(`case:${id}`));
 }
 
 function expectStampWithin(

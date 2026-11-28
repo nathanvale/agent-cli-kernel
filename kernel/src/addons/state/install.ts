@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { contractFor } from "../../kernel/index.ts";
 import type {
   ApprovalRequest,
@@ -17,6 +16,8 @@ import type {
 import { waitLock } from "./coordination.ts";
 import type { CoordinationRoute, LockAttempt } from "./coordination.ts";
 import type { CapabilityReport, Qualification } from "./qualification.ts";
+import { openRootedStore } from "./rooted-store.ts";
+import type { RootedStore, StorePath } from "./rooted-store.ts";
 import {
   canonicalise,
   canonicalisePlain,
@@ -39,7 +40,6 @@ import {
   discardStagedOperation,
   ensureStore,
   flushMoves,
-  layout,
   moveSettledCase,
   openRunWriteGate,
   operationPattern,
@@ -53,6 +53,7 @@ import {
   stageClosure,
   stageOperation,
   stageStoreUpgrade,
+  storePaths,
   storeProblem,
   unflaggedWriteGate,
 } from "./store.ts";
@@ -60,8 +61,8 @@ import type {
   Closure,
   Disposition,
   Intent,
-  Layout,
   Operation,
+  ReadResult,
   UpgradePhase,
   UpgradeProblem,
   WriteGate,
@@ -197,6 +198,7 @@ export type ReportResult =
   | {
       readonly ok: false;
       readonly reason: "missing" | "unreadable" | "corrupt";
+      readonly detail?: string;
     };
 export type HistoryResult =
   | { readonly ok: true; readonly history: HistoryData }
@@ -289,7 +291,8 @@ type CloseResultBody =
   | Refusal;
 
 type ActiveRun = {
-  readonly events: string;
+  readonly store: RootedStore;
+  readonly events: StorePath;
   emergencyWritten: boolean;
 };
 
@@ -391,10 +394,10 @@ async function observe(
   effect: string,
   operation: Operation,
   observers: Readonly<Record<string, Observer>>,
-  paths: Layout,
+  store: RootedStore,
 ): Promise<Observation> {
   if (operation.intent.closes !== null)
-    return closureObservation(paths, operation);
+    return closureObservation(store, operation);
   const observer = observers[effect];
   if (!observer) return "unobservable";
   try {
@@ -424,7 +427,7 @@ function classOf(
 async function classify(
   operation: Operation,
   observers: Readonly<Record<string, Observer>>,
-  paths: Layout,
+  store: RootedStore,
 ): Promise<Record<string, RecoveryClass>> {
   const classes: Record<string, RecoveryClass> = {};
   for (const effect of operation.intent.effects) {
@@ -432,7 +435,7 @@ async function classify(
       (event) => event.kind === "effect-started" && event.effect === effect,
     );
     classes[effect] = classOf(
-      await observe(effect, operation, observers, paths),
+      await observe(effect, operation, observers, store),
       started,
       operation.tornTail,
     );
@@ -500,6 +503,18 @@ function settledCheck(
     : { kind: "not-unresolved" };
 }
 
+function storeRefusal(
+  store: Extract<ReadResult, { readonly ok: false }>,
+): Refusal {
+  return store.detail === undefined
+    ? { kind: "unavailable", reason: `store-${store.reason}` }
+    : {
+        kind: "unavailable",
+        reason: `store-${store.reason}`,
+        detail: store.detail,
+      };
+}
+
 function readProblem(
   read: "not-found" | "corrupt" | "unreadable",
 ): CloseResultBody {
@@ -528,12 +543,12 @@ export function stoppedOwnerProblem(
 }
 
 function caseRead(
-  paths: Locked,
+  access: Locked,
   request: CloseRequest<string>,
 ):
   | { readonly ok: false; readonly stop: CloseResultBody }
   | { readonly ok: true; readonly target: Operation } {
-  const read = readCase(paths, request.operationId);
+  const read = readCase(access.store, request.operationId);
   if (typeof read === "string") return { ok: false, stop: readProblem(read) };
   const stop: CloseResultBody | undefined =
     read.revision === request.revision
@@ -548,7 +563,7 @@ function caseRead(
 // from the revision the request names.
 async function acquireTargetLease(
   owner: LockOwner,
-  paths: Locked,
+  access: Locked,
   operationId: string,
   beforeLease: () => Promise<void>,
 ): Promise<
@@ -556,8 +571,8 @@ async function acquireTargetLease(
   | { readonly ok: false; readonly kind: "busy" | "failed" }
 > {
   await beforeLease();
-  const attempt = paths.tryLock(
-    join(paths.operation(operationId), "owner.lease"),
+  const attempt = access.tryLock(
+    storePaths.operationFile(operationId, "owner.lease"),
     false,
   );
   switch (attempt.kind) {
@@ -571,11 +586,11 @@ async function acquireTargetLease(
 }
 
 function closureMatches(
-  paths: Layout,
+  store: RootedStore,
   closure: Closure,
   runId: string,
 ): boolean {
-  const written = readClosure(paths, closure.operationId);
+  const written = readClosure(store, closure.operationId);
   if (written === "unreadable") throw new Error("The closure cannot be read.");
   return (
     typeof written === "object" &&
@@ -584,10 +599,13 @@ function closureMatches(
   );
 }
 
-function closureObservation(paths: Layout, operation: Operation): Observation {
+function closureObservation(
+  store: RootedStore,
+  operation: Operation,
+): Observation {
   const target = operation.intent.closes;
   if (target === null) return "unobservable";
-  const written = readClosure(paths, target);
+  const written = readClosure(store, target);
   if (typeof written === "string") return "unobservable";
   if (written === undefined) return "absent";
   return written.recoveryRunId === operation.intent.runId
@@ -595,8 +613,9 @@ function closureObservation(paths: Layout, operation: Operation): Observation {
     : "excluded";
 }
 
-type Locked = Layout & {
-  readonly tryLock: (path: string, create?: boolean) => LockAttempt;
+type Locked = {
+  readonly store: RootedStore;
+  readonly tryLock: (path: StorePath, create?: boolean) => LockAttempt;
 };
 
 type LockOwner = {
@@ -705,7 +724,7 @@ function createLockOwner(): LockOwner {
 
 async function acquireInto(
   owner: LockOwner,
-  paths: Locked,
+  access: Locked,
   keys: readonly string[],
   boundMilliseconds: number,
   beforeWait: () => Promise<void>,
@@ -715,8 +734,8 @@ async function acquireInto(
 > {
   await beforeWait();
   const admission = await waitLock(
-    paths.tryLock,
-    paths.admission,
+    access.tryLock,
+    storePaths.admission,
     boundMilliseconds,
   );
   if (admission.kind === "busy")
@@ -731,16 +750,16 @@ async function acquireInto(
       },
     };
   owner.holdAdmission(admission.release);
-  const files = [...new Set(keys.map(paths.keyLock))].sort();
+  const files = [...new Set(keys.map(storePaths.keyLock))].sort();
   for (const file of files) {
-    const attempt = paths.tryLock(file);
+    const attempt = access.tryLock(file);
     if (attempt.kind === "held") {
       owner.holdKeyLock(attempt.release);
       continue;
     }
     owner.releaseKeyLocks();
     const holder =
-      attempt.kind === "busy" ? liveHolder(paths, keys) : undefined;
+      attempt.kind === "busy" ? liveHolder(access, keys) : undefined;
     return {
       ok: false,
       refusal:
@@ -762,22 +781,22 @@ async function acquireInto(
 }
 
 function liveHolder(
-  paths: Locked,
+  access: Locked,
   keys: readonly string[],
 ): string | undefined {
-  const store = readStore(paths);
+  const store = readStore(access.store);
   if (!store.ok) return undefined;
-  const closers = liveClosers(paths, store.operations);
+  const closers = liveClosers(access, store.operations);
   for (const operation of store.operations) {
     const id = operation.intent.operationId;
     if (!conflicts(keys, currentKeys(operation.intent.scope))) continue;
-    if (probeLease(paths, id) === "live") return closers.get(id) ?? id;
+    if (probeLease(access, id) === "live") return closers.get(id) ?? id;
   }
   return undefined;
 }
 
 function liveClosers(
-  paths: Locked,
+  access: Locked,
   operations: readonly Operation[],
 ): ReadonlyMap<string, string> {
   const closers = new Map<string, string>();
@@ -786,7 +805,7 @@ function liveClosers(
     if (
       target !== null &&
       operation.status === "unresolved" &&
-      probeLease(paths, operation.intent.operationId) === "live"
+      probeLease(access, operation.intent.operationId) === "live"
     )
       closers.set(target, operation.intent.operationId);
   }
@@ -798,9 +817,9 @@ type LeasedTarget = {
   readonly release: () => void;
 };
 
-function probeLease(paths: Locked, id: string): "live" | "free" {
-  const attempt = paths.tryLock(
-    join(paths.operation(id), "owner.lease"),
+function probeLease(access: Locked, id: string): "live" | "free" {
+  const attempt = access.tryLock(
+    storePaths.operationFile(id, "owner.lease"),
     false,
   );
   if (attempt.kind === "held") {
@@ -811,18 +830,18 @@ function probeLease(paths: Locked, id: string): "live" | "free" {
 }
 
 function blocking(
-  paths: Locked,
+  access: Locked,
   operations: readonly Operation[],
   keys: readonly string[] | undefined,
   options: { readonly liveOnly: boolean; readonly except?: string },
 ): Refusal | undefined {
-  const closers = liveClosers(paths, operations);
+  const closers = liveClosers(access, operations);
   let unresolved: string | undefined;
   for (const operation of operations) {
     const id = operation.intent.operationId;
     if (operation.status !== "unresolved" || id === options.except) continue;
     if (!conflicts(keys, currentKeys(operation.intent.scope))) continue;
-    if (probeLease(paths, id) === "live")
+    if (probeLease(access, id) === "live")
       return { kind: "held-lock", operationId: closers.get(id) ?? id };
     unresolved ??= id;
   }
@@ -1196,20 +1215,18 @@ export function install(options: StateOptions, seams: Seams) {
       "The state add-on factory option admissionWaitMilliseconds must be a number of milliseconds, or left unset for the default of 2000.",
     );
   const route = seams.coordination;
-  const paths: Locked = {
-    ...layout(options.root),
+  const root = options.root;
+  const accessOf = (store: RootedStore): Locked => ({
+    store,
     tryLock: route.available
-      ? route.tryLock
+      ? (path, create) => route.tryLock(store, path, create)
       : () => {
           throw new Error("Coordination route unavailable.");
         },
-  };
+  });
   const observers = options.observers ?? {};
   const rowMatch = () =>
-    seams.qualification.match(
-      paths.root,
-      route.available ? route.route : undefined,
-    );
+    seams.qualification.match(root, route.available ? route.route : undefined);
   const phase = seams.phase;
   const bound = Math.min(Math.max(wait ?? 2_000, 1), 10_000);
   const slots = new WeakMap<object, Slot>();
@@ -1263,26 +1280,37 @@ export function install(options: StateOptions, seams: Seams) {
         reason: route.reason,
         detail: route.detail,
       });
-    if (!ensureStore(paths))
-      return refuse({ kind: "unavailable", reason: "store" });
+    const store = ensureStore(root);
+    if (!store) return refuse({ kind: "unavailable", reason: "store" });
+    const access = accessOf(store);
     return slot.kind === "transaction"
-      ? transact(issuer, runId, commandIdentity, declared, work, slot, refuse)
-      : closeCase(issuer, runId, declared, slot);
+      ? transact(
+          access,
+          issuer,
+          runId,
+          commandIdentity,
+          declared,
+          work,
+          slot,
+          refuse,
+        )
+      : closeCase(access, issuer, runId, declared, slot);
   }
 
   async function runStoreUpgrade(
+    access: Locked,
     gate: WriteGate,
   ): Promise<UpgradeProblem | undefined> {
-    const staged = stageStoreUpgrade(gate, paths);
+    const staged = stageStoreUpgrade(gate, access.store);
     if (staged.kind === "current") return undefined;
     if (staged.kind === "failed") return "store-upgrade";
     try {
       await phase("upgrade-staged");
     } catch {
-      discardStagedFile(staged.staged);
+      discardStagedFile(access.store, staged.staged);
       return "store-upgrade";
     }
-    const problem = publishStoreUpgrade(gate, paths, staged.staged);
+    const problem = publishStoreUpgrade(gate, access.store, staged.staged);
     if (problem) return problem;
     try {
       await phase("upgraded");
@@ -1293,6 +1321,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function begin(
+    access: Locked,
     gate: WriteGate,
     runId: string,
     intent: Omit<Intent, "operationId" | "runId" | "owner">,
@@ -1307,25 +1336,26 @@ export function install(options: StateOptions, seams: Seams) {
     };
     const staged = stageOperation(
       gate,
-      paths,
+      access.store,
       full,
       (lease) => {
-        const attempt = paths.tryLock(lease);
+        const attempt = access.tryLock(lease);
         return attempt.kind === "held" ? attempt.release : undefined;
       },
       removeOnFailure,
     );
     if (!staged.ok) return undefined;
-    let events: string;
+    let events: StorePath;
     try {
       await phase("staged");
-      events = commitOperation(gate, paths, operationId, staged.staged);
+      events = commitOperation(gate, access.store, operationId, staged.staged);
     } catch (error) {
       staged.releaseLease();
-      if (removeOnFailure) discardStagedOperation(staged.staged);
+      if (removeOnFailure) discardStagedOperation(access.store, staged.staged);
       throw error;
     }
     const handle: ActiveRun = {
+      store: access.store,
       events,
       emergencyWritten: false,
     };
@@ -1339,6 +1369,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function coordinate(
+    access: Locked,
     gate: WriteGate,
     keys: readonly string[] | undefined,
     lockKeys: readonly string[],
@@ -1357,17 +1388,17 @@ export function install(options: StateOptions, seams: Seams) {
     const owner = createLockOwner();
     let kept = false;
     try {
-      const held = await acquireInto(owner, paths, lockKeys, bound, () =>
+      const held = await acquireInto(owner, access, lockKeys, bound, () =>
         phase("admission-wait"),
       );
       if (!held.ok) return held;
-      const upgradeProblem = await runStoreUpgrade(gate);
-      const store = readStore(paths);
+      const upgradeProblem = await runStoreUpgrade(access, gate);
+      const store = readStore(access.store);
       const refusal: Refusal | undefined = upgradeProblem
         ? { kind: "unavailable", reason: upgradeProblem }
         : !store.ok
-          ? { kind: "unavailable", reason: `store-${store.reason}` }
-          : blocking(paths, store.operations, keys, check);
+          ? storeRefusal(store)
+          : blocking(access, store.operations, keys, check);
       if (refusal || !store.ok)
         return {
           ok: false,
@@ -1473,6 +1504,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function open(
+    access: Locked,
     gate: WriteGate,
     runId: string,
     intent: Omit<Intent, "operationId" | "runId" | "owner">,
@@ -1483,21 +1515,25 @@ export function install(options: StateOptions, seams: Seams) {
   ) {
     let opened: Awaited<ReturnType<typeof begin>>;
     try {
-      opened = await begin(gate, runId, intent, false);
+      opened = await begin(access, gate, runId, intent, false);
     } catch {
       opened = undefined;
     }
-    if (opened) moveSettled(gate, admitted.operations);
+    if (opened) moveSettled(access, gate, admitted.operations);
     admitted.releaseAdmission();
     return opened;
   }
 
-  function moveSettled(gate: WriteGate, read: readonly Operation[]): void {
+  function moveSettled(
+    access: Locked,
+    gate: WriteGate,
+    read: readonly Operation[],
+  ): void {
     const candidates = read.filter(
       (operation) => operation.status !== "unresolved",
     );
     const tally = { examined: 0, moved: 0 };
-    const examinable = settledIsPrivate(paths)
+    const examinable = settledIsPrivate(access.store)
       ? Math.min(candidates.length, examineBound)
       : 0;
     try {
@@ -1512,30 +1548,35 @@ export function install(options: StateOptions, seams: Seams) {
         tally.examined += 1;
         if (
           candidate &&
-          movable(candidate) &&
-          moveSettledCase(gate, paths, candidate.intent.operationId) === "moved"
+          movable(access, candidate) &&
+          moveSettledCase(gate, access.store, candidate.intent.operationId) ===
+            "moved"
         )
           tally.moved += 1;
       }
     } catch {
       return;
     } finally {
-      flushMoved(tally.moved);
+      flushMoved(access.store, tally.moved);
       reportMoves(tally);
     }
   }
 
-  function movable(candidate: Operation): boolean {
+  function movable(access: Locked, candidate: Operation): boolean {
     const id = candidate.intent.operationId;
     return (
       !candidate.closureDamaged &&
-      lockFree(join(paths.operation(id), "owner.lease"), false) &&
-      lockFree(paths.keyLock(`case:${id}`), true)
+      lockFree(access, storePaths.operationFile(id, "owner.lease"), false) &&
+      lockFree(access, storePaths.keyLock(`case:${id}`), true)
     );
   }
 
-  function lockFree(path: string, absentIsFree: boolean): boolean {
-    const attempt = paths.tryLock(path, false);
+  function lockFree(
+    access: Locked,
+    path: StorePath,
+    absentIsFree: boolean,
+  ): boolean {
+    const attempt = access.tryLock(path, false);
     if (attempt.kind === "held") {
       attempt.release();
       return true;
@@ -1556,10 +1597,10 @@ export function install(options: StateOptions, seams: Seams) {
     }
   }
 
-  function flushMoved(moved: number): void {
+  function flushMoved(store: RootedStore, moved: number): void {
     if (moved === 0) return;
     try {
-      flushMoves(paths);
+      flushMoves(store);
     } catch {
       return;
     }
@@ -1570,6 +1611,7 @@ export function install(options: StateOptions, seams: Seams) {
   // time limit. A record that never settles keeps the lease until it settles or
   // the process ends; runProcess ends the process at a run's deadline.
   async function runRecorded<Effect extends string>(
+    store: RootedStore,
     gate: WriteGate,
     issuer: StateIssuer,
     runId: string,
@@ -1587,7 +1629,15 @@ export function install(options: StateOptions, seams: Seams) {
     try {
       try {
         await work(
-          recorder(gate, issuer, runId, declared, held.events, recording),
+          recorder(
+            store,
+            gate,
+            issuer,
+            runId,
+            declared,
+            held.events,
+            recording,
+          ),
         );
       } catch {
         workFailed = true;
@@ -1595,6 +1645,7 @@ export function install(options: StateOptions, seams: Seams) {
       recording.ended = true;
       await settled(recording.records);
       const observation = finish(
+        store,
         held.events,
         observationOf(declared, recording.confirmed, recording.started),
       );
@@ -1607,6 +1658,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function scanFlaggedStore(
+    access: Locked,
     gate: WriteGate,
     keys: readonly string[] | undefined,
   ): Promise<
@@ -1617,18 +1669,14 @@ export function install(options: StateOptions, seams: Seams) {
         readonly conflicting: readonly Operation[];
       }
   > {
-    const upgradeProblem = await runStoreUpgrade(gate);
+    const upgradeProblem = await runStoreUpgrade(access, gate);
     if (upgradeProblem)
       return {
         ok: false,
         refusal: { kind: "unavailable", reason: upgradeProblem },
       };
-    const store = readStore(paths);
-    if (!store.ok)
-      return {
-        ok: false,
-        refusal: { kind: "unavailable", reason: `store-${store.reason}` },
-      };
+    const store = readStore(access.store);
+    if (!store.ok) return { ok: false, refusal: storeRefusal(store) };
     const conflicting = store.operations.filter(
       (operation) =>
         operation.status === "unresolved" &&
@@ -1638,13 +1686,14 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   function verifyTargetUnderLease(
+    store: RootedStore,
     candidate: Operation,
     snapshot: DeclarationSnapshot,
   ):
     | { readonly ok: false; readonly refusal: Refusal }
     | { readonly ok: true; readonly target: Operation } {
     const id = candidate.intent.operationId;
-    const fresh = readCase(paths, id);
+    const fresh = readCase(store, id);
     if (typeof fresh === "string")
       return {
         ok: false,
@@ -1666,6 +1715,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function leaseConflictingTargets(
+    access: Locked,
     owner: LockOwner,
     conflicting: readonly Operation[],
     snapshot: DeclarationSnapshot,
@@ -1675,7 +1725,7 @@ export function install(options: StateOptions, seams: Seams) {
   > {
     if (conflicting.length === 0) return { ok: true, targets: [] };
     const fsCheck = seams.qualification.localFilesystem(
-      paths.root,
+      root,
       route.available ? route.route : undefined,
     );
     if (!fsCheck.allowed)
@@ -1690,7 +1740,7 @@ export function install(options: StateOptions, seams: Seams) {
     const targets: LeasedTarget[] = [];
     for (const candidate of conflicting) {
       const id = candidate.intent.operationId;
-      const leased = await acquireTargetLease(owner, paths, id, () =>
+      const leased = await acquireTargetLease(owner, access, id, () =>
         phase("closure-read"),
       );
       if (!leased.ok)
@@ -1701,7 +1751,11 @@ export function install(options: StateOptions, seams: Seams) {
               ? { kind: "held-lock", operationId: id }
               : { kind: "unavailable", reason: "lease-unreadable" },
         };
-      const verified = verifyTargetUnderLease(candidate, snapshot);
+      const verified = verifyTargetUnderLease(
+        access.store,
+        candidate,
+        snapshot,
+      );
       if (!verified.ok) return verified;
       targets.push({ target: verified.target, release: leased.release });
     }
@@ -1723,6 +1777,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function publishOneSupersedeClosure(
+    store: RootedStore,
     gate: WriteGate,
     entry: LeasedTarget,
     runId: string,
@@ -1732,16 +1787,16 @@ export function install(options: StateOptions, seams: Seams) {
     try {
       const staged = stageClosure(
         gate,
-        paths,
+        store,
         supersededClosureFor(entry.target, runId),
       );
       try {
         await phase("closure-staged");
       } catch (error) {
-        discardStagedFile(staged);
+        discardStagedFile(store, staged);
         throw error;
       }
-      const published = commitClosure(gate, paths, id, staged, commitLink);
+      const published = commitClosure(gate, store, id, staged, commitLink);
       return published === "published"
         ? undefined
         : { kind: "unresolved-case", operationId: id };
@@ -1753,11 +1808,12 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   function settleUnusedIntent<Effect extends string>(
+    store: RootedStore,
     runId: string,
-    events: string,
+    events: StorePath,
     declared: readonly Effect[],
   ): StateObservation<Effect> {
-    const settled = finish(events, unchangedObservation(declared));
+    const settled = finish(store, events, unchangedObservation(declared));
     active.delete(runId);
     return settled.transactionState === "unchanged"
       ? unchangedObservation([])
@@ -1779,6 +1835,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function publishSupersedeClosures(
+    store: RootedStore,
     gate: WriteGate,
     issuer: StateIssuer,
     runId: string,
@@ -1795,6 +1852,7 @@ export function install(options: StateOptions, seams: Seams) {
     for (const entry of targets) {
       const id = entry.target.intent.operationId;
       const problem = await publishOneSupersedeClosure(
+        store,
         gate,
         entry,
         runId,
@@ -1818,14 +1876,19 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   function moveSettledIfOpen(
+    access: Locked,
     gate: WriteGate,
     operations: readonly Operation[],
     refresh: boolean,
   ): void {
     try {
       gate((done) => {
-        const refreshed = refresh ? readStore(paths) : undefined;
-        moveSettled(gate, refreshed?.ok ? refreshed.operations : operations);
+        const refreshed = refresh ? readStore(access.store) : undefined;
+        moveSettled(
+          access,
+          gate,
+          refreshed?.ok ? refreshed.operations : operations,
+        );
         return done(undefined);
       });
     } catch {
@@ -1834,6 +1897,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function openFlaggedTransaction<Effect extends string>(
+    access: Locked,
     gate: WriteGate,
     owner: LockOwner,
     issuer: StateIssuer,
@@ -1847,7 +1911,7 @@ export function install(options: StateOptions, seams: Seams) {
     | {
         readonly ok: true;
         readonly operationId: string;
-        readonly events: string;
+        readonly events: StorePath;
         readonly superseded: readonly string[] | undefined;
       }
   > {
@@ -1856,7 +1920,7 @@ export function install(options: StateOptions, seams: Seams) {
         ok: false,
         refusal: { kind: "unavailable", reason: "closure-publication" },
       };
-    const opened = await begin(gate, runId, intent, true).catch(
+    const opened = await begin(access, gate, runId, intent, true).catch(
       () => undefined,
     );
     if (!opened)
@@ -1867,17 +1931,28 @@ export function install(options: StateOptions, seams: Seams) {
     owner.holdRunLease(opened.releaseLease);
     let closed: Awaited<ReturnType<typeof publishSupersedeClosures>>;
     try {
-      closed = await publishSupersedeClosures(gate, issuer, runId, targets);
+      closed = await publishSupersedeClosures(
+        access.store,
+        gate,
+        issuer,
+        runId,
+        targets,
+      );
     } catch (error) {
-      settleUnusedIntent(runId, opened.events, declared);
+      settleUnusedIntent(access.store, runId, opened.events, declared);
       throw error;
     }
     if (!closed.ok)
       return {
         ...closed,
-        settled: settleUnusedIntent(runId, opened.events, declared),
+        settled: settleUnusedIntent(
+          access.store,
+          runId,
+          opened.events,
+          declared,
+        ),
       };
-    moveSettledIfOpen(gate, operations, closed.ids.length > 0);
+    moveSettledIfOpen(access, gate, operations, closed.ids.length > 0);
     owner.releaseAdmission();
     return {
       ok: true,
@@ -1888,6 +1963,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function openUnflagged(
+    access: Locked,
     gate: WriteGate,
     issuer: StateIssuer,
     runId: string,
@@ -1920,6 +1996,7 @@ export function install(options: StateOptions, seams: Seams) {
         refusal: { kind: "unavailable", reason: "declaration" },
       };
     const opened = await open(
+      access,
       gate,
       runId,
       {
@@ -1943,6 +2020,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function transactUnflagged<Effect extends string>(
+    access: Locked,
     issuer: StateIssuer,
     runId: string,
     declared: readonly Effect[],
@@ -1956,13 +2034,14 @@ export function install(options: StateOptions, seams: Seams) {
       return refuse({ kind: "unavailable", reason: "declaration" });
     const scope: CanonicalScope = canonicalise(declaration.scope);
     const keys = scope.unknown ? undefined : scope.keys;
-    const admitted = await coordinate(gate, keys, keys ?? [], {
+    const admitted = await coordinate(access, gate, keys, keys ?? [], {
       liveOnly: false,
     });
     if (!admitted.ok) return refuse(admitted.refusal);
     let handedOff = false;
     try {
       const prepared = await openUnflagged(
+        access,
         gate,
         issuer,
         runId,
@@ -1976,6 +2055,7 @@ export function install(options: StateOptions, seams: Seams) {
       slot.operationId = opened.operationId;
       handedOff = true;
       const { observation, workFailed } = await runRecorded(
+        access.store,
         gate,
         issuer,
         runId,
@@ -1999,6 +2079,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function admitAndOpenFlagged<Effect extends string>(
+    access: Locked,
     gate: WriteGate,
     owner: LockOwner,
     issuer: StateIssuer,
@@ -2010,18 +2091,19 @@ export function install(options: StateOptions, seams: Seams) {
     | {
         readonly ok: true;
         readonly operationId: string;
-        readonly events: string;
+        readonly events: StorePath;
         readonly superseded: readonly string[] | undefined;
       }
   > {
     const keys = snapshot.scope.unknown ? undefined : snapshot.scope.keys;
-    const acquired = await acquireInto(owner, paths, keys ?? [], bound, () =>
+    const acquired = await acquireInto(owner, access, keys ?? [], bound, () =>
       phase("admission-wait"),
     );
     if (!acquired.ok) return acquired;
-    const scanned = await scanFlaggedStore(gate, keys);
+    const scanned = await scanFlaggedStore(access, gate, keys);
     if (!scanned.ok) return scanned;
     const leased = await leaseConflictingTargets(
+      access,
       owner,
       scanned.conflicting,
       snapshot,
@@ -2037,6 +2119,7 @@ export function install(options: StateOptions, seams: Seams) {
       return { ok: false as const, refusal: approval };
     const intent = intentOf(snapshot, declared, approval, acquired.order);
     return openFlaggedTransaction(
+      access,
       gate,
       owner,
       issuer,
@@ -2049,6 +2132,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function transactFlagged<Effect extends string>(
+    access: Locked,
     issuer: StateIssuer,
     runId: string,
     commandIdentity: string,
@@ -2070,6 +2154,7 @@ export function install(options: StateOptions, seams: Seams) {
     const owner = createLockOwner();
     try {
       const opened = await admitAndOpenFlagged(
+        access,
         gate,
         owner,
         issuer,
@@ -2083,12 +2168,13 @@ export function install(options: StateOptions, seams: Seams) {
         return refuse(
           { kind: "unavailable", reason: "closure-publication" },
           opened.superseded,
-          settleUnusedIntent(runId, opened.events, declared),
+          settleUnusedIntent(access.store, runId, opened.events, declared),
         );
       slot.operationId = opened.operationId;
       if (opened.superseded !== undefined) slot.superseded = opened.superseded;
       const transferred = owner.transferToRun();
       const { observation, workFailed } = await runRecorded(
+        access.store,
         gate,
         issuer,
         runId,
@@ -2111,6 +2197,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function transact<Effect extends string>(
+    access: Locked,
     issuer: StateIssuer,
     runId: string,
     commandIdentity: string,
@@ -2125,6 +2212,7 @@ export function install(options: StateOptions, seams: Seams) {
   ): Promise<TransactionProof<Effect>> {
     if (isFlaggedDeclaration(slot.declaration))
       return transactFlagged(
+        access,
         issuer,
         runId,
         commandIdentity,
@@ -2133,25 +2221,34 @@ export function install(options: StateOptions, seams: Seams) {
         slot,
         refuse,
       );
-    return transactUnflagged(issuer, runId, declared, work, slot, refuse);
+    return transactUnflagged(
+      access,
+      issuer,
+      runId,
+      declared,
+      work,
+      slot,
+      refuse,
+    );
   }
 
   function finish<Effect extends string>(
-    events: string,
+    store: RootedStore,
+    events: StorePath,
     observation: StateObservation<Effect>,
   ): StateObservation<Effect> {
     const effects = observation.effects;
     try {
       if (observation.transactionState === "completed")
-        appendSettlingEvent(events, "completion", {
+        appendSettlingEvent(store, events, "completion", {
           completed: [...effects.completed],
         });
       else if (observation.transactionState === "unchanged")
-        appendSettlingEvent(events, "not-applied", {
+        appendSettlingEvent(store, events, "not-applied", {
           remaining: [...effects.remaining],
         });
       else
-        appendSettlingEvent(events, "outcome", {
+        appendSettlingEvent(store, events, "outcome", {
           transactionState: observation.transactionState,
           completed: [...effects.completed],
           remaining: [...effects.remaining],
@@ -2171,11 +2268,12 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   function recorder<Effect extends string>(
+    store: RootedStore,
     gate: WriteGate,
     issuer: StateIssuer,
     runId: string,
     declared: readonly Effect[],
-    events: string,
+    events: StorePath,
     recording: Recording<Effect>,
   ): EffectTransaction<Effect> {
     const { started, confirmed } = recording;
@@ -2187,7 +2285,7 @@ export function install(options: StateOptions, seams: Seams) {
       ): Promise<T> {
         if (!declared.includes(effect) || started.includes(effect))
           throw new Error("Undeclared or already recorded effect.");
-        appendStartedEvent(gate, events, "effect-started", { effect });
+        appendStartedEvent(gate, store, events, "effect-started", { effect });
         started.push(effect);
         const lifetime: {
           state: "active" | "closing";
@@ -2211,6 +2309,7 @@ export function install(options: StateOptions, seams: Seams) {
           try {
             appendDelegateStart(
               gate,
+              store,
               events,
               effect,
               seams.qualification.bootIdentity(),
@@ -2239,7 +2338,7 @@ export function install(options: StateOptions, seams: Seams) {
         } catch (error) {
           lifetime.state = "closing";
           await settled(lifetime.starts);
-          appendSettlingEvent(events, "effect-unconfirmed", {
+          appendSettlingEvent(store, events, "effect-unconfirmed", {
             effect,
             reason: "operation-failed",
           });
@@ -2255,10 +2354,13 @@ export function install(options: StateOptions, seams: Seams) {
           reason = "read-back-failed";
         }
         if (present) {
-          appendSettlingEvent(events, "effect-confirmed", { effect });
+          appendSettlingEvent(store, events, "effect-confirmed", { effect });
           confirmed.push(effect);
         } else
-          appendSettlingEvent(events, "effect-unconfirmed", { effect, reason });
+          appendSettlingEvent(store, events, "effect-unconfirmed", {
+            effect,
+            reason,
+          });
         return result;
       },
     };
@@ -2274,6 +2376,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function closureDecision(
+    store: RootedStore,
     target: Operation,
     request: CloseRequest<string>,
     runId: string,
@@ -2289,7 +2392,7 @@ export function install(options: StateOptions, seams: Seams) {
     if (reason) return { kind: "unavailable", reason };
     if (request.disposition === "outcome-unknown")
       return { kind: "unavailable", reason: "human-closure-unqualified" };
-    const classes = await classify(target, observers, paths);
+    const classes = await classify(target, observers, store);
     const wanted: RecoveryClass =
       request.disposition === "completed" ? "completed" : "remaining";
     if (Object.values(classes).some((value) => value !== wanted))
@@ -2314,6 +2417,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function scanClosureStore(
+    access: Locked,
     gate: WriteGate,
     targetKeys: readonly string[] | undefined,
     id: string,
@@ -2321,19 +2425,15 @@ export function install(options: StateOptions, seams: Seams) {
     | { readonly ok: false; readonly stop: CloseResultBody }
     | { readonly ok: true; readonly operations: readonly Operation[] }
   > {
-    const upgradeProblem = await runStoreUpgrade(gate);
+    const upgradeProblem = await runStoreUpgrade(access, gate);
     if (upgradeProblem)
       return {
         ok: false,
         stop: { kind: "unavailable", reason: upgradeProblem },
       };
-    const store = readStore(paths);
-    if (!store.ok)
-      return {
-        ok: false,
-        stop: { kind: "unavailable", reason: `store-${store.reason}` },
-      };
-    const refusal = blocking(paths, store.operations, targetKeys, {
+    const store = readStore(access.store);
+    if (!store.ok) return { ok: false, stop: storeRefusal(store) };
+    const refusal = blocking(access, store.operations, targetKeys, {
       liveOnly: true,
       except: id,
     });
@@ -2343,6 +2443,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function leaseClosureTarget(
+    access: Locked,
     owner: LockOwner,
     request: CloseRequest<string>,
     operations: readonly Operation[],
@@ -2355,10 +2456,10 @@ export function install(options: StateOptions, seams: Seams) {
       (operation) => operation.intent.operationId === id,
     );
     if (!found) {
-      const moved = caseRead(paths, request);
+      const moved = caseRead(access, request);
       return { ok: false, stop: moved.ok ? { kind: "not-found" } : moved.stop };
     }
-    const leased = await acquireTargetLease(owner, paths, id, () =>
+    const leased = await acquireTargetLease(owner, access, id, () =>
       phase("closure-read"),
     );
     if (!leased.ok)
@@ -2369,10 +2470,11 @@ export function install(options: StateOptions, seams: Seams) {
             ? { kind: "owner-live" }
             : { kind: "unavailable", reason: "lease-unreadable" },
       };
-    return caseRead(paths, request);
+    return caseRead(access, request);
   }
 
   async function admitClosure(
+    access: Locked,
     gate: WriteGate,
     owner: LockOwner,
     request: CloseRequest<string>,
@@ -2389,7 +2491,7 @@ export function install(options: StateOptions, seams: Seams) {
     const id = request.operationId;
     const acquired = await acquireInto(
       owner,
-      paths,
+      access,
       [...(targetKeys ?? []), `case:${id}`],
       bound,
       () => phase("admission-wait"),
@@ -2403,9 +2505,14 @@ export function install(options: StateOptions, seams: Seams) {
             ? { kind: "owner-live" }
             : acquired.refusal,
       };
-    const scanned = await scanClosureStore(gate, targetKeys, id);
+    const scanned = await scanClosureStore(access, gate, targetKeys, id);
     if (!scanned.ok) return scanned;
-    const read = await leaseClosureTarget(owner, request, scanned.operations);
+    const read = await leaseClosureTarget(
+      access,
+      owner,
+      request,
+      scanned.operations,
+    );
     if (!read.ok) return read;
     return {
       ok: true,
@@ -2444,6 +2551,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function runClosingRecord<Effect extends string>(
+    store: RootedStore,
     gate: WriteGate,
     owner: LockOwner,
     issuer: StateIssuer,
@@ -2456,6 +2564,7 @@ export function install(options: StateOptions, seams: Seams) {
   ): Promise<TransactionProof<Effect>> {
     owner.holdRunLease(opened.releaseLease);
     const { observation } = await runRecorded(
+      store,
       gate,
       issuer,
       runId,
@@ -2466,23 +2575,23 @@ export function install(options: StateOptions, seams: Seams) {
           .record(
             effect,
             async () => {
-              const staged = stageClosure(gate, paths, decision);
+              const staged = stageClosure(gate, store, decision);
               try {
                 await phase("closure-staged");
               } catch (error) {
-                discardStagedFile(staged);
+                discardStagedFile(store, staged);
                 throw error;
               }
               const published = commitClosure(
                 gate,
-                paths,
+                store,
                 decision.operationId,
                 staged,
               );
               await phase("closure-published");
               return published;
             },
-            () => Promise.resolve(closureMatches(paths, decision, runId)),
+            () => Promise.resolve(closureMatches(store, decision, runId)),
           )
           .then(() => undefined),
     );
@@ -2498,6 +2607,7 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   async function closeCase<Effect extends string>(
+    access: Locked,
     issuer: StateIssuer,
     runId: string,
     declared: readonly Effect[],
@@ -2513,14 +2623,25 @@ export function install(options: StateOptions, seams: Seams) {
     const problem = closeRequestProblem(request, effect);
     if (problem || !effect)
       return stop(problem ?? { kind: "unavailable", reason: "declaration" });
-    const first = caseRead(paths, request);
+    const first = caseRead(access, request);
     if (!first.ok) return stop(first.stop);
     const targetKeys = currentKeys(first.target.intent.scope);
     const owner = createLockOwner();
     try {
-      const admitted = await admitClosure(gate, owner, request, targetKeys);
+      const admitted = await admitClosure(
+        access,
+        gate,
+        owner,
+        request,
+        targetKeys,
+      );
       if (!admitted.ok) return stop(admitted.stop);
-      const decision = await closureDecision(admitted.target, request, runId);
+      const decision = await closureDecision(
+        access.store,
+        admitted.target,
+        request,
+        runId,
+      );
       if (!("closureId" in decision)) return stop(decision);
       const intent = closureIntentOf(
         request,
@@ -2529,13 +2650,14 @@ export function install(options: StateOptions, seams: Seams) {
         targetKeys,
         admitted.order,
       );
-      const opened = await open(gate, runId, intent, {
+      const opened = await open(access, gate, runId, intent, {
         releaseAdmission: owner.releaseAdmission,
         operations: admitted.operations,
       });
       if (!opened)
         return stop({ kind: "unavailable", reason: "store-publication" });
       return await runClosingRecord(
+        access.store,
         gate,
         owner,
         issuer,
@@ -2600,7 +2722,10 @@ export function install(options: StateOptions, seams: Seams) {
   }
 
   function report(): ReportResult {
-    const store = readStore(paths);
+    const opened = openRootedStore(root);
+    if (opened.kind === "missing") return { ok: false, reason: "missing" };
+    if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+    const store = readStore(opened.store);
     if (!store.ok) return store;
     return {
       ok: true,
@@ -2618,9 +2743,12 @@ export function install(options: StateOptions, seams: Seams) {
   async function history(operationId: string): Promise<HistoryResult> {
     if (!operationPattern.test(operationId))
       return { ok: false, reason: "not-found" };
-    const problem = storeProblem(paths);
+    const opened = openRootedStore(root);
+    if (opened.kind === "missing") return { ok: false, reason: "missing" };
+    if (opened.kind === "refused") return { ok: false, reason: "corrupt" };
+    const problem = storeProblem(opened.store);
     if (problem) return { ok: false, reason: problem };
-    const operation = readCase(paths, operationId);
+    const operation = readCase(opened.store, operationId);
     if (typeof operation === "string") return { ok: false, reason: operation };
     const intent = operation.intent;
     const closure = operation.closure;
@@ -2651,7 +2779,7 @@ export function install(options: StateOptions, seams: Seams) {
           })),
           tornTail: operation.tornTail,
         },
-        observed: await classify(operation, observers, paths),
+        observed: await classify(operation, observers, opened.store),
         closure: closure
           ? {
               closureId: closure.closureId,
@@ -2672,7 +2800,9 @@ export function install(options: StateOptions, seams: Seams) {
     if (!run || run.emergencyWritten) return;
     run.emergencyWritten = true;
     try {
-      appendSettlingEvent(run.events, "emergency", { phase: facts.phase });
+      appendSettlingEvent(run.store, run.events, "emergency", {
+        phase: facts.phase,
+      });
     } catch {
       return;
     }
