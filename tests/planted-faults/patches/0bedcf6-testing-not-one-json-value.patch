@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -18,7 +18,7 @@ function parseSingleJsonValue(
+   | { readonly ok: true; readonly value: unknown }
+   | { readonly ok: false; readonly detail: string } {
+   const body = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+-  if (body.length === 0 || body !== body.trim())
++  if (body.length === 0)
+     return {
+       ok: false,
+       detail: "stdout must be one JSON value followed by at most one newline",

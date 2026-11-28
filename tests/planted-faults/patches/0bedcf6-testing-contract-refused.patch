@@ -1,0 +1,19 @@
+diff --git a/kernel/src/shared/testing.ts b/kernel/src/shared/testing.ts
+--- a/kernel/src/shared/testing.ts
++++ b/kernel/src/shared/testing.ts
+@@ -108,14 +108,7 @@ export async function readProcessResult<E extends Envelope = Envelope>(
+     };
+ 
+   const checked = await validate.call(contract, parsed.value);
+-  if (!checked.ok)
+-    return {
+-      kind: "invalid",
+-      reason: "contract-refused",
+-      detail: `${checked.path}: ${checked.reason}`,
+-    };
+-
+-  const envelope = checked.value;
++  const envelope = checked.ok ? checked.value : (parsed.value as E);
+   if (envelope.result.exitCode !== exitCode)
+     return {
+       kind: "invalid",

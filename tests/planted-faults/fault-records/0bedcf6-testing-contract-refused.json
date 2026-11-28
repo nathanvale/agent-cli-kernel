@@ -1,0 +1,7 @@
+{
+  "id": "0bedcf6-testing-contract-refused",
+  "patch": "tests/planted-faults/patches/0bedcf6-testing-contract-refused.patch",
+  "testFile": "tests/kernel/testing/read-process-result.test.ts",
+  "title": "reads SOL-2 tampered envelope with process exit 0 and envelope exit 75 as contract-refused$",
+  "source": "0bedcf6 feat(testing): add readProcessResult on agent-cli-kernel/testing"
+}
