@@ -601,6 +601,12 @@ supportingTest(
       mkdirSync(settled, { mode: 0o775 });
       chmodSync(settled, 0o775);
       expectExactRefusal(
+        await world.run(apply("b"), production),
+        "DOMAIN_SX_UNAVAILABLE",
+        "State unavailable: store-upgrade.",
+      );
+      writeFileSync(join(world.root, "format"), formatRecord(journals.two));
+      expectExactRefusal(
         await world.run(["pending", "--json"], production),
         "SCHEMA_SX_STATE_UNREADABLE",
         "The journal is corrupt.",

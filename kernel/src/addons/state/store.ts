@@ -707,7 +707,9 @@ export function storeProblem(
     const settled = store.inspectFolder(storePaths.settled);
     if (journal === journals.two)
       return settled.kind === "directory" ? undefined : "corrupt";
-    return settled.kind === "refused" ? "corrupt" : undefined;
+    return settled.kind === "refused" && settled.reason !== "not-private"
+      ? "corrupt"
+      : undefined;
   } catch {
     return "unreadable";
   }
@@ -930,6 +932,7 @@ export function commitClosure(
     }
     return false;
   };
+  let removeRefusal: StoreRefusal | undefined;
   try {
     gate((done) => {
       if (commitLink) commitLink(link);
@@ -937,8 +940,10 @@ export function commitClosure(
       return done(undefined);
     });
   } finally {
-    discardStagedFile(store, staged);
+    const removed = store.remove(staged);
+    if (removed.kind === "refused") removeRefusal = removed;
   }
+  if (removeRefusal !== undefined) throw refusalError(removeRefusal);
   if (state.outcome === "published")
     flushFolder(store, storePaths.operation(operationId));
   return state.outcome;
