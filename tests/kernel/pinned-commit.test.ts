@@ -164,9 +164,13 @@ const match = command({
     ),
 });
 
-await runProcess(
-  contractFor({ cli: "bare", commands: [status, match], installedAddons: [] }),
-)(process.argv.slice(2));
+export const bareContract = contractFor({
+  cli: "bare",
+  commands: [status, match],
+  installedAddons: [],
+});
+
+if (import.meta.main) await runProcess(bareContract)(process.argv.slice(2));
 `;
 
 const importEveryExport = `import {
@@ -328,46 +332,11 @@ console.log(
 );
 `;
 
-const testingCheck = `import { command, contractFor } from "agent-cli-kernel";
-import {
+const testingCheck = `import {
   readProcessResult,
   type ProcessResultReading,
 } from "agent-cli-kernel/testing";
-
-const status = command({
-  identity: "bare.status",
-  route: ["status"],
-  summary: "Report bare status.",
-  input: {
-    arguments: [],
-    options: [],
-    constraints: [],
-    deadlineSupported: false,
-    additionalArguments: false,
-    additionalOptions: false,
-  },
-  capabilities: {},
-  run: (_input, context) =>
-    context.result(
-      { commandIdentity: "bare.status", causeCode: "SUCCESS_UNCHANGED" },
-      {
-        message: "Bare is ready.",
-        data: { ready: true },
-        effects: {
-          completed: [],
-          remaining: [],
-          uncertain: [],
-          inventoryComplete: true,
-        },
-      },
-    ),
-});
-
-const contract = contractFor({
-  cli: "bare",
-  commands: [status],
-  installedAddons: [],
-});
+import { bareContract } from "./cli.ts";
 
 const ran = Bun.spawnSync(
   [process.execPath, "src/cli.ts", "status", "--json"],
@@ -383,16 +352,19 @@ if (ran.exitedDueToTimeout)
 const stdout = ran.stdout.toString();
 const stderr = ran.stderr.toString();
 const exitCode = ran.exitCode;
-const valid: ProcessResultReading = await readProcessResult(contract, {
+const valid: ProcessResultReading = await readProcessResult(bareContract, {
   stdout,
   stderr,
   exitCode,
 });
-const strayStderr: ProcessResultReading = await readProcessResult(contract, {
-  stdout,
-  stderr: "STRAY\\n",
-  exitCode,
-});
+const strayStderr: ProcessResultReading = await readProcessResult(
+  bareContract,
+  {
+    stdout,
+    stderr: "STRAY\\n",
+    exitCode,
+  },
+);
 console.log(
   JSON.stringify({
     validKind: valid.kind,
