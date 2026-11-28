@@ -1,25 +1,10 @@
 import type { StateAddonDescriptor } from "../../../kernel/src/kernel/state-seam.ts";
 import { createStateAddon } from "../../../kernel/src/kernel/state-seam.ts";
-
-export const emptyInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-export const unchanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-export const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
+export {
+  emptyInput,
+  stationDefaults as stationWords,
+  unchangedEffects as unchanged,
+} from "../../../kernel/src/kernel/index.ts";
 export const repairWords = {
   discovery: "Correct the invocation using this command's discovery.",
   inspect:

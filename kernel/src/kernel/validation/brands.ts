@@ -16,3 +16,4 @@ export function path(value: unknown): ParsedPath {
   if (!valid.startsWith("/")) throw new Error("Expected absolute path.");
   return valid as ParsedPath;
 }
+export const boundary = Object.freeze({ authority, resource, path });

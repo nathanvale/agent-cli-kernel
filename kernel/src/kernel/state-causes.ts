@@ -1,11 +1,12 @@
-import type { Effects, TransactionState } from "./types.ts";
+import type { Effects, StateEffects, TransactionState } from "./types.ts";
 
-export const unchangedEffects: Effects = Object.freeze({
-  completed: Object.freeze([]),
-  remaining: Object.freeze([]),
-  uncertain: Object.freeze([]),
-  inventoryComplete: true,
-});
+export const unchangedEffects: StateEffects<"unchanged", "success"> =
+  Object.freeze({
+    completed: Object.freeze([] as const),
+    remaining: Object.freeze([] as const),
+    uncertain: Object.freeze([] as const),
+    inventoryComplete: true,
+  });
 export const incompleteEffects: Effects = Object.freeze({
   completed: Object.freeze([]),
   remaining: Object.freeze([]),

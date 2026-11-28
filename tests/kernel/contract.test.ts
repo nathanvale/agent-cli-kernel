@@ -1,11 +1,15 @@
 import expected from "./common-causes.json";
 import { expect, test } from "bun:test";
 import {
+  boundary,
   changing,
   command,
   commonCauses,
   contractFor,
+  emptyInput,
   station,
+  stationDefaults,
+  unchangedEffects,
   versionReader,
 } from "../../kernel/src/kernel/index.ts";
 import type { TransactionProof } from "../../kernel/src/kernel/index.ts";
@@ -14,7 +18,6 @@ import {
   createStateAddon,
 } from "../../kernel/src/kernel/state-seam.ts";
 import {
-  emptyInput,
   refusedHandoff,
   stationWords,
   unchanged,
@@ -464,4 +467,88 @@ test("build ignores prototype-inherited run facts and reads own facts once", asy
   expect(refusedBuilt.ok).toBe(true);
   expect(refusedRunIdReads).toBe(1);
   attached.forget();
+});
+
+test("the main entry exports frozen emptyInput, unchangedEffects, stationDefaults and boundary matching contract.boundary", async () => {
+  expect(emptyInput).toEqual({
+    arguments: [],
+    options: [],
+    constraints: [],
+    deadlineSupported: false,
+    additionalArguments: false,
+    additionalOptions: false,
+  });
+  expect(Object.isFrozen(emptyInput)).toBe(true);
+  expect(Object.isFrozen(emptyInput.arguments)).toBe(true);
+  expect(Object.isFrozen(emptyInput.options)).toBe(true);
+  expect(Object.isFrozen(emptyInput.constraints)).toBe(true);
+
+  expect(unchangedEffects).toEqual({
+    completed: [],
+    remaining: [],
+    uncertain: [],
+    inventoryComplete: true,
+  });
+  expect(Object.isFrozen(unchangedEffects)).toBe(true);
+  expect(Object.isFrozen(unchangedEffects.completed)).toBe(true);
+  expect(Object.isFrozen(unchangedEffects.remaining)).toBe(true);
+  expect(Object.isFrozen(unchangedEffects.uncertain)).toBe(true);
+
+  expect(stationDefaults).toEqual({
+    reachability: "required",
+    unreachableRationale: null,
+    retryDelayPolicy: { kind: "none" },
+  });
+  expect(Object.isFrozen(stationDefaults)).toBe(true);
+  expect(Object.isFrozen(stationDefaults.retryDelayPolicy)).toBe(true);
+
+  const declaredStation = station(commonCauses, {
+    ...stationDefaults,
+    commandIdentity: "specimen.read",
+    causeCode: "SUCCESS_UNCHANGED",
+    trigger: "Read finished.",
+    repairAction: null,
+    guidance: { next: { kind: "done" } },
+    independentObservable: "Read output.",
+  });
+  const readCommand = command({
+    identity: "specimen.read",
+    route: ["read"],
+    summary: "Read specimen state.",
+    input: emptyInput,
+    capabilities: {},
+    stations: [declaredStation],
+    run: (_input, context) =>
+      context.result(declaredStation, {
+        message: "Read complete.",
+        data: null,
+        effects: unchangedEffects,
+      }),
+  });
+  const contract = contractFor({ cli: "specimen", commands: [readCommand] });
+
+  expect(Object.isFrozen(boundary)).toBe(true);
+  expect(Object.keys(boundary)).toEqual(["authority", "resource", "path"]);
+  expect(boundary).toEqual(contract.boundary);
+  expect(boundary.authority).toBe(contract.boundary.authority);
+  expect(boundary.resource).toBe(contract.boundary.resource);
+  expect(boundary.path).toBe(contract.boundary.path);
+  expect(boundary.authority("specimen")).toBe(
+    contract.boundary.authority("specimen"),
+  );
+  expect(boundary.resource("item-1")).toBe(
+    contract.boundary.resource("item-1"),
+  );
+  expect(boundary.path("/tmp/specimen")).toBe(
+    contract.boundary.path("/tmp/specimen"),
+  );
+  expect(() => boundary.path("relative/x")).toThrow(
+    new Error("Expected absolute path."),
+  );
+  expect(() => contract.boundary.path("relative/x")).toThrow(
+    new Error("Expected absolute path."),
+  );
+
+  const ran = await contract.execute("specimen.read", [], "run-declaration");
+  expect(ran.ok).toBe(true);
 });
