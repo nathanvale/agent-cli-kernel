@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -501,11 +501,6 @@ function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
+     const entry = lstatOptional(target.tempPath);
+     if (entry === undefined || entry.isSymbolicLink() || !entry.isFile())
+       return;
+-    if (
+-      tempStatus !== undefined &&
+-      (entry.dev !== tempStatus.dev || entry.ino !== tempStatus.ino)
+-    )
+-      return;
+     unlinkSync(target.tempPath);
+   } catch {
+     return;

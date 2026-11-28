@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-zero-progress",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-zero-progress.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile removes the temporary file when writeAll fails$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}

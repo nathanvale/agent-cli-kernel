@@ -1,14 +1,22 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -399,15 +399,6 @@ export function readRootedFile(
+@@ -442,23 +442,7 @@ export function readRootedFile(
+ }
  
  function verifiedByteLength(bytes: Uint8Array): number {
 -  const proto: unknown = Object.getPrototypeOf(Uint8Array.prototype);
 -  try {
 -    if (bytes instanceof Uint8Array) {
--      const length: unknown = Reflect.get(Object(proto), "byteLength", bytes);
--      if (typeof length === "number") return length;
+-      const tag: unknown = Reflect.get(
+-        Object(proto),
+-        Symbol.toStringTag,
+-        bytes,
+-      );
+-      if (tag === "Uint8Array") {
+-        const length: unknown = Reflect.get(Object(proto), "byteLength", bytes);
+-        if (typeof length === "number") return length;
+-      }
 -    }
 -  } catch {
 -    throw new TypeError("Rooted write bytes must be a Uint8Array.");

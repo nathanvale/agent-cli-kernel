@@ -1,0 +1,17 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -491,13 +491,6 @@ function checkExistingTarget(
+ 
+ function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
+   try {
+-    const parent = recheckParent(
+-      target.parentPath,
+-      target.realRoot,
+-      target.originalPath,
+-      target.parentIdentity,
+-    );
+-    if (parent.kind !== "ok") return;
+     const entry = lstatOptional(target.tempPath);
+     if (entry === undefined || entry.isSymbolicLink() || !entry.isFile())
+       return;

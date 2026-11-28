@@ -1,7 +1,0 @@
-{
-  "id": "1c6e1d63-rooted-write-temp-cleanup-close",
-  "patch": "tests/planted-faults/patches/1c6e1d63-rooted-write-temp-cleanup-close.patch",
-  "testFile": "tests/kernel/rooted-file.test.ts",
-  "title": "^writeRootedFile removes the temporary file when closeSync fails$",
-  "source": "1c6e1d63 fix(rooted-file): recheck parent, temp, and target before write and rename"
-}

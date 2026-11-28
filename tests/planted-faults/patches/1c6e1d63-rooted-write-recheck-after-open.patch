@@ -1,19 +1,15 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -591,15 +591,6 @@ function openCheckedTemporary(
-   );
+@@ -652,11 +652,6 @@ function openCheckedTemporary(
+   let tempStatus: OpenedStats | undefined;
    try {
-     const tempStatus = fstatSync(fd);
+     tempStatus = fstatSync(fd);
 -    const rechecked = recheckWriteState(tempStatus, target);
 -    if (rechecked.kind !== "ok") {
--      try {
--        close(fd);
--      } finally {
--        removeTemporary(tempPath);
--      }
+-      cleanupTemporary(fd, state, close, target, tempStatus);
 -      return rechecked;
 -    }
-     return { kind: "ok", fd, tempStatus };
+     return { kind: "ok", fd, state, tempStatus };
    } catch (error) {
-     try {
+     cleanupTemporary(fd, state, close, target, tempStatus);

@@ -1,11 +1,11 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -665,7 +665,6 @@ function writeAndRename(
-     }
-     renameSync(tempPath, targetPath);
-   } catch (error) {
--    removeTemporary(tempPath);
-     throw error;
-   }
-   return { kind: "ok" };
+@@ -567,7 +567,6 @@ function cleanupTemporary(
+   target: WriteTarget,
+   tempStatus?: OpenedStats,
+ ): void {
+-  removeTemporary(target, tempStatus);
+   try {
+     closeOnce(fd, state, close);
+   } catch {

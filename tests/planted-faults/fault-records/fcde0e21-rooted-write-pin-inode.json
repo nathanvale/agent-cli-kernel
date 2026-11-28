@@ -1,0 +1,7 @@
+{
+  "id": "fcde0e21-rooted-write-pin-inode",
+  "patch": "tests/planted-faults/patches/fcde0e21-rooted-write-pin-inode.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile keeps the temporary descriptor open across pre-rename recheck and rename$",
+  "source": "fcde0e21 fix(rooted-file): guard temp cleanup, pin inode, check parent first, and brand-check bytes"
+}
