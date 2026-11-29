@@ -1774,7 +1774,11 @@ test(
       {
         root,
         cwd: world.base,
-        environment: { ...callerEnvironment(), ...gitEnv },
+        environment: {
+          ...callerEnvironment(),
+          ...gitEnv,
+          [sessionVariable]: "run-session",
+        },
         print: (line) => lines.push(line),
         runCases: () => Promise.reject(new Error("no case run expected")),
       },
