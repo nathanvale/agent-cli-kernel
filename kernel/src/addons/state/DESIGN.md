@@ -18,7 +18,7 @@ reported in the state add-on's handback, never here.
 
 ## 1. Scope and owners
 
-- The state add-on owns: durable operation identity, the journal, closure
+- The state add-on owns: persisted operation identity, the journal, closure
   records, conflict-scope canonicalisation, the coordination lock protocol,
   the unfinished report, the case history read, closure, `admitStart` and the
   emergency record (REC-8, CMD-11, CMD-12, CMD-13, CMD-14 start admission).
@@ -32,11 +32,43 @@ reported in the state add-on's handback, never here.
 
 ## 2. Durability boundary
 
-Every claim in this note covers process crash and file flush only (CMD-11).
-"Durable" means: bytes written, the file flushed with `fsync`, and, where a
-directory entry is created or renamed, the containing directory flushed with
-`fsync`. Power loss, firmware caches and network or shared filesystems are
+The promise in this note is process crash only, with the operating system
+still running (CMD-11). The add-on writes bytes, calls `fsync` on the file,
+and calls `fsync` on the containing directory when creating or renaming a
+directory entry, then stops writing to a case after any failed append write
+or flush. Those flushes are best effort against an operating-system crash on
+Linux, weaker on macOS (Bun's flush there is the plain `fsync` call, which
+may leave data in the drive's cache, rather than `F_FULLFSYNC`), and untested
+on both. Power loss, firmware caches, and network or shared filesystems are
 out of scope and are never claimed.
+
+### Shared state folders
+
+A state root must live on a local disk owned by the machine that uses it.
+Folders shared between the Mac and a Linux guest (OrbStack's `~/OrbStack`
+mount seen from the Mac, Tart's shared folders, and any similar host-to-guest
+share) are unsupported until a lock probe proves them. Ordinary admission
+runs the local-filesystem check before taking the admission lock and refuses
+network, shared and unknown filesystems (allowing a container's overlay layer
+for locking only; closure still refuses it).
+
+Locks taken on the Mac are not seen by a guest over a shared folder. Measured
+on 29 November 2026 over OrbStack's `~/OrbStack` share, a Mac `flock` or
+`O_EXLOCK` holder did not stop a container `flock`, and a container `flock`
+holder did not stop a Mac `flock` or `O_EXLOCK`, in all four cross cases.
+
+Three ways this happens by mistake:
+
+1. A Mac tool pointed at a folder under `~/OrbStack/...` that the guest also
+   uses.
+2. A guest whose home folder or `XDG_STATE_HOME` is the Mac's `/Users/...`
+   mount.
+3. The same command run on one shared folder from both sides at once.
+
+The guest side cannot detect a share the Mac provides: on OrbStack the
+container reports that volume as `btrfs`, so a guest-side filesystem check
+alone cannot see that the Mac also uses it. The default layout, with each
+side keeping its state root in its own home folder, is safe.
 
 ## 3. Storage layout
 
@@ -263,9 +295,11 @@ route per platform, behind one interface (`coordination.ts`):
 - The order of acquisition is the same on both platforms (section 7.1).
 - Contract questions (coordinator's provisional readings, 16 November
   2026; Nathan may overrule; listed in the pull request):
-  - N3: unsupported filesystems are not detected at run time on Linux, as
-    on Darwin. Network and shared filesystems are unsupported (on NFS,
-    Linux emulates `flock` with POSIX record locks).
+  - N3: ordinary admission runs the local-filesystem check before taking the
+    admission lock and refuses network, shared and unknown filesystems (with
+    the container's overlay layer allowed for locking only; closure still
+    refuses it). Network and shared filesystems remain unsupported (on NFS,
+    Linux emulates `flock` with POSIX record locks; see Shared state folders).
   - N4: any Linux whose self-check passes is accepted; `capabilities()`
     reports the route and the facts it observed. No gate on an exact
     kernel release for coordination alone.
@@ -539,7 +573,7 @@ every closure it enables is stamped `fixture:<label>`.
 
 Every transition maps to at least one frozen case identity in
 `tests/kernel/state/cases.ts`. A crash at the boundary named in the
-second column leaves the durable state in the third.
+second column leaves the on-disk state in the third.
 
 | Id  | Transition                                    | Crash at boundary leaves                                  | Cases               |
 | --- | --------------------------------------------- | --------------------------------------------------------- | ------------------- |
@@ -575,7 +609,7 @@ second column leaves the durable state in the third.
 - Approval: section 9.
 - Programs (slice B): `RecordedEffect.admitStart(runId, effect, start)`
   rejects a wrong run, a wrong or inactive effect, or a closing effect before
-  calling `start`; it appends `delegate-admitted` durably first and keeps the
+  calling `start`; it appends and flushes `delegate-admitted` first and keeps the
   effect from closing until `start` settles.
 - Writer and lifecycle: `emergencyRecord(facts)` makes one synchronous,
   bounded append to the active operation's `events` and never throws.
