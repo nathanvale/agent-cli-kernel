@@ -1459,7 +1459,10 @@ async function delegateBlocks(
 supportingTest(
   "X28 supporting: an unreadable boot identity writes delegate-admitted without boot, and the program still starts",
   withDelegates(async (world) => {
-    const unreadable = under(candidate(), { ...readable, bootIdentity: null });
+    const unreadable = under(candidate(), {
+      release: pilotRelease,
+      bootIdentity: null,
+    });
     await world.killAt(apply("a"), "intent", {
       ...unreadable,
       SX_FAULT: "delegate-survives",
