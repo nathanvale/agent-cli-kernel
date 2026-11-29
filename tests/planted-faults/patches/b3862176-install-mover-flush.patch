@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -1690,7 +1690,7 @@ export function install(options: StateOptions, seams: Seams) {
+       flushMoves(store);
+       return undefined;
+     } catch {
+-      return Object.freeze([...movedIds].sort());
++      return undefined;
+     }
+   }
+ 

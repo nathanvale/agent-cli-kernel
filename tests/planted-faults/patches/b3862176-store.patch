@@ -1,0 +1,15 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -884,10 +884,6 @@ function writeEventRecord(
+   kind: EventKind,
+   payload: Readonly<Record<string, unknown>>,
+ ): void {
+-  if (appendHasFailed(store, eventsPath))
+-    throw new Error(
+-      "An earlier journal append write or flush failed, so nothing more is appended to this case.",
+-    );
+   const opened = store.openWrite(eventsPath, { mode: "append" });
+   if (opened.kind === "refused") throw refusalError(opened);
+   if (opened.kind !== "opened")

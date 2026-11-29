@@ -1,0 +1,7 @@
+{
+  "id": "b3862176-install",
+  "patch": "tests/planted-faults/patches/b3862176-install.patch",
+  "testFile": "tests/kernel/state/append-and-mover-failures.test.ts",
+  "title": "^AM02\\.run-result-kept-and-storage-failure-reported-separately:",
+  "source": "b3862176 fix(state): stop writes after failed append or flush and report mover flush failure (#226)"
+}

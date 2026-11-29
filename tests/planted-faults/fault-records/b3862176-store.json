@@ -1,0 +1,7 @@
+{
+  "id": "b3862176-store",
+  "patch": "tests/planted-faults/patches/b3862176-store.patch",
+  "testFile": "tests/kernel/state/append-and-mover-failures.test.ts",
+  "title": "^AM01\\.failed-append-write-or-flush-stops-further-writes-to-that-case:",
+  "source": "b3862176 fix(state): stop writes after failed append or flush and report mover flush failure (#226)"
+}
