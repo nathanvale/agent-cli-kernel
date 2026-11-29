@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1101,8 +1101,6 @@ function directKernelImports(
+@@ -1194,8 +1194,6 @@ function directKernelImports(
        ts.sys,
      );
      if (resolution.resolvedModule === undefined) {

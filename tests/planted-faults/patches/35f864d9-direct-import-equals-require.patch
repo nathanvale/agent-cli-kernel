@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1058,10 +1058,6 @@ function directKernelImports(
+@@ -1141,11 +1141,6 @@ function directKernelImports(
            line: lineOf(source, node),
          });
        else recordRefusal(node, node.getText(source));
@@ -10,6 +10,6 @@ diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/
 -      ts.isExternalModuleReference(node.moduleReference)
 -    ) {
 -      recordRefusal(node, `import = ${node.moduleReference.getText(source)}`);
-     } else if (ts.isCallExpression(node)) {
-       if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-         const [first] = node.arguments;
+     } else if (
+       ts.isCallExpression(node) &&
+       node.expression.kind === ts.SyntaxKind.ImportKeyword

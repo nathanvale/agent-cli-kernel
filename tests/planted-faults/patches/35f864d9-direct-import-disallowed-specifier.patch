@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1090,8 +1090,6 @@ function directKernelImports(
+@@ -1183,8 +1183,6 @@ function directKernelImports(
    for (const { specifier, line } of specifiers) {
      if (allowedBuiltins.has(specifier)) continue;
      if (!specifier.startsWith("./") && !specifier.startsWith("../")) {

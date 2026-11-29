@@ -1,15 +1,15 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1070,11 +1070,6 @@ function directKernelImports(
-             specifier: first.text,
-             line: lineOf(source, node),
-           });
--        else
--          recordRefusal(
--            node,
--            `import(${first === undefined ? "" : first.getText(source)})`,
--          );
-       } else {
-         const loader = refusedLoaderCall(node);
-         if (loader !== undefined) recordRefusal(node, loader);
+@@ -1156,11 +1156,6 @@ function directKernelImports(
+           specifier: first.text,
+           line: lineOf(source, node),
+         });
+-      else
+-        recordRefusal(
+-          node,
+-          `import(${first === undefined ? "" : first.getText(source)})`,
+-        );
+     } else if (isImportMeta(node)) {
+       recordRefusal(node, "import.meta");
+     } else if (ts.isIdentifier(node) && isExpressionReference(node)) {

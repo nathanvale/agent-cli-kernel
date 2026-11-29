@@ -145,7 +145,12 @@ export function qualifiedSourceFiles(
   const paths = [
     ...qualifiedFolders.flatMap((folder) =>
       readdirSync(join(sourceRoot, folder), { withFileTypes: true })
-        .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+        .filter(
+          (entry) =>
+            entry.isFile() &&
+            entry.name.endsWith(".ts") &&
+            !entry.name.endsWith(".d.ts"),
+        )
         .map((entry) => `${folder}/${entry.name}`),
     ),
     stateSeam,

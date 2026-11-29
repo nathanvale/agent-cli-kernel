@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1108,9 +1108,6 @@ function directKernelImports(
+@@ -1201,9 +1201,6 @@ function directKernelImports(
      const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);
      const inside = relative(realKernelSrc, realTarget).split(sep).join("/");
      if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
@@ -10,4 +10,4 @@ diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/
 -      refused.set(`${String(line)}:${form}`, { line, form });
        continue;
      }
-     if (inside === excludedTableFile) continue;
+     if (resolution.resolvedModule.extension !== ".ts") {
