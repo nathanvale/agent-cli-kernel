@@ -120,6 +120,13 @@ const stateSeam = "kernel/state-seam.ts";
 const errorCodeHelper = "shared/error-code.ts";
 const rootedAncestorsHelper = "shared/rooted-ancestors.ts";
 const tableFile = "addons/state/capability-qualification-table.ts";
+export const qualifiedDirectImports = [
+  "kernel/capabilities.ts",
+  "kernel/index.ts",
+  "kernel/types.ts",
+  "kernel/validation/primitives.ts",
+  "kernel/validation/result.ts",
+] as const;
 
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -144,6 +151,7 @@ export function qualifiedSourceFiles(
     stateSeam,
     errorCodeHelper,
     rootedAncestorsHelper,
+    ...qualifiedDirectImports,
   ].filter((path) => path !== tableFile);
   return paths
     .map((path) => ({ path, bytes: readFileSync(join(sourceRoot, path)) }))

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
+import ts from "typescript";
 import {
   capabilityQualificationTable,
   movedStateRoot,
@@ -11,6 +12,7 @@ import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
 import {
   capabilityQualificationCases,
+  qualifiedDirectImports,
   qualifiedSourceFiles,
   recordPath,
   recordSchema,
@@ -24,6 +26,7 @@ import type {
   CapabilityQualificationRun,
   CaseResult,
   RunEntry,
+  SourceFile,
 } from "./capability-qualification-record.ts";
 import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
@@ -754,8 +757,12 @@ const relativeSource = {
   "addons/state/capability-qualification-table.ts": "table\n",
   "addons/state/DESIGN.md": "design\n",
   "addons/programs/index.ts": "programs\n",
-  "kernel/state-seam.ts": "seam\n",
+  "kernel/capabilities.ts": "capabilities\n",
   "kernel/index.ts": "kernel\n",
+  "kernel/state-seam.ts": "seam\n",
+  "kernel/types.ts": "types\n",
+  "kernel/validation/primitives.ts": "primitives\n",
+  "kernel/validation/result.ts": "result\n",
   "shared/error-code.ts": "error-code\n",
   "shared/rooted-ancestors.ts": "rooted-ancestors\n",
 } as const;
@@ -781,7 +788,12 @@ test("sourceHash covers the state and programs add-on files and the state seam, 
   expect(files.map((file) => file.path)).toEqual([
     "addons/programs/index.ts",
     "addons/state/install.ts",
+    "kernel/capabilities.ts",
+    "kernel/index.ts",
     "kernel/state-seam.ts",
+    "kernel/types.ts",
+    "kernel/validation/primitives.ts",
+    "kernel/validation/result.ts",
     "shared/error-code.ts",
     "shared/rooted-ancestors.ts",
   ]);
@@ -822,7 +834,12 @@ test("sourceHash takes each file path from the kernel source folder, not the rep
   expect(fromKernelSrc.map((file) => file.path)).toEqual([
     "addons/programs/index.ts",
     "addons/state/install.ts",
+    "kernel/capabilities.ts",
+    "kernel/index.ts",
     "kernel/state-seam.ts",
+    "kernel/types.ts",
+    "kernel/validation/primitives.ts",
+    "kernel/validation/result.ts",
     "shared/error-code.ts",
     "shared/rooted-ancestors.ts",
   ]);
@@ -862,6 +879,14 @@ test("sourceHash changes when a qualified file changes by one byte", () => {
   expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
 });
 
+test("sourceHash changes when kernel/src/kernel/index.ts changes by one byte in a fixture copy", () => {
+  const root = folder("c3-source-");
+  layout(root, scratchSource);
+  const before = sourceHash(qualifiedSourceFiles(root));
+  layout(root, { "kernel/src/kernel/index.ts": "kernem\n" });
+  expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
+});
+
 test("sourceHash does not change when the capability qualification table changes", () => {
   const root = folder("c3-source-");
   layout(root, scratchSource);
@@ -891,6 +916,93 @@ test("sourceHash frames each file by its path and length", () => {
     files.map((file) => `${file.path}\n${file.bytes.toString()}`).join("");
   expect(unframed(joined)).toBe(unframed(split));
   expect(sourceHash(joined)).not.toBe(sourceHash(split));
+});
+
+const excludedTableFile = "addons/state/capability-qualification-table.ts";
+
+function directKernelImports(file: SourceFile): readonly string[] {
+  const source = ts.createSourceFile(
+    file.path,
+    Buffer.from(file.bytes).toString("utf8"),
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TS,
+  );
+  const specifiers: string[] = [];
+  function visit(node: ts.Node): void {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    )
+      specifiers.push(node.moduleSpecifier.text);
+    else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    )
+      specifiers.push(node.moduleSpecifier.text);
+    else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    )
+      specifiers.push(node.argument.literal.text);
+    else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      const [first] = node.arguments;
+      if (first !== undefined && ts.isStringLiteral(first))
+        specifiers.push(first.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  const targets = new Set<string>();
+  for (const specifier of specifiers) {
+    if (!specifier.startsWith(".")) continue;
+    const resolved = posix.normalize(
+      posix.join(posix.dirname(file.path), specifier),
+    );
+    if (resolved === ".." || resolved.startsWith("../")) continue;
+    if (resolved === excludedTableFile) continue;
+    targets.add(resolved);
+  }
+  return [...targets].sort();
+}
+
+function unlistedDirectImports(
+  files: readonly SourceFile[],
+  checked: readonly SourceFile[] = files,
+): readonly string[] {
+  const covered = new Set(files.map((file) => file.path));
+  const missing: string[] = [];
+  for (const file of checked)
+    for (const target of directKernelImports(file))
+      if (!covered.has(target)) missing.push(`${file.path} -> ${target}`);
+  return missing;
+}
+
+test("qualifiedSourceFiles covers every kernel source file a qualified file imports directly", () => {
+  const directImportSet: ReadonlySet<string> = new Set(qualifiedDirectImports);
+  const files = qualifiedSourceFiles(repository);
+  const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+  expect(unlistedDirectImports(files, coreFiles)).toEqual([]);
+});
+
+test("direct-import check reports a qualified file that directly imports an unlisted kernel source file", () => {
+  const root = folder("c3-source-");
+  layout(root, {
+    ...scratchSource,
+    "kernel/src/addons/state/install.ts":
+      'import { run } from "../../kernel/runtime.ts";\nexport const x = run;\n',
+  });
+  const directImportSet: ReadonlySet<string> = new Set(qualifiedDirectImports);
+  const files = qualifiedSourceFiles(root);
+  const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+  expect(unlistedDirectImports(files, coreFiles)).toEqual([
+    "addons/state/install.ts -> kernel/runtime.ts",
+  ]);
 });
 
 test("Q03.a refuses a run that lists a case twice, even when one entry passes", () => {

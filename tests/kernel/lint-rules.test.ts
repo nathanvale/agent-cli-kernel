@@ -8,7 +8,10 @@ import {
   supportedFallowTargets,
 } from "../support/lint-comment-cases.ts";
 import { treeFiles } from "../support/lint-rule-folder.ts";
-import { qualifiedSourceFiles } from "./state/capability-qualification-record.ts";
+import {
+  qualifiedDirectImports,
+  qualifiedSourceFiles,
+} from "./state/capability-qualification-record.ts";
 
 const root = resolve(import.meta.dir, "../..");
 const eslint = new ESLint({ cwd: root });
@@ -2774,10 +2777,14 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
       (Array.isArray(setting) && (setting[0] === "error" || setting[0] === 2));
     if (!active) excluded.push(rel);
   }
+  const lintedQualified: ReadonlySet<string> = new Set([
+    "shared/rooted-ancestors.ts",
+    ...qualifiedDirectImports,
+  ]);
   const qualified = [
     ...qualifiedSourceFiles(root)
       .map(({ path }) => path)
-      .filter((path) => path !== "shared/rooted-ancestors.ts"),
+      .filter((path) => !lintedQualified.has(path)),
     "addons/state/capability-qualification-table.ts",
   ];
   const pinnedOwners = [

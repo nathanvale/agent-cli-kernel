@@ -35,14 +35,14 @@ diff.
    [planted-fault guide](../../../docs/standards/planted-faults.md#planted-faults).
 4. Send the full suite and timing-sensitive cases where
    [AGENTS.md checks](../../../AGENTS.md#checks) sends them.
-5. Before changing `kernel/src/addons/state/*.ts` (except
-   `capability-qualification-table.ts`), `kernel/src/addons/programs/*.ts` or
-   `kernel/src/kernel/state-seam.ts`, read the
-   [record fields](../../../kernel/src/addons/state/DESIGN-V2-CLOSURE.md) and
-   the [`Q03.a` row](../../../kernel/src/addons/state/DESIGN-V2-TRANSITIONS.md).
-   Any such change alters the capability qualification row's `sourceHash`, so
-   `Q03.a` fails until a new capability qualification record, with Nathan's
-   countersignature, lands in the same change.
+5. Before changing any file listed by `qualifiedSourceFiles` in
+   [capability-qualification-record.ts](../../../tests/kernel/state/capability-qualification-record.ts),
+   read the [record fields](../../../kernel/src/addons/state/DESIGN-V2-CLOSURE.md)
+   and the [`Q03.a` row](../../../kernel/src/addons/state/DESIGN-V2-TRANSITIONS.md).
+   Changing any file `qualifiedSourceFiles` returns alters the capability
+   qualification row's `sourceHash`, so `Q03.a` fails until a new capability
+   qualification record, with Nathan's countersignature, lands in the same
+   change.
 
 Done when each item holds at the pushed head:
 
