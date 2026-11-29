@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1164,8 +1164,7 @@ function directKernelImports(
+     } else if (isImportMeta(node)) {
+       recordRefusal(node, "import.meta");
+     } else if (ts.isIdentifier(node) && isExpressionReference(node)) {
+-      if (refusedIdentifiers.has(node.text)) recordRefusal(node, node.text);
+-      else if (node.text === "Bun") {
++      if (node.text === "Bun") {
+         const form = refusedBunReference(node, source);
+         if (form !== undefined) recordRefusal(node, form);
+       } else if (node.text === "process") {

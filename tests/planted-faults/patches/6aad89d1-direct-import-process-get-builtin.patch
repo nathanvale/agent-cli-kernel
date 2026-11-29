@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1083,8 +1083,6 @@ function refusedProcessReference(
+   const outer = outerWrappedExpression(node);
+   const parent = outer.parent;
+   if (ts.isPropertyAccessExpression(parent) && parent.expression === outer) {
+-    if (parent.name.text === "getBuiltinModule")
+-      return "process.getBuiltinModule";
+     return undefined;
+   }
+   if (ts.isElementAccessExpression(parent) && parent.expression === outer)

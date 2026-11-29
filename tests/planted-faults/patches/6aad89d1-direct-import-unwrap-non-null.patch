@@ -1,0 +1,14 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -989,10 +989,6 @@ function outerWrappedExpression(node: ts.Expression): ts.Expression {
+       current = parent;
+       continue;
+     }
+-    if (ts.isNonNullExpression(parent) && parent.expression === current) {
+-      current = parent;
+-      continue;
+-    }
+     if (ts.isAsExpression(parent) && parent.expression === current) {
+       current = parent;
+       continue;

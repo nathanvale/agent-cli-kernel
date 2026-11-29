@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1140,7 +1140,6 @@ function directKernelImports(
+           specifier: node.argument.literal.text,
+           line: lineOf(source, node),
+         });
+-      else recordRefusal(node, node.getText(source));
+     } else if (
+       ts.isImportEqualsDeclaration(node) &&
+       ts.isExternalModuleReference(node.moduleReference)

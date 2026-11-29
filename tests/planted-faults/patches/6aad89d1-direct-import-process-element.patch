@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1088,7 +1088,7 @@ function refusedProcessReference(
+     return undefined;
+   }
+   if (ts.isElementAccessExpression(parent) && parent.expression === outer)
+-    return `process[${parent.argumentExpression.getText(source)}]`;
++    return undefined;
+   return "process";
+ }
+ 
