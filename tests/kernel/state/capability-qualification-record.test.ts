@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import {
   capabilityQualificationTable,
@@ -919,10 +920,98 @@ test("sourceHash frames each file by its path and length", () => {
 });
 
 const excludedTableFile = "addons/state/capability-qualification-table.ts";
-const kernelSourcePrefix = "kernel/src/";
-const packageSelf = "agent-cli-kernel";
+const allowedBuiltins: ReadonlySet<string> = new Set([
+  "bun:ffi",
+  "node:async_hooks",
+  "node:crypto",
+  "node:fs",
+  "node:os",
+  "node:path",
+]);
 
-function directKernelImports(file: SourceFile): readonly string[] {
+function repositoryCompilerOptions(): ts.CompilerOptions {
+  const configPath = join(repository, "tsconfig.json");
+  const read = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+  if (read.error !== undefined)
+    throw new Error(
+      ts.flattenDiagnosticMessageText(read.error.messageText, "\n"),
+    );
+  const parsed = ts.parseJsonConfigFileContent(
+    read.config,
+    ts.sys,
+    repository,
+    undefined,
+    configPath,
+  );
+  return parsed.options;
+}
+
+const compilerOptions = repositoryCompilerOptions();
+
+type DirectImport =
+  | { readonly kind: "resolved"; readonly path: string }
+  | { readonly kind: "refused"; readonly line: number; readonly form: string };
+
+function lineOf(source: ts.SourceFile, node: ts.Node): number {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
+
+function unwrapParens(node: ts.Expression): ts.Expression {
+  let current = node;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+}
+
+function isImportMeta(node: ts.Expression): boolean {
+  return (
+    ts.isMetaProperty(node) &&
+    node.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    node.name.text === "meta"
+  );
+}
+
+function memberAccess(
+  node: ts.Expression,
+): { readonly receiver: ts.Expression; readonly name: string } | undefined {
+  if (ts.isPropertyAccessExpression(node))
+    return { receiver: node.expression, name: node.name.text };
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  )
+    return { receiver: node.expression, name: node.argumentExpression.text };
+  return undefined;
+}
+
+function refusedLoaderCall(node: ts.CallExpression): string | undefined {
+  const callee = unwrapParens(node.expression);
+  if (ts.isIdentifier(callee)) {
+    if (callee.text === "require") return "require(...)";
+    if (callee.text === "createRequire") return "createRequire(...)";
+    return undefined;
+  }
+  const member = memberAccess(callee);
+  if (member === undefined) return undefined;
+  const receiver = unwrapParens(member.receiver);
+  if (isImportMeta(receiver)) {
+    if (member.name === "require") return "import.meta.require(...)";
+    if (member.name === "resolve") return "import.meta.resolve(...)";
+    return undefined;
+  }
+  if (
+    ts.isIdentifier(receiver) &&
+    receiver.text === "module" &&
+    member.name === "require"
+  )
+    return "module.require(...)";
+  if (member.name === "createRequire") return "createRequire(...)";
+  return undefined;
+}
+
+function directKernelImports(
+  file: SourceFile,
+  root: string,
+): readonly DirectImport[] {
   const source = ts.createSourceFile(
     file.path,
     Buffer.from(file.bytes).toString("utf8"),
@@ -930,70 +1019,134 @@ function directKernelImports(file: SourceFile): readonly string[] {
     false,
     ts.ScriptKind.TS,
   );
-  const specifiers: string[] = [];
-  const targets = new Set<string>();
+  const specifiers: { readonly specifier: string; readonly line: number }[] =
+    [];
+  const refused = new Map<
+    string,
+    { readonly line: number; readonly form: string }
+  >();
+  const recordRefusal = (node: ts.Node, form: string): void => {
+    const line = lineOf(source, node);
+    refused.set(`${String(line)}:${form}`, { line, form });
+  };
   function visit(node: ts.Node): void {
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    )
-      specifiers.push(node.moduleSpecifier.text);
-    else if (
+    if (ts.isImportDeclaration(node)) {
+      if (ts.isStringLiteral(node.moduleSpecifier))
+        specifiers.push({
+          specifier: node.moduleSpecifier.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (
       ts.isExportDeclaration(node) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    )
-      specifiers.push(node.moduleSpecifier.text);
-    else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteral(node.argument.literal)
-    )
-      specifiers.push(node.argument.literal.text);
-    else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword
+      node.moduleSpecifier !== undefined
     ) {
-      const [first] = node.arguments;
-      if (first !== undefined && ts.isStringLiteralLike(first))
-        specifiers.push(first.text);
-      else
-        targets.add(
-          `import(${first === undefined ? "" : first.getText(source)})`,
-        );
+      if (ts.isStringLiteral(node.moduleSpecifier))
+        specifiers.push({
+          specifier: node.moduleSpecifier.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (ts.isImportTypeNode(node)) {
+      if (
+        ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteral(node.argument.literal)
+      )
+        specifiers.push({
+          specifier: node.argument.literal.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      recordRefusal(node, `import = ${node.moduleReference.getText(source)}`);
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const [first] = node.arguments;
+        if (first !== undefined && ts.isStringLiteralLike(first))
+          specifiers.push({
+            specifier: first.text,
+            line: lineOf(source, node),
+          });
+        else
+          recordRefusal(
+            node,
+            `import(${first === undefined ? "" : first.getText(source)})`,
+          );
+      } else {
+        const loader = refusedLoaderCall(node);
+        if (loader !== undefined) recordRefusal(node, loader);
+      }
     }
     ts.forEachChild(node, visit);
   }
   visit(source);
-  for (const specifier of specifiers) {
-    if (specifier === packageSelf || specifier.startsWith(`${packageSelf}/`)) {
-      targets.add(specifier);
+  const realRoot = realpathSync(root);
+  const realKernelSrc = realpathSync(join(root, "kernel", "src"));
+  const containingFile = join(realKernelSrc, file.path);
+  const resolvedPaths = new Set<string>();
+  for (const { specifier, line } of specifiers) {
+    if (allowedBuiltins.has(specifier)) continue;
+    if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+      const form = `disallowed specifier "${specifier}"`;
+      refused.set(`${String(line)}:${form}`, { line, form });
       continue;
     }
-    if (!specifier.startsWith(".")) continue;
-    const resolved = posix.normalize(
-      posix.join(posix.dirname(`${kernelSourcePrefix}${file.path}`), specifier),
+    const resolution = ts.resolveModuleName(
+      specifier,
+      containingFile,
+      compilerOptions,
+      ts.sys,
     );
-    if (!resolved.startsWith(kernelSourcePrefix)) {
-      targets.add(`outside kernel/src: ${resolved}`);
+    if (resolution.resolvedModule === undefined) {
+      const form = `unresolved specifier "${specifier}"`;
+      refused.set(`${String(line)}:${form}`, { line, form });
       continue;
     }
-    const inside = resolved.slice(kernelSourcePrefix.length);
+    const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);
+    const inside = relative(realKernelSrc, realTarget).split(sep).join("/");
+    if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+      const outside = relative(realRoot, realTarget).split(sep).join("/");
+      const form = `outside kernel/src: ${outside}`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
     if (inside === excludedTableFile) continue;
-    targets.add(inside);
+    resolvedPaths.add(inside);
   }
-  return [...targets].sort();
+  return [
+    ...[...resolvedPaths]
+      .sort()
+      .map((path): DirectImport => ({ kind: "resolved", path })),
+    ...[...refused.values()]
+      .sort((left, right) =>
+        left.line !== right.line
+          ? left.line - right.line
+          : left.form < right.form
+            ? -1
+            : left.form > right.form
+              ? 1
+              : 0,
+      )
+      .map(({ line, form }): DirectImport => ({ kind: "refused", line, form })),
+  ];
 }
 
 function unlistedDirectImports(
   files: readonly SourceFile[],
+  root: string,
   checked: readonly SourceFile[] = files,
 ): readonly string[] {
   const covered = new Set(files.map((file) => file.path));
   const missing: string[] = [];
   for (const file of checked)
-    for (const target of directKernelImports(file))
-      if (!covered.has(target)) missing.push(`${file.path} -> ${target}`);
+    for (const outcome of directKernelImports(file, root))
+      if (outcome.kind === "refused")
+        missing.push(`${file.path}:${String(outcome.line)}: ${outcome.form}`);
+      else if (!covered.has(outcome.path))
+        missing.push(`${file.path} -> ${outcome.path}`);
   return missing;
 }
 
@@ -1010,106 +1163,307 @@ test("qualifiedSourceFiles covers every kernel source file a qualified file impo
   const corePaths = coreFiles.map((file) => file.path);
   for (const expectedPath of expectedCoreFiles)
     expect(corePaths).toContain(expectedPath);
-  const scannedImports = coreFiles.flatMap((file) => directKernelImports(file));
+  const scannedImports = coreFiles.flatMap((file) =>
+    directKernelImports(file, repository),
+  );
   expect(scannedImports.length).toBeGreaterThan(0);
-  expect(unlistedDirectImports(files, coreFiles)).toEqual([]);
+  expect(unlistedDirectImports(files, repository, coreFiles)).toEqual([]);
 });
 
 test("direct-import check reports a qualified file that directly imports an unlisted kernel source file", () => {
   const root = folder("c3-source-");
   layout(root, {
-    ...scratchSource,
+    ...directImportFixtureFiles,
     "kernel/src/addons/state/install.ts":
-      'import { run } from "../../kernel/runtime.ts";\nexport const x = run;\n',
+      'import { recordRuntime } from "../../kernel/runtime.ts";\nexport const x = recordRuntime;\n',
   });
   const directImportSet: ReadonlySet<string> = new Set(qualifiedDirectImports);
   const files = qualifiedSourceFiles(root);
   const coreFiles = files.filter((file) => !directImportSet.has(file.path));
-  expect(unlistedDirectImports(files, coreFiles)).toEqual([
+  expect(unlistedDirectImports(files, root, coreFiles)).toEqual([
     "addons/state/install.ts -> kernel/runtime.ts",
   ]);
 });
 
-const refusedDirectImportCases: readonly (readonly [
-  string,
-  string,
-  string,
-  string,
-])[] = [
-  [
-    "relative path leaving and re-entering kernel/src from kernel/state-seam.ts",
-    "kernel/src/kernel/state-seam.ts",
-    'import { recordRuntime } from "../../src/kernel/runtime.ts";\nexport const x = recordRuntime;\n',
-    "kernel/state-seam.ts -> kernel/runtime.ts",
-  ],
-  [
-    "relative path leaving and re-entering kernel/src from addons/state/install.ts",
-    "kernel/src/addons/state/install.ts",
-    'import { readRootedFile } from "../../../src/shared/rooted-file-entry.ts";\nexport const x = readRootedFile;\n',
-    "addons/state/install.ts -> shared/rooted-file-entry.ts",
-  ],
-  [
-    "relative path leaving kernel/src",
-    "kernel/src/addons/state/install.ts",
-    'import declaration from "../../../config/kernel/kernel-declaration.json";\nexport const x = declaration;\n',
-    "addons/state/install.ts -> outside kernel/src: kernel/config/kernel/kernel-declaration.json",
-  ],
-  [
-    "dynamic import with a no-substitution template literal",
-    "kernel/src/kernel/state-seam.ts",
-    "export async function load() { return import(`./runtime.ts`); }\n",
-    "kernel/state-seam.ts -> kernel/runtime.ts",
-  ],
-  [
-    "dynamic import with a non-literal argument",
-    "kernel/src/kernel/state-seam.ts",
-    "export async function load(path: string) { return import(path); }\n",
-    "kernel/state-seam.ts -> import(path)",
-  ],
-  [
-    "package self-import with subpath",
-    "kernel/src/addons/state/install.ts",
-    'import { readRootedFile } from "agent-cli-kernel/rooted-file";\nexport const x = readRootedFile;\n',
-    "addons/state/install.ts -> agent-cli-kernel/rooted-file",
-  ],
-  [
-    "bare package self-import",
-    "kernel/src/addons/state/install.ts",
-    'import { contractFor } from "agent-cli-kernel";\nexport const x = contractFor;\n',
-    "addons/state/install.ts -> agent-cli-kernel",
-  ],
+const directImportFixtureFiles: Readonly<Record<string, string>> = {
+  ...scratchSource,
+  "kernel/src/kernel/runtime.ts":
+    "export const recordRuntime = 1;\nexport const runtimeOf = 2;\nexport type Runtime = number;\n",
+  "kernel/src/shared/rooted-file-entry.ts":
+    "export const readRootedFile = 1;\n",
+  "kernel/config/kernel/kernel-declaration.json": "{}\n",
+};
+
+type RefusedDirectImportCase = {
+  readonly label: string;
+  readonly filePath: string;
+  readonly content: (root: string) => string;
+  readonly expected: (root: string) => string;
+};
+
+const refusedDirectImportCases: readonly RefusedDirectImportCase[] = [
+  {
+    label:
+      "relative path leaving and re-entering kernel/src from kernel/state-seam.ts",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { recordRuntime } from "../../src/kernel/runtime.ts";\nexport const x = recordRuntime;\n',
+    expected: () => "kernel/state-seam.ts -> kernel/runtime.ts",
+  },
+  {
+    label:
+      "relative path leaving and re-entering kernel/src from addons/state/install.ts",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { readRootedFile } from "../../../src/shared/rooted-file-entry.ts";\nexport const x = readRootedFile;\n',
+    expected: () => "addons/state/install.ts -> shared/rooted-file-entry.ts",
+  },
+  {
+    label: "relative path leaving kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import declaration from "../../../config/kernel/kernel-declaration.json";\nexport const x = declaration;\n',
+    expected: () =>
+      "addons/state/install.ts:1: outside kernel/src: kernel/config/kernel/kernel-declaration.json",
+  },
+  {
+    label: "relative path that fails to resolve",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { missing } from "./does-not-exist.ts";\nexport const x = missing;\n',
+    expected: () =>
+      'kernel/state-seam.ts:1: unresolved specifier "./does-not-exist.ts"',
+  },
+  {
+    label: "dynamic import with a no-substitution template literal",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load() { return import(`./runtime.ts`); }\n",
+    expected: () => "kernel/state-seam.ts -> kernel/runtime.ts",
+  },
+  {
+    label: "dynamic import with a non-literal argument",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load(path: string) { return import(path); }\n",
+    expected: () => "kernel/state-seam.ts:1: import(path)",
+  },
+  {
+    label: "dynamic import with a substituted template literal",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load(name: string) { return import(`./${name}.ts`); }\n",
+    expected: () => "kernel/state-seam.ts:1: import(`./${name}.ts`)",
+  },
+  {
+    label: "type-position import() of an unlisted file",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => 'export type R = import("./runtime.ts").Runtime;\n',
+    expected: () => "kernel/state-seam.ts -> kernel/runtime.ts",
+  },
+  {
+    label: "package self-import with subpath",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { readRootedFile } from "agent-cli-kernel/rooted-file";\nexport const x = readRootedFile;\n',
+    expected: () =>
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel/rooted-file"',
+  },
+  {
+    label: "bare package self-import",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { contractFor } from "agent-cli-kernel";\nexport const x = contractFor;\n',
+    expected: () =>
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel"',
+  },
+  {
+    label: "package self-import with query",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { contractFor } from "agent-cli-kernel?query=1";\nexport const x = contractFor;\n',
+    expected: () =>
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel?query=1"',
+  },
+  {
+    label: "unlisted built-in specifier",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { createRequire } from "node:module";\nexport const x = createRequire;\n',
+    expected: () =>
+      'kernel/state-seam.ts:1: disallowed specifier "node:module"',
+  },
+  {
+    label: "absolute path static import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `import * as r from "${target}";\nexport const x = r;\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `kernel/state-seam.ts:1: disallowed specifier "${target}"`;
+    },
+  },
+  {
+    label: "absolute path re-export",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `export * from "${target}";\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `kernel/state-seam.ts:1: disallowed specifier "${target}"`;
+    },
+  },
+  {
+    label: "absolute path dynamic import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `export async function load() { return import("${target}"); }\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `kernel/state-seam.ts:1: disallowed specifier "${target}"`;
+    },
+  },
+  {
+    label: "file URL dynamic import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const url = pathToFileURL(
+        join(realpathSync(root), "kernel/src/kernel/runtime.ts"),
+      ).href;
+      return `export async function load() { return import("${url}"); }\n`;
+    },
+    expected: (root) => {
+      const url = pathToFileURL(
+        join(realpathSync(root), "kernel/src/kernel/runtime.ts"),
+      ).href;
+      return `kernel/state-seam.ts:1: disallowed specifier "${url}"`;
+    },
+  },
+  {
+    label: "subpath import starting with #",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => 'import { x } from "#runtime";\nexport const y = x;\n',
+    expected: () => 'kernel/state-seam.ts:1: disallowed specifier "#runtime"',
+  },
+  {
+    label: "require call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return require("./runtime.ts"); }\n',
+    expected: () => "kernel/state-seam.ts:1: require(...)",
+  },
+  {
+    label: "import.meta.require call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.require("./runtime.ts"); }\n',
+    expected: () => "kernel/state-seam.ts:1: import.meta.require(...)",
+  },
+  {
+    label: "import.meta.resolve call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.resolve("./runtime.ts"); }\n',
+    expected: () => "kernel/state-seam.ts:1: import.meta.resolve(...)",
+  },
+  {
+    label: "createRequire call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'declare function createRequire(url: string): (id: string) => unknown;\nexport function load() { return createRequire(import.meta.url)("./runtime.ts"); }\n',
+    expected: () => "kernel/state-seam.ts:2: createRequire(...)",
+  },
+  {
+    label: "module.require call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'declare const module: { require: (id: string) => unknown };\nexport function load() { return module.require("./runtime.ts"); }\n',
+    expected: () => "kernel/state-seam.ts:2: module.require(...)",
+  },
+  {
+    label: "import = require declaration",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import runtime = require("./runtime.ts");\nexport const x = runtime;\n',
+    expected: () => 'kernel/state-seam.ts:1: import = require("./runtime.ts")',
+  },
 ];
 
-for (const [label, filePath, content, expected] of refusedDirectImportCases)
+for (const { label, filePath, content, expected } of refusedDirectImportCases)
   test(`direct-import check refuses ${label}`, () => {
     const root = folder("c3-source-");
-    layout(root, { ...scratchSource, [filePath]: content });
+    layout(root, {
+      ...directImportFixtureFiles,
+      [filePath]: content(root),
+    });
     const directImportSet: ReadonlySet<string> = new Set(
       qualifiedDirectImports,
     );
     const files = qualifiedSourceFiles(root);
     const coreFiles = files.filter((file) => !directImportSet.has(file.path));
-    expect(unlistedDirectImports(files, coreFiles)).toEqual([expected]);
+    expect(unlistedDirectImports(files, root, coreFiles)).toEqual([
+      expected(root),
+    ]);
   });
 
-const admittedDirectImportCases: readonly (readonly [string, string])[] = [
+const admittedDirectImportCases: readonly (readonly [
+  string,
+  string,
+  readonly DirectImport[],
+])[] = [
+  [
+    "static import",
+    'import { contractFor } from "../../kernel/index.ts";\nexport const x = contractFor;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
   [
     "type-only import",
     'import type { Kernel } from "../../kernel/index.ts";\nexport type K = Kernel;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
   ],
-  ["export ... from", 'export { contractFor } from "../../kernel/index.ts";\n'],
-  ["side-effect import", 'import "../../kernel/index.ts";\n'],
+  [
+    "export ... from",
+    'export { contractFor } from "../../kernel/index.ts";\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "side-effect import",
+    'import "../../kernel/index.ts";\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
   [
     "dynamic import",
     'export async function load() { return import("../../kernel/index.ts"); }\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "dynamic import with no-substitution template literal",
+    "export async function load() { return import(`../../kernel/index.ts`); }\n",
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "type-position import()",
+    'export type K = import("../../kernel/index.ts").Kernel;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "allowlisted built-ins",
+    'import { join } from "node:path";\nimport { dlopen } from "bun:ffi";\nexport const refs = [join, dlopen];\n',
+    [],
   ],
 ];
 
-for (const [label, content] of admittedDirectImportCases)
+for (const [label, content, expectedImports] of admittedDirectImportCases)
   test(`direct-import check admits ${label} of a listed file`, () => {
     const root = folder("c3-source-");
     layout(root, {
-      ...scratchSource,
+      ...directImportFixtureFiles,
       "kernel/src/addons/state/install.ts": content,
     });
     const directImportSet: ReadonlySet<string> = new Set(
@@ -1122,8 +1476,8 @@ for (const [label, content] of admittedDirectImportCases)
     );
     expect(installFile).toBeDefined();
     if (installFile !== undefined)
-      expect(directKernelImports(installFile)).toEqual(["kernel/index.ts"]);
-    expect(unlistedDirectImports(files, coreFiles)).toEqual([]);
+      expect(directKernelImports(installFile, root)).toEqual(expectedImports);
+    expect(unlistedDirectImports(files, root, coreFiles)).toEqual([]);
   });
 
 test("Q03.a refuses a run that lists a case twice, even when one entry passes", () => {
