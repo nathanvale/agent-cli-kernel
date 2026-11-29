@@ -2,10 +2,14 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitOutput } from "../../support/git-fixture.ts";
+import {
+  fixtureGitMilliseconds,
+  gitOutput,
+} from "../../support/git-fixture.ts";
 
 const root = join(import.meta.dir, "../../..");
 const sourceFile = "tests/template/doctor/doctor-push-source.json";
+const templateParityTimeout = 2 * fixtureGitMilliseconds + 5_000;
 
 type Difference = {
   readonly template: string;
@@ -100,5 +104,6 @@ describe("doctor push parity with bun-typescript-template", () => {
         expect(templateFile).toContain(entry.templateText);
       }
     },
+    templateParityTimeout,
   );
 });
