@@ -1,15 +1,14 @@
 import { join } from "node:path";
-import { command, station } from "agent-cli-kernel";
+import {
+  command,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import type { ParsedPath } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
-import {
-  causes,
-  noInput,
-  nothingChanged,
-  stationWords,
-  targetArgument,
-  unchangedSuccess,
-} from "./causes.ts";
+import { causes, targetArgument, unchangedSuccess } from "./causes.ts";
 import { at, readJsonFile } from "./json.ts";
 import {
   discoveryProbe,
@@ -119,11 +118,11 @@ export function readyCommand(bun: () => ParsedPath) {
     identity: readyIdentity,
     route: ["ready"],
     summary: `Check that the target starts and answers a usage refusal and discovery as the kernel promises. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [targetArgument] },
+    input: { ...emptyInput, arguments: [targetArgument] },
     capabilities: { programs: true },
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: readyIdentity,
         causeCode: unchangedSuccess,
         trigger: "Every readiness check passed.",
@@ -137,7 +136,7 @@ export function readyCommand(bun: () => ParsedPath) {
         independentObservable: `${readyIdentity}:ready`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: readyIdentity,
         causeCode: "DOMAIN_VERIFY_TARGET_START",
         trigger:
@@ -153,7 +152,7 @@ export function readyCommand(bun: () => ParsedPath) {
         independentObservable: `${readyIdentity}:not-started`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: readyIdentity,
         causeCode: "DOMAIN_VERIFY_FINDINGS",
         trigger: "The target started, and a readiness check failed.",
@@ -184,7 +183,7 @@ export function readyCommand(bun: () => ParsedPath) {
             commandIdentity: readyIdentity,
             causeCode: "DOMAIN_VERIFY_TARGET_START",
           },
-          { message: judged.message, data: null, effects: nothingChanged },
+          { message: judged.message, data: null, effects: unchangedEffects },
         );
       if (judged.failed.length > 0)
         return context.result(
@@ -195,7 +194,7 @@ export function readyCommand(bun: () => ParsedPath) {
           {
             message: `${String(judged.failed.length)} of ${String(readinessCheckCount)} readiness checks failed: ${judged.failed.join(", ")}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       return context.result(
@@ -209,7 +208,7 @@ export function readyCommand(bun: () => ParsedPath) {
               effectClass: entry.effectClass,
             })),
           },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },
@@ -221,11 +220,11 @@ export function probeCommand(bun: () => ParsedPath) {
     identity: probeIdentity,
     route: ["probe"],
     summary: `Run the target's usage and discovery probes and report what the helper observed, without judging it. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [targetArgument] },
+    input: { ...emptyInput, arguments: [targetArgument] },
     capabilities: { programs: true },
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: probeIdentity,
         causeCode: unchangedSuccess,
         trigger: "Both probes ran and their observations are listed.",
@@ -244,7 +243,7 @@ export function probeCommand(bun: () => ParsedPath) {
         {
           message: `${String(probes.length)} probes observed.`,
           data: { probes },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },

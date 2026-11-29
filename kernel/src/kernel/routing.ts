@@ -1,9 +1,11 @@
 import { splitDeadline, splitDeadlineTokens } from "./deadline.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import { acceptsRootInput, nearestWord, parseSlots } from "./input.ts";
-import { discoverable } from "./navigation.ts";
 import { usageRefusal } from "./usage.ts";
 import type { UsageFault } from "./usage.ts";
+export function discoverable(identity: string): boolean {
+  return !identity.startsWith("-") && !/[{}]/u.test(identity);
+}
 type UnknownCommandFault = Extract<UsageFault, { kind: "unknown-command" }>;
 export function refused(
   cli: string,

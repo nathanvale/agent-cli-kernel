@@ -17,7 +17,13 @@ import {
   resolve,
   sep,
 } from "node:path";
-import { changing, station } from "agent-cli-kernel";
+import {
+  changing,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import type { ParsedPath, ProgramResult } from "agent-cli-kernel";
 import {
   callerProgramDisclosure,
@@ -27,12 +33,9 @@ import {
   causes,
   completedSuccess,
   missingRunStation,
-  noInput,
-  nothingChanged,
   runArgument,
   scenarioArgument,
   stateStations,
-  stationWords,
   unreadableStation,
 } from "./causes.ts";
 import { at, parsedJson } from "./json.ts";
@@ -407,7 +410,7 @@ export function driveCommand(
     identity,
     route: ["drive"],
     summary: `Run every step of one scenario file against the run's target, and keep one evidence file and one index row for each. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [runArgument, scenarioArgument] },
+    input: { ...emptyInput, arguments: [runArgument, scenarioArgument] },
     capabilities: { programs: true, diagnostics: true },
     effectClass: "repository-local",
     effects: ["scenario.drive"],
@@ -416,7 +419,7 @@ export function driveCommand(
     unresolvedCaseCause: "DOMAIN_VERIFY_RUN_UNRESOLVED",
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: completedSuccess,
         trigger: "Every step ran, was kept, and met its expectations.",
@@ -430,7 +433,7 @@ export function driveCommand(
         independentObservable: `${identity}:met`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_EXPECTATION_UNMET",
         trigger:
@@ -452,7 +455,7 @@ export function driveCommand(
         independentObservable: `${identity}:unmet`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_SCENARIO",
         trigger: "The scenario file breaks one of the format's rules.",
@@ -467,7 +470,7 @@ export function driveCommand(
         independentObservable: `${identity}:scenario`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_ALREADY_DRIVEN",
         trigger: "The run's index already holds steps of this feature.",
@@ -482,7 +485,7 @@ export function driveCommand(
         independentObservable: `${identity}:already-driven`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_RUN_CLEAN",
         trigger: "Cleanup already removed the run's scratch folder.",
@@ -508,7 +511,7 @@ export function driveCommand(
           {
             message: `${input.run} holds no run that launch made.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       if (before.kind === "unreadable")
@@ -517,7 +520,7 @@ export function driveCommand(
             commandIdentity: identity,
             causeCode: "DOMAIN_VERIFY_EVIDENCE_UNREADABLE",
           },
-          { message: before.reason, data: null, effects: nothingChanged },
+          { message: before.reason, data: null, effects: unchangedEffects },
         );
       const read = readScenario(input.scenario);
       if (read.kind === "broken")
@@ -526,7 +529,7 @@ export function driveCommand(
           {
             message: `The scenario breaks the rule ${read.rule}: ${read.detail}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const scenario: Scenario = read.scenario;
@@ -622,7 +625,7 @@ export function driveCommand(
       if (ended !== undefined)
         return context.result(
           { commandIdentity: identity, causeCode: ended.causeCode },
-          { message: ended.message, data: null, effects: nothingChanged },
+          { message: ended.message, data: null, effects: unchangedEffects },
         );
       if (
         outcome.proof.transactionState !== "completed" ||

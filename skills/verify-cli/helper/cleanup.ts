@@ -1,15 +1,18 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { changing, station } from "agent-cli-kernel";
+import {
+  changing,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import {
   causes,
   completedSuccess,
   missingRunStation,
-  noInput,
-  nothingChanged,
   runArgument,
   stateStations,
-  stationWords,
 } from "./causes.ts";
 import { failureText, refusalOf, unfinishedChange } from "./outcome.ts";
 import type { State } from "./outcome.ts";
@@ -23,7 +26,7 @@ export function cleanupCommand(state: State) {
     route: ["cleanup"],
     summary:
       "Remove a run's scratch folder, and with it everything a step left there. The evidence and state folders stay.",
-    input: { ...noInput, arguments: [runArgument] },
+    input: { ...emptyInput, arguments: [runArgument] },
     capabilities: { diagnostics: true },
     effectClass: "repository-local",
     effects: ["scratch.remove"],
@@ -32,7 +35,7 @@ export function cleanupCommand(state: State) {
     unresolvedCaseCause: "DOMAIN_VERIFY_RUN_UNRESOLVED",
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: completedSuccess,
         trigger:
@@ -47,7 +50,7 @@ export function cleanupCommand(state: State) {
         independentObservable: `${identity}:removed`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_RUN_CLEAN",
         trigger: "The run's scratch folder was already gone.",
@@ -71,7 +74,7 @@ export function cleanupCommand(state: State) {
           {
             message: `${input.run} holds no run that launch made.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       let clean = false;
@@ -123,7 +126,7 @@ export function cleanupCommand(state: State) {
       if (blocked !== undefined)
         return context.result(
           { commandIdentity: identity, causeCode: blocked.causeCode },
-          { message: blocked.message, data: null, effects: nothingChanged },
+          { message: blocked.message, data: null, effects: unchangedEffects },
         );
       if (outcome.proof.transactionState !== "completed") {
         const ending = unfinishedChange(

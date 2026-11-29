@@ -46,9 +46,9 @@ export function freeze<T>(value: T): T {
   return value;
 }
 export const stationDefaults = freeze({
+  retryDelayPolicy: { kind: "none" },
   reachability: "required",
   unreachableRationale: null,
-  retryDelayPolicy: { kind: "none" },
 } as const);
 export const declaredStationKeys: readonly (keyof DeclaredStation)[] = [
   "commandIdentity",

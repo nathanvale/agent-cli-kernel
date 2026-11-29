@@ -1,5 +1,7 @@
 import type { CommandDeclaration, CommandSummary } from "./declarations.ts";
 import { emptyInput } from "./input.ts";
+import { discoverable } from "./routing.ts";
+import { stationDefaults } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
 import type { CauseTable, Handoff, NextStep } from "./types.ts";
 import { commonCauses } from "./causes.ts";
@@ -125,9 +127,6 @@ function instructionFor(causeCode: string) {
 }
 function helpStep(cli: string): NextStep {
   return { kind: "command", command: `${cli}.help`, args: [] };
-}
-export function discoverable(identity: string): boolean {
-  return !identity.startsWith("-") && !/[{}]/u.test(identity);
 }
 type HostStep = { readonly repair: string; readonly next: NextStep };
 const hostSteps: Partial<
@@ -278,9 +277,7 @@ function addKernelStations(
         row.outcome === "success",
         hostStep,
       ),
-      retryDelayPolicy: { kind: "none" },
-      reachability: "required",
-      unreachableRationale: null,
+      ...stationDefaults,
       independentObservable: `kernel:${command.commandIdentity}:${causeCode}`,
     });
   }

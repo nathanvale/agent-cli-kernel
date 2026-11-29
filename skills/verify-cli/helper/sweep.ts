@@ -1,14 +1,13 @@
-import { command, station } from "agent-cli-kernel";
+import {
+  command,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import type { commonCauses, ParsedPath } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
-import {
-  causes,
-  noInput,
-  nothingChanged,
-  stationWords,
-  targetArgument,
-  unchangedSuccess,
-} from "./causes.ts";
+import { causes, targetArgument, unchangedSuccess } from "./causes.ts";
 import { at, listOf } from "./json.ts";
 import { discoveryProbe } from "./place.ts";
 import {
@@ -287,11 +286,11 @@ export function sweepCommand(bun: () => ParsedPath) {
     identity: sweepIdentity,
     route: ["sweep"],
     summary: `Run every check the target's own discovery implies: help, usage refusals, exit codes and streams. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [targetArgument] },
+    input: { ...emptyInput, arguments: [targetArgument] },
     capabilities: { programs: true },
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: sweepIdentity,
         causeCode: unchangedSuccess,
         trigger: "Every check the target's discovery implies passed.",
@@ -305,7 +304,7 @@ export function sweepCommand(bun: () => ParsedPath) {
         independentObservable: `${sweepIdentity}:clean`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: sweepIdentity,
         causeCode: "DOMAIN_VERIFY_FINDINGS",
         trigger: "At least one check the target's discovery implies failed.",
@@ -333,7 +332,7 @@ export function sweepCommand(bun: () => ParsedPath) {
           {
             message: `${String(found.findings.length)} of ${String(found.checks)} checks failed.${firstFinding(found)}`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       return context.result(
@@ -346,7 +345,7 @@ export function sweepCommand(bun: () => ParsedPath) {
             swept: found.swept.map((entry) => ({ ...entry })),
             owed: found.owed.map((entry) => ({ ...entry })),
           },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },
@@ -358,11 +357,11 @@ export function findingsCommand(bun: () => ParsedPath) {
     identity: findingsIdentity,
     route: ["findings"],
     summary: `List every finding of the same sweep as data, whether or not it passed. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [targetArgument] },
+    input: { ...emptyInput, arguments: [targetArgument] },
     capabilities: { programs: true },
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: findingsIdentity,
         causeCode: unchangedSuccess,
         trigger: "The sweep ran and its findings are listed.",
@@ -391,7 +390,7 @@ export function findingsCommand(bun: () => ParsedPath) {
               argv: [...entry.argv],
             })),
           },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },
