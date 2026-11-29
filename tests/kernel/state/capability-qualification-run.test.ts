@@ -848,6 +848,11 @@ test(
       row: candidate.id,
       session: tableRow.evidence.review.session,
       date: tableRow.evidence.review.date,
+      sourceHash: first.runs[0]?.sourceHash ?? "",
+      runs: {
+        "fixture.ts": both.runs[0]?.session ?? "",
+        "index.ts": both.runs[1]?.session ?? "",
+      },
       parts: closureReviewParts.map((part) => ({
         part: part.id,
         applied: part.cases,

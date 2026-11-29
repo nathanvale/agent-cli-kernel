@@ -303,6 +303,11 @@ function reviewRecord(
     row: rowId,
     session: "local_review-session",
     date: "2026-11-20",
+    sourceHash: current,
+    runs: {
+      "fixture.ts": "local_fixture-run-session",
+      "index.ts": "local_index-run-session",
+    },
     parts: closureReviewParts.map((part) => ({
       part: part.id,
       applied: part.cases,
@@ -877,6 +882,52 @@ test("Q03.a refuses a review record whose row, session or date disagrees with th
   ).toEqual([
     `${rowId}: the review record names date 2026-11-21, not 2026-11-20`,
   ]);
+});
+
+test("Q03.a refuses a review record whose sourceHash or run sessions differ from the row's current runs", () => {
+  const staleHash = "0".repeat(64);
+  expect(
+    problemsFor(
+      row(),
+      record(),
+      table,
+      reviewRecord({ sourceHash: staleHash }),
+    ),
+  ).toEqual([
+    `${rowId}: the review record names sourceHash ${staleHash}, not the fixture.ts run's ${current}`,
+    `${rowId}: the review record names sourceHash ${staleHash}, not the index.ts run's ${current}`,
+  ]);
+  expect(
+    problemsFor(
+      row(),
+      record(),
+      table,
+      reviewRecord({
+        runs: {
+          "fixture.ts": "stale-fixture-session",
+          "index.ts": "local_index-run-session",
+        },
+      }),
+    ),
+  ).toEqual([
+    `${rowId}: the review record names fixture.ts run session stale-fixture-session, not local_fixture-run-session`,
+  ]);
+  expect(
+    problemsFor(
+      row(),
+      record(),
+      table,
+      reviewRecord({
+        runs: {
+          "fixture.ts": "local_fixture-run-session",
+          "index.ts": "stale-index-session",
+        },
+      }),
+    ),
+  ).toEqual([
+    `${rowId}: the review record names index.ts run session stale-index-session, not local_index-run-session`,
+  ]);
+  expect(problemsFor(row(), record(), table, reviewRecord())).toEqual([]);
 });
 
 test("Q03.a refuses a review record with a repeated part or unreadable shape", () => {
