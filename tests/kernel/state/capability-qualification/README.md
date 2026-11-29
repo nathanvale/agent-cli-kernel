@@ -1,34 +1,45 @@
 # Capability qualification records
 
-Each file here is the capability qualification record that one
-capability qualification row cites, named `<row id>.json`. Only
-`bun run capability-qualification-run` writes one; never edit a record by
-hand.
+Each `<row id>.json` file here is the capability qualification record that one
+capability qualification row cites. Only `bun run capability-qualification-run`
+writes one; never edit a qualification record by hand. Each row also cites its
+committed review record at `<row id>.review.json` (schema
+`capability-qualification-review/1`), written by a separate reviewing session
+that built, ran and merged nothing in the unit. The maintainer decided on 29
+November 2026 to stop countersigning rows.
 
-- Schema: `capability-qualification-record/1`, with the fields of the journal
-  version 2 design, part 2 section 3
-  (`kernel/src/addons/state/DESIGN-V2-CLOSURE.md`).
+- Record schema and fields: `capability-qualification-record/1` and
+  `capability-qualification-review/1`, owned by
+  [`tests/kernel/state/capability-qualification-record.ts`](../capability-qualification-record.ts)
+  and documented in
+  [`kernel/src/addons/state/DESIGN-V2-CLOSURE.md`](../../../../kernel/src/addons/state/DESIGN-V2-CLOSURE.md)
+  section 3.
+- Closure-part map and case selection: owned by `closureReviewParts` and
+  `capabilityQualificationCases` in
+  [`tests/kernel/state/capability-qualification-record.ts`](../capability-qualification-record.ts).
+  Every review record lists, for each entry in `closureReviewParts`, what was
+  applied, what was not and why.
 - A row needs two capability qualification runs in its record: the first
   through the test entry (`fixture.ts`) with the candidate row, the second
   through `index.ts` with the row in the production
-  capability qualification table, on the row's own branch.
+  capability qualification table, on the row's own branch. Each run records the
+  session that ran it from `SX_QUALIFICATION_SESSION`.
 - Case Q03.a, in `capability-qualification-record.test.ts`, refuses a
-  production row whose record is missing, made with an overridden fact, for
-  another platform or for changed source, short of a run or a passed required
-  case, or whose row names no review.
-- Each run's `sourceHash` hashes the qualified files under the kernel source
-  root (`addons/programs/*.ts`, `addons/state/*.ts` except
-  `capability-qualification-table.ts`, `kernel/state-seam.ts`,
-  `shared/error-code.ts`, and `shared/rooted-ancestors.ts`) under each file's
-  path relative to the kernel source root, so moving the kernel source root
-  without changing those bytes keeps the same hash.
+  production row whose qualification record or review record is missing, made
+  with an overridden fact, for another platform or for changed source, short of
+  a run or a passed required case, omits any entry in `closureReviewParts`, or
+  names a reviewing session that also ran either qualification entry.
+- Each run's `sourceHash` hashes the files returned by `qualifiedSourceFiles`
+  in [`tests/kernel/state/capability-qualification-record.ts`](../capability-qualification-record.ts)
+  under each file's path relative to the kernel source root, so moving the
+  kernel source root without changing those bytes keeps the same hash.
 - A record from the hosted runner is not evidence (decision T, Nathan,
   19 November 2026). There is no macOS row.
 
 Command line, from the repository root on the platform under test:
 
 ```sh
-bun run capability-qualification-run <candidate row file> <state root parent> [--entry fixture.ts|index.ts]
+SX_QUALIFICATION_SESSION=<session-id> bun run capability-qualification-run <candidate row file> <state root parent> [--entry fixture.ts|index.ts]
 ```
 
 The candidate row file is JSON with the row's `id`, `os`, `majorRelease`,

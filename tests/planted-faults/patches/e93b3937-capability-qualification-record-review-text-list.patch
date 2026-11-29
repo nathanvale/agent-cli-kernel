@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -564,7 +564,7 @@ function textList(
+   where: string,
+ ): readonly string[] {
+   return entries.map((entry, index) => {
+-    if (typeof entry !== "string" || entry.trim() === "")
++    if (typeof entry !== "string")
+       throw new Error(`${where}[${index}] is not non-empty text`);
+     return entry;
+   });

@@ -1,0 +1,7 @@
+{
+  "id": "e93b3937-capability-qualification-record-review-missing",
+  "patch": "tests/planted-faults/patches/e93b3937-capability-qualification-record-review-missing.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^Q03.a refuses a row with no committed review record",
+  "source": "e93b3937 feat(state): require committed review record and distinct run session (#225)"
+}

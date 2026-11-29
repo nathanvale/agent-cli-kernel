@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -573,7 +573,6 @@ function textList(
+ function parseReviewPart(source: unknown, where: string): ReviewPartEntry {
+   const entry = fields(source, ["part", "applied", "notApplied", "why"], where);
+   const part = entry.text("part");
+-  if (part.trim() === "") throw new Error(`${where}.part is empty`);
+   const applied = textList(entry.list("applied"), `${where}.applied`);
+   const notApplied = textList(entry.list("notApplied"), `${where}.notApplied`);
+   const why = entry.text("why");

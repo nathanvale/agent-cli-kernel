@@ -298,6 +298,7 @@ caseTest("P06.b-contender-versus-closure", async () => {
     await closer.reached("closure-staged");
     const during = await world.run(apply("a", "v2"));
     expectRefusedUnchanged(during, "DOMAIN_SX_LOCK_HELD");
+    expect(during.result.retryable).toBe(false);
     closer.release("closure-staged");
     expectCompleted(await closer.done);
     expectCompleted(await world.run(apply("a", "v3")));

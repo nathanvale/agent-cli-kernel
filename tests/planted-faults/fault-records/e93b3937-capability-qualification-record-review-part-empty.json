@@ -1,0 +1,7 @@
+{
+  "id": "e93b3937-capability-qualification-record-review-part-empty",
+  "patch": "tests/planted-faults/patches/e93b3937-capability-qualification-record-review-part-empty.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^Q03.a refuses a review record with a repeated part or unreadable shape",
+  "source": "e93b3937 feat(state): require committed review record and distinct run session (#225)"
+}

@@ -41,8 +41,9 @@ diff.
    and the [`Q03.a` row](../../../kernel/src/addons/state/DESIGN-V2-TRANSITIONS.md).
    Changing any file `qualifiedSourceFiles` returns alters the capability
    qualification row's `sourceHash`, so `Q03.a` fails until a new capability
-   qualification record, with Nathan's countersignature, lands in the same
-   change.
+   qualification record and a separate reviewer's committed review record land
+   in the same change. The maintainer decided on 29 November 2026 to stop
+   countersigning rows.
 
 Done when each item holds at the pushed head:
 

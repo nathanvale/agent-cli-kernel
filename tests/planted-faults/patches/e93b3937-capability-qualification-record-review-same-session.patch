@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -648,7 +648,7 @@ function reviewProblems(
+     ...(trimmedSession === ""
+       ? []
+       : record.runs
+-          .filter((run) => run.session.trim() === trimmedSession)
++          .filter((run) => run.session.trim() === "")
+           .map(
+             (run) => `the reviewing session ${session} also ran ${run.entry}`,
+           )),

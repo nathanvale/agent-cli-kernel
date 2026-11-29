@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -372,7 +372,6 @@ function parseRun(source: unknown, where: string): CapabilityQualificationRun {
+     where,
+   );
+   const session = run.text("session");
+-  if (session.trim() === "") throw new Error(`${where}.session is empty`);
+   return {
+     entry: oneOf(run.text("entry"), runEntries, `${where}.entry`),
+     session,

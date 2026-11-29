@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -94,7 +94,6 @@ const coveredCases = [
+   "O03.a",
+   "O03.b",
+   "O03.c",
+-  "P06.b",
+   "Q02.e",
+   "T04.b",
+ ];

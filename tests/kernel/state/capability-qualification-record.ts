@@ -7,11 +7,31 @@ import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
 
 export const recordSchema = "capability-qualification-record/1";
+export const reviewRecordSchema = "capability-qualification-review/1";
 export const recordFolder = "tests/kernel/state/capability-qualification";
 
 export function recordPath(rowId: string): string {
   return `${recordFolder}/${rowId}.json`;
 }
+
+export function reviewRecordPath(rowId: string): string {
+  return `${recordFolder}/${rowId}.review.json`;
+}
+
+export type ReviewPartEntry = {
+  readonly part: string;
+  readonly applied: readonly string[];
+  readonly notApplied: readonly string[];
+  readonly why: string;
+};
+
+export type CapabilityQualificationReviewRecord = {
+  readonly schema: typeof reviewRecordSchema;
+  readonly row: string;
+  readonly session: string;
+  readonly date: string;
+  readonly parts: readonly ReviewPartEntry[];
+};
 
 export const runEntries = ["fixture.ts", "index.ts"] as const;
 export type RunEntry = (typeof runEntries)[number];
@@ -31,6 +51,7 @@ export type CaseResult =
 
 export type CapabilityQualificationRun = {
   readonly entry: RunEntry;
+  readonly session: string;
   readonly commit: string;
   readonly sourceHash: string;
   readonly started: string;
@@ -67,8 +88,98 @@ const coveredFamilies = [
   ...["K02", "K03", "K06", "K07", "K08", "K11"],
   ...["O04", "O05", "O07", "O09"],
 ];
-const coveredCases = ["Q02.e"];
+const coveredCases = [
+  "O01.a",
+  "O01.b",
+  "O03.a",
+  "O03.b",
+  "O03.c",
+  "P06.b",
+  "Q02.e",
+  "T04.b",
+];
 const needsFactOverride = ["K11.b"];
+
+export type ClosureReviewPart = {
+  readonly id: string;
+  readonly summary: string;
+  readonly cases: readonly string[];
+};
+
+export const closureReviewParts: readonly ClosureReviewPart[] = Object.freeze([
+  {
+    id: "V-22.1",
+    summary: "Two closers and a new contender race to at most one closure",
+    cases: ["O07.a-two-closers", "P06.b-contender-versus-closure"],
+  },
+  {
+    id: "V-22.2",
+    summary: "A live owner is never closed",
+    cases: [
+      "K08.a-live-writer-blocks-closure",
+      "O04.b-stopped-process-still-owner",
+      "K11.e-transaction-waits-for-started-effects",
+    ],
+  },
+  {
+    id: "V-22.3",
+    summary: "A surviving started program is never closed",
+    cases: [
+      "K08.b-recorded-delegate-blocks-closure",
+      "K08.c-surviving-delegate-process",
+      "K11.a-delegate-same-boot-refused",
+      "K11.f-record-hidden-in-torn-tail-refuses",
+      "K11.g-no-append-after-torn-tail",
+    ],
+  },
+  {
+    id: "V-22.4",
+    summary: "A merely old coordination lock is never closed",
+    cases: ["O04.a-age-is-not-proof", "O05.a-pid-not-consulted"],
+  },
+  {
+    id: "V-22.5",
+    summary: "A closer whose read predates the owner lease refuses stale",
+    cases: [
+      "K06.c-stale-revision-refused",
+      "K11.h-post-lease-reread-refuses-stale",
+    ],
+  },
+  {
+    id: "V-22.6",
+    summary:
+      "Bounded waits honour signals and deadlines, and held-lock refusals are never retryable",
+    cases: [
+      "O01.a-held-lock-refusal",
+      "O01.b-admission-rejects-missing-stations",
+      "O03.a-bounded-admission-wait",
+      "O03.b-signal-during-wait",
+      "O03.c-deadline-during-wait",
+      "T04.b-held-lock-never-75",
+    ],
+  },
+  {
+    id: "V-42",
+    summary: "Host-owned qualification, in full",
+    cases: ["Q02.e-production-row-closes", "K07.a-closed-stays-closed"],
+  },
+]);
+
+export function closureCoverageProblems(
+  selection: readonly StateCase[] = capabilityQualificationCases(),
+  parts: readonly ClosureReviewPart[] = closureReviewParts,
+): readonly string[] {
+  const selected = new Set(selection.map((row) => row.id));
+  return parts.flatMap((part) => {
+    if (part.cases.length === 0) return [`${part.id} maps to no case`];
+    const missing = part.cases.filter((id) => !selected.has(id));
+    return missing.length === 0
+      ? []
+      : [
+          `${part.id} has uncovered case${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
+        ];
+  });
+}
 
 export function capabilityQualificationCases(
   cases: readonly StateCase[] = stateCases,
@@ -257,11 +368,14 @@ function parseCase(source: unknown, where: string): CaseResult {
 function parseRun(source: unknown, where: string): CapabilityQualificationRun {
   const run = fields(
     source,
-    ["entry", "commit", "sourceHash", "started", "ended", "cases"],
+    ["entry", "session", "commit", "sourceHash", "started", "ended", "cases"],
     where,
   );
+  const session = run.text("session");
+  if (session.trim() === "") throw new Error(`${where}.session is empty`);
   return {
     entry: oneOf(run.text("entry"), runEntries, `${where}.entry`),
+    session,
     commit: shaped(run.text("commit"), /^[0-9a-f]{40}$/, `${where}.commit`),
     sourceHash: shaped(
       run.text("sourceHash"),
@@ -398,14 +512,14 @@ function caseProblems(
     : [`${row.id} is ${worst.result} in the ${run.entry} run`];
 }
 
-function repeatedIds(run: CapabilityQualificationRun): readonly string[] {
+function repeated(values: Iterable<string>): readonly string[] {
   const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const { id } of run.cases) {
-    if (seen.has(id)) repeated.add(id);
-    seen.add(id);
+  const duplicates = new Set<string>();
+  for (const value of values) {
+    if (seen.has(value)) duplicates.add(value);
+    seen.add(value);
   }
-  return [...repeated];
+  return [...duplicates];
 }
 
 function runProblems(
@@ -429,7 +543,7 @@ function runProblems(
         : [
             `the ${run.entry} run's sourceHash ${run.sourceHash} is not the qualified source's ${currentHash}`,
           ]),
-      ...repeatedIds(run).map(
+      ...repeated(run.cases.map(({ id }) => id)).map(
         (id) => `the ${run.entry} run lists ${id} more than once`,
       ),
       ...covered.flatMap((row) => caseProblems(run, row)),
@@ -445,17 +559,119 @@ function calendarDate(date: string): boolean {
   return read.toISOString().slice(0, 10) === date;
 }
 
-function reviewProblems(row: CapabilityQualificationRow): readonly string[] {
-  const { session, countersignature, date } = row.evidence.review;
+function textList(
+  entries: readonly unknown[],
+  where: string,
+): readonly string[] {
+  return entries.map((entry, index) => {
+    if (typeof entry !== "string" || entry.trim() === "")
+      throw new Error(`${where}[${index}] is not non-empty text`);
+    return entry;
+  });
+}
+
+function parseReviewPart(source: unknown, where: string): ReviewPartEntry {
+  const entry = fields(source, ["part", "applied", "notApplied", "why"], where);
+  const part = entry.text("part");
+  if (part.trim() === "") throw new Error(`${where}.part is empty`);
+  const applied = textList(entry.list("applied"), `${where}.applied`);
+  const notApplied = textList(entry.list("notApplied"), `${where}.notApplied`);
+  const why = entry.text("why");
+  if (why.trim() === "") throw new Error(`${where}.why is empty`);
+  if (applied.length === 0 && notApplied.length === 0)
+    throw new Error(`${where} lists nothing in applied or notApplied`);
+  return { part, applied, notApplied, why };
+}
+
+export function parseReviewRecord(
+  text: string,
+): CapabilityQualificationReviewRecord {
+  const parsed: unknown = JSON.parse(text);
+  const record = fields(
+    parsed,
+    ["schema", "row", "session", "date", "parts"],
+    "the review record",
+  );
+  const schema = record.text("schema");
+  if (schema !== reviewRecordSchema)
+    throw new Error(`the schema is ${schema}, not ${reviewRecordSchema}`);
+  return {
+    schema,
+    row: record.text("row"),
+    session: record.text("session"),
+    date: record.text("date"),
+    parts: record
+      .list("parts")
+      .map((entry, index) => parseReviewPart(entry, `parts[${index}]`)),
+  };
+}
+
+function reviewRecordProblems(
+  row: CapabilityQualificationRow,
+  review: CapabilityQualificationReviewRecord,
+): readonly string[] {
+  const { session, date } = row.evidence.review;
+  const covered = new Set(review.parts.map((entry) => entry.part));
   return [
-    ...(session.trim() === "" ? ["the row names no reviewing session"] : []),
-    ...(countersignature.trim() === ""
-      ? ["the row names no countersignature"]
-      : []),
+    ...(review.row === row.id
+      ? []
+      : [`the review record is for row ${review.row}`]),
+    ...(session.trim() === "" || review.session === session
+      ? []
+      : [`the review record names session ${review.session}, not ${session}`]),
+    ...(!calendarDate(date) || review.date === date
+      ? []
+      : [`the review record names date ${review.date}, not ${date}`]),
+    ...repeated(review.parts.map(({ part }) => part)).map(
+      (part) => `the review record lists ${part} more than once`,
+    ),
+    ...closureReviewParts
+      .filter((part) => !covered.has(part.id))
+      .map((part) => `the review record omits ${part.id}`),
+  ];
+}
+
+function reviewProblems(
+  row: CapabilityQualificationRow,
+  record: CapabilityQualificationRecord,
+  root: string,
+  bound: GitBound,
+): readonly string[] {
+  const { session, date, record: citedReview } = row.evidence.review;
+  const expectedReview = reviewRecordPath(row.id);
+  const trimmedSession = session.trim();
+  const problems: string[] = [
+    ...(trimmedSession === "" ? ["the row names no reviewing session"] : []),
     ...(calendarDate(date)
       ? []
       : ["the row names no review date (YYYY-MM-DD)"]),
+    ...(trimmedSession === ""
+      ? []
+      : record.runs
+          .filter((run) => run.session.trim() === trimmedSession)
+          .map(
+            (run) => `the reviewing session ${session} also ran ${run.entry}`,
+          )),
   ];
+  if (citedReview !== expectedReview)
+    return [
+      ...problems,
+      `the row cites review record ${citedReview}; a row cites its committed review record ${expectedReview}`,
+    ];
+  const committed = committedText(root, expectedReview, bound);
+  if (committed === undefined)
+    return [...problems, `no committed review record at ${expectedReview}`];
+  try {
+    return [
+      ...problems,
+      ...reviewRecordProblems(row, parseReviewRecord(committed)),
+    ];
+  } catch (error) {
+    return [
+      ...problems,
+      `${expectedReview} is not a review record: ${messageOf(error)}`,
+    ];
+  }
 }
 
 const gitMilliseconds = 4_000;
@@ -523,7 +739,7 @@ export function rowProblems(
           "the boot identity was unreadable in the capability qualification run",
         ]),
     ...runProblems(record, currentHash, cases),
-    ...reviewProblems(row),
+    ...reviewProblems(row, record, root, bound),
   ];
   return problems.map((problem) => `${row.id}: ${problem}`);
 }

@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -625,9 +625,6 @@ function reviewRecordProblems(
+     ...repeated(review.parts.map(({ part }) => part)).map(
+       (part) => `the review record lists ${part} more than once`,
+     ),
+-    ...closureReviewParts
+-      .filter((part) => !covered.has(part.id))
+-      .map((part) => `the review record omits ${part.id}`),
+   ];
+ }
+ 

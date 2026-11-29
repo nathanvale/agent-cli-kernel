@@ -266,8 +266,10 @@ sections 2 and 3 follow both. The rest, at 12:08 and 12:15:
 - O: No row for a container's own writable layer.
 - Q: The store upgrade is automatic, on the first changing command, with no
   opt-in. Its rollback cost stays stated (section 3).
-- S: A separate agent session that wrote none of the code reviews a row, and
-  Nathan countersigns it; the row names both and the date.
+- S: A separate agent session that built, ran and merged nothing in the unit
+  reviews a row, runs V-22 and V-42, and commits the review record; the row
+  names the reviewing session, the date and the committed review record path.
+  The maintainer decided on 29 November 2026 to stop countersigning rows.
 - V: Sharing one state root between containers is dropped. One state root
   belongs to one machine.
 - Wording (12:15): a case that needs no more recovery is a settled case, in

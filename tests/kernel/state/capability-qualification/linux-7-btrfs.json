@@ -23,10 +23,11 @@
   "runs": [
     {
       "entry": "fixture.ts",
-      "commit": "8f190dc4dcf44e33174ff9f43aabf2872a4981fd",
+      "session": "6f0832ac-00d4-455f-bc82-f8ad01adb325",
+      "commit": "bf6bf0144e558fdc3a8c58fc62cf88d791cc7d3b",
       "sourceHash": "f829e57f447fae1a5aaf65c91772e5a884de19ff3fd73910034476f3a258327b",
-      "started": "2026-11-29T05:27:01.506Z",
-      "ended": "2026-11-29T05:27:07.521Z",
+      "started": "2026-11-29T09:13:33.255Z",
+      "ended": "2026-11-29T09:13:41.502Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",
@@ -119,6 +120,41 @@
           "detail": "passed"
         },
         {
+          "id": "K11.h-post-lease-reread-refuses-stale",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "P06.b-contender-versus-closure",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O01.a-held-lock-refusal",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O01.b-admission-rejects-missing-stations",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.a-bounded-admission-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.b-signal-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.c-deadline-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
           "id": "O04.a-age-is-not-proof",
           "result": "pass",
           "detail": "passed"
@@ -145,6 +181,11 @@
         },
         {
           "id": "O09.a-reclaim-is-coordination-only",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "T04.b-held-lock-never-75",
           "result": "pass",
           "detail": "passed"
         },
@@ -172,10 +213,11 @@
     },
     {
       "entry": "index.ts",
-      "commit": "304d82bd6227a6fd9c71ff0a5b03e9b4de590383",
+      "session": "6f0832ac-00d4-455f-bc82-f8ad01adb325",
+      "commit": "d96e98ffa4e881bf823ff98b4778e7fe8dcf1606",
       "sourceHash": "f829e57f447fae1a5aaf65c91772e5a884de19ff3fd73910034476f3a258327b",
-      "started": "2026-11-29T05:27:19.850Z",
-      "ended": "2026-11-29T05:27:25.088Z",
+      "started": "2026-11-29T09:14:00.358Z",
+      "ended": "2026-11-29T09:14:07.497Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",
@@ -268,6 +310,41 @@
           "detail": "passed"
         },
         {
+          "id": "K11.h-post-lease-reread-refuses-stale",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-read pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "P06.b-contender-versus-closure",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-staged pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "O01.a-held-lock-refusal",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O01.b-admission-rejects-missing-stations",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.a-bounded-admission-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.b-signal-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.c-deadline-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
           "id": "O04.a-age-is-not-proof",
           "result": "pass",
           "detail": "passed"
@@ -296,6 +373,11 @@
           "id": "O09.a-reclaim-is-coordination-only",
           "result": "not-runnable",
           "reason": "Expects no matching row, but an index.ts run has the row in the production capability qualification table (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "T04.b-held-lock-never-75",
+          "result": "pass",
+          "detail": "passed"
         },
         {
           "id": "Q02.e-production-row-closes",

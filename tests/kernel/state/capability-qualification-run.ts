@@ -57,6 +57,7 @@ import type {
 import type { StateCase } from "./cases.ts";
 
 export const runVariable = "SX_CAPABILITY_QUALIFICATION_RUN";
+export const sessionVariable = "SX_QUALIFICATION_SESSION";
 const usage =
   "Usage: bun run capability-qualification-run <candidate row file> <state root parent> [--entry fixture.ts|index.ts]";
 const caseRunMilliseconds = 60 * 60_000;
@@ -632,6 +633,7 @@ type Prepared = {
   readonly candidate: CandidateRow;
   readonly parent: string;
   readonly entry: RunEntry;
+  readonly session: string;
   readonly existing: CapabilityQualificationRecord | undefined;
   readonly commit: string;
 };
@@ -775,6 +777,9 @@ function prepare(
   const overrides = context.environment.SX_FACT_OVERRIDES;
   if (overrides !== undefined)
     return `Refused: SX_FACT_OVERRIDES is set (${overriddenFacts(overrides)}); a capability qualification record holds observed facts only. Repair: unset SX_FACT_OVERRIDES, then rerun.`;
+  const session = context.environment[sessionVariable]?.trim() ?? "";
+  if (session === "")
+    return `Refused: ${sessionVariable} is not set; each capability qualification run records the session that ran it. Repair: set ${sessionVariable} to this session's identifier, then rerun.`;
   const candidate = readCandidate(resolve(context.cwd, parsed.rowFile));
   if (typeof candidate === "string") return candidate;
   const parent = resolve(context.cwd, parsed.parentFolder);
@@ -787,11 +792,11 @@ function prepare(
   if (entry === "fixture.ts")
     return existsSync(join(context.root, recordPath(candidate.id)))
       ? `Refused: ${recordPath(candidate.id)} exists; a fixture.ts run starts a new capability qualification record. Repair: remove it and commit that, then rerun.`
-      : { candidate, parent, entry, existing: undefined, commit };
+      : { candidate, parent, entry, session, existing: undefined, commit };
   const existing = secondRunRefusal(context, parent, candidate);
   return typeof existing === "string"
     ? existing
-    : { candidate, parent, entry, existing, commit };
+    : { candidate, parent, entry, session, existing, commit };
 }
 
 function writeRecord(
@@ -911,7 +916,7 @@ export async function capabilityQualificationRun(
     context.print(prepared);
     return prepared === usage ? 2 : 1;
   }
-  const { candidate, parent, entry, existing, commit } = prepared;
+  const { candidate, parent, entry, session, existing, commit } = prepared;
   const selection = capabilityQualificationCases();
   const observed = observedFacts(parent);
   const hash = sourceHash(qualifiedSourceFiles(context.root));
@@ -970,6 +975,7 @@ export async function capabilityQualificationRun(
   const cases = caseResults(caseRunResult.report, selection, entry);
   const run: CapabilityQualificationRun = {
     entry,
+    session,
     commit,
     sourceHash: hash,
     started,

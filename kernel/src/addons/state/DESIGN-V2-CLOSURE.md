@@ -106,25 +106,26 @@ A row cites its committed capability qualification record and names its
 independent review. A hosted run link is not evidence. A row's capability
 qualification runs happen on a machine in that major release. The names below
 were decided by Nathan on 19 November 2026 at 13:54 AEDT. A separate agent
-session that wrote none of the code reviews the row, and Nathan countersigns
-it.
+session that built, ran and merged nothing in the unit reviews the row, runs
+V-22 and V-42, and commits the review record. The maintainer decided on 29
+November 2026 to stop countersigning rows.
 
 Row fields:
 
-| Field                | Meaning                                                                                                                         | Matched at run time |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `id`                 | stamped into every closure it enables, for example `linux-7-btrfs`                                                              | no                  |
-| `os`                 | `linux`                                                                                                                         | yes                 |
-| `majorRelease`       | as section 2                                                                                                                    | yes                 |
-| `observedRelease`    | the exact release string the capability qualification run observed                                                              | no                  |
-| `filesystem`         | `{ name, type }`                                                                                                                | yes                 |
-| `primitive`          | the coordination route                                                                                                          | yes                 |
-| `bootIdentitySource` | where the boot identity is read from                                                                                            | yes, readable       |
-| `processIdentity`    | how a delegated program is identified; version 2: boot identity only                                                            | no                  |
-| `namespace`          | the user and process view the capability qualification run used (non-root; in a container)                                      | no                  |
-| `delegatedWriters`   | the rule of section 5                                                                                                           | no                  |
-| `failureCases`       | what the row does not cover                                                                                                     | no                  |
-| `evidence`           | `{ record, review }`: the capability qualification record's path; the reviewing session, Nathan's countersignature and the date | checked by a test   |
+| Field                | Meaning                                                                                                                                                                                                     | Matched at run time |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `id`                 | stamped into every closure it enables, for example `linux-7-btrfs`                                                                                                                                          | no                  |
+| `os`                 | `linux`                                                                                                                                                                                                     | yes                 |
+| `majorRelease`       | as section 2                                                                                                                                                                                                | yes                 |
+| `observedRelease`    | the exact release string the capability qualification run observed                                                                                                                                          | no                  |
+| `filesystem`         | `{ name, type }`                                                                                                                                                                                            | yes                 |
+| `primitive`          | the coordination route                                                                                                                                                                                      | yes                 |
+| `bootIdentitySource` | where the boot identity is read from                                                                                                                                                                        | yes, readable       |
+| `processIdentity`    | how a delegated program is identified; version 2: boot identity only                                                                                                                                        | no                  |
+| `namespace`          | the user and process view the capability qualification run used (non-root; in a container)                                                                                                                  | no                  |
+| `delegatedWriters`   | the rule of section 5                                                                                                                                                                                       | no                  |
+| `failureCases`       | what the row does not cover                                                                                                                                                                                 | no                  |
+| `evidence`           | `{ record, review }`: the capability qualification record's path; the reviewing session, the date and the committed review record path (`<row id>.review.json`, schema `capability-qualification-review/1`) | checked by a test   |
 
 One repeatable command, `bun run capability-qualification-run`, runs the
 stopped-owner cases on the platform. Each capability qualification run adds
@@ -152,11 +153,12 @@ itself to the row's capability qualification record. A row has two:
   stamped with the row's `id`. A covered case a run cannot do is written
   into that run's `cases` as `not-runnable`, with the case table's reason
   copied unchanged (Q03.a checks the two are equal),
-  never left out. Today K06.e and O07.a wait for a pause point only the test
-  entry has, O09.a expects no matching row, and Q02.e needs the row in the
-  production table. O05.a compares the closure decision with and without a
-  live PID in the owner record, so it holds whether or not a row matches; it
-  keeps the reason it was recorded with until the next pair of runs.
+  never left out. Today K06.e, K11.h, O07.a and P06.b wait for a pause point
+  only the test entry has, O09.a expects no matching row, and Q02.e needs the
+  row in the production table. O05.a compares the closure decision with and
+  without a live PID in the owner record, so it holds whether or not a row
+  matches; it keeps the reason it was recorded with until the next pair of
+  runs.
 - It refuses a dirty tree, and it refuses to run when any environment fact is
   overridden (case Q03.b; part 3 section 4): a capability qualification record
   made with an overridden release, filesystem or boot identity proves nothing
@@ -171,7 +173,7 @@ Capability qualification record fields:
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schema`                   | `capability-qualification-record/1`                                                                                                                                                                                                                                                                                                                                                                                       |
 | `row`                      | the candidate row id                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `runs`                     | one entry for each capability qualification run, in order: `{ entry, commit, sourceHash, started, ended, cases }`. `entry` is the test entry or `index.ts`; `commit` is the full commit that run used (the second is the row's commit); `sourceHash` is computed at that commit; `started` and `ended` are wall clock times                                                                                               |
+| `runs`                     | one entry for each capability qualification run, in order: `{ entry, session, commit, sourceHash, started, ended, cases }`. `entry` is the test entry or `index.ts`; `session` is the session that ran it (read from `SX_QUALIFICATION_SESSION`); `commit` is the full commit that run used (the second is the row's commit); `sourceHash` is computed at that commit; `started` and `ended` are wall clock times         |
 | `sourceHash` (in each run) | SHA-256 over each qualified file in sorted path order, each entered as its path relative to the kernel source root (`addons/state/install.ts`, `kernel/state-seam.ts`), a newline, its byte length, a newline and its bytes as committed. `qualifiedSourceFiles` in [`tests/kernel/state/capability-qualification-record.ts`](../../../../tests/kernel/state/capability-qualification-record.ts) owns the exact file list |
 | `platform`                 | `os`, exact `release`, `majorRelease`, architecture, runtime version, distribution, C library, and whether it ran in a container                                                                                                                                                                                                                                                                                          |
 | `filesystem`               | the state root's observed filesystem facts only; no path, user name or machine name                                                                                                                                                                                                                                                                                                                                       |
@@ -180,14 +182,12 @@ Capability qualification record fields:
 | `cases` (in each run)      | `[{ id, result, detail }]`, result `pass`, `fail` or `unproved`; or `{ id, result: "not-runnable", reason }` for a covered case the case table runs only through the other entry, its `reason` copied from the case table (decided by Nathan, 19 November 2026, 17:45 AEDT)                                                                                                                                               |
 | `factSource`               | `observed`: every fact above was read from the machine, with no override. The command writes no other value                                                                                                                                                                                                                                                                                                               |
 
-A capability qualification run covers the cases that run on observed facts:
-the executable closure and stopped-owner cases (families K02, K03, K06, K07,
-K08, O04, O05, O07 and O09), proposed K11.a, K11.c, K11.d and K11.e, K11.f
-(closure refuses a record hidden in a torn tail; decided by Nathan,
-19 November 2026, 17:52 AEDT), and Q02.e, which only the second run can do.
-The run takes every K11 case in the case table except K11.b, so a later K11
-case joins it with no edit. K11.a's half with no `boot`, and K11.f, use a
-prepared journal, not a fact override. A case still pending
+A capability qualification run selects its covered cases through
+`capabilityQualificationCases` in
+[`tests/kernel/state/capability-qualification-record.ts`](../../../../tests/kernel/state/capability-qualification-record.ts),
+which owns both the selection and `closureReviewParts` (the closure-part map
+covering every V-22 closure part and V-42). A test fails when any part in
+`closureReviewParts` maps to an uncovered case. A case still pending
 in the case table is recorded `unproved` and is not required. A run's
 required cases are the covered cases the case table runs through its entry,
 and a row needs every one of them `pass` in each run.
@@ -210,8 +210,9 @@ closures in the second run) and every other covered case marked
 runs there, has,
 in both capability qualification runs, a `sourceHash` equal to the hash of
 the qualified source files now, holds both capability qualification runs,
-and the row names its reviewing session,
-Nathan's countersignature and the date. So a change to that source invalidates
+and the row names its reviewing session (distinct from every run's session),
+the date and its committed review record covering every entry in
+`closureReviewParts`. So a change to that source invalidates
 the row until a new capability qualification run. Version 2 moves the
 capability qualification table out of `qualification.ts` into
 `capability-qualification-table.ts`, so the matching logic stays inside the
@@ -223,15 +224,15 @@ pilot in the same pull request: the hosted runner's records do not count.
 
 How V-22 applies to a row in version 2 (decided by Nathan, 19 November 2026,
 17:53 AEDT, confirmed 23:22; drafted as accepted decision A26): the separate
-reviewer applies the parts of V-22 that bear on closure. Two closers and a
-new contender race to at most one closure; a live owner, a surviving started
-program or a merely old coordination lock is never closed; a closer whose read
-predates the owner lease refuses stale; bounded waits honour signals and
-deadlines. The reclaim-only controls (a reused process id, incarnation
+reviewer applies the parts of V-22 that bear on closure and V-42 in full, as
+listed by `closureReviewParts` in
+[`tests/kernel/state/capability-qualification-record.ts`](../../../../tests/kernel/state/capability-qualification-record.ts).
+The reclaim-only controls (a reused process id, incarnation
 checking, atomic takeover) are recorded as not applicable, because automatic
-reclaim stays unavailable. The row's review record lists what was applied,
-what was not and why. Enabling reclaim later needs a new review against all
-of V-22. V-42 applies in full.
+reclaim stays unavailable. The row's committed review record
+(`tests/kernel/state/capability-qualification/<row id>.review.json`) lists,
+for each entry in `closureReviewParts`, what was applied, what was not and
+why. Enabling reclaim later needs a new review against all of V-22.
 
 ## 4. Closing after a torn tail (included)
 
@@ -352,7 +353,7 @@ proof.
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Matching rule                                          | Included (section 2).                                                                                                                       |
 | Capability qualification run command and record format | Included (section 3).                                                                                                                       |
-| First row                                              | `linux-7-btrfs` for the pilot (section 2.1). It lands only with its capability qualification record, review and countersignature.           |
+| First row                                              | `linux-7-btrfs` for the pilot (section 2.1). It lands only with its capability qualification record and committed review record.            |
 | macOS row                                              | Left out for now.                                                                                                                           |
 | Closing after a torn tail                              | Included (section 4).                                                                                                                       |
 | Closing after `delegate-admitted`                      | Included, only after the container machine restarts (section 5).                                                                            |
