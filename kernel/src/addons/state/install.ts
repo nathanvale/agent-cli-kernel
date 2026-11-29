@@ -1331,7 +1331,7 @@ export function install(options: StateOptions, seams: Seams) {
     if (slot.kind === "transaction") {
       const fsCheck = seams.qualification.localFilesystem(root, route.route, {
         allowOverlay: true,
-        existingFoldersOnly: true,
+        checkDevices: false,
       });
       if (!fsCheck.allowed)
         return refuse({

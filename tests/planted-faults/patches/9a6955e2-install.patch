@@ -9,7 +9,7 @@ index adcee74b..cb087f2a 100644
 -    if (slot.kind === "transaction") {
 -      const fsCheck = seams.qualification.localFilesystem(root, route.route, {
 -        allowOverlay: true,
--        existingFoldersOnly: true,
+-        checkDevices: false,
 -      });
 -      if (!fsCheck.allowed)
 -        return refuse({

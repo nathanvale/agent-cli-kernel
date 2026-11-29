@@ -1,15 +1,15 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 30bb3d7..aeddd2a 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -868,8 +868,8 @@ export function install(options: StateOptions, seams: Seams) {
-         )
-           tally.moved += 1;
+@@ -1626,8 +1626,8 @@ export function install(options: StateOptions, seams: Seams) {
+           movedIds.push(candidate.intent.operationId);
+         }
        }
 -    } catch {
--      return;
+-      return finishMoveSettled(access.store, tally, movedIds);
 +    } catch (error) {
 +      throw error;
-     } finally {
-       flushMoved(tally.moved);
-       reportMoves(tally);
+     }
+     return finishMoveSettled(access.store, tally, movedIds);
+   }

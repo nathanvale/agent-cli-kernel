@@ -741,6 +741,7 @@ test("Q03.a refuses a record whose sourceHash is stale", () => {
     problemsFor(row(), record({ runs: [run("fixture.ts"), old] })),
   ).toEqual([
     `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}`,
+    `${rowId}: the review record names sourceHash ${current}, not the index.ts run's ${stale}`,
   ]);
 });
 

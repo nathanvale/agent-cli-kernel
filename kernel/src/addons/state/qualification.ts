@@ -69,7 +69,7 @@ export const unsupportedFilesystemRepairAction =
 
 export type LocalFilesystemOptions = {
   readonly allowOverlay?: boolean;
-  readonly existingFoldersOnly?: boolean;
+  readonly checkDevices?: boolean;
 };
 
 export type LocalFilesystemCheck =
@@ -289,21 +289,11 @@ function differences(
     .map(([name]) => name);
 }
 
-function deviceProblem(
-  facts: EnvironmentFacts,
-  existingFoldersOnly = false,
-): string | undefined {
+function deviceProblem(facts: EnvironmentFacts): string | undefined {
   const { root, ...folders } = facts.devices;
-  if (!root.read) {
-    if (existingFoldersOnly && root.why === "ENOENT") return undefined;
-    return "the state root's device is unreadable";
-  }
+  if (!root.read) return "the state root's device is unreadable";
   const off = Object.entries(folders)
-    .filter(([, device]) => {
-      if (existingFoldersOnly && !device.read && device.why === "ENOENT")
-        return false;
-      return !equals(device, root.value);
-    })
+    .filter(([, device]) => !equals(device, root.value))
     .map(([folder]) => `${folder}/`);
   return off.length === 0
     ? undefined
@@ -403,20 +393,22 @@ function checkLocalFilesystem(
   options: LocalFilesystemOptions = {},
 ): LocalFilesystemCheck {
   const allowOverlay = options.allowOverlay === true;
-  const existingFoldersOnly = options.existingFoldersOnly === true;
+  const checkDevices = options.checkDevices !== false;
   if (!facts.primitive.read)
     return {
       allowed: false,
       detail: `os ${facts.os}, coordination route ${facts.primitive.why}`,
       repairAction: unsupportedFilesystemRepairAction,
     };
-  const devices = deviceProblem(facts, existingFoldersOnly);
-  if (devices !== undefined)
-    return {
-      allowed: false,
-      detail: `os ${facts.os}, ${devices}`,
-      repairAction: unsupportedFilesystemRepairAction,
-    };
+  if (checkDevices) {
+    const devices = deviceProblem(facts);
+    if (devices !== undefined)
+      return {
+        allowed: false,
+        detail: `os ${facts.os}, ${devices}`,
+        repairAction: unsupportedFilesystemRepairAction,
+      };
+  }
   if (!facts.filesystem.read)
     return {
       allowed: false,
@@ -449,7 +441,7 @@ function qualificationOver(
       options?: LocalFilesystemOptions,
     ) =>
       checkLocalFilesystem(
-        readFacts(root, primitive, overrides, options?.existingFoldersOnly),
+        readFacts(root, primitive, overrides, options?.checkDevices === false),
         options,
       ),
   });
