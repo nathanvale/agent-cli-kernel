@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -653,7 +653,7 @@ function createStoreInstance(
+     path: StorePath,
+     options?: { readonly recursive?: boolean },
+   ): StoreRemoveResult {
+-    const target = resolveWithAncestors(realRoot, policy, path, false);
++    const target = validateStorePath(realRoot, path, false);
+     if (target.kind !== "ok") return target;
+     const entry = lstatOptional(target.realTarget);
+     if (entry === undefined) return { kind: "missing" };

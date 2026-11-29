@@ -1,11 +1,12 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..60204c88 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1228,7 +1228,6 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1307,7 +1307,6 @@ export function install(options: StateOptions, seams: Seams) {
      try {
        await phase("upgrade-staged");
      } catch {
--      discardStagedFile(staged.staged);
+-      discardStagedFile(access.store, staged.staged);
        return "store-upgrade";
      }
-     const problem = publishStoreUpgrade(gate, paths, staged.staged);
+     const problem = publishStoreUpgrade(gate, access.store, staged.staged);

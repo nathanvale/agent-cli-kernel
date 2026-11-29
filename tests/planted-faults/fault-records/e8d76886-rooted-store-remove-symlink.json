@@ -1,0 +1,7 @@
+{
+  "id": "e8d76886-rooted-store-remove-symlink",
+  "patch": "tests/planted-faults/patches/e8d76886-rooted-store-remove-symlink.patch",
+  "testFile": "tests/kernel/state/rooted-store.test.ts",
+  "title": "RootedStore refuses trailing-slash and dot linked roots, non-private folders, direct symlink removal, post-open leaf vanish, and root identity change, and allows hard-linked reads",
+  "source": "e8d76886 feat(state): add shared rooted-ancestors check and Rooted store"
+}

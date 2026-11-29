@@ -1,11 +1,5 @@
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { errorCode } from "../../shared/error-code.ts";
-import {
-  readLinkStats as lstatSync,
-  readLinkTarget as readlinkSync,
-  readPathStats as statSync,
-  resolveRealPath as realpathSync,
-} from "./store.ts";
+import { inspectHostPath } from "./rooted-store.ts";
 
 export type ResourceDeclaration =
   | { readonly resource: string; readonly path: string }
@@ -40,58 +34,17 @@ function fold(name: string): string {
   return name.normalize("NFC").toLowerCase();
 }
 
-function identity(path: string): { dev: bigint; ino: bigint } {
-  const stats = statSync(path, { bigint: true });
-  return { dev: stats.dev, ino: stats.ino };
-}
-
-function missing(error: unknown): boolean {
-  const code = errorCode(error);
-  return code === "ENOENT" || code === "ENOTDIR";
-}
-
-type Attempt<T> =
-  | { readonly kind: "ok"; readonly value: T }
-  | { readonly kind: "missing" }
-  | { readonly kind: "failed" };
-function attempt<T>(read: () => T): Attempt<T> {
-  try {
-    return { kind: "ok", value: read() };
-  } catch (error) {
-    return missing(error) ? { kind: "missing" } : { kind: "failed" };
-  }
-}
-
-function existingKeys(real: string): readonly string[] {
-  const self = identity(real);
-  const parent = identity(dirname(real));
-  return [
-    `inode:${self.dev}:${self.ino}`,
-    `name:${parent.dev}:${parent.ino}/${fold(basename(real))}`,
-  ];
-}
-
-function linkTarget(path: string): Attempt<string | undefined> {
-  return attempt(() =>
-    lstatSync(path).isSymbolicLink()
-      ? resolve(dirname(path), readlinkSync(path))
-      : undefined,
-  );
-}
-
-export function pathKeys(
-  path: string,
-  depth = 0,
-): readonly string[] | undefined {
+function pathKeys(path: string, depth = 0): readonly string[] | undefined {
   if (!isAbsolute(path) || depth > 32 || path.includes("\0")) return undefined;
   const target = resolve(path);
-  const real = attempt(() => existingKeys(realpathSync.native(target)));
-  if (real.kind === "ok") return real.value;
-  if (real.kind === "failed") return undefined;
-  const link = linkTarget(target);
-  if (link.kind === "failed") return undefined;
-  if (link.kind === "ok" && link.value !== undefined)
-    return pathKeys(link.value, depth + 1);
+  const inspected = inspectHostPath(target);
+  if (inspected.kind === "existing")
+    return [
+      `inode:${inspected.self.dev}:${inspected.self.ino}`,
+      `name:${inspected.parent.dev}:${inspected.parent.ino}/${fold(basename(inspected.realPath))}`,
+    ];
+  if (inspected.kind === "failed") return undefined;
+  if (inspected.kind === "link") return pathKeys(inspected.target, depth + 1);
   return missingKeys(target, depth);
 }
 
@@ -105,16 +58,14 @@ function missingKeys(
     const parent = dirname(current);
     rest.unshift(basename(current));
     if (parent === current) return undefined;
-    const real = attempt(() => identity(realpathSync.native(parent)));
-    if (real.kind === "ok")
+    const inspected = inspectHostPath(parent);
+    if (inspected.kind === "existing")
       return [
-        `name:${real.value.dev}:${real.value.ino}/${rest.map(fold).join(sep)}`,
+        `name:${inspected.self.dev}:${inspected.self.ino}/${rest.map(fold).join(sep)}`,
       ];
-    if (real.kind === "failed") return undefined;
-    const link = linkTarget(parent);
-    if (link.kind === "failed") return undefined;
-    if (link.kind === "ok" && link.value !== undefined)
-      return pathKeys(join(link.value, ...rest), depth + 1);
+    if (inspected.kind === "failed") return undefined;
+    if (inspected.kind === "link")
+      return pathKeys(join(inspected.target, ...rest), depth + 1);
     current = parent;
   }
 }

@@ -1,0 +1,7 @@
+{
+  "id": "7e42ebb1-rooted-store-enoent-ancestors",
+  "patch": "tests/planted-faults/patches/7e42ebb1-rooted-store-enoent-ancestors.patch",
+  "testFile": "tests/kernel/state/rooted-store.test.ts",
+  "title": "RootedStore rechecks ancestors on openSync ENOENT and refuses linked-folder for openRead and openWrite",
+  "source": "7e42ebb1 fix(state): always lstat root in walk, recheck ancestors on ENOENT, and tighten test standards"
+}

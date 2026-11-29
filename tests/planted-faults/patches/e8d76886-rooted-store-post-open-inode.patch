@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..a478f2fe 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -296,8 +296,7 @@ function recheckTargetIdentity(
+   const entry = lstatOptional(target.realTarget);
+   if (entry === undefined) return changedAfterOpenRefusal(path);
+   if (entry.isSymbolicLink()) return symbolicLinkRefusal(path, realRoot);
+-  if (entry.dev !== expected.dev || entry.ino !== expected.ino)
+-    return changedAfterOpenRefusal(path);
++  void expected;
+   return undefined;
+ }
+ 

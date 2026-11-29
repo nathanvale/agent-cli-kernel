@@ -1,12 +1,14 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..c9563e38 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2321,12 +2321,17 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2563,13 +2563,18 @@ export function install(options: StateOptions, seams: Seams) {
      slot: Extract<Slot, { kind: "close" }>,
    ): Promise<TransactionProof<Effect>> {
      owner.holdRunLease(opened.releaseLease);
 +    const transferred = owner.transferToRun();
      const { observation } = await runRecorded(
+       store,
        gate,
        issuer,
        runId,
@@ -20,12 +22,12 @@ diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/instal
        (transaction) =>
          transaction
            .record(
-@@ -2334,7 +2339,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2577,7 +2582,7 @@ export function install(options: StateOptions, seams: Seams) {
              async () => {
-               const staged = stageClosure(gate, paths, decision);
+               const staged = stageClosure(gate, store, decision);
                try {
 -                await phase("closure-staged");
 +                await phase("closure-staged").then(transferred.releaseKeyLocks);
                } catch (error) {
-                 discardStagedFile(staged);
+                 discardStagedFile(store, staged);
                  throw error;

@@ -1,10 +1,10 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -542,8 +542,6 @@ function recheckWriteState(
-     originalPath,
-   );
-   if (parentCheck.kind !== "ok") return parentCheck;
+@@ -532,8 +532,6 @@ function recheckWriteState(
+   if (rechecked.kind === "missing")
+     return changedAfterOpenRefusal(originalPath);
+   if (rechecked.kind !== "ok") return rechecked;
 -  const tempCheck = checkExistingTarget(tempPath, realRoot, originalPath);
 -  if (tempCheck !== undefined) return tempCheck;
    const targetCheck = checkExistingTarget(targetPath, realRoot, originalPath);

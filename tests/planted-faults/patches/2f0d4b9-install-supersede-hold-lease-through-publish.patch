@@ -1,11 +1,12 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..7a84e848 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1686,6 +1686,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1785,6 +1785,7 @@ export function install(options: StateOptions, seams: Seams) {
    ): Promise<Refusal | undefined> {
      const id = entry.target.intent.operationId;
      try {
 +      entry.release();
        const staged = stageClosure(
          gate,
-         paths,
+         store,

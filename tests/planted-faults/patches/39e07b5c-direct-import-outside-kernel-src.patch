@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1201,9 +1201,6 @@ function directKernelImports(
+     const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);
+     const inside = relative(realKernelSrc, realTarget).split(sep).join("/");
+     if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+-      const outside = relative(realRoot, realTarget).split(sep).join("/");
+-      const form = `outside kernel/src: ${outside}`;
+-      refused.set(`${String(line)}:${form}`, { line, form });
+       continue;
+     }
+     if (resolution.resolvedModule.extension !== ".ts") {

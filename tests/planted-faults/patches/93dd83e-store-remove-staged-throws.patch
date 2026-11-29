@@ -1,17 +1,17 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
-index a056567..807ed77 100644
+index 11555e84..74a654c3 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -156,11 +156,7 @@ export async function upgradeStore(
+@@ -203,11 +203,7 @@ export function publishStoreUpgrade(
  }
  
- function removeStaged(staged: string): void {
+ export function discardStagedFile(store: RootedStore, staged: StorePath): void {
 -  try {
--    rmSync(staged, { force: true });
+-    store.remove(staged);
 -  } catch {
 -    return;
 -  }
-+  rmSync(staged, { force: true });
++  store.remove(staged);
  }
  
- export function settledIsPrivate(paths: Layout): boolean {
+ export function discardStagedOperation(

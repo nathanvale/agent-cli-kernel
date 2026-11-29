@@ -11,9 +11,19 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import type { Stats } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errorCode } from "./error-code.ts";
+import {
+  changedAfterOpenRefusal,
+  checkParentStep,
+  lstatOptional,
+  makeRefusal,
+  notFolderRootRefusal,
+  notRegularFileRefusal,
+  outsideRootRefusal,
+  symbolicLinkRefusal,
+  walkRootedAncestors,
+} from "./rooted-ancestors.ts";
 
 export type RootedRefusal = {
   readonly kind: "refused";
@@ -94,16 +104,7 @@ function refusal<R extends RootedRefusal["reason"]>(
   readonly reason: R;
   readonly message: string;
 } {
-  return { kind: "refused", path, reason, message };
-}
-
-function lstatOptional(path: string): Stats | undefined {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return undefined;
-    throw error;
-  }
+  return makeRefusal(path, reason, message);
 }
 
 function realpathOptional(path: string): string | undefined {
@@ -134,12 +135,7 @@ function resolveRealRoot(root: string):
   if (realRoot === undefined) return { kind: "missing" };
   const status = lstatOptional(realRoot);
   if (status === undefined) return { kind: "missing" };
-  if (!status.isDirectory())
-    return refusal(
-      root,
-      "not-regular",
-      `${root} is not a folder. Repair: pass an existing folder as the root.`,
-    );
+  if (!status.isDirectory()) return notFolderRootRefusal(root);
   const lexicalRoot = resolve(root);
   const resolvedRoot =
     realpathOptional(lexicalRoot) === realRoot ? lexicalRoot : realRoot;
@@ -155,12 +151,7 @@ function relativeInside(
     ? (withinRoot(resolvedRoot, resolve(path)) ??
       withinRoot(realRoot, resolve(path)))
     : withinRoot(realRoot, resolve(realRoot, path));
-  if (rel === undefined)
-    return refusal(
-      path,
-      "outside-root",
-      `${path} is outside root ${realRoot}. Repair: pass a path inside ${realRoot}.`,
-    );
+  if (rel === undefined) return outsideRootRefusal(path, realRoot);
   if (rel === "")
     return refusal(
       path,
@@ -168,42 +159,6 @@ function relativeInside(
       `${path} is the root folder, not a regular file. Repair: pass a file path inside ${realRoot}.`,
     );
   return rel;
-}
-
-function checkParentStep(path: string): RootedWriteRefusal | undefined {
-  if (path.split("/").includes(".."))
-    return refusal(
-      path,
-      "parent-step",
-      `${path} contains a ".." segment. Repair: pass the path as written, without "..".`,
-    );
-  return undefined;
-}
-
-function walkAncestors(
-  realRoot: string,
-  parentSegments: readonly string[],
-  originalPath: string,
-): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
-  let current = realRoot;
-  for (const segment of parentSegments) {
-    current = join(current, segment);
-    const entry = lstatOptional(current);
-    if (entry === undefined) return { kind: "missing" };
-    if (entry.isSymbolicLink())
-      return refusal(
-        originalPath,
-        "linked-folder",
-        `${originalPath} crosses linked folder ${current}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-      );
-    if (!entry.isDirectory())
-      return refusal(
-        originalPath,
-        "not-regular",
-        `${originalPath} has non-folder ancestor ${current}. Repair: pass a file path whose parent levels are folders.`,
-      );
-  }
-  return { kind: "ok" };
 }
 
 function openNoFollow(
@@ -224,17 +179,8 @@ function openNoFollow(
     const code = errorCode(error);
     if (code === "ENOENT") return { kind: "missing" };
     if (code === "ELOOP" || code === "EMLINK")
-      return refusal(
-        originalPath,
-        "symbolic-link",
-        `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
-      );
-    if (code === "EISDIR")
-      return refusal(
-        originalPath,
-        "not-regular",
-        `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
-      );
+      return symbolicLinkRefusal(originalPath, realRoot);
+    if (code === "EISDIR") return notRegularFileRefusal(originalPath, realRoot);
     throw error;
   }
 }
@@ -246,12 +192,7 @@ function checkDescriptor(
   limitBytes: number,
 ): { readonly kind: "ok"; readonly status: OpenedStats } | RootedRefusal {
   const status = fstatSync(fd);
-  if (!status.isFile())
-    return refusal(
-      originalPath,
-      "not-regular",
-      `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
-    );
+  if (!status.isFile()) return notRegularFileRefusal(originalPath, realRoot);
   if (status.nlink !== 1)
     return refusal(
       originalPath,
@@ -273,27 +214,25 @@ type FileIdentity = {
 };
 
 function recheckParent(
+  parentSegments: readonly string[],
   parentPath: string,
   realRoot: string,
   originalPath: string,
   parentIdentity?: FileIdentity,
 ): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
-  const currentParent = realpathOptional(parentPath);
-  if (currentParent === undefined) {
-    if (lstatOptional(parentPath)?.isSymbolicLink())
+  const walked = walkRootedAncestors(realRoot, parentSegments, originalPath, {
+    requirePrivate: false,
+  });
+  if (walked.kind === "missing") return walked;
+  if (walked.kind === "refused") {
+    if (walked.reason === "linked-folder")
       return refusal(
         originalPath,
         "linked-folder",
         `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
       );
-    return { kind: "missing" };
+    return walked;
   }
-  if (currentParent !== parentPath)
-    return refusal(
-      originalPath,
-      "linked-folder",
-      `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
-    );
   if (parentIdentity !== undefined) {
     const parentEntry = lstatOptional(parentPath);
     if (parentEntry === undefined) return { kind: "missing" };
@@ -302,11 +241,7 @@ function recheckParent(
       parentEntry.dev !== parentIdentity.dev ||
       parentEntry.ino !== parentIdentity.ino
     )
-      return refusal(
-        originalPath,
-        "outside-root",
-        `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-      );
+      return changedAfterOpenRefusal(originalPath);
   }
   return { kind: "ok" };
 }
@@ -314,12 +249,14 @@ function recheckParent(
 function recheckOpened(
   status: OpenedStats,
   targetPath: string,
+  parentSegments: readonly string[],
   parentPath: string,
   realRoot: string,
   originalPath: string,
   parentIdentity?: FileIdentity,
 ): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
   const parentCheck = recheckParent(
+    parentSegments,
     parentPath,
     realRoot,
     originalPath,
@@ -329,17 +266,9 @@ function recheckOpened(
   const entry = lstatOptional(targetPath);
   if (entry === undefined) return { kind: "missing" };
   if (entry.isSymbolicLink())
-    return refusal(
-      originalPath,
-      "symbolic-link",
-      `${originalPath} is a symbolic link. Repair: replace the link with a regular file inside ${realRoot}.`,
-    );
+    return symbolicLinkRefusal(originalPath, realRoot);
   if (entry.dev !== status.dev || entry.ino !== status.ino)
-    return refusal(
-      originalPath,
-      "outside-root",
-      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
+    return changedAfterOpenRefusal(originalPath);
   return { kind: "ok" };
 }
 
@@ -377,6 +306,7 @@ function resolveRootedTarget(
   | {
       readonly kind: "ok";
       readonly realRoot: string;
+      readonly parentSegments: readonly string[];
       readonly parentPath: string;
       readonly targetPath: string;
     }
@@ -391,11 +321,14 @@ function resolveRootedTarget(
   if (typeof rel !== "string") return rel;
   const segments = rel.split(sep);
   const parentSegments = segments.slice(0, -1);
-  const walked = walkAncestors(realRoot, parentSegments, path);
+  const walked = walkRootedAncestors(realRoot, parentSegments, path, {
+    requirePrivate: false,
+  });
   if (walked.kind !== "ok") return walked;
   return {
     kind: "ok",
     realRoot,
+    parentSegments,
     parentPath: join(realRoot, ...parentSegments),
     targetPath: join(realRoot, ...segments),
   };
@@ -413,7 +346,7 @@ export function readRootedFile(
     );
   const resolved = resolveRootedTarget(root, path);
   if (resolved.kind !== "ok") return resolved;
-  const { realRoot, parentPath, targetPath } = resolved;
+  const { realRoot, parentSegments, parentPath, targetPath } = resolved;
   const opened = openNoFollow(targetPath, realRoot, path);
   if (opened.kind !== "fd") return opened;
   try {
@@ -423,6 +356,7 @@ export function readRootedFile(
     const rechecked = recheckOpened(
       checked.status,
       targetPath,
+      parentSegments,
       parentPath,
       realRoot,
       path,
@@ -492,6 +426,7 @@ function checkExistingTarget(
 function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
   try {
     const parent = recheckParent(
+      target.parentSegments,
       target.parentPath,
       target.realRoot,
       target.originalPath,
@@ -525,6 +460,7 @@ function bytesEqual(
 
 type WriteTarget = {
   readonly realRoot: string;
+  readonly parentSegments: readonly string[];
   readonly parentPath: string;
   readonly parentIdentity: FileIdentity;
   readonly targetPath: string;
@@ -581,6 +517,7 @@ function recheckWriteState(
 ): { readonly kind: "ok" } | RootedWriteRefusal {
   const {
     realRoot,
+    parentSegments,
     parentPath,
     parentIdentity,
     targetPath,
@@ -590,17 +527,14 @@ function recheckWriteState(
   const rechecked = recheckOpened(
     tempStatus,
     tempPath,
+    parentSegments,
     parentPath,
     realRoot,
     originalPath,
     parentIdentity,
   );
   if (rechecked.kind === "missing")
-    return refusal(
-      originalPath,
-      "outside-root",
-      `${originalPath} changed between open and verification. Repair: retry once nothing is replacing the path.`,
-    );
+    return changedAfterOpenRefusal(originalPath);
   if (rechecked.kind !== "ok") return rechecked;
   const tempCheck = checkExistingTarget(tempPath, realRoot, originalPath);
   if (tempCheck !== undefined) return tempCheck;
@@ -717,7 +651,7 @@ export function writeRootedFile(
   const length = verifiedByteLength(bytes);
   const resolved = resolveRootedTarget(root, path);
   if (resolved.kind !== "ok") return resolved;
-  const { realRoot, parentPath, targetPath } = resolved;
+  const { realRoot, parentSegments, parentPath, targetPath } = resolved;
   const parentEntry = lstatSync(parentPath);
   const existing = checkExistingTarget(targetPath, realRoot, path);
   if (existing !== undefined) return existing;
@@ -728,6 +662,7 @@ export function writeRootedFile(
   const renamed = writeAndRename(
     {
       realRoot,
+      parentSegments,
       parentPath,
       parentIdentity: { dev: parentEntry.dev, ino: parentEntry.ino },
       targetPath,

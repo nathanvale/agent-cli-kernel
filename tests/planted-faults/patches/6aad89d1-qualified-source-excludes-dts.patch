@@ -1,0 +1,15 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -146,10 +146,7 @@ export function qualifiedSourceFiles(
+     ...qualifiedFolders.flatMap((folder) =>
+       readdirSync(join(sourceRoot, folder), { withFileTypes: true })
+         .filter(
+-          (entry) =>
+-            entry.isFile() &&
+-            entry.name.endsWith(".ts") &&
+-            !entry.name.endsWith(".d.ts"),
++          (entry) => entry.isFile() && entry.name.endsWith(".ts"),
+         )
+         .map((entry) => `${folder}/${entry.name}`),
+     ),

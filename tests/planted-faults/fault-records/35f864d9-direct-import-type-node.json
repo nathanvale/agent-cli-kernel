@@ -1,0 +1,7 @@
+{
+  "id": "35f864d9-direct-import-type-node",
+  "patch": "tests/planted-faults/patches/35f864d9-direct-import-type-node.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses type-position import\\(\\) of an unlisted file$",
+  "source": "35f864d9 fix(state): fail closed with allowlist and ts resolution in direct-import guard (#212)"
+}

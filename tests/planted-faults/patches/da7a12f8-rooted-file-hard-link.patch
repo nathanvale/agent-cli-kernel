@@ -1,11 +1,10 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
-index 0bc07752..d93477b6 100644
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -202,12 +202,6 @@ function checkDescriptor(
-       "not-regular",
-       `${originalPath} is not a regular file. Repair: replace it with a regular file inside ${realRoot}.`,
-     );
+@@ -193,12 +193,6 @@ function checkDescriptor(
+ ): { readonly kind: "ok"; readonly status: OpenedStats } | RootedRefusal {
+   const status = fstatSync(fd);
+   if (!status.isFile()) return notRegularFileRefusal(originalPath, realRoot);
 -  if (status.nlink !== 1)
 -    return refusal(
 -      originalPath,

@@ -1,16 +1,12 @@
-diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
---- a/kernel/src/shared/rooted-file.ts
-+++ b/kernel/src/shared/rooted-file.ts
-@@ -190,12 +190,6 @@ function walkAncestors(
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -254,8 +254,6 @@ export function walkRootedAncestors(
      current = join(current, segment);
      const entry = lstatOptional(current);
      if (entry === undefined) return { kind: "missing" };
 -    if (entry.isSymbolicLink())
--      return refusal(
--        originalPath,
--        "linked-folder",
--        `${originalPath} crosses linked folder ${current}. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
--      );
+-      return linkedFolderRefusal(originalPath, current, realRoot);
      if (!entry.isDirectory())
-       return refusal(
-         originalPath,
+       return nonFolderAncestorRefusal(originalPath, current);
+     if (policy.requirePrivate && !isPrivateDirectory(entry))

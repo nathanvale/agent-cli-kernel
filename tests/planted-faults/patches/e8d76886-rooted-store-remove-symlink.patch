@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -657,7 +657,6 @@ function createStoreInstance(
+     if (target.kind !== "ok") return target;
+     const entry = lstatOptional(target.realTarget);
+     if (entry === undefined) return { kind: "missing" };
+-    if (entry.isSymbolicLink()) return symbolicLinkRefusal(path, realRoot);
+     if (options?.recursive === true) {
+       const folderProblem = checkPrivateFolderStats(
+         entry,

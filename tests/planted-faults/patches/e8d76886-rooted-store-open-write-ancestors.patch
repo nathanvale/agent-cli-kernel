@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..598c2e42 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -578,7 +578,7 @@ function createStoreInstance(
+     path: StorePath,
+     options: OpenWriteOptions,
+   ): StoreWriteOpenResult {
+-    const target = resolveWithAncestors(realRoot, policy, path, false);
++    const target = validateStorePath(realRoot, path, false);
+     if (target.kind !== "ok") return target;
+     let fd: number;
+     try {

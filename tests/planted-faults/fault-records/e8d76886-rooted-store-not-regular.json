@@ -1,0 +1,7 @@
+{
+  "id": "e8d76886-rooted-store-not-regular",
+  "patch": "tests/planted-faults/patches/e8d76886-rooted-store-not-regular.patch",
+  "testFile": "tests/kernel/state/rooted-store.test.ts",
+  "title": "RootedStore and readRootedFile agree",
+  "source": "e8d76886 feat(state): add shared rooted-ancestors check and Rooted store"
+}

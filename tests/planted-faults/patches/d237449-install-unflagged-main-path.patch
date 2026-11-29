@@ -1,13 +1,14 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..15cbac90 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1778,6 +1778,9 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2221,6 +2221,9 @@ export function install(options: StateOptions, seams: Seams) {
          slot,
          refuse,
        );
 +    const snapshot = readFlaggedDeclaration(slot.declaration, commandIdentity);
 +    if (!snapshot)
 +      return refuse({ kind: "unavailable", reason: "declaration" });
-     return transactUnflagged(issuer, runId, declared, work, slot, refuse);
-   }
- 
+     return transactUnflagged(
+       access,
+       issuer,

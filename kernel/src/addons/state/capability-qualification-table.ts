@@ -51,7 +51,7 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         review: {
           session: "6f0832ac-00d4-455f-bc82-f8ad01adb325",
           countersignature: "Nathan Vale",
-          date: "2026-11-28",
+          date: "2026-11-29",
         },
       },
     },

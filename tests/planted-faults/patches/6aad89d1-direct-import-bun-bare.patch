@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1073,7 +1073,7 @@ function refusedBunReference(
+   }
+   if (ts.isElementAccessExpression(parent) && parent.expression === outer)
+     return `Bun[${parent.argumentExpression.getText(source)}]`;
+-  return "Bun";
++  return undefined;
+ }
+ 
+ function refusedProcessReference(

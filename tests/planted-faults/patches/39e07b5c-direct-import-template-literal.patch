@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1151,7 +1151,7 @@ function directKernelImports(
+       node.expression.kind === ts.SyntaxKind.ImportKeyword
+     ) {
+       const [first] = node.arguments;
+-      if (first !== undefined && ts.isStringLiteralLike(first))
++      if (first !== undefined && ts.isStringLiteral(first))
+         specifiers.push({
+           specifier: first.text,
+           line: lineOf(source, node),

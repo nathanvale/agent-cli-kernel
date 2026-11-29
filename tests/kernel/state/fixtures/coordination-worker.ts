@@ -1,6 +1,8 @@
 import { dlopen } from "bun:ffi";
 import { closeSync, constants, openSync, readFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { resolveCoordination } from "../../../../kernel/src/addons/state/coordination.ts";
+import { createRootedStore } from "../../../../kernel/src/addons/state/rooted-store.ts";
 import { attemptLock, attemptPosixLock, library } from "../holder.ts";
 import type { Attempt } from "../holder.ts";
 import { stayAlive, writeWorkerReport } from "./worker-report.ts";
@@ -21,7 +23,17 @@ function viaAddon(path: string): { outcome: Outcome; keep: () => void } {
       outcome: { result: "error", code: coordination.reason, fd: null },
       keep: () => {},
     };
-  const attempt = coordination.tryLock(path);
+  const opened = createRootedStore(dirname(path));
+  if (opened.kind !== "opened")
+    return {
+      outcome: {
+        result: "error",
+        code: opened.kind === "refused" ? opened.reason : "missing",
+        fd: null,
+      },
+      keep: () => {},
+    };
+  const attempt = coordination.tryLock(opened.store, basename(path));
   if (attempt.kind === "held")
     return {
       outcome: { result: "acquired", code: "none", fd: null },

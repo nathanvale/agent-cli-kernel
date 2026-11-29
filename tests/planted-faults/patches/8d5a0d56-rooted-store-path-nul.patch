@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -223,7 +223,7 @@ function validateStorePath(
+ ): ResolvedTarget | StoreRefusal {
+   const parentStep = checkParentStep(path);
+   if (parentStep !== undefined) return parentStep;
+-  if (path.includes("\0") || path.includes("\\"))
++  if (path.includes("\\"))
+     return outsideRootRefusal(path, realRoot);
+   if (path === "") {
+     if (!allowRoot) return outsideRootRefusal(path, realRoot);

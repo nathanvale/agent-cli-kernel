@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import ts from "typescript";
 import {
   capabilityQualificationTable,
   movedStateRoot,
@@ -11,6 +13,7 @@ import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
 import {
   capabilityQualificationCases,
+  qualifiedDirectImports,
   qualifiedSourceFiles,
   recordPath,
   recordSchema,
@@ -24,6 +27,7 @@ import type {
   CapabilityQualificationRun,
   CaseResult,
   RunEntry,
+  SourceFile,
 } from "./capability-qualification-record.ts";
 import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
@@ -754,9 +758,14 @@ const relativeSource = {
   "addons/state/capability-qualification-table.ts": "table\n",
   "addons/state/DESIGN.md": "design\n",
   "addons/programs/index.ts": "programs\n",
-  "kernel/state-seam.ts": "seam\n",
+  "kernel/capabilities.ts": "capabilities\n",
   "kernel/index.ts": "kernel\n",
+  "kernel/state-seam.ts": "seam\n",
+  "kernel/types.ts": "types\n",
+  "kernel/validation/primitives.ts": "primitives\n",
+  "kernel/validation/result.ts": "result\n",
   "shared/error-code.ts": "error-code\n",
+  "shared/rooted-ancestors.ts": "rooted-ancestors\n",
 } as const;
 
 function sourceTreeUnder(
@@ -780,8 +789,14 @@ test("sourceHash covers the state and programs add-on files and the state seam, 
   expect(files.map((file) => file.path)).toEqual([
     "addons/programs/index.ts",
     "addons/state/install.ts",
+    "kernel/capabilities.ts",
+    "kernel/index.ts",
     "kernel/state-seam.ts",
+    "kernel/types.ts",
+    "kernel/validation/primitives.ts",
+    "kernel/validation/result.ts",
     "shared/error-code.ts",
+    "shared/rooted-ancestors.ts",
   ]);
   const expected = createHash("sha256");
   for (const file of files) {
@@ -791,15 +806,22 @@ test("sourceHash covers the state and programs add-on files and the state seam, 
   expect(sourceHash(files)).toBe(expected.digest("hex"));
 });
 
-test("sourceHash covers shared/error-code.ts and changes when it changes", () => {
-  expect(qualifiedSourceFiles(repository).map((file) => file.path)).toContain(
-    "shared/error-code.ts",
-  );
+test("sourceHash covers shared/error-code.ts and shared/rooted-ancestors.ts and changes when either changes", () => {
+  const paths = qualifiedSourceFiles(repository).map((file) => file.path);
+  expect(paths).toContain("shared/error-code.ts");
+  expect(paths).toContain("shared/rooted-ancestors.ts");
   const root = folder("c3-source-");
   layout(root, scratchSource);
   const before = sourceHash(qualifiedSourceFiles(root));
   layout(root, { "kernel/src/shared/error-code.ts": "error-code-changed\n" });
   expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
+  const rootTwo = folder("c3-source-");
+  layout(rootTwo, scratchSource);
+  const beforeTwo = sourceHash(qualifiedSourceFiles(rootTwo));
+  layout(rootTwo, {
+    "kernel/src/shared/rooted-ancestors.ts": "rooted-ancestors-changed\n",
+  });
+  expect(sourceHash(qualifiedSourceFiles(rootTwo))).not.toBe(beforeTwo);
 });
 
 test("sourceHash takes each file path from the kernel source folder, not the repository root", () => {
@@ -813,8 +835,14 @@ test("sourceHash takes each file path from the kernel source folder, not the rep
   expect(fromKernelSrc.map((file) => file.path)).toEqual([
     "addons/programs/index.ts",
     "addons/state/install.ts",
+    "kernel/capabilities.ts",
+    "kernel/index.ts",
     "kernel/state-seam.ts",
+    "kernel/types.ts",
+    "kernel/validation/primitives.ts",
+    "kernel/validation/result.ts",
     "shared/error-code.ts",
+    "shared/rooted-ancestors.ts",
   ]);
   expect(fromSrc.map((file) => file.path)).toEqual(
     fromKernelSrc.map((file) => file.path),
@@ -827,6 +855,7 @@ test("sourceHash takes each file path from the kernel source folder, not the rep
     ["src/addons/programs/index.ts", "programz\n"],
     ["src/kernel/state-seam.ts", "seak\n"],
     ["src/shared/error-code.ts", "error-codf\n"],
+    ["src/shared/rooted-ancestors.ts", "rooted-ancestorz\n"],
   ] as const;
   for (const [path, text] of byteEdits) {
     const edited = folder("c3-source-");
@@ -851,6 +880,14 @@ test("sourceHash changes when a qualified file changes by one byte", () => {
   expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
 });
 
+test("sourceHash changes when kernel/src/kernel/index.ts changes by one byte in a fixture copy", () => {
+  const root = folder("c3-source-");
+  layout(root, scratchSource);
+  const before = sourceHash(qualifiedSourceFiles(root));
+  layout(root, { "kernel/src/kernel/index.ts": "kernem\n" });
+  expect(sourceHash(qualifiedSourceFiles(root))).not.toBe(before);
+});
+
 test("sourceHash does not change when the capability qualification table changes", () => {
   const root = folder("c3-source-");
   layout(root, scratchSource);
@@ -859,6 +896,21 @@ test("sourceHash does not change when the capability qualification table changes
     "kernel/src/addons/state/capability-qualification-table.ts": "rows\n",
   });
   expect(sourceHash(qualifiedSourceFiles(root))).toBe(before);
+});
+
+test("qualifiedSourceFiles leaves .d.ts files out of the hashed source list", () => {
+  const root = folder("c3-source-");
+  layout(root, scratchSource);
+  const before = qualifiedSourceFiles(root);
+  layout(root, {
+    "kernel/src/addons/state/helper.d.ts":
+      "export declare const secret: number;\n",
+  });
+  const after = qualifiedSourceFiles(root);
+  expect(after.map((file) => file.path)).toEqual(
+    before.map((file) => file.path),
+  );
+  expect(sourceHash(after)).toBe(sourceHash(before));
 });
 
 test("sourceHash is stable across file listing order", () => {
@@ -881,6 +933,1068 @@ test("sourceHash frames each file by its path and length", () => {
   expect(unframed(joined)).toBe(unframed(split));
   expect(sourceHash(joined)).not.toBe(sourceHash(split));
 });
+
+const excludedTableFile = "addons/state/capability-qualification-table.ts";
+const allowedBuiltins: ReadonlySet<string> = new Set([
+  "bun:ffi",
+  "node:async_hooks",
+  "node:crypto",
+  "node:fs",
+  "node:os",
+  "node:path",
+]);
+
+function repositoryCompilerOptions(): ts.CompilerOptions {
+  const configPath = join(repository, "tsconfig.json");
+  const read = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+  if (read.error !== undefined)
+    throw new Error(
+      ts.flattenDiagnosticMessageText(read.error.messageText, "\n"),
+    );
+  const parsed = ts.parseJsonConfigFileContent(
+    read.config,
+    ts.sys,
+    repository,
+    undefined,
+    configPath,
+  );
+  return parsed.options;
+}
+
+const compilerOptions = repositoryCompilerOptions();
+
+type DirectImport =
+  | { readonly kind: "resolved"; readonly path: string }
+  | { readonly kind: "refused"; readonly line: number; readonly form: string };
+
+function lineOf(source: ts.SourceFile, node: ts.Node): number {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
+
+const refusedIdentifiers: ReadonlySet<string> = new Set([
+  "require",
+  "eval",
+  "Function",
+  "Worker",
+  "SharedWorker",
+  "module",
+  "globalThis",
+  "global",
+  "self",
+]);
+const allowedBunMembers: ReadonlySet<string> = new Set(["spawn"]);
+
+function outerWrappedExpression(node: ts.Expression): ts.Expression {
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isParenthesizedExpression(parent) && parent.expression === current) {
+      current = parent;
+      continue;
+    }
+    if (ts.isNonNullExpression(parent) && parent.expression === current) {
+      current = parent;
+      continue;
+    }
+    if (ts.isAsExpression(parent) && parent.expression === current) {
+      current = parent;
+      continue;
+    }
+    if (ts.isSatisfiesExpression(parent) && parent.expression === current) {
+      current = parent;
+      continue;
+    }
+    return current;
+  }
+}
+
+function isImportMeta(node: ts.Node): boolean {
+  return (
+    ts.isMetaProperty(node) &&
+    node.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    node.name.text === "meta"
+  );
+}
+
+function isNonExpressionName(node: ts.Identifier, parent: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
+  if (ts.isPropertyAssignment(parent)) return parent.name === node;
+  if (ts.isPropertySignature(parent)) return parent.name === node;
+  if (ts.isPropertyDeclaration(parent)) return parent.name === node;
+  if (ts.isMethodDeclaration(parent)) return parent.name === node;
+  if (ts.isMethodSignature(parent)) return parent.name === node;
+  if (ts.isGetAccessorDeclaration(parent)) return parent.name === node;
+  if (ts.isSetAccessorDeclaration(parent)) return parent.name === node;
+  if (ts.isEnumMember(parent)) return parent.name === node;
+  if (ts.isVariableDeclaration(parent)) return parent.name === node;
+  if (ts.isParameter(parent)) return parent.name === node;
+  if (ts.isFunctionDeclaration(parent)) return parent.name === node;
+  if (ts.isFunctionExpression(parent)) return parent.name === node;
+  if (ts.isClassDeclaration(parent)) return parent.name === node;
+  if (ts.isClassExpression(parent)) return parent.name === node;
+  if (ts.isInterfaceDeclaration(parent)) return parent.name === node;
+  if (ts.isTypeAliasDeclaration(parent)) return parent.name === node;
+  if (ts.isEnumDeclaration(parent)) return parent.name === node;
+  if (ts.isModuleDeclaration(parent)) return parent.name === node;
+  if (ts.isTypeParameterDeclaration(parent)) return parent.name === node;
+  if (ts.isBindingElement(parent))
+    return parent.name === node || parent.propertyName === node;
+  if (ts.isImportClause(parent)) return parent.name === node;
+  if (ts.isNamespaceImport(parent)) return parent.name === node;
+  if (ts.isImportSpecifier(parent))
+    return parent.name === node || parent.propertyName === node;
+  if (ts.isExportSpecifier(parent))
+    return parent.name === node || parent.propertyName === node;
+  if (ts.isNamespaceExport(parent)) return parent.name === node;
+  if (ts.isImportEqualsDeclaration(parent)) return parent.name === node;
+  if (ts.isLabeledStatement(parent)) return parent.label === node;
+  if (ts.isBreakOrContinueStatement(parent)) return parent.label === node;
+  if (ts.isMetaProperty(parent)) return parent.name === node;
+  if (ts.isImportAttribute(parent)) return parent.name === node;
+  return false;
+}
+
+function isExpressionReference(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  if (isNonExpressionName(node, parent)) return false;
+  for (let current: ts.Node | undefined = parent; current !== undefined; ) {
+    if (ts.isTypeNode(current)) return false;
+    current = current.parent;
+  }
+  return true;
+}
+
+function refusedBunReference(
+  node: ts.Identifier,
+  source: ts.SourceFile,
+): string | undefined {
+  const outer = outerWrappedExpression(node);
+  const parent = outer.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === outer) {
+    if (allowedBunMembers.has(parent.name.text)) return undefined;
+    return `Bun.${parent.name.text}`;
+  }
+  if (ts.isElementAccessExpression(parent) && parent.expression === outer)
+    return `Bun[${parent.argumentExpression.getText(source)}]`;
+  return "Bun";
+}
+
+function refusedProcessReference(
+  node: ts.Identifier,
+  source: ts.SourceFile,
+): string | undefined {
+  const outer = outerWrappedExpression(node);
+  const parent = outer.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === outer) {
+    if (parent.name.text === "getBuiltinModule")
+      return "process.getBuiltinModule";
+    return undefined;
+  }
+  if (ts.isElementAccessExpression(parent) && parent.expression === outer)
+    return `process[${parent.argumentExpression.getText(source)}]`;
+  return "process";
+}
+
+function directKernelImports(
+  file: SourceFile,
+  root: string,
+): readonly DirectImport[] {
+  const source = ts.createSourceFile(
+    file.path,
+    Buffer.from(file.bytes).toString("utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const specifiers: { readonly specifier: string; readonly line: number }[] =
+    [];
+  const refused = new Map<
+    string,
+    { readonly line: number; readonly form: string }
+  >();
+  const recordRefusal = (node: ts.Node, form: string): void => {
+    const line = lineOf(source, node);
+    refused.set(`${String(line)}:${form}`, { line, form });
+  };
+  function visit(node: ts.Node): void {
+    if (ts.isImportDeclaration(node)) {
+      if (ts.isStringLiteral(node.moduleSpecifier))
+        specifiers.push({
+          specifier: node.moduleSpecifier.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier !== undefined
+    ) {
+      if (ts.isStringLiteral(node.moduleSpecifier))
+        specifiers.push({
+          specifier: node.moduleSpecifier.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (ts.isImportTypeNode(node)) {
+      if (
+        ts.isLiteralTypeNode(node.argument) &&
+        ts.isStringLiteral(node.argument.literal)
+      )
+        specifiers.push({
+          specifier: node.argument.literal.text,
+          line: lineOf(source, node),
+        });
+      else recordRefusal(node, node.getText(source));
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      recordRefusal(node, `import = ${node.moduleReference.getText(source)}`);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword
+    ) {
+      const [first] = node.arguments;
+      if (first !== undefined && ts.isStringLiteralLike(first))
+        specifiers.push({
+          specifier: first.text,
+          line: lineOf(source, node),
+        });
+      else
+        recordRefusal(
+          node,
+          `import(${first === undefined ? "" : first.getText(source)})`,
+        );
+    } else if (isImportMeta(node)) {
+      recordRefusal(node, "import.meta");
+    } else if (ts.isIdentifier(node) && isExpressionReference(node)) {
+      if (refusedIdentifiers.has(node.text)) recordRefusal(node, node.text);
+      else if (node.text === "Bun") {
+        const form = refusedBunReference(node, source);
+        if (form !== undefined) recordRefusal(node, form);
+      } else if (node.text === "process") {
+        const form = refusedProcessReference(node, source);
+        if (form !== undefined) recordRefusal(node, form);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  const realRoot = realpathSync(root);
+  const realKernelSrc = realpathSync(join(root, "kernel", "src"));
+  const containingFile = join(realKernelSrc, file.path);
+  const resolvedPaths = new Set<string>();
+  for (const { specifier, line } of specifiers) {
+    if (allowedBuiltins.has(specifier)) continue;
+    if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+      const form = `disallowed specifier "${specifier}"`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
+    const resolution = ts.resolveModuleName(
+      specifier,
+      containingFile,
+      compilerOptions,
+      ts.sys,
+    );
+    if (resolution.resolvedModule === undefined) {
+      const form = `unresolved specifier "${specifier}"`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
+    const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);
+    const inside = relative(realKernelSrc, realTarget).split(sep).join("/");
+    if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+      const outside = relative(realRoot, realTarget).split(sep).join("/");
+      const form = `outside kernel/src: ${outside}`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
+    if (resolution.resolvedModule.extension !== ".ts") {
+      const form = `non-.ts target: ${inside} (${resolution.resolvedModule.extension})`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
+    if (!specifier.endsWith(".ts")) {
+      const form = `non-.ts specifier "${specifier}"`;
+      refused.set(`${String(line)}:${form}`, { line, form });
+      continue;
+    }
+    if (inside === excludedTableFile) continue;
+    resolvedPaths.add(inside);
+  }
+  return [
+    ...[...resolvedPaths]
+      .sort()
+      .map((path): DirectImport => ({ kind: "resolved", path })),
+    ...[...refused.values()]
+      .sort((left, right) =>
+        left.line !== right.line
+          ? left.line - right.line
+          : left.form < right.form
+            ? -1
+            : left.form > right.form
+              ? 1
+              : 0,
+      )
+      .map(({ line, form }): DirectImport => ({ kind: "refused", line, form })),
+  ];
+}
+
+function unlistedDirectImports(
+  files: readonly SourceFile[],
+  root: string,
+  checked: readonly SourceFile[] = files,
+): readonly string[] {
+  const covered = new Set(files.map((file) => file.path));
+  const missing: string[] = [];
+  for (const file of checked)
+    for (const outcome of directKernelImports(file, root))
+      if (outcome.kind === "refused")
+        missing.push(`${file.path}:${String(outcome.line)}: ${outcome.form}`);
+      else if (!covered.has(outcome.path))
+        missing.push(`${file.path} -> ${outcome.path}`);
+  return missing;
+}
+
+const expectedCoreFiles = [
+  "addons/state/install.ts",
+  "addons/state/store.ts",
+  "kernel/state-seam.ts",
+] as const;
+
+test("qualifiedSourceFiles covers every kernel source file a qualified file imports directly", () => {
+  const directImportSet: ReadonlySet<string> = new Set(qualifiedDirectImports);
+  const files = qualifiedSourceFiles(repository);
+  const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+  const corePaths = coreFiles.map((file) => file.path);
+  for (const expectedPath of expectedCoreFiles)
+    expect(corePaths).toContain(expectedPath);
+  const scannedImports = coreFiles.flatMap((file) =>
+    directKernelImports(file, repository),
+  );
+  expect(scannedImports.length).toBeGreaterThan(0);
+  expect(unlistedDirectImports(files, repository, coreFiles)).toEqual([]);
+});
+
+test("direct-import check reports a qualified file that directly imports an unlisted kernel source file", () => {
+  const root = folder("c3-source-");
+  layout(root, {
+    ...directImportFixtureFiles,
+    "kernel/src/addons/state/install.ts":
+      'import { recordRuntime } from "../../kernel/runtime.ts";\nexport const x = recordRuntime;\n',
+  });
+  const directImportSet: ReadonlySet<string> = new Set(qualifiedDirectImports);
+  const files = qualifiedSourceFiles(root);
+  const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+  expect(unlistedDirectImports(files, root, coreFiles)).toEqual([
+    "addons/state/install.ts -> kernel/runtime.ts",
+  ]);
+});
+
+const directImportFixtureFiles: Readonly<Record<string, string>> = {
+  ...scratchSource,
+  "kernel/src/kernel/runtime.ts":
+    "export const recordRuntime = 1;\nexport const runtimeOf = 2;\nexport type Runtime = number;\n",
+  "kernel/src/shared/rooted-file-entry.ts":
+    "export const readRootedFile = 1;\n",
+  "kernel/config/kernel/kernel-declaration.json": "{}\n",
+  "kernel/src/addons/state/framing.ts": "export const v = 'FROM_TS';\n",
+  "kernel/src/addons/state/framing.js": "export const v = 'FROM_JS';\n",
+  "kernel/src/addons/state/plain.js": "export const plain = 1;\n",
+  "kernel/src/addons/state/helper.d.ts":
+    "export declare const secret: number;\n",
+  "kernel/src/addons/state/helper.js": "export const secret = 100;\n",
+  "kernel/src/addons/state/data.json": '{"ok":true}\n',
+  "kernel/src/addons/state/extra.mjs": "export const extra = 1;\n",
+  "outside.ts": "export const escaped = 1;\n",
+};
+
+type RefusedDirectImportCase = {
+  readonly label: string;
+  readonly filePath: string;
+  readonly setup?: (root: string) => void;
+  readonly content: (root: string) => string;
+  readonly expected: (root: string) => readonly string[];
+};
+
+const refusedDirectImportCases: readonly RefusedDirectImportCase[] = [
+  {
+    label:
+      "relative path leaving and re-entering kernel/src from kernel/state-seam.ts",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { recordRuntime } from "../../src/kernel/runtime.ts";\nexport const x = recordRuntime;\n',
+    expected: () => ["kernel/state-seam.ts -> kernel/runtime.ts"],
+  },
+  {
+    label:
+      "relative path leaving and re-entering kernel/src from addons/state/install.ts",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { readRootedFile } from "../../../src/shared/rooted-file-entry.ts";\nexport const x = readRootedFile;\n',
+    expected: () => ["addons/state/install.ts -> shared/rooted-file-entry.ts"],
+  },
+  {
+    label: "relative path leaving kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import declaration from "../../../config/kernel/kernel-declaration.json";\nexport const x = declaration;\n',
+    expected: () => [
+      "addons/state/install.ts:1: outside kernel/src: kernel/config/kernel/kernel-declaration.json",
+    ],
+  },
+  {
+    label: "symlink inside kernel/src escaping outside kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    setup: (root) => {
+      symlinkSync(
+        join(root, "outside.ts"),
+        join(root, "kernel/src/addons/state/escape.ts"),
+      );
+    },
+    content: () =>
+      'import { escaped } from "./escape.ts";\nexport const x = escaped;\n',
+    expected: () => [
+      "addons/state/install.ts:1: outside kernel/src: outside.ts",
+    ],
+  },
+  {
+    label: "relative path that fails to resolve",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { missing } from "./does-not-exist.ts";\nexport const x = missing;\n',
+    expected: () => [
+      'kernel/state-seam.ts:1: unresolved specifier "./does-not-exist.ts"',
+    ],
+  },
+  {
+    label: ".d.ts and .js pair via .js specifier",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { secret } from "./helper.js";\nexport const x = secret;\n',
+    expected: () => [
+      "addons/state/install.ts:1: non-.ts target: addons/state/helper.d.ts (.d.ts)",
+    ],
+  },
+  {
+    label: ".d.ts and .js pair via extensionless specifier",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { secret } from "./helper";\nexport const x = secret;\n',
+    expected: () => [
+      "addons/state/install.ts:1: non-.ts target: addons/state/helper.d.ts (.d.ts)",
+    ],
+  },
+  {
+    label: ".js file inside kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { plain } from "./plain.js";\nexport const x = plain;\n',
+    expected: () => [
+      "addons/state/install.ts:1: non-.ts target: addons/state/plain.js (.js)",
+    ],
+  },
+  {
+    label: ".js specifier resolving to a sibling .ts file",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () => 'import { v } from "./framing.js";\nexport const x = v;\n',
+    expected: () => [
+      'addons/state/install.ts:1: non-.ts specifier "./framing.js"',
+    ],
+  },
+  {
+    label: ".json file inside kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () => 'import data from "./data.json";\nexport const x = data;\n',
+    expected: () => [
+      "addons/state/install.ts:1: non-.ts target: addons/state/data.json (.json)",
+    ],
+  },
+  {
+    label: ".mjs file inside kernel/src",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { extra } from "./extra.mjs";\nexport const x = extra;\n',
+    expected: () => [
+      "addons/state/install.ts:1: non-.ts target: addons/state/extra.mjs (.mjs)",
+    ],
+  },
+  {
+    label: "dynamic import with a no-substitution template literal",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load() { return import(`./runtime.ts`); }\n",
+    expected: () => ["kernel/state-seam.ts -> kernel/runtime.ts"],
+  },
+  {
+    label: "dynamic import with a non-literal argument",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load(path: string) { return import(path); }\n",
+    expected: () => ["kernel/state-seam.ts:1: import(path)"],
+  },
+  {
+    label: "dynamic import with a substituted template literal",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load(name: string) { return import(`./${name}.ts`); }\n",
+    expected: () => ["kernel/state-seam.ts:1: import(`./${name}.ts`)"],
+  },
+  {
+    label: "type-position import() of an unlisted file",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => 'export type R = import("./runtime.ts").Runtime;\n',
+    expected: () => ["kernel/state-seam.ts -> kernel/runtime.ts"],
+  },
+  {
+    label: "type-position import() with a non-literal argument",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export type R<T extends string> = import(T).Runtime;\n",
+    expected: () => ["kernel/state-seam.ts:1: import(T).Runtime"],
+  },
+  {
+    label: "package self-import with subpath",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { readRootedFile } from "agent-cli-kernel/rooted-file";\nexport const x = readRootedFile;\n',
+    expected: () => [
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel/rooted-file"',
+    ],
+  },
+  {
+    label: "bare package self-import",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { contractFor } from "agent-cli-kernel";\nexport const x = contractFor;\n',
+    expected: () => [
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel"',
+    ],
+  },
+  {
+    label: "package self-import with query",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'import { contractFor } from "agent-cli-kernel?query=1";\nexport const x = contractFor;\n',
+    expected: () => [
+      'addons/state/install.ts:1: disallowed specifier "agent-cli-kernel?query=1"',
+    ],
+  },
+  {
+    label: "unlisted built-in specifier",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import { createRequire } from "node:module";\nexport const x = createRequire;\n',
+    expected: () => [
+      'kernel/state-seam.ts:1: disallowed specifier "node:module"',
+    ],
+  },
+  {
+    label: "absolute path static import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `import * as r from "${target}";\nexport const x = r;\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return [`kernel/state-seam.ts:1: disallowed specifier "${target}"`];
+    },
+  },
+  {
+    label: "absolute path re-export",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `export * from "${target}";\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return [`kernel/state-seam.ts:1: disallowed specifier "${target}"`];
+    },
+  },
+  {
+    label: "absolute path dynamic import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return `export async function load() { return import("${target}"); }\n`;
+    },
+    expected: (root) => {
+      const target = join(realpathSync(root), "kernel/src/kernel/runtime.ts");
+      return [`kernel/state-seam.ts:1: disallowed specifier "${target}"`];
+    },
+  },
+  {
+    label: "file URL dynamic import",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: (root) => {
+      const url = pathToFileURL(
+        join(realpathSync(root), "kernel/src/kernel/runtime.ts"),
+      ).href;
+      return `export async function load() { return import("${url}"); }\n`;
+    },
+    expected: (root) => {
+      const url = pathToFileURL(
+        join(realpathSync(root), "kernel/src/kernel/runtime.ts"),
+      ).href;
+      return [`kernel/state-seam.ts:1: disallowed specifier "${url}"`];
+    },
+  },
+  {
+    label: "subpath import starting with #",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => 'import { x } from "#runtime";\nexport const y = x;\n',
+    expected: () => ['kernel/state-seam.ts:1: disallowed specifier "#runtime"'],
+  },
+  {
+    label: "import = require declaration",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'import runtime = require("./runtime.ts");\nexport const x = runtime;\n',
+    expected: () => [
+      'kernel/state-seam.ts:1: import = require("./runtime.ts")',
+    ],
+  },
+  {
+    label: "require direct call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return require("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "require alias",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const fn = require; return fn("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "require.call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return require.call(null, "./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "indirect (0, require) call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (0, require)("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "non-null wrapped require!",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return require!("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "as-cast wrapped require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (require as typeof require)("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "satisfies wrapped require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const x = require satisfies unknown;\n",
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "expression typeof require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const t = typeof require;\n",
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "shorthand property referencing require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const box = { require };\n",
+    expected: () => ["kernel/state-seam.ts:1: require"],
+  },
+  {
+    label: "direct eval",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export async function load() { return await eval('import(\"./runtime.ts\")'); }\n",
+    expected: () => ["kernel/state-seam.ts:1: eval"],
+  },
+  {
+    label: "indirect (0, eval)",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      "export async function load() { return await (0, eval)('import(\"../../kernel/runtime.ts\")'); }\n",
+    expected: () => ["addons/state/install.ts:1: eval"],
+  },
+  {
+    label: "new Function",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return new Function("p", "return import(p)")("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: Function"],
+  },
+  {
+    label: "new Worker",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return new Worker("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: Worker"],
+  },
+  {
+    label: "new Worker with import.meta.url",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'export function load() { return new Worker(new URL("../../kernel/runtime.ts", import.meta.url)); }\n',
+    expected: () => [
+      "addons/state/install.ts:1: Worker",
+      "addons/state/install.ts:1: import.meta",
+    ],
+  },
+  {
+    label: "new SharedWorker",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return new SharedWorker("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: SharedWorker"],
+  },
+  {
+    label: "module.require call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'declare const module: { require: (id: string) => unknown };\nexport function load() { return module.require("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:2: module"],
+  },
+  {
+    label: "module.require alias",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'declare const module: { require: (id: string) => unknown };\nexport function load() { const r = module.require; return r("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:2: module"],
+  },
+  {
+    label: "import.meta.require call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.require("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "import.meta.resolve call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.resolve("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "import.meta.resolveSync call",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'export function load() { return import.meta.resolveSync("../../kernel/runtime.ts"); }\n',
+    expected: () => ["addons/state/install.ts:1: import.meta"],
+  },
+  {
+    label: "import.meta.require alias",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const fn = import.meta.require; return fn("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "destructured import.meta",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const { require: fn } = import.meta; return fn("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "aliased import.meta",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const m = import.meta; return m.require("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "import.meta.require.call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.require.call(null, "./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "Reflect.apply on import.meta.require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return Reflect.apply(import.meta.require, import.meta, ["./runtime.ts"]); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "computed member on import.meta",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta["req" + "uire"]("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "non-null wrapped import.meta.require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return import.meta.require!("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "as-cast wrapped import.meta.require",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (import.meta.require as (id: string) => unknown)("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: import.meta"],
+  },
+  {
+    label: "Bun.resolveSync call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return Bun.resolveSync("./runtime.ts", "."); }\n',
+    expected: () => ["kernel/state-seam.ts:1: Bun.resolveSync"],
+  },
+  {
+    label: "Bun.resolveSync with import.meta.dir",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return Bun.resolveSync("./runtime.ts", import.meta.dir); }\n',
+    expected: () => [
+      "kernel/state-seam.ts:1: Bun.resolveSync",
+      "kernel/state-seam.ts:1: import.meta",
+    ],
+  },
+  {
+    label: "Bun bracket string lookup",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return Bun["resolveSync"]("./runtime.ts", "."); }\n',
+    expected: () => ['kernel/state-seam.ts:1: Bun["resolveSync"]'],
+  },
+  {
+    label: "Bun computed element access",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export function load(k: string) { return (Bun as Record<string, unknown>)[k]; }\n",
+    expected: () => ["kernel/state-seam.ts:1: Bun[k]"],
+  },
+  {
+    label: "bare Bun alias",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const b = Bun;\n",
+    expected: () => ["kernel/state-seam.ts:1: Bun"],
+  },
+  {
+    label: "destructured Bun",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const { resolveSync } = Bun;\n",
+    expected: () => ["kernel/state-seam.ts:1: Bun"],
+  },
+  {
+    label: "process.getBuiltinModule call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const { createRequire: mk } = process.getBuiltinModule("node:module"); return mk(".")("./runtime.ts"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: process.getBuiltinModule"],
+  },
+  {
+    label: "process.getBuiltinModule with import.meta.url",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { const mk = process.getBuiltinModule("node:module").createRequire; return mk(import.meta.url)("./runtime.ts"); }\n',
+    expected: () => [
+      "kernel/state-seam.ts:1: import.meta",
+      "kernel/state-seam.ts:1: process.getBuiltinModule",
+    ],
+  },
+  {
+    label: "parenthesised (process).getBuiltinModule",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (process).getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: process.getBuiltinModule"],
+  },
+  {
+    label: "non-null wrapped process!.getBuiltinModule",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return process!.getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: process.getBuiltinModule"],
+  },
+  {
+    label: "as-cast wrapped (process as typeof process).getBuiltinModule",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (process as typeof process).getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: process.getBuiltinModule"],
+  },
+  {
+    label:
+      "satisfies wrapped (process satisfies typeof process).getBuiltinModule",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return (process satisfies typeof process).getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: process.getBuiltinModule"],
+  },
+  {
+    label: "process bracket string lookup",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return process["getBuiltinModule"]("node:module"); }\n',
+    expected: () => ['kernel/state-seam.ts:1: process["getBuiltinModule"]'],
+  },
+  {
+    label: "process computed element access",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      "export function load(k: string) { return (process as unknown as Record<string, unknown>)[k]; }\n",
+    expected: () => ["kernel/state-seam.ts:1: process[k]"],
+  },
+  {
+    label: "destructured process",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const { getBuiltinModule } = process;\n",
+    expected: () => ["kernel/state-seam.ts:1: process"],
+  },
+  {
+    label: "aliased process",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () => "export const p = process;\n",
+    expected: () => ["kernel/state-seam.ts:1: process"],
+  },
+  {
+    label: "globalThis.eval call",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      "export async function load() { return await globalThis.eval('import(\"../../kernel/runtime.ts\")'); }\n",
+    expected: () => ["addons/state/install.ts:1: globalThis"],
+  },
+  {
+    label: "global.process.getBuiltinModule call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return global.process.getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: global"],
+  },
+  {
+    label: "new self.Worker call",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'export function load() { return new self.Worker("../../kernel/runtime.ts"); }\n',
+    expected: () => ["addons/state/install.ts:1: self"],
+  },
+];
+
+for (const {
+  label,
+  filePath,
+  setup,
+  content,
+  expected,
+} of refusedDirectImportCases)
+  test(`direct-import check refuses ${label}`, () => {
+    const root = folder("c3-source-");
+    layout(root, {
+      ...directImportFixtureFiles,
+      [filePath]: content(root),
+    });
+    setup?.(root);
+    const directImportSet: ReadonlySet<string> = new Set(
+      qualifiedDirectImports,
+    );
+    const files = qualifiedSourceFiles(root);
+    const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+    expect(unlistedDirectImports(files, root, coreFiles)).toEqual(
+      expected(root),
+    );
+  });
+
+const admittedDirectImportCases: readonly (readonly [
+  string,
+  string,
+  readonly DirectImport[],
+])[] = [
+  [
+    "static import",
+    'import { contractFor } from "../../kernel/index.ts";\nexport const x = contractFor;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "type-only import",
+    'import type { Kernel } from "../../kernel/index.ts";\nexport type K = Kernel;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "export ... from",
+    'export { contractFor } from "../../kernel/index.ts";\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "side-effect import",
+    'import "../../kernel/index.ts";\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "dynamic import",
+    'export async function load() { return import("../../kernel/index.ts"); }\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "dynamic import with no-substitution template literal",
+    "export async function load() { return import(`../../kernel/index.ts`); }\n",
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "type-position import()",
+    'export type K = import("../../kernel/index.ts").Kernel;\n',
+    [{ kind: "resolved", path: "kernel/index.ts" }],
+  ],
+  [
+    "allowlisted built-ins",
+    'import { join } from "node:path";\nimport { dlopen } from "bun:ffi";\nexport const refs = [join, dlopen];\n',
+    [],
+  ],
+  [
+    "allowlisted Bun.spawn and wrapped forms",
+    "export const refs = [Bun.spawn, (Bun).spawn, Bun!.spawn, (Bun as typeof Bun).spawn, (Bun satisfies typeof Bun).spawn];\n",
+    [],
+  ],
+  [
+    "allowlisted process properties",
+    "export const refs = [process.platform, process.pid, process.kill, process.getuid?.()];\n",
+    [],
+  ],
+  [
+    "type-position typeof and property names",
+    "export type R = typeof require;\nexport type F = Function;\nexport const obj = { module: 1, require: 2 };\n",
+    [],
+  ],
+];
+
+for (const [label, content, expectedImports] of admittedDirectImportCases)
+  test(`direct-import check admits ${label} of a listed file`, () => {
+    const root = folder("c3-source-");
+    layout(root, {
+      ...directImportFixtureFiles,
+      "kernel/src/addons/state/install.ts": content,
+    });
+    const directImportSet: ReadonlySet<string> = new Set(
+      qualifiedDirectImports,
+    );
+    const files = qualifiedSourceFiles(root);
+    const coreFiles = files.filter((file) => !directImportSet.has(file.path));
+    const installFile = coreFiles.find(
+      (file) => file.path === "addons/state/install.ts",
+    );
+    expect(installFile).toBeDefined();
+    if (installFile !== undefined)
+      expect(directKernelImports(installFile, root)).toEqual(expectedImports);
+    expect(unlistedDirectImports(files, root, coreFiles)).toEqual([]);
+  });
 
 test("Q03.a refuses a run that lists a case twice, even when one entry passes", () => {
   const cases = [

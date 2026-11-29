@@ -1,12 +1,13 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..e26c8208 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1473,19 +1473,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1724,19 +1724,7 @@ export function install(options: StateOptions, seams: Seams) {
      | { readonly ok: true; readonly targets: readonly LeasedTarget[] }
    > {
      if (conflicting.length === 0) return { ok: true, targets: [] };
 -    const fsCheck = seams.qualification.localFilesystem(
--      paths.root,
+-      root,
 -      route.available ? route.route : undefined,
 -    );
 -    if (!fsCheck.allowed)

@@ -158,8 +158,14 @@ function checkout() {
   commitIn(root, "qualified source", {
     "kernel/src/addons/state/install.ts": "install\n",
     "kernel/src/addons/programs/index.ts": "programs\n",
+    "kernel/src/kernel/capabilities.ts": "capabilities\n",
+    "kernel/src/kernel/index.ts": "kernel\n",
     "kernel/src/kernel/state-seam.ts": "seam\n",
+    "kernel/src/kernel/types.ts": "types\n",
+    "kernel/src/kernel/validation/primitives.ts": "primitives\n",
+    "kernel/src/kernel/validation/result.ts": "result\n",
     "kernel/src/shared/error-code.ts": "error-code\n",
+    "kernel/src/shared/rooted-ancestors.ts": "rooted-ancestors\n",
   });
   symlinkSync("state", join(root, "kernel/src/addons/linked-state"));
   git(root, "add", "--", "kernel/src/addons/linked-state");

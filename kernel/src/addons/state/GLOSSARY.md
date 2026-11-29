@@ -16,6 +16,9 @@ One changing command's entry in the journal, from intent to close.
 **Unresolved case**:
 A case with no close; it blocks later changes to the same resources until it is closed or superseded.
 
+**Rooted store**:
+The single module in the state add-on (`kernel/src/addons/state/rooted-store.ts`) that owns every filesystem operation under a command's verified state root.
+
 **supersedeUnresolved**:
 A changing command's promise that it is safe to run again, even alongside a
 leftover copy of a program an earlier run started; with it, the next run of

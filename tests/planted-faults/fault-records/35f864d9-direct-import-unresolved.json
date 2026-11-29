@@ -1,0 +1,7 @@
+{
+  "id": "35f864d9-direct-import-unresolved",
+  "patch": "tests/planted-faults/patches/35f864d9-direct-import-unresolved.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses relative path that fails to resolve$",
+  "source": "35f864d9 fix(state): fail closed with allowlist and ts resolution in direct-import guard (#212)"
+}

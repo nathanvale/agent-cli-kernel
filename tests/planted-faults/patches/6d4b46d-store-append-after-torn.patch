@@ -1,13 +1,13 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
-index 122cd8f..be4fb4d 100644
+index 11555e84..428c1617 100644
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -680,7 +680,7 @@ export function appendEvent(
-     constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW,
-   );
+@@ -857,7 +857,7 @@ function writeEventRecord(
+   if (opened.kind !== "opened")
+     throw new Error(`Cannot open ${eventsPath} for append: ${opened.kind}.`);
    try {
--    if (!endsOnWholeRecord(descriptor))
-+    if (descriptor < 0 && !endsOnWholeRecord(descriptor))
+-    if (!endsOnWholeRecord(opened.handle.readAll()))
++    if (opened.handle.fd < 0 && !endsOnWholeRecord(opened.handle.readAll()))
        throw new Error(
-         "The events file ends in a torn record, so nothing more is appended to this case.",
+         "The events file does not end on a whole record, so nothing more is appended to this case.",
        );

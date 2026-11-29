@@ -1,0 +1,7 @@
+{
+  "id": "db642ca5-store-misnamed-folder",
+  "patch": "tests/planted-faults/patches/db642ca5-store-misnamed-folder.patch",
+  "testFile": "tests/kernel/state/journal-ownership.test.ts",
+  "title": "misnamed folder in operations/ is refused",
+  "source": "db642ca5 refactor(state): route all state add-on filesystem access through Rooted store"
+}

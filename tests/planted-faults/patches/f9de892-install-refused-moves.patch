@@ -1,11 +1,12 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..214e9a56 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1317,6 +1317,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1394,6 +1394,7 @@ export function install(options: StateOptions, seams: Seams) {
        if (!held.ok) return held;
-       const upgradeProblem = await runStoreUpgrade(gate);
-       const store = readStore(paths);
-+      if (store.ok) moveSettled(gate, store.operations);
+       const upgradeProblem = await runStoreUpgrade(access, gate);
+       const store = readStore(access.store);
++      if (store.ok) moveSettled(access, gate, store.operations);
        const refusal: Refusal | undefined = upgradeProblem
          ? { kind: "unavailable", reason: upgradeProblem }
          : !store.ok

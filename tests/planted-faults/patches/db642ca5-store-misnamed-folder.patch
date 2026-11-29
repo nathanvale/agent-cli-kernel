@@ -1,0 +1,21 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+index 11555e84..b37bda1e 100644
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -725,15 +725,7 @@ export function readStore(store: RootedStore): ReadResult {
+       return { ok: false, reason: folderRefusalProblem(listed) };
+     const operations: Operation[] = [];
+     for (const entry of listed.entries) {
+-      if (!operationPattern.test(entry.name)) {
+-        if (entry.kind === "directory")
+-          return {
+-            ok: false,
+-            reason: "corrupt",
+-            detail: `unexpected folder in journal: ${entry.name}`,
+-          };
+-        continue;
+-      }
++      if (!operationPattern.test(entry.name)) continue;
+       const read = readCaseIn(
+         store,
+         storePaths.operation(entry.name),

@@ -1,20 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "ignoreBinaries": ["getconf"],
-  "ignoreExports": [
-    {
-      "file": "kernel/src/addons/state/framing.ts",
-      "exports": ["maxPayloadBytes", "checksum"]
-    },
-    {
-      "file": "kernel/src/addons/state/scope.ts",
-      "exports": ["pathKeys"]
-    },
-    {
-      "file": "kernel/src/addons/state/store.ts",
-      "exports": ["recordKinds", "dispositions", "revisionOf"]
-    }
-  ],
   "typeAware": {
     "enabled": true,
     "require": "best-effort"
@@ -119,6 +105,8 @@
         "tests/kernel/state/fixtures/specimen.ts",
         "tests/kernel/state/fixtures/in-process-specimen.ts",
         "tests/kernel/state/fixtures/completion-append-preload.ts",
+        "tests/kernel/state/fixtures/race-move-preload.ts",
+        "tests/kernel/state/fixtures/swap-folder-preload.ts",
         "tests/kernel/verify-skill/fixtures/stdout-wait-preload.ts",
         "tests/kernel/fixtures/core-limit.ts",
         "tests/kernel/state/fixtures/probe-folder-ledger.ts",

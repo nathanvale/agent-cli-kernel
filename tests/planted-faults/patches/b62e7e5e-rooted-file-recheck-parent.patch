@@ -1,16 +1,23 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -240,12 +240,6 @@ function recheckOpened(
-     );
-   const currentParent = realpathOptional(parentPath);
-   if (currentParent === undefined) return { kind: "missing" };
--  if (currentParent !== parentPath)
--    return refusal(
--      originalPath,
--      "linked-folder",
--      `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
--    );
-   return { kind: "ok" };
- }
- 
+@@ -220,19 +220,6 @@ function recheckParent(
+   originalPath: string,
+   parentIdentity?: FileIdentity,
+ ): { readonly kind: "ok" } | { readonly kind: "missing" } | RootedWriteRefusal {
+-  const walked = walkRootedAncestors(realRoot, parentSegments, originalPath, {
+-    requirePrivate: false,
+-  });
+-  if (walked.kind === "missing") return walked;
+-  if (walked.kind === "refused") {
+-    if (walked.reason === "linked-folder")
+-      return refusal(
+-        originalPath,
+-        "linked-folder",
+-        `${originalPath} parent folder ${parentPath} changed to a symbolic link. Repair: replace the symbolic link with a real folder inside ${realRoot}.`,
+-      );
+-    return walked;
+-  }
+   if (parentIdentity !== undefined) {
+     const parentEntry = lstatOptional(parentPath);
+     if (parentEntry === undefined) return { kind: "missing" };

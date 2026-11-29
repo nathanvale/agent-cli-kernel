@@ -1,19 +1,20 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..fe2d9e18 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1991,6 +1991,7 @@ export function install(options: StateOptions, seams: Seams) {
-       const moved = caseRead(paths, request);
+@@ -2459,6 +2459,7 @@ export function install(options: StateOptions, seams: Seams) {
+       const moved = caseRead(access, request);
        return { ok: false, stop: moved.ok ? { kind: "not-found" } : moved.stop };
      }
-+    const cached = caseRead(paths, request);
-     const leased = await acquireTargetLease(owner, paths, id, () =>
++    const cached = caseRead(access, request);
+     const leased = await acquireTargetLease(owner, access, id, () =>
        phase("closure-read"),
      );
-@@ -2002,7 +2003,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2470,7 +2471,7 @@ export function install(options: StateOptions, seams: Seams) {
              ? { kind: "owner-live" }
              : { kind: "unavailable", reason: "lease-unreadable" },
        };
--    return caseRead(paths, request);
+-    return caseRead(access, request);
 +    return cached;
    }
  

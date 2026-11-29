@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1198,7 +1198,7 @@ function directKernelImports(
+       refused.set(`${String(line)}:${form}`, { line, form });
+       continue;
+     }
+-    const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);
++    const realTarget = resolution.resolvedModule.resolvedFileName;
+     const inside = relative(realKernelSrc, realTarget).split(sep).join("/");
+     if (inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+       const outside = relative(realRoot, realTarget).split(sep).join("/");

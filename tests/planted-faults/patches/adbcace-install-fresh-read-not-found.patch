@@ -1,12 +1,13 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..4aa631d3 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2002,7 +2002,8 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2470,7 +2470,8 @@ export function install(options: StateOptions, seams: Seams) {
              ? { kind: "owner-live" }
              : { kind: "unavailable", reason: "lease-unreadable" },
        };
--    return caseRead(paths, request);
-+    const read = caseRead(paths, request);
+-    return caseRead(access, request);
++    const read = caseRead(access, request);
 +    return read.ok ? read : { ok: false, stop: { kind: "not-found" } };
    }
  

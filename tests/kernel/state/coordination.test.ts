@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
 import {
+  chmodSync,
   linkSync,
   readdirSync,
   renameSync,
@@ -8,6 +9,9 @@ import {
   mkdirSync,
 } from "node:fs";
 import { join } from "node:path";
+import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { createRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
+import { ownedFolders } from "../../support/fixture-files.ts";
 import {
   at,
   caseTest,
@@ -15,10 +19,13 @@ import {
   expectRefusedUnchanged,
   makeWorld,
   str,
+  supportingTest,
   writeSyntheticOperation,
 } from "./harness.ts";
 import type { Run, World } from "./harness.ts";
 import { holdLock, lockFree } from "./holder.ts";
+
+const folder = ownedFolders();
 
 const apply = (name: string, content = "v1", ...extra: string[]) => [
   "apply",
@@ -487,4 +494,45 @@ caseTest(
     }
   }),
   60_000,
+);
+
+supportingTest(
+  "coordination tryLock preserves OS error codes and store refusal reasons",
+  () => {
+    const route = resolveCoordination();
+    expect(route.available).toBe(true);
+    if (!route.available) throw new Error("Expected coordination route.");
+    const base = folder("c3-coord-errno-");
+    const root = join(base, "state");
+    const opened = createRootedStore(root);
+    expect(opened.kind).toBe("opened");
+    if (opened.kind !== "opened") throw new Error("Expected opened store.");
+    expect(opened.store.makeFolder("coordination")).toEqual({
+      kind: "created",
+    });
+
+    const coordinationDir = join(root, "coordination");
+    chmodSync(coordinationDir, 0o500);
+    try {
+      expect(
+        route.tryLock(opened.store, "coordination/admission.lock"),
+      ).toEqual({
+        kind: "failed",
+        code: "EACCES",
+      });
+    } finally {
+      chmodSync(coordinationDir, 0o700);
+    }
+
+    const outside = join(base, "outside");
+    mkdirSync(outside, { mode: 0o700 });
+    symlinkSync(outside, join(root, "linked-coord"));
+    expect(route.tryLock(opened.store, "linked-coord/admission.lock")).toEqual({
+      kind: "failed",
+      code: "linked-folder",
+    });
+    return Promise.resolve();
+  },
+  30_000,
+  true,
 );

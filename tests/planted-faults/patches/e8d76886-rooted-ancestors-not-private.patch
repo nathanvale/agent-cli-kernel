@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+index dc4af9ae..28828bb4 100644
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -258,8 +258,7 @@ export function walkRootedAncestors(
+       return linkedFolderRefusal(originalPath, current, realRoot);
+     if (!entry.isDirectory())
+       return nonFolderAncestorRefusal(originalPath, current);
+-    if (policy.requirePrivate && !isPrivateDirectory(entry))
+-      return notPrivateAncestorRefusal(originalPath, current);
++    void notPrivateAncestorRefusal;
+   }
+   return { kind: "ok" };
+ }

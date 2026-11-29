@@ -1,0 +1,15 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1209,11 +1209,6 @@ function directKernelImports(
+       refused.set(`${String(line)}:${form}`, { line, form });
+       continue;
+     }
+-    if (resolution.resolvedModule.extension !== ".ts") {
+-      const form = `non-.ts target: ${inside} (${resolution.resolvedModule.extension})`;
+-      refused.set(`${String(line)}:${form}`, { line, form });
+-      continue;
+-    }
+     if (!specifier.endsWith(".ts")) {
+       const form = `non-.ts specifier "${specifier}"`;
+       refused.set(`${String(line)}:${form}`, { line, form });

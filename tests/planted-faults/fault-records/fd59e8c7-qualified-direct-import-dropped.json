@@ -1,0 +1,7 @@
+{
+  "id": "fd59e8c7-qualified-direct-import-dropped",
+  "patch": "tests/planted-faults/patches/fd59e8c7-qualified-direct-import-dropped.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^qualifiedSourceFiles covers every kernel source file a qualified file imports directly$",
+  "source": "fd59e8c7 fix(state): hash direct kernel imports in qualifiedSourceFiles (#212)"
+}

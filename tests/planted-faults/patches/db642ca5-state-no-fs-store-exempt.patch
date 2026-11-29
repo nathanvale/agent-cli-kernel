@@ -1,0 +1,13 @@
+diff --git a/config/kernel-repository-lint.mjs b/config/kernel-repository-lint.mjs
+index 11717437..60528a04 100644
+--- a/config/kernel-repository-lint.mjs
++++ b/config/kernel-repository-lint.mjs
+@@ -23,7 +23,7 @@ export default [
+   },
+   {
+     files: ["kernel/src/addons/state/**/*.{ts,mts,cts}"],
+-    ignores: ["kernel/src/addons/state/rooted-store.ts"],
++    ignores: ["kernel/src/addons/state/rooted-store.ts", "kernel/src/addons/state/store.ts"],
+     plugins: { repository },
+     rules: {
+       "repository/state-no-fs-import": "error",

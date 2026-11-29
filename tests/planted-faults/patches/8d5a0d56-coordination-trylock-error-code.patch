@@ -1,0 +1,16 @@
+diff --git a/kernel/src/addons/state/coordination.ts b/kernel/src/addons/state/coordination.ts
+--- a/kernel/src/addons/state/coordination.ts
++++ b/kernel/src/addons/state/coordination.ts
+@@ -93,10 +93,10 @@ function openLockFile(
+       create,
+       extraFlags,
+     });
+-  } catch (error) {
++  } catch {
+     return {
+       kind: "stopped",
+-      attempt: { kind: "failed", code: errorCode(error) ?? "UNKNOWN" },
++      attempt: { kind: "failed", code: "UNKNOWN" },
+     };
+   }
+   return result.kind === "opened"

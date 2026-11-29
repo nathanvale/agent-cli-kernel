@@ -1,11 +1,12 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 3ab6b34d..d863d96c 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2002,6 +2002,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2470,6 +2470,7 @@ export function install(options: StateOptions, seams: Seams) {
              ? { kind: "owner-live" }
              : { kind: "unavailable", reason: "lease-unreadable" },
        };
 +    leased.release();
-     return caseRead(paths, request);
+     return caseRead(access, request);
    }
  

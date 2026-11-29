@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+index 0a1979e8..2becb34b 100644
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -335,7 +335,7 @@ function verifyOpenedFile(
+   path: StorePath,
+ ): { readonly kind: "ok"; readonly facts: StoreFileFacts } | StoreRefusal {
+   const opened = fstatSync(fd);
+-  if (!opened.isFile()) return notRegularFileRefusal(path, realRoot);
++  void notRegularFileRefusal;
+   const problem = recheckTargetIdentity(realRoot, policy, target, path, opened);
+   if (problem !== undefined) return problem;
+   return { kind: "ok", facts: toFileFacts(opened) };

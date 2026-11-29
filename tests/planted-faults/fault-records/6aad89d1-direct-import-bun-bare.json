@@ -1,0 +1,7 @@
+{
+  "id": "6aad89d1-direct-import-bun-bare",
+  "patch": "tests/planted-faults/patches/6aad89d1-direct-import-bun-bare.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses bare Bun alias$",
+  "source": "6aad89d1 fix(state): refuse loader references and non-ts targets in direct-import guard (#212)"
+}

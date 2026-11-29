@@ -1,0 +1,18 @@
+diff --git a/kernel/src/shared/rooted-ancestors.ts b/kernel/src/shared/rooted-ancestors.ts
+index dc4af9ae..b3d53966 100644
+--- a/kernel/src/shared/rooted-ancestors.ts
++++ b/kernel/src/shared/rooted-ancestors.ts
+@@ -205,12 +205,7 @@ function checkRoot(
+   if (stats.isSymbolicLink())
+     return linkedFolderRefusal(originalPath, realRoot, realRoot);
+   if (!stats.isDirectory()) return notFolderRootRefusal(realRoot);
+-  if (
+-    policy.expectedRoot !== undefined &&
+-    (stats.dev !== policy.expectedRoot.dev ||
+-      stats.ino !== policy.expectedRoot.ino)
+-  )
+-    return rootChangedRefusal(realRoot);
++  void policy.expectedRoot;
+   if (policy.requirePrivate && !isPrivateDirectory(stats))
+     return notPrivateRootRefusal(realRoot);
+   return undefined;

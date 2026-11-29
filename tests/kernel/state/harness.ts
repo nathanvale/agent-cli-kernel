@@ -12,6 +12,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { openRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
+import type { RootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import {
   deviceFolders,
   resolveQualification,
@@ -45,7 +47,7 @@ export function productionRowMatch(base?: string): Match {
   const folder = testFolder("c3-row-match-", base);
   try {
     for (const name of deviceFolders)
-      if (name !== "root") mkdirSync(join(folder, name));
+      if (name !== "root") mkdirSync(join(folder, name), { mode: 0o700 });
     const match = resolveQualification().match(
       folder,
       route.available ? route.route : undefined,
@@ -356,7 +358,7 @@ export function writeSyntheticOperation(
     options.id ??
     `op-${createHash("sha256").update(path).digest("hex").slice(0, 32)}`;
   const directory = join(root, "operations", id);
-  mkdirSync(directory);
+  mkdirSync(directory, { mode: 0o700 });
   writeFileSync(
     join(directory, "intent"),
     framed("intent", {
@@ -528,7 +530,16 @@ export function settlingAppendFault(
   };
 }
 
-const defaultChildBound = 60_000;
+export const defaultChildBound = 60_000;
+
+export function openTestStore(root: string): RootedStore {
+  const opened = openRootedStore(root);
+  if (opened.kind !== "opened")
+    throw new Error(
+      `Expected open RootedStore at ${root}, got ${opened.kind}.`,
+    );
+  return opened.store;
+}
 
 export function makeWorld(
   options: {
@@ -558,7 +569,12 @@ export function makeWorld(
   ): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env))
-      if (value !== undefined && !key.startsWith("SX_")) out[key] = value;
+      if (
+        value !== undefined &&
+        !key.startsWith("SX_") &&
+        key !== "BUN_OPTIONS"
+      )
+        out[key] = value;
     const environment = {
       ...out,
       SX_ROOT: root,
@@ -734,6 +750,7 @@ export function makeWorld(
     root,
     world,
     bars,
+    env,
     start,
     run,
     ledger,

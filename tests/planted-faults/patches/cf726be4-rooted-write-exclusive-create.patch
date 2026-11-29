@@ -1,13 +1,11 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -584,9 +584,8 @@ function openCheckedTemporary(
-   const { tempPath } = target;
+@@ -577,7 +577,6 @@ function openCheckedTemporary(
    const fd = openSync(
-     tempPath,
+     target.tempPath,
      constants.O_CREAT |
 -      constants.O_EXCL |
        constants.O_WRONLY |
        constants.O_NOFOLLOW,
    );
-   try {

@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -235,8 +235,8 @@ function validateStorePath(
+     };
+   }
+   const segments = path.split("/");
+-  if (segments.some((segment) => segment === "" || segment === "."))
++  if (segments.some((segment) => segment === ""))
+     return outsideRootRefusal(path, realRoot);
+   return {
+     kind: "ok",
+     segments,

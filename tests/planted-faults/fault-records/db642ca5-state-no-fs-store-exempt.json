@@ -1,0 +1,7 @@
+{
+  "id": "db642ca5-state-no-fs-store-exempt",
+  "patch": "tests/planted-faults/patches/db642ca5-state-no-fs-store-exempt.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "state-no-fs-import refuses .* in kernel/src/addons/state/store\\.ts",
+  "source": "db642ca5 refactor(state): route all state add-on filesystem access through Rooted store"
+}

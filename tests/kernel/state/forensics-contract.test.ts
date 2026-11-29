@@ -23,7 +23,8 @@ import {
   parseRecords,
   recordStartsMidLine,
 } from "../../../kernel/src/addons/state/framing.ts";
-import { layout, readCase } from "../../../kernel/src/addons/state/store.ts";
+import { readCase } from "../../../kernel/src/addons/state/store.ts";
+import { openTestStore } from "./harness.ts";
 import {
   inspectStateRoot,
   parseC3s1Records,
@@ -58,7 +59,7 @@ type CaseSummary =
     };
 
 function kernelViewIn(root: string, id: string): CaseSummary {
-  const read = readCase(layout(root), id);
+  const read = readCase(openTestStore(root), id);
   if (typeof read === "string") return { status: read };
   return {
     status: read.status,

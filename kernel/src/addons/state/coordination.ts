@@ -1,8 +1,13 @@
 import { arch, release } from "node:os";
-import { closeSync, constants, openSync } from "node:fs";
 import { errorCode } from "../../shared/error-code.ts";
 import { glibc, loadLinuxFlock } from "./linux-flock.ts";
 import type { FlockResult } from "./linux-flock.ts";
+import type {
+  OpenedStoreFile,
+  RootedStore,
+  StorePath,
+  StoreWriteOpenResult,
+} from "./rooted-store.ts";
 
 // Platform: <sys/fcntl.h>: O_EXLOCK 0x00000020. Only Darwin gives it lock meaning.
 const darwinExclusiveLock = 0x20;
@@ -30,7 +35,11 @@ export type CoordinationRoute =
       readonly available: true;
       readonly route: string;
       readonly basis: string;
-      readonly tryLock: (path: string, create?: boolean) => LockAttempt;
+      readonly tryLock: (
+        store: RootedStore,
+        path: StorePath,
+        create?: boolean,
+      ) => LockAttempt;
     }
   | {
       readonly available: false;
@@ -44,7 +53,7 @@ function facts(): string {
   return `platform ${process.platform} ${arch()}, kernel release ${release()}`;
 }
 
-function opened(descriptor: number): LockAttempt {
+function opened(handle: OpenedStoreFile): LockAttempt {
   let open = true;
   return {
     kind: "held",
@@ -52,7 +61,7 @@ function opened(descriptor: number): LockAttempt {
       if (!open) return;
       open = false;
       try {
-        closeSync(descriptor);
+        handle.close();
       } catch {
         return;
       }
@@ -60,45 +69,67 @@ function opened(descriptor: number): LockAttempt {
   };
 }
 
-function darwinTryLock(path: string, create = true): LockAttempt {
-  const flags =
-    constants.O_RDWR |
-    constants.O_NONBLOCK |
-    constants.O_NOFOLLOW |
-    darwinExclusiveLock |
-    darwinCloseOnExec |
-    (create ? constants.O_CREAT : 0);
+function mapNotOpened(
+  result: Exclude<StoreWriteOpenResult, { readonly kind: "opened" }>,
+): LockAttempt {
+  if (result.kind === "busy") return { kind: "busy" };
+  if (result.kind === "missing") return { kind: "failed", code: "ENOENT" };
+  if (result.kind === "exists") return { kind: "failed", code: "EEXIST" };
+  return { kind: "failed", code: result.reason };
+}
+
+function openLockFile(
+  store: RootedStore,
+  path: StorePath,
+  create: boolean,
+  extraFlags: number,
+):
+  | { readonly kind: "opened"; readonly handle: OpenedStoreFile }
+  | { readonly kind: "stopped"; readonly attempt: LockAttempt } {
+  let result: StoreWriteOpenResult;
   try {
-    return opened(openSync(path, flags, 0o600));
+    result = store.openWrite(path, {
+      mode: "lock",
+      create,
+      extraFlags,
+    });
   } catch (error) {
-    const code = errorCode(error) ?? "UNKNOWN";
-    return code === "EAGAIN" || code === "EWOULDBLOCK"
-      ? { kind: "busy" }
-      : { kind: "failed", code };
+    return {
+      kind: "stopped",
+      attempt: { kind: "failed", code: errorCode(error) ?? "UNKNOWN" },
+    };
   }
+  return result.kind === "opened"
+    ? { kind: "opened", handle: result.handle }
+    : { kind: "stopped", attempt: mapNotOpened(result) };
+}
+
+function darwinTryLock(
+  store: RootedStore,
+  path: StorePath,
+  create = true,
+): LockAttempt {
+  const result = openLockFile(
+    store,
+    path,
+    create,
+    darwinExclusiveLock | darwinCloseOnExec,
+  );
+  return result.kind === "opened" ? opened(result.handle) : result.attempt;
 }
 
 function flockTryLock(lock: (fd: number) => FlockResult) {
-  return (path: string, create = true): LockAttempt => {
-    const flags =
-      constants.O_RDWR |
-      constants.O_NOFOLLOW |
-      linuxCloseOnExec |
-      (create ? constants.O_CREAT : 0);
-    let descriptor: number;
-    try {
-      descriptor = openSync(path, flags, 0o600);
-    } catch (error) {
-      return { kind: "failed", code: errorCode(error) ?? "UNKNOWN" };
-    }
+  return (store: RootedStore, path: StorePath, create = true): LockAttempt => {
+    const openResult = openLockFile(store, path, create, linuxCloseOnExec);
+    if (openResult.kind !== "opened") return openResult.attempt;
     let result: FlockResult;
     try {
-      result = lock(descriptor);
+      result = lock(openResult.handle.fd);
     } catch {
       result = { kind: "failed", code: "flock-call-threw" };
     }
-    if (result.kind === "held") return opened(descriptor);
-    closeSync(descriptor);
+    if (result.kind === "held") return opened(openResult.handle);
+    openResult.handle.close();
     return result;
   };
 }
@@ -133,8 +164,8 @@ export function resolveCoordination(library?: string): CoordinationRoute {
 }
 
 export async function waitLock(
-  tryLock: (path: string) => LockAttempt,
-  path: string,
+  tryLock: (path: StorePath) => LockAttempt,
+  path: StorePath,
   boundMilliseconds: number,
   intervalMilliseconds = 10,
 ): Promise<LockAttempt> {

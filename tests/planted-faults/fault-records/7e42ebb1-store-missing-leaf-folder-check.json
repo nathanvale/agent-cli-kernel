@@ -1,0 +1,7 @@
+{
+  "id": "7e42ebb1-store-missing-leaf-folder-check",
+  "patch": "tests/planted-faults/patches/7e42ebb1-store-missing-leaf-folder-check.patch",
+  "testFile": "tests/kernel/state/journal-ownership.test.ts",
+  "title": "closed case swapped or removed before closure opens refuses pending and history as unreadable, never unresolved",
+  "source": "7e42ebb1 fix(state): always lstat root in walk, recheck ancestors on ENOENT, and tighten test standards"
+}

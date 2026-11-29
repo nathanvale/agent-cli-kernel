@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -562,12 +562,10 @@ function createStoreInstance(
+       throw error;
+     }
+     try {
+-      const verified = verifyOpenedFile(fd, realRoot, policy, target, path);
+-      if (verified.kind !== "ok") return verified;
+       return {
+         kind: "read",
+         bytes: new Uint8Array(readFileSync(fd)),
+-        facts: verified.facts,
++        facts: toFileFacts(fstatSync(fd)),
+       };
+     } finally {
+       closeSync(fd);
