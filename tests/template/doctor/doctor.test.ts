@@ -234,7 +234,7 @@ describe("doctor", () => {
     );
 
     expect(result.exitCode).toBe(1);
-    expect(result.stdout.trimEnd().split("\n")).toHaveLength(5);
+    expect(result.stdout.trimEnd().split("\n")).toHaveLength(6);
     const toolchainLine = result.lines.find((line) =>
       line.startsWith("FAIL toolchain: "),
     );
