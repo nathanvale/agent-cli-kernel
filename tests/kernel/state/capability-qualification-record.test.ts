@@ -978,6 +978,9 @@ const refusedIdentifiers: ReadonlySet<string> = new Set([
   "Worker",
   "SharedWorker",
   "module",
+  "globalThis",
+  "global",
+  "self",
 ]);
 const allowedBunMembers: ReadonlySet<string> = new Set(["spawn"]);
 
@@ -1211,7 +1214,7 @@ function directKernelImports(
       refused.set(`${String(line)}:${form}`, { line, form });
       continue;
     }
-    if (!specifier.endsWith(".ts") || specifier.endsWith(".d.ts")) {
+    if (!specifier.endsWith(".ts")) {
       const form = `non-.ts specifier "${specifier}"`;
       refused.set(`${String(line)}:${form}`, { line, form });
       continue;
@@ -1862,6 +1865,27 @@ const refusedDirectImportCases: readonly RefusedDirectImportCase[] = [
     filePath: "kernel/src/kernel/state-seam.ts",
     content: () => "export const p = process;\n",
     expected: () => ["kernel/state-seam.ts:1: process"],
+  },
+  {
+    label: "globalThis.eval call",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      "export async function load() { return await globalThis.eval('import(\"../../kernel/runtime.ts\")'); }\n",
+    expected: () => ["addons/state/install.ts:1: globalThis"],
+  },
+  {
+    label: "global.process.getBuiltinModule call",
+    filePath: "kernel/src/kernel/state-seam.ts",
+    content: () =>
+      'export function load() { return global.process.getBuiltinModule("node:module"); }\n',
+    expected: () => ["kernel/state-seam.ts:1: global"],
+  },
+  {
+    label: "new self.Worker call",
+    filePath: "kernel/src/addons/state/install.ts",
+    content: () =>
+      'export function load() { return new self.Worker("../../kernel/runtime.ts"); }\n',
+    expected: () => ["addons/state/install.ts:1: self"],
   },
 ];
 

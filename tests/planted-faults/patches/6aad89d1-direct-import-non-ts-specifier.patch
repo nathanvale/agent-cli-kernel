@@ -1,11 +1,11 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1211,11 +1211,6 @@ function directKernelImports(
+@@ -1214,11 +1214,6 @@ function directKernelImports(
        refused.set(`${String(line)}:${form}`, { line, form });
        continue;
      }
--    if (!specifier.endsWith(".ts") || specifier.endsWith(".d.ts")) {
+-    if (!specifier.endsWith(".ts")) {
 -      const form = `non-.ts specifier "${specifier}"`;
 -      refused.set(`${String(line)}:${form}`, { line, form });
 -      continue;

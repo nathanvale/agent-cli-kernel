@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
 --- a/tests/kernel/state/capability-qualification-record.test.ts
 +++ b/tests/kernel/state/capability-qualification-record.test.ts
-@@ -1206,11 +1206,6 @@ function directKernelImports(
+@@ -1209,11 +1209,6 @@ function directKernelImports(
        refused.set(`${String(line)}:${form}`, { line, form });
        continue;
      }
@@ -10,6 +10,6 @@ diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/
 -      refused.set(`${String(line)}:${form}`, { line, form });
 -      continue;
 -    }
-     if (!specifier.endsWith(".ts") || specifier.endsWith(".d.ts")) {
+     if (!specifier.endsWith(".ts")) {
        const form = `non-.ts specifier "${specifier}"`;
        refused.set(`${String(line)}:${form}`, { line, form });
