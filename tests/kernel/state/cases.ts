@@ -634,6 +634,19 @@ export const stateCases: readonly StateCase[] = [
       "A record left pending when work returns or throws settles before the final event, with the lease still held; a record or admitStart called after work returns refuses; a failed final append still leaves the transaction ended.",
     red: "Release the lease while a started effect runs; accept a call after work returns; mark the transaction ended only after the final append succeeds.",
   },
+  {
+    id: "K11.h-post-lease-reread-refuses-stale",
+    ...coordinated,
+    onlyThrough: {
+      entry: "fixture.ts",
+      reason: `Waits for the closure-read pause point, which only the test entry has (${perRunDecision}).`,
+    },
+    sources:
+      "REC-4; REC-7; V-22; journal version 2 design part 2 sections 1 and 3; X29; decided by Nathan, 19 November 2026, 17:43 AEDT",
+    observation:
+      "A closer whose first read predates the owner lease re-reads the case after taking owner.lease and refuses as stale when the owner appended in between, leaving no closure.",
+    red: "Decide closure on the pre-lease read instead of re-reading after taking owner.lease.",
+  },
 
   {
     id: "P01.a-symlink-alias",
@@ -741,6 +754,7 @@ export const stateCases: readonly StateCase[] = [
   {
     id: "P06.b-contender-versus-closure",
     ...coordinated,
+    ...pausePoint,
     sources: "REC-2; CMD-12",
     observation:
       "A contender racing the closure of its blocking case is either refused before the closure or admitted after it, never against a stale snapshot.",

@@ -54,18 +54,31 @@ test("the capability qualification run covers the closure and stopped-owner case
     ...["K02", "K03", "K06", "K07", "K08", "K11"],
     ...["O04", "O05", "O07", "O09"],
   ];
+  const explicitCases = [
+    "O01.a",
+    "O01.b",
+    "O03.a",
+    "O03.b",
+    "O03.c",
+    "P06.b",
+    "Q02.e",
+    "T04.b",
+  ];
   const expected = stateCases
     .filter(
       (row) =>
         (families.includes(row.id.slice(0, 3)) &&
           row.id.slice(0, 5) !== "K11.b") ||
-        row.id.slice(0, 5) === "Q02.e",
+        explicitCases.includes(row.id.slice(0, 5)),
     )
     .map((row) => row.id);
   const selected = capabilityQualificationCases().map((row) => row.id);
   expect(selected).toEqual(expected);
   expect(selected).toContain("K11.e-transaction-waits-for-started-effects");
+  expect(selected).toContain("K11.h-post-lease-reread-refuses-stale");
   expect(selected.some((id) => id.startsWith("K04."))).toBe(false);
+  expect(selected.some((id) => id.startsWith("P06.a"))).toBe(false);
+  expect(selected.some((id) => id.startsWith("T04.a"))).toBe(false);
   expect(
     selected.filter((id) => id.startsWith("Q02.")).map((id) => id.slice(0, 5)),
   ).toEqual(["Q02.e"]);

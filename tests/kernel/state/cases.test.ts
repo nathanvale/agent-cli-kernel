@@ -44,9 +44,9 @@ test("the frozen T3 case table keeps its admitted identities and counts", () => 
     "S04",
     "S05",
   ]);
-  expect(stateCases.length).toBe(152);
+  expect(stateCases.length).toBe(153);
   const executable = stateCases.filter((row) => row.status === "executable");
-  expect(executable.length).toBe(145);
+  expect(executable.length).toBe(146);
   for (const row of executable)
     if (row.status === "executable")
       expect(["coordination", "any"]).toContain(row.platform);

@@ -677,6 +677,7 @@ caseTest(
     await first.reached("closure-staged");
     const second = await world.run(closeArgs(id, revision, "completed", "c2"));
     expectRefusedUnchanged(second, "DOMAIN_SX_LOCK_HELD");
+    expect(second.result.retryable).toBe(false);
     first.release("closure-staged");
     expectCompleted(await first.done);
     expectRefusedUnchanged(
@@ -1741,28 +1742,35 @@ function pausedCloser(
   });
 }
 
+async function provePostLeaseRereadRefusesStale(world: World): Promise<void> {
+  const owner = unknownScopeOwner(world, "admit-delegate");
+  await owner.reached("pre-effect");
+  const id = only(world);
+  holdsNoKeyLock(world, id);
+  expect(caseOf(world, id).events.records).toEqual([]);
+  const before = await world.revision(id);
+  const closer = pausedCloser(world, id, before, "not-applied");
+  await closer.reached("closure-read");
+  owner.release("pre-effect");
+  await owner.reached("intent");
+  owner.kill("SIGKILL");
+  expect((await owner.done).signal).toBe("SIGKILL");
+  expect(world.ledger()).toContain("entry production");
+  expect(delegateBoots(world, id)).toHaveLength(1);
+  expect(await world.revision(id)).not.toBe(before);
+  closer.release("closure-read");
+  expectRefusedUnchanged(await closer.done, "DOMAIN_SX_CLOSE_STALE");
+  expect(existsSync(closurePath(world, id))).toBe(false);
+}
+
+caseTest(
+  "K11.h-post-lease-reread-refuses-stale",
+  fixture(provePostLeaseRereadRefusesStale),
+);
+
 supportingTest(
   "X29 supporting: closure decides on a fresh read taken after the store read it was admitted on, so an owner that appends between the two refuses as stale",
-  fixture(async (world) => {
-    const owner = unknownScopeOwner(world, "admit-delegate");
-    await owner.reached("pre-effect");
-    const id = only(world);
-    holdsNoKeyLock(world, id);
-    expect(caseOf(world, id).events.records).toEqual([]);
-    const before = await world.revision(id);
-    const closer = pausedCloser(world, id, before, "not-applied");
-    await closer.reached("closure-read");
-    owner.release("pre-effect");
-    await owner.reached("intent");
-    owner.kill("SIGKILL");
-    expect((await owner.done).signal).toBe("SIGKILL");
-    expect(world.ledger()).toContain("entry production");
-    expect(delegateBoots(world, id)).toHaveLength(1);
-    expect(await world.revision(id)).not.toBe(before);
-    closer.release("closure-read");
-    expectRefusedUnchanged(await closer.done, "DOMAIN_SX_CLOSE_STALE");
-    expect(existsSync(closurePath(world, id))).toBe(false);
-  }),
+  fixture(provePostLeaseRereadRefusesStale),
 );
 
 supportingTest(

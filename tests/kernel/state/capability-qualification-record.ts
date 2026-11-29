@@ -67,7 +67,16 @@ const coveredFamilies = [
   ...["K02", "K03", "K06", "K07", "K08", "K11"],
   ...["O04", "O05", "O07", "O09"],
 ];
-const coveredCases = ["Q02.e"];
+const coveredCases = [
+  "O01.a",
+  "O01.b",
+  "O03.a",
+  "O03.b",
+  "O03.c",
+  "P06.b",
+  "Q02.e",
+  "T04.b",
+];
 const needsFactOverride = ["K11.b"];
 
 export type ClosureReviewPart = {
