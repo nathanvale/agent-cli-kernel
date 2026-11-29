@@ -1,0 +1,7 @@
+{
+  "id": "8d5a0d56-qualification-open-store-error-code",
+  "patch": "tests/planted-faults/patches/8d5a0d56-qualification-open-store-error-code.patch",
+  "testFile": "tests/kernel/state/rooted-store.test.ts",
+  "title": "qualification.match preserves OS error codes",
+  "source": "8d5a0d56 fix(state): preserve OS error codes in coordination and qualification and isolate store path guards"
+}

@@ -1,24 +1,13 @@
 diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
-index 0a1979e8..2d555b95 100644
 --- a/kernel/src/addons/state/rooted-store.ts
 +++ b/kernel/src/addons/state/rooted-store.ts
-@@ -223,7 +223,7 @@ function validateStorePath(
- ): ResolvedTarget | StoreRefusal {
-   const parentStep = checkParentStep(path);
-   if (parentStep !== undefined) return parentStep;
--  if (path.includes("\0") || path.includes("\\") || isAbsolute(path))
-+  if (path.includes("\0") || path.includes("\\"))
-     return outsideRootRefusal(path, realRoot);
-   if (path === "") {
-     if (!allowRoot) return outsideRootRefusal(path, realRoot);
-@@ -234,8 +234,8 @@ function validateStorePath(
-       realTarget: realRoot,
+@@ -235,8 +235,8 @@ function validateStorePath(
      };
    }
--  const segments = path.split("/");
+   const segments = path.split("/");
 -  if (segments.some((segment) => segment === "" || segment === "."))
-+  const segments = path.split("/").filter((segment) => segment !== "");
 +  if (segments.some((segment) => segment === "."))
      return outsideRootRefusal(path, realRoot);
    return {
      kind: "ok",
+     segments,

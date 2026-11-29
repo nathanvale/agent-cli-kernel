@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/qualification.ts b/kernel/src/addons/state/qualification.ts
+--- a/kernel/src/addons/state/qualification.ts
++++ b/kernel/src/addons/state/qualification.ts
+@@ -126,8 +126,8 @@ type OpenedStoreForFacts =
+ function openStoreForFacts(root: string): OpenedStoreForFacts {
+   try {
+     return openRootedStore(root);
+-  } catch (error) {
+-    return { kind: "failed", code: errorCode(error) ?? "UNKNOWN" };
++  } catch {
++    return { kind: "failed", code: "UNKNOWN" };
+   }
+ }
+ 

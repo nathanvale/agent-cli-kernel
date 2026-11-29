@@ -2,6 +2,6 @@
   "id": "e8d76886-rooted-store-outside-root",
   "patch": "tests/planted-faults/patches/e8d76886-rooted-store-outside-root.patch",
   "testFile": "tests/kernel/state/rooted-store.test.ts",
-  "title": "RootedStore and readRootedFile agree",
+  "title": "RootedStore refuses each invalid StorePath guard",
   "source": "e8d76886 feat(state): add shared rooted-ancestors check and Rooted store"
 }

@@ -1,0 +1,7 @@
+{
+  "id": "8d5a0d56-rooted-store-path-backslash",
+  "patch": "tests/planted-faults/patches/8d5a0d56-rooted-store-path-backslash.patch",
+  "testFile": "tests/kernel/state/rooted-store.test.ts",
+  "title": "RootedStore refuses each invalid StorePath guard",
+  "source": "8d5a0d56 fix(state): preserve OS error codes in coordination and qualification and isolate store path guards"
+}

@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/state/rooted-store.ts b/kernel/src/addons/state/rooted-store.ts
+--- a/kernel/src/addons/state/rooted-store.ts
++++ b/kernel/src/addons/state/rooted-store.ts
+@@ -488,7 +488,6 @@ function checkRenameEndpoints(
+   if (source.kind !== "ok") return source;
+   const destination = lstatOptional(toTarget.realTarget);
+   if (destination !== undefined) {
+-    if (destination.isSymbolicLink()) return symbolicLinkRefusal(to, realRoot);
+     if (!overwrite) return { kind: "exists" };
+   }
+   return { kind: "ok" };

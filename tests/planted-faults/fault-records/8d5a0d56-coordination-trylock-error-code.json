@@ -1,0 +1,7 @@
+{
+  "id": "8d5a0d56-coordination-trylock-error-code",
+  "patch": "tests/planted-faults/patches/8d5a0d56-coordination-trylock-error-code.patch",
+  "testFile": "tests/kernel/state/coordination.test.ts",
+  "title": "coordination tryLock preserves OS error codes",
+  "source": "8d5a0d56 fix(state): preserve OS error codes in coordination and qualification and isolate store path guards"
+}
