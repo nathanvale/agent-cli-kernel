@@ -158,7 +158,7 @@ export function resolveCoordination(library?: string): CoordinationRoute {
   return {
     available: true,
     route: routes.linux(loaded.library),
-    basis: `${routes.linux(loaded.library)}; ${facts()}; filesystem not checked`,
+    basis: `${routes.linux(loaded.library)}; ${facts()}`,
     tryLock: flockTryLock(loaded.lock),
   };
 }

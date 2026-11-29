@@ -15,6 +15,7 @@ import type {
 } from "../../kernel/index.ts";
 import { waitLock } from "./coordination.ts";
 import type { CoordinationRoute, LockAttempt } from "./coordination.ts";
+import { unsupportedFilesystemRepairAction } from "./qualification.ts";
 import type { CapabilityReport, Qualification } from "./qualification.ts";
 import { openRootedStore } from "./rooted-store.ts";
 import type { RootedStore, StorePath } from "./rooted-store.ts";
@@ -99,6 +100,8 @@ export type StateOptions = {
 
 export const supersededQualification = "superseded-owner-lease-free";
 export const supersedeFilesystemReason = "supersede-filesystem-unsupported";
+export const admissionFilesystemReason = "admission-filesystem-unsupported";
+export { unsupportedFilesystemRepairAction };
 
 export type Declaration = {
   readonly command: string;
@@ -129,6 +132,7 @@ export type Refusal =
       readonly kind: "unavailable";
       readonly reason: string;
       readonly detail?: string;
+      readonly repairAction?: string;
     };
 
 // Interface: What the work function learns about its published operation before any
@@ -1280,6 +1284,21 @@ export function install(options: StateOptions, seams: Seams) {
         reason: route.reason,
         detail: route.detail,
       });
+    if (slot.kind === "transaction") {
+      const fsCheck = seams.qualification.localFilesystem(root, route.route, {
+        allowOverlay: true,
+        existingFoldersOnly: true,
+      });
+      if (!fsCheck.allowed)
+        return refuse({
+          kind: "unavailable",
+          reason: isFlaggedDeclaration(slot.declaration)
+            ? supersedeFilesystemReason
+            : admissionFilesystemReason,
+          detail: fsCheck.detail,
+          repairAction: fsCheck.repairAction,
+        });
+    }
     const store = ensureStore(root);
     if (!store) return refuse({ kind: "unavailable", reason: "store" });
     const access = accessOf(store);
@@ -1735,6 +1754,7 @@ export function install(options: StateOptions, seams: Seams) {
           kind: "unavailable",
           reason: supersedeFilesystemReason,
           detail: fsCheck.detail,
+          repairAction: fsCheck.repairAction,
         },
       };
     const targets: LeasedTarget[] = [];

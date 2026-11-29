@@ -1374,6 +1374,7 @@ supportingTest(
     const cases: FactOverrides[] = [
       { filesystem: 0x6969 },
       { filesystem: 0x794c7630 },
+      { os: "linux", filesystem: 0x794c7630 },
       { filesystem: 0xff534d42 },
       { filesystem: 0x65735546 },
       { filesystem: 0x12345678 },

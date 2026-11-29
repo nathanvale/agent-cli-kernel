@@ -20,15 +20,22 @@
 //   the installed programs is not enough. The add-on cannot detect such a
 //   process (journal version 2 design part 1 section 3).
 import {
+  admissionFilesystemReason,
   install,
   supersededQualification,
   supersedeFilesystemReason,
+  unsupportedFilesystemRepairAction,
 } from "./install.ts";
 import type { StateOptions } from "./install.ts";
 import { resolveCoordination } from "./coordination.ts";
 import { resolveQualification } from "./qualification.ts";
 
-export { supersededQualification, supersedeFilesystemReason };
+export {
+  admissionFilesystemReason,
+  supersededQualification,
+  supersedeFilesystemReason,
+  unsupportedFilesystemRepairAction,
+};
 
 export type {
   CloseResult,
