@@ -152,7 +152,7 @@ function candidateRow(source: unknown): CapabilityQualificationRow {
     failureCases: [movedStateRoot],
     evidence: {
       record: "none",
-      review: { session: "none", countersignature: "none", date: "none" },
+      review: { session: "none", date: "none", record: "none" },
     },
   };
 }

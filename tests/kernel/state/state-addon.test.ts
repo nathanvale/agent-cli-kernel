@@ -717,7 +717,7 @@ const candidateRow: CapabilityQualificationRow = {
   failureCases: [movedStateRoot],
   evidence: {
     record: "none",
-    review: { session: "none", countersignature: "none", date: "none" },
+    review: { session: "none", date: "none", record: "none" },
   },
 };
 
@@ -803,7 +803,7 @@ test("X27 supporting: the exported boot identity source and major release rule a
         failureCases: [movedStateRoot],
         evidence: {
           record: "none",
-          review: { session: "none", countersignature: "none", date: "none" },
+          review: { session: "none", date: "none", record: "none" },
         },
       };
       const facts: FactOverrides = {

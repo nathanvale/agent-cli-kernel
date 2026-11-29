@@ -17,8 +17,8 @@ export type CapabilityQualificationRow = {
     readonly record: string;
     readonly review: {
       readonly session: string;
-      readonly countersignature: string;
       readonly date: string;
+      readonly record: string;
     };
   };
 };
@@ -50,8 +50,9 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
           "tests/kernel/state/capability-qualification/linux-7-btrfs.json",
         review: {
           session: "6f0832ac-00d4-455f-bc82-f8ad01adb325",
-          countersignature: "Nathan Vale",
           date: "2026-11-29",
+          record:
+            "tests/kernel/state/capability-qualification/linux-7-btrfs.review.json",
         },
       },
     },

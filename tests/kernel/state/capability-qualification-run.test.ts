@@ -29,12 +29,15 @@ import { ownedFolders } from "../../support/fixture-files.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import {
   capabilityQualificationCases,
+  closureReviewParts,
   parseRecord,
   qualifiedSourceFiles,
   recordFolder,
   recordPath,
   recordSchema,
   requiredCaseIds,
+  reviewRecordPath,
+  reviewRecordSchema,
   rowProblems,
   runEntries,
   sourceHash,
@@ -56,6 +59,7 @@ import {
   runVariable,
   runVariableValue,
   secondRunProblem,
+  sessionVariable,
   testNamePattern,
   worldEnvironment,
 } from "./capability-qualification-run.ts";
@@ -102,7 +106,11 @@ const tableRow = {
   failureCases: [movedStateRoot],
   evidence: {
     record: recordPath(candidate.id),
-    review: { session: "s", countersignature: "Nathan", date: "2026-11-20" },
+    review: {
+      session: "review-session",
+      date: "2026-11-20",
+      record: reviewRecordPath(candidate.id),
+    },
   },
 } as const;
 
@@ -186,6 +194,7 @@ function checkout() {
       Object.entries({
         ...callerEnvironment(),
         ...gitEnv,
+        [sessionVariable]: "run-session",
         ...environment,
       }).filter(([, value]) => value !== undefined),
     ),
@@ -829,11 +838,27 @@ test(
       "index.ts",
     ]);
     expect(both.runs[0]).toEqual(first.runs[0]);
+    expect(both.runs[0]?.session).toBe("run-session");
+    expect(both.runs[1]?.session).toBe("run-session");
     expect({ ...both, runs: [] }).toEqual({ ...first, runs: [] });
     expect(both.runs[1]?.commit).toBe(git(world.root, "rev-parse", "HEAD"));
     expect(both.runs[1]?.sourceHash).toBe(first.runs[0]?.sourceHash);
-    git(world.root, "add", "--", recordPath(candidate.id));
-    git(world.root, "commit", "--quiet", "-m", "the index.ts record");
+    const review = {
+      schema: reviewRecordSchema,
+      row: candidate.id,
+      session: tableRow.evidence.review.session,
+      date: tableRow.evidence.review.date,
+      parts: closureReviewParts.map((part) => ({
+        part: part.id,
+        applied: part.cases,
+        notApplied: [],
+        why: `${part.summary}: verified.`,
+      })),
+    };
+    commitIn(world.root, "the index.ts record and review record", {
+      [recordPath(candidate.id)]: readFileSync(world.recordFile, "utf8"),
+      [reviewRecordPath(candidate.id)]: `${JSON.stringify(review, null, 2)}\n`,
+    });
     const judged = {
       ...tableRow,
       os: first.platform.os,
@@ -877,12 +902,28 @@ const observed: ObservedFacts = {
 };
 const firstRun = {
   entry: "fixture.ts",
+  session: "run-session",
   commit: "a".repeat(40),
   sourceHash: "c".repeat(64),
   started: "2026-11-20T01:00:00.000Z",
   ended: "2026-11-20T01:05:00.000Z",
   cases: [],
 } as const;
+
+test(
+  "the capability qualification run refuses when SX_QUALIFICATION_SESSION is unset",
+  async () => {
+    const world = checkout();
+    expect(await world.run(undefined, { [sessionVariable]: undefined })).toBe(
+      1,
+    );
+    refusedWithoutRecord(
+      world,
+      `Refused: ${sessionVariable} is not set; each capability qualification run records the session that ran it. Repair: set ${sessionVariable} to this session's identifier, then rerun.`,
+    );
+  },
+  inProcess,
+);
 const earlier: CapabilityQualificationRecord = {
   schema: recordSchema,
   row: candidate.id,

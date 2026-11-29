@@ -7,11 +7,31 @@ import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
 
 export const recordSchema = "capability-qualification-record/1";
+export const reviewRecordSchema = "capability-qualification-review/1";
 export const recordFolder = "tests/kernel/state/capability-qualification";
 
 export function recordPath(rowId: string): string {
   return `${recordFolder}/${rowId}.json`;
 }
+
+export function reviewRecordPath(rowId: string): string {
+  return `${recordFolder}/${rowId}.review.json`;
+}
+
+export type ReviewPartEntry = {
+  readonly part: string;
+  readonly applied: readonly string[];
+  readonly notApplied: readonly string[];
+  readonly why: string;
+};
+
+export type CapabilityQualificationReviewRecord = {
+  readonly schema: typeof reviewRecordSchema;
+  readonly row: string;
+  readonly session: string;
+  readonly date: string;
+  readonly parts: readonly ReviewPartEntry[];
+};
 
 export const runEntries = ["fixture.ts", "index.ts"] as const;
 export type RunEntry = (typeof runEntries)[number];
@@ -31,6 +51,7 @@ export type CaseResult =
 
 export type CapabilityQualificationRun = {
   readonly entry: RunEntry;
+  readonly session: string;
   readonly commit: string;
   readonly sourceHash: string;
   readonly started: string;
@@ -347,11 +368,14 @@ function parseCase(source: unknown, where: string): CaseResult {
 function parseRun(source: unknown, where: string): CapabilityQualificationRun {
   const run = fields(
     source,
-    ["entry", "commit", "sourceHash", "started", "ended", "cases"],
+    ["entry", "session", "commit", "sourceHash", "started", "ended", "cases"],
     where,
   );
+  const session = run.text("session");
+  if (session.trim() === "") throw new Error(`${where}.session is empty`);
   return {
     entry: oneOf(run.text("entry"), runEntries, `${where}.entry`),
+    session,
     commit: shaped(run.text("commit"), /^[0-9a-f]{40}$/, `${where}.commit`),
     sourceHash: shaped(
       run.text("sourceHash"),
@@ -535,17 +559,130 @@ function calendarDate(date: string): boolean {
   return read.toISOString().slice(0, 10) === date;
 }
 
-function reviewProblems(row: CapabilityQualificationRow): readonly string[] {
-  const { session, countersignature, date } = row.evidence.review;
+function textList(
+  entries: readonly unknown[],
+  where: string,
+): readonly string[] {
+  return entries.map((entry, index) => {
+    if (typeof entry !== "string" || entry.trim() === "")
+      throw new Error(`${where}[${index}] is not non-empty text`);
+    return entry;
+  });
+}
+
+function parseReviewPart(source: unknown, where: string): ReviewPartEntry {
+  const entry = fields(source, ["part", "applied", "notApplied", "why"], where);
+  const part = entry.text("part");
+  if (part.trim() === "") throw new Error(`${where}.part is empty`);
+  const applied = textList(entry.list("applied"), `${where}.applied`);
+  const notApplied = textList(entry.list("notApplied"), `${where}.notApplied`);
+  const why = entry.text("why");
+  if (why.trim() === "") throw new Error(`${where}.why is empty`);
+  if (applied.length === 0 && notApplied.length === 0)
+    throw new Error(`${where} lists nothing in applied or notApplied`);
+  return { part, applied, notApplied, why };
+}
+
+export function parseReviewRecord(
+  text: string,
+): CapabilityQualificationReviewRecord {
+  const parsed: unknown = JSON.parse(text);
+  const record = fields(
+    parsed,
+    ["schema", "row", "session", "date", "parts"],
+    "the review record",
+  );
+  const schema = record.text("schema");
+  if (schema !== reviewRecordSchema)
+    throw new Error(`the schema is ${schema}, not ${reviewRecordSchema}`);
+  return {
+    schema,
+    row: record.text("row"),
+    session: record.text("session"),
+    date: record.text("date"),
+    parts: record
+      .list("parts")
+      .map((entry, index) => parseReviewPart(entry, `parts[${index}]`)),
+  };
+}
+
+function repeatedReviewParts(
+  review: CapabilityQualificationReviewRecord,
+): readonly string[] {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { part } of review.parts) {
+    if (seen.has(part)) repeated.add(part);
+    seen.add(part);
+  }
+  return [...repeated];
+}
+
+function reviewRecordProblems(
+  row: CapabilityQualificationRow,
+  review: CapabilityQualificationReviewRecord,
+): readonly string[] {
+  const { session, date } = row.evidence.review;
+  const covered = new Set(review.parts.map((entry) => entry.part));
   return [
+    ...(review.row === row.id
+      ? []
+      : [`the review record is for row ${review.row}`]),
+    ...(session.trim() === "" || review.session === session
+      ? []
+      : [`the review record names session ${review.session}, not ${session}`]),
+    ...(!calendarDate(date) || review.date === date
+      ? []
+      : [`the review record names date ${review.date}, not ${date}`]),
+    ...repeatedReviewParts(review).map(
+      (part) => `the review record lists ${part} more than once`,
+    ),
+    ...closureReviewParts
+      .filter((part) => !covered.has(part.id))
+      .map((part) => `the review record omits ${part.id}`),
+  ];
+}
+
+function reviewProblems(
+  row: CapabilityQualificationRow,
+  record: CapabilityQualificationRecord,
+  root: string,
+  bound: GitBound,
+): readonly string[] {
+  const { session, date, record: citedReview } = row.evidence.review;
+  const expectedReview = reviewRecordPath(row.id);
+  const problems: string[] = [
     ...(session.trim() === "" ? ["the row names no reviewing session"] : []),
-    ...(countersignature.trim() === ""
-      ? ["the row names no countersignature"]
-      : []),
     ...(calendarDate(date)
       ? []
       : ["the row names no review date (YYYY-MM-DD)"]),
+    ...(session.trim() === ""
+      ? []
+      : record.runs
+          .filter((run) => run.session === session)
+          .map(
+            (run) => `the reviewing session ${session} also ran ${run.entry}`,
+          )),
   ];
+  if (citedReview !== expectedReview)
+    return [
+      ...problems,
+      `the row cites review record ${citedReview}; a row cites its committed review record ${expectedReview}`,
+    ];
+  const committed = committedText(root, expectedReview, bound);
+  if (committed === undefined)
+    return [...problems, `no committed review record at ${expectedReview}`];
+  try {
+    return [
+      ...problems,
+      ...reviewRecordProblems(row, parseReviewRecord(committed)),
+    ];
+  } catch (error) {
+    return [
+      ...problems,
+      `${expectedReview} is not a review record: ${messageOf(error)}`,
+    ];
+  }
 }
 
 const gitMilliseconds = 4_000;
@@ -613,7 +750,7 @@ export function rowProblems(
           "the boot identity was unreadable in the capability qualification run",
         ]),
     ...runProblems(record, currentHash, cases),
-    ...reviewProblems(row),
+    ...reviewProblems(row, record, root, bound),
   ];
   return problems.map((problem) => `${row.id}: ${problem}`);
 }

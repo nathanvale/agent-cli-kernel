@@ -15,17 +15,21 @@ import {
   capabilityQualificationCases,
   closureCoverageProblems,
   closureReviewParts,
+  parseReviewRecord,
   qualifiedDirectImports,
   qualifiedSourceFiles,
   recordPath,
   recordSchema,
   requiredCaseIds,
+  reviewRecordPath,
+  reviewRecordSchema,
   rowProblems,
   runEntries,
   sourceHash,
 } from "./capability-qualification-record.ts";
 import type {
   CapabilityQualificationRecord,
+  CapabilityQualificationReviewRecord,
   CapabilityQualificationRun,
   CaseResult,
   RunEntry,
@@ -283,10 +287,31 @@ function row(
       record: recordPath(rowId),
       review: {
         session: "local_review-session",
-        countersignature: "Nathan Vale",
         date: "2026-11-20",
+        record: reviewRecordPath(rowId),
       },
     },
+    ...changes,
+  };
+}
+
+function reviewRecord(
+  changes: Partial<CapabilityQualificationReviewRecord> = {},
+): CapabilityQualificationReviewRecord {
+  return {
+    schema: reviewRecordSchema,
+    row: rowId,
+    session: "local_review-session",
+    date: "2026-11-20",
+    parts: closureReviewParts.map((part) => ({
+      part: part.id,
+      applied: part.cases,
+      notApplied:
+        part.id === "V-22.1"
+          ? ["reclaim-only controls (reclaim unavailable)"]
+          : [],
+      why: `${part.summary}: verified against the committed record.`,
+    })),
     ...changes,
   };
 }
@@ -297,6 +322,10 @@ function run(
 ): CapabilityQualificationRun {
   return {
     entry,
+    session:
+      entry === "fixture.ts"
+        ? "local_fixture-run-session"
+        : "local_index-run-session",
     commit: "a".repeat(40),
     sourceHash: current,
     started: "2026-11-20T01:00:00.000Z",
@@ -334,14 +363,16 @@ function record(
   };
 }
 
-function committedRoot(text: string | undefined): string {
+function committedRoot(
+  text: string | undefined,
+  reviewText: string | null = `${JSON.stringify(reviewRecord(), null, 2)}\n`,
+): string {
   const root = folder("c3-record-");
   initRepository(root);
-  commitIn(
-    root,
-    "the record under test",
-    text === undefined ? {} : { [recordPath(rowId)]: text },
-  );
+  commitIn(root, "the record under test", {
+    ...(text === undefined ? {} : { [recordPath(rowId)]: text }),
+    ...(reviewText === null ? {} : { [reviewRecordPath(rowId)]: reviewText }),
+  });
   return root;
 }
 
@@ -349,12 +380,17 @@ function problemsFor(
   cited: CapabilityQualificationRow,
   committed: CapabilityQualificationRecord | undefined,
   cases: readonly StateCase[] = table,
+  committedReview: CapabilityQualificationReviewRecord | null = reviewRecord(),
 ): readonly string[] {
   const text =
     committed === undefined
       ? undefined
       : `${JSON.stringify(committed, null, 2)}\n`;
-  return rowProblems(cited, committedRoot(text), current, cases);
+  const reviewText =
+    committedReview === null
+      ? null
+      : `${JSON.stringify(committedReview, null, 2)}\n`;
+  return rowProblems(cited, committedRoot(text, reviewText), current, cases);
 }
 
 test("Q03.a accepts a row whose record holds both runs, every required case passed, on the current source", () => {
@@ -710,11 +746,6 @@ const reviewGaps: readonly (readonly [
   string,
 ])[] = [
   ["reviewing session", { ...review, session: " " }, "no reviewing session"],
-  [
-    "countersignature",
-    { ...review, countersignature: "" },
-    "no countersignature",
-  ],
   ["date", { ...review, date: "soon" }, "no review date (YYYY-MM-DD)"],
   [
     "real date",
@@ -753,7 +784,127 @@ test("Q03.a accepts a review on a leap day", () => {
   const cited = row({
     evidence: { ...row().evidence, review: { ...review, date: "2028-02-29" } },
   });
-  expect(problemsFor(cited, record())).toEqual([]);
+  expect(
+    problemsFor(cited, record(), table, reviewRecord({ date: "2028-02-29" })),
+  ).toEqual([]);
+});
+
+test("Q03.a refuses a row with no committed review record", () => {
+  expect(problemsFor(row(), record(), table, null)).toEqual([
+    `${rowId}: no committed review record at ${reviewRecordPath(rowId)}`,
+  ]);
+});
+
+test("Q03.a refuses a row citing the wrong review record path", () => {
+  const wrong = "https://github.com/nathanvale/agent-cli-kernel/pull/1";
+  const cited = row({
+    evidence: { ...row().evidence, review: { ...review, record: wrong } },
+  });
+  expect(problemsFor(cited, record())).toEqual([
+    `${rowId}: the row cites review record ${wrong}; a row cites its committed review record ${reviewRecordPath(rowId)}`,
+  ]);
+});
+
+test("Q03.a refuses a review record that omits a closure part", () => {
+  const incomplete = reviewRecord({
+    parts: reviewRecord().parts.filter((entry) => entry.part !== "V-22.6"),
+  });
+  expect(problemsFor(row(), record(), table, incomplete)).toEqual([
+    `${rowId}: the review record omits V-22.6`,
+  ]);
+});
+
+test("Q03.a refuses a review record that omits V-42", () => {
+  const incomplete = reviewRecord({
+    parts: reviewRecord().parts.filter((entry) => entry.part !== "V-42"),
+  });
+  expect(problemsFor(row(), record(), table, incomplete)).toEqual([
+    `${rowId}: the review record omits V-42`,
+  ]);
+});
+
+test("Q03.a refuses a row whose reviewing session also ran fixture.ts or index.ts", () => {
+  const sameAsFixture = row({
+    evidence: {
+      ...row().evidence,
+      review: { ...review, session: "local_fixture-run-session" },
+    },
+  });
+  expect(
+    problemsFor(
+      sameAsFixture,
+      record(),
+      table,
+      reviewRecord({ session: "local_fixture-run-session" }),
+    ),
+  ).toEqual([
+    `${rowId}: the reviewing session local_fixture-run-session also ran fixture.ts`,
+  ]);
+  const sameAsIndex = row({
+    evidence: {
+      ...row().evidence,
+      review: { ...review, session: "local_index-run-session" },
+    },
+  });
+  expect(
+    problemsFor(
+      sameAsIndex,
+      record(),
+      table,
+      reviewRecord({ session: "local_index-run-session" }),
+    ),
+  ).toEqual([
+    `${rowId}: the reviewing session local_index-run-session also ran index.ts`,
+  ]);
+});
+
+test("Q03.a refuses a review record whose row, session or date disagrees with the row", () => {
+  expect(
+    problemsFor(row(), record(), table, reviewRecord({ row: "linux-7-ext4" })),
+  ).toEqual([`${rowId}: the review record is for row linux-7-ext4`]);
+  expect(
+    problemsFor(
+      row(),
+      record(),
+      table,
+      reviewRecord({ session: "another-review-session" }),
+    ),
+  ).toEqual([
+    `${rowId}: the review record names session another-review-session, not local_review-session`,
+  ]);
+  expect(
+    problemsFor(row(), record(), table, reviewRecord({ date: "2026-11-21" })),
+  ).toEqual([
+    `${rowId}: the review record names date 2026-11-21, not 2026-11-20`,
+  ]);
+});
+
+test("Q03.a refuses a review record with a repeated part or unreadable shape", () => {
+  const first = reviewRecord().parts[0];
+  if (first === undefined) throw new Error("No review part.");
+  expect(
+    problemsFor(
+      row(),
+      record(),
+      table,
+      reviewRecord({ parts: [...reviewRecord().parts, first] }),
+    ),
+  ).toEqual([`${rowId}: the review record lists ${first.part} more than once`]);
+  const root = committedRoot(
+    `${JSON.stringify(record(), null, 2)}\n`,
+    `${JSON.stringify({ ...reviewRecord(), schema: "capability-qualification-review/2" })}\n`,
+  );
+  expect(rowProblems(row(), root, current, table)).toEqual([
+    `${rowId}: ${reviewRecordPath(rowId)} is not a review record: the schema is capability-qualification-review/2, not ${reviewRecordSchema}`,
+  ]);
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        parts: [{ part: "V-42", applied: [], notApplied: [], why: "checked" }],
+      }),
+    ),
+  ).toThrow("parts[0] lists nothing in applied or notApplied");
 });
 
 const pendingResults: readonly (readonly [

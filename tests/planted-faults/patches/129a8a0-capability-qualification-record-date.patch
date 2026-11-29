@@ -1,13 +1,12 @@
 diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
-index 2826517..c03e3bd 100644
 --- a/tests/kernel/state/capability-qualification-record.ts
 +++ b/tests/kernel/state/capability-qualification-record.ts
-@@ -433,7 +433,7 @@ function reviewProblems(row: CapabilityQualificationRow): readonly string[] {
-     ...(countersignature.trim() === ""
-       ? ["the row names no countersignature"]
-       : []),
+@@ -653,7 +653,7 @@ function reviewProblems(
+   const expectedReview = reviewRecordPath(row.id);
+   const problems: string[] = [
+     ...(session.trim() === "" ? ["the row names no reviewing session"] : []),
 -    ...(calendarDate(date)
 +    ...(date !== "" || calendarDate(date)
        ? []
        : ["the row names no review date (YYYY-MM-DD)"]),
-   ];
+     ...(session.trim() === ""
