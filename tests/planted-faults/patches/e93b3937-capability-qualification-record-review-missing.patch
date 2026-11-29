@@ -1,7 +1,7 @@
 diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
 --- a/tests/kernel/state/capability-qualification-record.ts
 +++ b/tests/kernel/state/capability-qualification-record.ts
-@@ -671,7 +671,7 @@ function reviewProblems(
+@@ -660,7 +660,7 @@ function reviewProblems(
      ];
    const committed = committedText(root, expectedReview, bound);
    if (committed === undefined)

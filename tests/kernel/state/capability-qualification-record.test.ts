@@ -904,7 +904,46 @@ test("Q03.a refuses a review record with a repeated part or unreadable shape", (
         parts: [{ part: "V-42", applied: [], notApplied: [], why: "checked" }],
       }),
     ),
-  ).toThrow("parts[0] lists nothing in applied or notApplied");
+  ).toThrow(new Error("parts[0] lists nothing in applied or notApplied"));
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        parts: [
+          { part: " ", applied: ["Q02.e"], notApplied: [], why: "checked" },
+        ],
+      }),
+    ),
+  ).toThrow(new Error("parts[0].part is empty"));
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        parts: [{ part: "V-42", applied: ["Q02.e"], notApplied: [], why: " " }],
+      }),
+    ),
+  ).toThrow(new Error("parts[0].why is empty"));
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        parts: [{ part: "V-42", applied: [" "], notApplied: [], why: "ok" }],
+      }),
+    ),
+  ).toThrow(new Error("parts[0].applied[0] is not non-empty text"));
+});
+
+test("Q03.a refuses a record whose run session is empty", () => {
+  const root = committedRoot(
+    `${JSON.stringify(
+      record({ runs: [run("fixture.ts", { session: " " }), run("index.ts")] }),
+      null,
+      2,
+    )}\n`,
+  );
+  expect(rowProblems(row(), root, current, table)).toEqual([
+    `${rowId}: ${recordPath(rowId)} is not a capability qualification record: runs[0].session is empty`,
+  ]);
 });
 
 const pendingResults: readonly (readonly [

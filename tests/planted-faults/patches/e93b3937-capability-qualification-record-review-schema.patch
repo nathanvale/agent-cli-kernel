@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -593,8 +593,6 @@ export function parseReviewRecord(
+     "the review record",
+   );
+   const schema = record.text("schema");
+-  if (schema !== reviewRecordSchema)
+-    throw new Error(`the schema is ${schema}, not ${reviewRecordSchema}`);
+   return {
+-    schema,
++    schema: reviewRecordSchema,
+     row: record.text("row"),

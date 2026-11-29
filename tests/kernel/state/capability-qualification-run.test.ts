@@ -914,13 +914,14 @@ test(
   "the capability qualification run refuses when SX_QUALIFICATION_SESSION is unset",
   async () => {
     const world = checkout();
+    const expected = `Refused: ${sessionVariable} is not set; each capability qualification run records the session that ran it. Repair: set ${sessionVariable} to this session's identifier, then rerun.`;
     expect(await world.run(undefined, { [sessionVariable]: undefined })).toBe(
       1,
     );
-    refusedWithoutRecord(
-      world,
-      `Refused: ${sessionVariable} is not set; each capability qualification run records the session that ran it. Repair: set ${sessionVariable} to this session's identifier, then rerun.`,
-    );
+    refusedWithoutRecord(world, expected);
+    world.lines.length = 0;
+    expect(await world.run(undefined, { [sessionVariable]: "   " })).toBe(1);
+    refusedWithoutRecord(world, expected);
   },
   inProcess,
 );

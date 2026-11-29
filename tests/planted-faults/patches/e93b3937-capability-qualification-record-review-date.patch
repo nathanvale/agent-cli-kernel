@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -619,9 +619,6 @@ function reviewRecordProblems(
+     ...(session.trim() === "" || review.session === session
+       ? []
+       : [`the review record names session ${review.session}, not ${session}`]),
+-    ...(!calendarDate(date) || review.date === date
+-      ? []
+-      : [`the review record names date ${review.date}, not ${date}`]),
+     ...repeated(review.parts.map(({ part }) => part)).map(
+       (part) => `the review record lists ${part} more than once`,
+     ),

@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -171,7 +171,6 @@ export function closureCoverageProblems(
+ ): readonly string[] {
+   const selected = new Set(selection.map((row) => row.id));
+   return parts.flatMap((part) => {
+-    if (part.cases.length === 0) return [`${part.id} maps to no case`];
+     const missing = part.cases.filter((id) => !selected.has(id));
+     return missing.length === 0
+       ? []

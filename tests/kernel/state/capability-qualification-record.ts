@@ -512,14 +512,14 @@ function caseProblems(
     : [`${row.id} is ${worst.result} in the ${run.entry} run`];
 }
 
-function repeatedIds(run: CapabilityQualificationRun): readonly string[] {
+function repeated(values: Iterable<string>): readonly string[] {
   const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const { id } of run.cases) {
-    if (seen.has(id)) repeated.add(id);
-    seen.add(id);
+  const duplicates = new Set<string>();
+  for (const value of values) {
+    if (seen.has(value)) duplicates.add(value);
+    seen.add(value);
   }
-  return [...repeated];
+  return [...duplicates];
 }
 
 function runProblems(
@@ -543,7 +543,7 @@ function runProblems(
         : [
             `the ${run.entry} run's sourceHash ${run.sourceHash} is not the qualified source's ${currentHash}`,
           ]),
-      ...repeatedIds(run).map(
+      ...repeated(run.cases.map(({ id }) => id)).map(
         (id) => `the ${run.entry} run lists ${id} more than once`,
       ),
       ...covered.flatMap((row) => caseProblems(run, row)),
@@ -606,18 +606,6 @@ export function parseReviewRecord(
   };
 }
 
-function repeatedReviewParts(
-  review: CapabilityQualificationReviewRecord,
-): readonly string[] {
-  const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const { part } of review.parts) {
-    if (seen.has(part)) repeated.add(part);
-    seen.add(part);
-  }
-  return [...repeated];
-}
-
 function reviewRecordProblems(
   row: CapabilityQualificationRow,
   review: CapabilityQualificationReviewRecord,
@@ -634,7 +622,7 @@ function reviewRecordProblems(
     ...(!calendarDate(date) || review.date === date
       ? []
       : [`the review record names date ${review.date}, not ${date}`]),
-    ...repeatedReviewParts(review).map(
+    ...repeated(review.parts.map(({ part }) => part)).map(
       (part) => `the review record lists ${part} more than once`,
     ),
     ...closureReviewParts
@@ -651,15 +639,16 @@ function reviewProblems(
 ): readonly string[] {
   const { session, date, record: citedReview } = row.evidence.review;
   const expectedReview = reviewRecordPath(row.id);
+  const trimmedSession = session.trim();
   const problems: string[] = [
-    ...(session.trim() === "" ? ["the row names no reviewing session"] : []),
+    ...(trimmedSession === "" ? ["the row names no reviewing session"] : []),
     ...(calendarDate(date)
       ? []
       : ["the row names no review date (YYYY-MM-DD)"]),
-    ...(session.trim() === ""
+    ...(trimmedSession === ""
       ? []
       : record.runs
-          .filter((run) => run.session === session)
+          .filter((run) => run.session.trim() === trimmedSession)
           .map(
             (run) => `the reviewing session ${session} also ran ${run.entry}`,
           )),
