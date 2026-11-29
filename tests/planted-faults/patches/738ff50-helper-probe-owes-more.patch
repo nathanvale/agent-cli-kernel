@@ -7,7 +7,7 @@ index aa44f74..38e1ad7 100644
          independentObservable: `${probeIdentity}:observed`,
        }),
 +      station(causes, {
-+        ...stationWords,
++        ...stationDefaults,
 +        commandIdentity: probeIdentity,
 +        causeCode: "DOMAIN_VERIFY_TARGET_START",
 +        trigger: "The target answered neither probe.",
