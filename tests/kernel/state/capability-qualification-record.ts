@@ -70,6 +70,87 @@ const coveredFamilies = [
 const coveredCases = ["Q02.e"];
 const needsFactOverride = ["K11.b"];
 
+export type ClosureReviewPart = {
+  readonly id: string;
+  readonly summary: string;
+  readonly cases: readonly string[];
+};
+
+export const closureReviewParts: readonly ClosureReviewPart[] = Object.freeze([
+  {
+    id: "V-22.1",
+    summary: "Two closers and a new contender race to at most one closure",
+    cases: ["O07.a-two-closers", "P06.b-contender-versus-closure"],
+  },
+  {
+    id: "V-22.2",
+    summary: "A live owner is never closed",
+    cases: [
+      "K08.a-live-writer-blocks-closure",
+      "O04.b-stopped-process-still-owner",
+      "K11.e-transaction-waits-for-started-effects",
+    ],
+  },
+  {
+    id: "V-22.3",
+    summary: "A surviving started program is never closed",
+    cases: [
+      "K08.b-recorded-delegate-blocks-closure",
+      "K08.c-surviving-delegate-process",
+      "K11.a-delegate-same-boot-refused",
+      "K11.f-record-hidden-in-torn-tail-refuses",
+      "K11.g-no-append-after-torn-tail",
+    ],
+  },
+  {
+    id: "V-22.4",
+    summary: "A merely old coordination lock is never closed",
+    cases: ["O04.a-age-is-not-proof", "O05.a-pid-not-consulted"],
+  },
+  {
+    id: "V-22.5",
+    summary: "A closer whose read predates the owner lease refuses stale",
+    cases: [
+      "K06.c-stale-revision-refused",
+      "K11.h-post-lease-reread-refuses-stale",
+    ],
+  },
+  {
+    id: "V-22.6",
+    summary:
+      "Bounded waits honour signals and deadlines, and held-lock refusals are never retryable",
+    cases: [
+      "O01.a-held-lock-refusal",
+      "O01.b-admission-rejects-missing-stations",
+      "O03.a-bounded-admission-wait",
+      "O03.b-signal-during-wait",
+      "O03.c-deadline-during-wait",
+      "T04.b-held-lock-never-75",
+    ],
+  },
+  {
+    id: "V-42",
+    summary: "Host-owned qualification, in full",
+    cases: ["Q02.e-production-row-closes", "K07.a-closed-stays-closed"],
+  },
+]);
+
+export function closureCoverageProblems(
+  selection: readonly StateCase[] = capabilityQualificationCases(),
+  parts: readonly ClosureReviewPart[] = closureReviewParts,
+): readonly string[] {
+  const selected = new Set(selection.map((row) => row.id));
+  return parts.flatMap((part) => {
+    if (part.cases.length === 0) return [`${part.id} maps to no case`];
+    const missing = part.cases.filter((id) => !selected.has(id));
+    return missing.length === 0
+      ? []
+      : [
+          `${part.id} has uncovered case${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`,
+        ];
+  });
+}
+
 export function capabilityQualificationCases(
   cases: readonly StateCase[] = stateCases,
 ): readonly StateCase[] {

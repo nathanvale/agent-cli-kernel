@@ -13,6 +13,8 @@ import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
 import {
   capabilityQualificationCases,
+  closureCoverageProblems,
+  closureReviewParts,
   qualifiedDirectImports,
   qualifiedSourceFiles,
   recordPath,
@@ -67,6 +69,41 @@ test("the capability qualification run covers the closure and stopped-owner case
   expect(
     selected.filter((id) => id.startsWith("Q02.")).map((id) => id.slice(0, 5)),
   ).toEqual(["Q02.e"]);
+});
+
+test("every closure part in the map is covered by the capability qualification run selection", () => {
+  expect(closureReviewParts.map((part) => part.id)).toEqual([
+    "V-22.1",
+    "V-22.2",
+    "V-22.3",
+    "V-22.4",
+    "V-22.5",
+    "V-22.6",
+    "V-42",
+  ]);
+  expect(closureCoverageProblems()).toEqual([]);
+});
+
+test("closureCoverageProblems reports a part with no cases or an uncovered case", () => {
+  const emptyPart = {
+    id: "V-22.1",
+    summary: "empty",
+    cases: [],
+  };
+  expect(
+    closureCoverageProblems(capabilityQualificationCases(), [emptyPart]),
+  ).toEqual(["V-22.1 maps to no case"]);
+  const missingPart = {
+    id: "V-22.6",
+    summary: "missing",
+    cases: ["T04.b-held-lock-never-75"],
+  };
+  const withoutT04b = capabilityQualificationCases().filter(
+    (row) => row.id !== "T04.b-held-lock-never-75",
+  );
+  expect(closureCoverageProblems(withoutT04b, [missingPart])).toEqual([
+    "V-22.6 has uncovered case: T04.b-held-lock-never-75",
+  ]);
 });
 
 test("each capability qualification run requires the cases the case table runs through its entry", () => {
