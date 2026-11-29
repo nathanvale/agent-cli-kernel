@@ -1,0 +1,7 @@
+{
+  "id": "f85c56bb-capability-qualification-record-closure-part-case",
+  "patch": "tests/planted-faults/patches/f85c56bb-capability-qualification-record-closure-part-case.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^every closure part in the map is covered by the capability qualification run selection",
+  "source": "f85c56bb feat(state): widen qualification selection and add K11.h post-lease re-read case (#225)"
+}

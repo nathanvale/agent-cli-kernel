@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-run.ts b/tests/kernel/state/capability-qualification-run.ts
+--- a/tests/kernel/state/capability-qualification-run.ts
++++ b/tests/kernel/state/capability-qualification-run.ts
+@@ -778,8 +778,6 @@ function prepare(
+   if (overrides !== undefined)
+     return `Refused: SX_FACT_OVERRIDES is set (${overriddenFacts(overrides)}); a capability qualification record holds observed facts only. Repair: unset SX_FACT_OVERRIDES, then rerun.`;
+   const session = context.environment[sessionVariable]?.trim() ?? "";
+-  if (session === "")
+-    return `Refused: ${sessionVariable} is not set; each capability qualification run records the session that ran it. Repair: set ${sessionVariable} to this session's identifier, then rerun.`;
+   const candidate = readCandidate(resolve(context.cwd, parsed.rowFile));
+   if (typeof candidate === "string") return candidate;
+   const parent = resolve(context.cwd, parsed.parentFolder);
