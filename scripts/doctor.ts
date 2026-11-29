@@ -304,6 +304,91 @@ export function hooks(root: string): Finding {
   return { status: "FAIL", check: "hooks", detail };
 }
 
+const scpSshPattern = /^(?:[^/@:]+@)?([^/@:]+):(.+)$/;
+const urlSchemePattern = /^([a-z][a-z0-9+.-]*):\/\//i;
+
+function sshTarget(url: string): { host: string; path: string } | undefined {
+  const schemeMatch = urlSchemePattern.exec(url);
+  if (schemeMatch !== null) {
+    const scheme = schemeMatch[1]?.toLowerCase();
+    if (scheme !== "ssh" && scheme !== "git+ssh") return undefined;
+    try {
+      const parsed = new URL(url);
+      if (parsed.hostname === "") return undefined;
+      return {
+        host: parsed.hostname,
+        path: parsed.pathname.replace(/^\/+/, ""),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+  const scpMatch = scpSshPattern.exec(url);
+  if (scpMatch === null) return undefined;
+  const [, host, rawPath] = scpMatch;
+  if (host === undefined || rawPath === undefined) return undefined;
+  return { host, path: rawPath.replace(/^\/+/, "") };
+}
+
+function transportLabel(url: string): string {
+  const scheme = urlSchemePattern.exec(url)?.[1]?.toLowerCase();
+  if (scheme === "https") return "HTTPS";
+  if (scheme === "http") return "HTTP";
+  if (scheme !== undefined) return scheme;
+  return "a local path";
+}
+
+export function pushTransport(root: string): Finding {
+  const read = gitRead(root, ["remote", "get-url", "--push", "origin"]);
+  if (!read.launched)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `git could not start (${read.reason}), so the origin push URL could not be checked.`,
+    };
+  if (read.timedOut)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,
+    };
+  if (
+    read.exitCode !== 0 &&
+    (/No such remote 'origin'/.test(read.reason) ||
+      /not a git repository/.test(read.reason))
+  )
+    return {
+      status: "ok",
+      check: "push",
+      detail: "no origin push URL to check.",
+    };
+  if (read.exitCode !== 0)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `git remote get-url --push origin exited ${String(read.exitCode)} (${read.reason}), so the origin push URL could not be checked.`,
+    };
+  const url = read.value.trim();
+  if (url === "")
+    return {
+      status: "ok",
+      check: "push",
+      detail: "no origin push URL to check.",
+    };
+  const ssh = sshTarget(url);
+  if (ssh !== undefined)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `origin pushes over SSH, which can drop while the pre-push fault replay runs. Repair: git remote set-url --push origin https://${ssh.host}/${ssh.path}`,
+    };
+  return {
+    status: "ok",
+    check: "push",
+    detail: `origin pushes over ${transportLabel(url)}.`,
+  };
+}
+
 export async function doctor(root: string, active?: Active): Promise<boolean> {
   const fallowLimit = stepLimitMilliseconds(
     process.env,
@@ -319,6 +404,7 @@ export async function doctor(root: string, active?: Active): Promise<boolean> {
       : []),
     hooks(root),
     hostLoad(),
+    pushTransport(root),
   ];
   for (const { status, check, detail } of findings)
     process.stdout.write(`${status} ${check}: ${detail}\n`);

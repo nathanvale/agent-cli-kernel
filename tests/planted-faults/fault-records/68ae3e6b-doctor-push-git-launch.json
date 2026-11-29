@@ -1,0 +1,7 @@
+{
+  "id": "68ae3e6b-doctor-push-git-launch",
+  "patch": "tests/planted-faults/patches/68ae3e6b-doctor-push-git-launch.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check warns without crashing when git cannot start$",
+  "source": "68ae3e6b fix(doctor): route pushTransport through gitRead and share doctor fixtures"
+}

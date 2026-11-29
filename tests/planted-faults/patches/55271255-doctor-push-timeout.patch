@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 11111111..22222222 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -348,7 +348,7 @@ export function pushTransport(root: string): Finding {
+     };
+   if (read.timedOut)
+     return {
+-      status: "WARN",
++      status: "FAIL",
+       check: "push",
+       detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,
+     };

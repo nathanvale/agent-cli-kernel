@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 11111111..22222222 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -358,7 +358,7 @@ export function pushTransport(root: string): Finding {
+       /not a git repository/.test(read.reason))
+   )
+     return {
+-      status: "ok",
++      status: "FAIL",
+       check: "push",
+       detail: "no origin push URL to check.",
+     };

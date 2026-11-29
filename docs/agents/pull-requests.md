@@ -10,6 +10,9 @@
   `poteto-mode` skill.
 - Bring the branch up to date by merging `main` into it. Never rebase or
   force-push.
+- Push over HTTPS, not SSH: the pre-push fault replay can outlive an idle SSH
+  connection, while HTTPS connects after the hook finishes. Run
+  `bun run doctor` for the repair command when `origin` pushes over SSH.
 - Do not wait on CodeRabbit; it may not review. Copilot reviews each pull
   request once when it opens. A complex pull request gets up to three
   Copilot reviews, one after each round of fixes, at Balanced effort when it

@@ -2,30 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { hooks } from "../../../scripts/doctor.ts";
+import { stubGit, underEnvironment } from "../../support/doctor-fixture.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { gitEnv, gitOutput } from "../../support/git-fixture.ts";
 
 const folder = ownedFolders();
 const notRun =
   "so this checkout's pre-commit and pre-push hooks do not run. Repair: git config core.hooksPath .githooks.";
-
-function underEnvironment<T>(
-  changes: Readonly<Record<string, string>>,
-  body: () => T,
-): T {
-  const saved = Object.fromEntries(
-    Object.keys(changes).map((name) => [name, process.env[name]]),
-  );
-  for (const [name, value] of Object.entries(changes))
-    process.env[name] = value;
-  try {
-    return body();
-  } finally {
-    for (const [name, value] of Object.entries(saved))
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-  }
-}
 
 function hooksOf(root: string, changes: Record<string, string> = {}) {
   return underEnvironment({ ...gitEnv, CI: "", ...changes }, () => hooks(root));
@@ -38,12 +21,6 @@ function checkout(hooksPath?: string): string {
   if (hooksPath !== undefined)
     gitOutput(root, "config", "core.hooksPath", hooksPath);
   return root;
-}
-
-function stubGit(script: string): Record<string, string> {
-  const bin = folder("doctor-hooks-git-");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-  return { PATH: `${bin}:${process.env.PATH ?? ""}` };
 }
 
 test("hooks passes a folder with no .githooks", () => {
@@ -103,7 +80,9 @@ test("hooks passes when core.hooksPath runs this checkout's .githooks, written r
 test("hooks warns, with git's exit and reason, when git config cannot be read", () => {
   const root = checkout();
   const failing = stubGit(
+    folder,
     'case "$3" in rev-parse) echo "$2"; exit 0;; *) echo "stub refused" >&2; exit 2;; esac',
+    "doctor-hooks-git-",
   );
   expect(hooksOf(root, failing)).toEqual({
     status: "WARN",
@@ -116,7 +95,10 @@ test("hooks warns, with git's exit and reason, when git config cannot be read", 
 test("hooks stops a git that does not answer at its bound and warns", () => {
   const root = checkout();
   const started = performance.now();
-  const finding = hooksOf(root, stubGit("exec sleep 10"));
+  const finding = hooksOf(
+    root,
+    stubGit(folder, "exec sleep 10", "doctor-hooks-git-"),
+  );
   expect(performance.now() - started).toBeLessThan(6_000);
   expect(finding).toEqual({
     status: "WARN",

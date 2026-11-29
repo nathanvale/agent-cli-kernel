@@ -1,0 +1,45 @@
+{
+  "repository": "nathanvale/bun-typescript-template",
+  "commit": "5e322aefa3e975dea64aef907703665d30f3966f",
+  "reason": "agent-cli-kernel is not generated from bun-typescript-template, so no template upgrade brings the doctor push check or pull-request guide bullet here.",
+  "pushCheck": {
+    "templatePath": "src/doctor.ts",
+    "kernelPath": "scripts/doctor.ts",
+    "templateText": "const gitTimeoutMilliseconds = 4_000;\nconst scpSshPattern = /^(?:[^/@:]+@)?([^/@:]+):(.+)$/;\nconst urlSchemePattern = /^([a-z][a-z0-9+.-]*):\\/\\//i;\n\nfunction sshTarget(url: string): { host: string; path: string } | undefined {\n  const schemeMatch = urlSchemePattern.exec(url);\n  if (schemeMatch !== null) {\n    const scheme = schemeMatch[1]?.toLowerCase();\n    if (scheme !== \"ssh\" && scheme !== \"git+ssh\") return undefined;\n    try {\n      const parsed = new URL(url);\n      if (parsed.hostname === \"\") return undefined;\n      return {\n        host: parsed.hostname,\n        path: parsed.pathname.replace(/^\\/+/, \"\"),\n      };\n    } catch {\n      return undefined;\n    }\n  }\n  const scpMatch = scpSshPattern.exec(url);\n  if (scpMatch === null) return undefined;\n  const [, host, rawPath] = scpMatch;\n  if (host === undefined || rawPath === undefined) return undefined;\n  return { host, path: rawPath.replace(/^\\/+/, \"\") };\n}\n\nfunction transportLabel(url: string): string {\n  const scheme = urlSchemePattern.exec(url)?.[1]?.toLowerCase();\n  if (scheme === \"https\") return \"HTTPS\";\n  if (scheme === \"http\") return \"HTTP\";\n  if (scheme !== undefined) return scheme;\n  return \"a local path\";\n}\n\nfunction pushTransport(root: string): CheckResult {\n  const result = Bun.spawnSync(\n    [\"git\", \"remote\", \"get-url\", \"--push\", \"origin\"],\n    {\n      cwd: root,\n      env: {\n        ...withoutGitLocation(process.env),\n        GIT_OPTIONAL_LOCKS: \"0\",\n        GIT_TERMINAL_PROMPT: \"0\",\n      },\n      stdout: \"pipe\",\n      stderr: \"pipe\",\n      timeout: gitTimeoutMilliseconds,\n      killSignal: \"SIGKILL\",\n    },\n  );\n  if (result.exitedDueToTimeout)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin timed out after ${gitTimeoutMilliseconds} ms.`,\n    };\n  const url = result.stdout.toString().trim();\n  if (result.exitCode !== 0 || url === \"\")\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };\n  const ssh = sshTarget(url);\n  if (ssh !== undefined)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `origin pushes over SSH, which can drop while the pre-push fault replay runs. Repair: git remote set-url --push origin https://${ssh.host}/${ssh.path}`,\n    };\n  return {\n    status: \"ok\",\n    check: \"push\",\n    detail: `origin pushes over ${transportLabel(url)}.`,\n  };\n}",
+    "templateSha256": "c866584d1e3bf1cb888994bb31af6b12d501edc68764380b7fdd9dbeed7edbb4",
+    "differences": [
+      {
+        "template": "const gitTimeoutMilliseconds = 4_000;\n",
+        "kernel": "",
+        "reason": "scripts/doctor.ts already defines gitMilliseconds = 4_000 for its git calls (one-owner rule)."
+      },
+      {
+        "template": "function pushTransport(root: string): CheckResult {",
+        "kernel": "export function pushTransport(root: string): Finding {",
+        "reason": "scripts/doctor.ts names its doctor finding type Finding rather than CheckResult, and exports pushTransport so tests exercise it directly without running the full doctor."
+      },
+      {
+        "template": "  const result = Bun.spawnSync(\n    [\"git\", \"remote\", \"get-url\", \"--push\", \"origin\"],\n    {\n      cwd: root,\n      env: {\n        ...withoutGitLocation(process.env),\n        GIT_OPTIONAL_LOCKS: \"0\",\n        GIT_TERMINAL_PROMPT: \"0\",\n      },\n      stdout: \"pipe\",\n      stderr: \"pipe\",\n      timeout: gitTimeoutMilliseconds,\n      killSignal: \"SIGKILL\",\n    },\n  );",
+        "kernel": "  const read = gitRead(root, [\"remote\", \"get-url\", \"--push\", \"origin\"]);\n  if (!read.launched)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git could not start (${read.reason}), so the origin push URL could not be checked.`,\n    };",
+        "reason": "scripts/doctor.ts runs git through its existing gitRead owner so timeout, its planted fault (07cdae8-doctor-hooks-git-bound), and launch-failure handling are shared and a missing git binary warns instead of crashing the doctor."
+      },
+      {
+        "template": "  if (result.exitedDueToTimeout)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin timed out after ${gitTimeoutMilliseconds} ms.`,\n    };",
+        "kernel": "  if (read.timedOut)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,\n    };",
+        "reason": "scripts/doctor.ts reads timeout state from gitRead and reuses its gitMilliseconds constant."
+      },
+      {
+        "template": "  const url = result.stdout.toString().trim();\n  if (result.exitCode !== 0 || url === \"\")\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };",
+        "kernel": "  if (\n    read.exitCode !== 0 &&\n    (/No such remote 'origin'/.test(read.reason) ||\n      /not a git repository/.test(read.reason))\n  )\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };\n  if (read.exitCode !== 0)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin exited ${String(read.exitCode)} (${read.reason}), so the origin push URL could not be checked.`,\n    };\n  const url = read.value.trim();\n  if (url === \"\")\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };",
+        "reason": "Failed reads never read as absent (CODING_STANDARDS.md): only explicit absence (no origin remote, not a git repository, or an empty push URL) returns ok; any other git failure returns WARN with git's exit code and reason."
+      }
+    ]
+  },
+  "pullRequestGuide": {
+    "templatePath": "docs/agents/pull-requests.md",
+    "kernelPath": "docs/agents/pull-requests.md",
+    "templateText": "- Push over HTTPS, not SSH: the pre-push fault replay can outlive an idle SSH\n  connection, while HTTPS connects after the hook finishes. Run\n  `bun run doctor` for the repair command when `origin` pushes over SSH.",
+    "templateSha256": "ffe187585bfc702b69e66c4376c6aa9001708dc02f78a26e46a8770d6d070f96",
+    "differences": []
+  }
+}

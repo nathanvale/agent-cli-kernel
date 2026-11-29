@@ -1,0 +1,7 @@
+{
+  "id": "55271255-doctor-push-timeout",
+  "patch": "tests/planted-faults/patches/55271255-doctor-push-timeout.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check warns without failing when git remote get-url times out$",
+  "source": "55271255 feat(doctor): warn when origin pushes over SSH"
+}
