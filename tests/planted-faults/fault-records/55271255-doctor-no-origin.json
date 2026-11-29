@@ -1,0 +1,7 @@
+{
+  "id": "55271255-doctor-no-origin",
+  "patch": "tests/planted-faults/patches/55271255-doctor-no-origin.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check passes when the repository has no origin remote$",
+  "source": "55271255 feat(doctor): warn when origin pushes over SSH"
+}

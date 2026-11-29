@@ -1,0 +1,7 @@
+{
+  "id": "55271255-doctor-ssh-scheme",
+  "patch": "tests/planted-faults/patches/55271255-doctor-ssh-scheme.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check warns on an ssh:// origin URL with user and port and drops both in the repair URL$",
+  "source": "55271255 feat(doctor): warn when origin pushes over SSH"
+}

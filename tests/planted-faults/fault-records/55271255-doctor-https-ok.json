@@ -1,0 +1,7 @@
+{
+  "id": "55271255-doctor-https-ok",
+  "patch": "tests/planted-faults/patches/55271255-doctor-https-ok.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check passes on an HTTPS origin URL$",
+  "source": "55271255 feat(doctor): warn when origin pushes over SSH"
+}

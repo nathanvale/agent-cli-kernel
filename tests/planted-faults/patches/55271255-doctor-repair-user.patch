@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 0c995ccc..fc37a5ca 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -304,7 +304,7 @@ export function hooks(root: string): Finding {
+   return { status: "FAIL", check: "hooks", detail };
+ }
+ 
+-const scpSshPattern = /^(?:[^/@:]+@)?([^/@:]+):(.+)$/;
++const scpSshPattern = /^((?:[^/@:]+@)?[^/@:]+):(.+)$/;
+ const urlSchemePattern = /^([a-z][a-z0-9+.-]*):\/\//i;
+ 
+ function sshTarget(url: string): { host: string; path: string } | undefined {

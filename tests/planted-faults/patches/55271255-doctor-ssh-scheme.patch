@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 0c995ccc..3f364c7b 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -311,7 +311,7 @@ function sshTarget(url: string): { host: string; path: string } | undefined {
+   const schemeMatch = urlSchemePattern.exec(url);
+   if (schemeMatch !== null) {
+     const scheme = schemeMatch[1]?.toLowerCase();
+-    if (scheme !== "ssh" && scheme !== "git+ssh") return undefined;
++    if (scheme !== "git+ssh") return undefined;
+     try {
+       const parsed = new URL(url);
+       if (parsed.hostname === "") return undefined;
