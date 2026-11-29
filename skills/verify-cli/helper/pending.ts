@@ -1,12 +1,15 @@
 import { existsSync } from "node:fs";
-import { command, station } from "agent-cli-kernel";
+import {
+  command,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import {
   causes,
   missingRunStation,
-  noInput,
-  nothingChanged,
   runArgument,
-  stationWords,
   unchangedSuccess,
 } from "./causes.ts";
 import type { State } from "./outcome.ts";
@@ -21,13 +24,13 @@ export function pendingCommand(state: State) {
     summary:
       "List the helper's changes to one run that never finished. The run's folder is required; it is optional in the input only because the state add-on names this command with no arguments.",
     input: {
-      ...noInput,
+      ...emptyInput,
       arguments: [{ ...runArgument, required: false }],
     },
     capabilities: {},
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: unchangedSuccess,
         trigger: "The run's state was read.",
@@ -42,7 +45,7 @@ export function pendingCommand(state: State) {
       }),
       missingRunStation(identity),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_STATE_UNAVAILABLE",
         trigger: "The run's state folder cannot be read.",
@@ -78,7 +81,7 @@ export function pendingCommand(state: State) {
                 ? "Name the run's folder: pending reads one run's state."
                 : `${run} holds no run that launch made.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const report = state.report();
@@ -96,7 +99,7 @@ export function pendingCommand(state: State) {
                 effects: [...entry.effects],
               })),
             },
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       return context.result(
@@ -107,7 +110,7 @@ export function pendingCommand(state: State) {
         {
           message: `The state at ${verificationRun(run).state} is ${report.reason}.`,
           data: null,
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },

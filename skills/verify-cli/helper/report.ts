@@ -1,14 +1,17 @@
 import { join } from "node:path";
-import { command, station } from "agent-cli-kernel";
+import {
+  command,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import type { ParsedPath } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
 import {
   causes,
   missingRunStation,
-  noInput,
-  nothingChanged,
   runArgument,
-  stationWords,
   unchangedSuccess,
   unreadableStation,
 } from "./causes.ts";
@@ -105,11 +108,11 @@ export function reportCommand(bun: () => ParsedPath) {
     identity,
     route: ["report"],
     summary: `Give each required station of the target one state, swept, driven or owed, and list the run's unmet steps and unconfirmed process ends. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [runArgument] },
+    input: { ...emptyInput, arguments: [runArgument] },
     capabilities: { programs: true },
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: unchangedSuccess,
         trigger: "The run's index was read and the target was swept.",
@@ -123,7 +126,7 @@ export function reportCommand(bun: () => ParsedPath) {
         independentObservable: `${identity}:reported`,
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: "DOMAIN_VERIFY_FINDINGS",
         trigger: "The sweep reached no station of the target's commands.",
@@ -149,7 +152,7 @@ export function reportCommand(bun: () => ParsedPath) {
           {
             message: `${input.run} holds no run that launch made.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const details =
@@ -163,7 +166,7 @@ export function reportCommand(bun: () => ParsedPath) {
           {
             message: details.kind === "unreadable" ? details.reason : "",
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const found = await sweep(
@@ -179,7 +182,7 @@ export function reportCommand(bun: () => ParsedPath) {
           {
             message: `The sweep reached no station of the target's commands, so nothing can be reported: ${String(found.findings.length)} failed check${found.findings.length === 1 ? "" : "s"}; run findings to see ${found.findings.length === 1 ? "it" : "them"}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const states = stationStates(found, read.steps);
@@ -201,7 +204,7 @@ export function reportCommand(bun: () => ParsedPath) {
               .map((step) => step.step),
             findings: found.findings.length,
           },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },

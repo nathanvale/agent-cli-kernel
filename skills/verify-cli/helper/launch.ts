@@ -1,17 +1,20 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { changing, station } from "agent-cli-kernel";
+import {
+  changing,
+  emptyInput,
+  station,
+  stationDefaults,
+  unchangedEffects,
+} from "agent-cli-kernel";
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
 import {
   causes,
   completedSuccess,
-  noInput,
-  nothingChanged,
   runArgument,
   stateStations,
-  stationWords,
   targetArgument,
 } from "./causes.ts";
 import { at, readJsonFile } from "./json.ts";
@@ -243,7 +246,7 @@ export function launchRefusal(
 
 const refusalStations = [
   station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_TARGET_MISSING",
     trigger: "The target's entry file does not exist.",
@@ -257,7 +260,7 @@ const refusalStations = [
     independentObservable: `${identity}:target-missing`,
   }),
   station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_RUN_EXISTS",
     trigger:
@@ -273,7 +276,7 @@ const refusalStations = [
     independentObservable: `${identity}:run-exists`,
   }),
   station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_RUN_IN_WORK_TREE",
     trigger: "The run's folder is inside a git work tree.",
@@ -288,7 +291,7 @@ const refusalStations = [
     independentObservable: `${identity}:run-in-work-tree`,
   }),
   station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_NO_PIN",
     trigger: "The target's repository has no kernel pin in its package.json.",
@@ -303,7 +306,7 @@ const refusalStations = [
     independentObservable: `${identity}:no-pin`,
   }),
   station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_GIT_FAILED",
     trigger: "git failed inside the repository's work tree.",
@@ -323,7 +326,7 @@ export function launchCommand(state: State, git: () => ParsedPath | null) {
     identity,
     route: ["launch"],
     summary: `Make a verification run in a new folder and bind it to one target: a scratch folder, an evidence folder with its index, and the helper's state. ${callerProgramDisclosure}`,
-    input: { ...noInput, arguments: [runArgument, targetArgument] },
+    input: { ...emptyInput, arguments: [runArgument, targetArgument] },
     capabilities: { programs: true, diagnostics: true },
     effectClass: "repository-local",
     effects: ["run.create"],
@@ -332,7 +335,7 @@ export function launchCommand(state: State, git: () => ParsedPath | null) {
     unresolvedCaseCause: "DOMAIN_VERIFY_RUN_UNRESOLVED",
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: identity,
         causeCode: completedSuccess,
         trigger: "The run's folders and its index exist, bound to the target.",
@@ -354,7 +357,7 @@ export function launchCommand(state: State, git: () => ParsedPath | null) {
       if (checked.kind === "refused")
         return context.result(
           { commandIdentity: identity, causeCode: checked.causeCode },
-          { message: checked.message, data: null, effects: nothingChanged },
+          { message: checked.message, data: null, effects: unchangedEffects },
         );
       const facts = await gitFacts(
         gitAsk(context.programs, git()),
@@ -363,7 +366,7 @@ export function launchCommand(state: State, git: () => ParsedPath | null) {
       if (facts.kind === "failed")
         return context.result(
           { commandIdentity: identity, causeCode: "DOMAIN_VERIFY_GIT_FAILED" },
-          { message: facts.reason, data: null, effects: nothingChanged },
+          { message: facts.reason, data: null, effects: unchangedEffects },
         );
       const row: RunRow = {
         schema: indexSchema,
@@ -408,7 +411,7 @@ export function launchCommand(state: State, git: () => ParsedPath | null) {
       if (refused !== undefined)
         return context.result(
           { commandIdentity: identity, causeCode: refused.causeCode },
-          { message: refused.message, data: null, effects: nothingChanged },
+          { message: refused.message, data: null, effects: unchangedEffects },
         );
       if (outcome.proof.transactionState !== "completed") {
         const ending = unfinishedChange(

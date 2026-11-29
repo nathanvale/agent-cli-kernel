@@ -1,4 +1,4 @@
-import { commonCauses, station } from "agent-cli-kernel";
+import { commonCauses, station, stationDefaults } from "agent-cli-kernel";
 import type { CauseTable } from "agent-cli-kernel";
 export { cli } from "./place.ts";
 
@@ -61,28 +61,6 @@ export const causes = {
   },
 } as const satisfies CauseTable;
 
-export const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-
-export const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-export const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-
 const absolutePath = {
   kind: "string",
   minLength: 2,
@@ -128,7 +106,7 @@ export function missingRunStation<const Identity extends string>(
   identity: Identity,
 ) {
   return station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_RUN_MISSING",
     trigger: "The folder holds no run that launch made.",
@@ -148,7 +126,7 @@ export function unreadableStation<const Identity extends string>(
   identity: Identity,
 ) {
   return station(causes, {
-    ...stationWords,
+    ...stationDefaults,
     commandIdentity: identity,
     causeCode: "DOMAIN_VERIFY_EVIDENCE_UNREADABLE",
     trigger: "The run's index or a step's evidence file cannot be read.",
@@ -176,7 +154,7 @@ export function stateStations<const Identity extends string>(
 ) {
   return [
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: identity,
       causeCode: "DOMAIN_VERIFY_RUN_HELD",
       trigger: "Another helper process is changing this run now.",
@@ -185,7 +163,7 @@ export function stateStations<const Identity extends string>(
       independentObservable: `${identity}:run-held`,
     }),
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: identity,
       causeCode: "DOMAIN_VERIFY_RUN_UNRESOLVED",
       trigger: "An earlier change to this run never finished.",
@@ -195,7 +173,7 @@ export function stateStations<const Identity extends string>(
       independentObservable: `${identity}:run-unresolved`,
     }),
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: identity,
       causeCode: "DOMAIN_VERIFY_STATE_UNAVAILABLE",
       trigger: "The run's state folder cannot take this change.",
@@ -205,7 +183,7 @@ export function stateStations<const Identity extends string>(
       independentObservable: `${identity}:state-unavailable`,
     }),
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: identity,
       causeCode: "DOMAIN_VERIFY_CHANGE_UNCHANGED",
       trigger: "The change failed before it touched anything.",
@@ -215,7 +193,7 @@ export function stateStations<const Identity extends string>(
       independentObservable: `${identity}:change-unchanged`,
     }),
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: identity,
       causeCode: "DOMAIN_VERIFY_CHANGE_UNKNOWN",
       trigger: "The change started, and the helper could not confirm it.",
