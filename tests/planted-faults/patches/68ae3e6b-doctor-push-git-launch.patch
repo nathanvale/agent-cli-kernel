@@ -1,0 +1,13 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 11111111..22222222 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -342,7 +342,7 @@ export function pushTransport(root: string): Finding {
+   const read = gitRead(root, ["remote", "get-url", "--push", "origin"]);
+   if (!read.launched)
+     return {
+-      status: "WARN",
++      status: "FAIL",
+       check: "push",
+       detail: `git could not start (${read.reason}), so the origin push URL could not be checked.`,
+     };

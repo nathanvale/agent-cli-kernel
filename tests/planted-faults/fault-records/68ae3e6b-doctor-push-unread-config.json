@@ -1,0 +1,7 @@
+{
+  "id": "68ae3e6b-doctor-push-unread-config",
+  "patch": "tests/planted-faults/patches/68ae3e6b-doctor-push-unread-config.patch",
+  "testFile": "tests/template/doctor/doctor-push.test.ts",
+  "title": "^doctor push transport check warns with git's reason when the repository configuration cannot be read$",
+  "source": "68ae3e6b fix(doctor): route pushTransport through gitRead and share doctor fixtures"
+}
