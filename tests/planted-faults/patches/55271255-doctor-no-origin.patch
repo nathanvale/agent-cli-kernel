@@ -1,10 +1,10 @@
 diff --git a/scripts/doctor.ts b/scripts/doctor.ts
-index 0c995ccc..89332c8a 100644
+index 11111111..22222222 100644
 --- a/scripts/doctor.ts
 +++ b/scripts/doctor.ts
-@@ -363,7 +363,7 @@ function pushTransport(root: string): Finding {
-   const url = result.stdout.toString().trim();
-   if (result.exitCode !== 0 || url === "")
+@@ -358,7 +358,7 @@ export function pushTransport(root: string): Finding {
+       /not a git repository/.test(read.reason))
+   )
      return {
 -      status: "ok",
 +      status: "FAIL",

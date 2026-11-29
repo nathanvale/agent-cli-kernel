@@ -338,30 +338,38 @@ function transportLabel(url: string): string {
   return "a local path";
 }
 
-function pushTransport(root: string): Finding {
-  const result = Bun.spawnSync(
-    ["git", "remote", "get-url", "--push", "origin"],
-    {
-      cwd: root,
-      env: {
-        ...withoutRepositoryLocation(process.env),
-        GIT_OPTIONAL_LOCKS: "0",
-        GIT_TERMINAL_PROMPT: "0",
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: gitMilliseconds,
-      killSignal: "SIGKILL",
-    },
-  );
-  if (result.exitedDueToTimeout)
+export function pushTransport(root: string): Finding {
+  const read = gitRead(root, ["remote", "get-url", "--push", "origin"]);
+  if (!read.launched)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `git could not start (${read.reason}), so the origin push URL could not be checked.`,
+    };
+  if (read.timedOut)
     return {
       status: "WARN",
       check: "push",
       detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,
     };
-  const url = result.stdout.toString().trim();
-  if (result.exitCode !== 0 || url === "")
+  if (
+    read.exitCode !== 0 &&
+    (/No such remote 'origin'/.test(read.reason) ||
+      /not a git repository/.test(read.reason))
+  )
+    return {
+      status: "ok",
+      check: "push",
+      detail: "no origin push URL to check.",
+    };
+  if (read.exitCode !== 0)
+    return {
+      status: "WARN",
+      check: "push",
+      detail: `git remote get-url --push origin exited ${String(read.exitCode)} (${read.reason}), so the origin push URL could not be checked.`,
+    };
+  const url = read.value.trim();
+  if (url === "")
     return {
       status: "ok",
       check: "push",

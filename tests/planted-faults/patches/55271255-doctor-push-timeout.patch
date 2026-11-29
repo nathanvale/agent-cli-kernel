@@ -1,10 +1,10 @@
 diff --git a/scripts/doctor.ts b/scripts/doctor.ts
-index 0c995ccc..7df46d92 100644
+index 11111111..22222222 100644
 --- a/scripts/doctor.ts
 +++ b/scripts/doctor.ts
-@@ -356,7 +356,7 @@ function pushTransport(root: string): Finding {
-   );
-   if (result.exitedDueToTimeout)
+@@ -348,7 +348,7 @@ export function pushTransport(root: string): Finding {
+     };
+   if (read.timedOut)
      return {
 -      status: "WARN",
 +      status: "FAIL",

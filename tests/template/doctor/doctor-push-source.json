@@ -1,6 +1,6 @@
 {
   "repository": "nathanvale/bun-typescript-template",
-  "commit": "5e322ae",
+  "commit": "5e322aefa3e975dea64aef907703665d30f3966f",
   "reason": "agent-cli-kernel is not generated from bun-typescript-template, so no template upgrade brings the doctor push check or pull-request guide bullet here.",
   "pushCheck": {
     "templatePath": "src/doctor.ts",
@@ -15,23 +15,23 @@
       },
       {
         "template": "function pushTransport(root: string): CheckResult {",
-        "kernel": "function pushTransport(root: string): Finding {",
-        "reason": "scripts/doctor.ts names its doctor finding type Finding rather than CheckResult."
+        "kernel": "export function pushTransport(root: string): Finding {",
+        "reason": "scripts/doctor.ts names its doctor finding type Finding rather than CheckResult, and exports pushTransport so tests exercise it directly without running the full doctor."
       },
       {
-        "template": "...withoutGitLocation(process.env),",
-        "kernel": "...withoutRepositoryLocation(process.env),",
-        "reason": "scripts/doctor.ts imports withoutRepositoryLocation from scripts/process-runner.ts (one-owner rule)."
+        "template": "  const result = Bun.spawnSync(\n    [\"git\", \"remote\", \"get-url\", \"--push\", \"origin\"],\n    {\n      cwd: root,\n      env: {\n        ...withoutGitLocation(process.env),\n        GIT_OPTIONAL_LOCKS: \"0\",\n        GIT_TERMINAL_PROMPT: \"0\",\n      },\n      stdout: \"pipe\",\n      stderr: \"pipe\",\n      timeout: gitTimeoutMilliseconds,\n      killSignal: \"SIGKILL\",\n    },\n  );",
+        "kernel": "  const read = gitRead(root, [\"remote\", \"get-url\", \"--push\", \"origin\"]);\n  if (!read.launched)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git could not start (${read.reason}), so the origin push URL could not be checked.`,\n    };",
+        "reason": "scripts/doctor.ts runs git through its existing gitRead owner so timeout, its planted fault (07cdae8-doctor-hooks-git-bound), and launch-failure handling are shared and a missing git binary warns instead of crashing the doctor."
       },
       {
-        "template": "timeout: gitTimeoutMilliseconds,",
-        "kernel": "timeout: gitMilliseconds,",
-        "reason": "scripts/doctor.ts reuses its existing gitMilliseconds constant."
+        "template": "  if (result.exitedDueToTimeout)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin timed out after ${gitTimeoutMilliseconds} ms.`,\n    };",
+        "kernel": "  if (read.timedOut)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,\n    };",
+        "reason": "scripts/doctor.ts reads timeout state from gitRead and reuses its gitMilliseconds constant."
       },
       {
-        "template": "detail: `git remote get-url --push origin timed out after ${gitTimeoutMilliseconds} ms.`,",
-        "kernel": "detail: `git remote get-url --push origin timed out after ${gitMilliseconds} ms.`,",
-        "reason": "scripts/doctor.ts reuses its existing gitMilliseconds constant."
+        "template": "  const url = result.stdout.toString().trim();\n  if (result.exitCode !== 0 || url === \"\")\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };",
+        "kernel": "  if (\n    read.exitCode !== 0 &&\n    (/No such remote 'origin'/.test(read.reason) ||\n      /not a git repository/.test(read.reason))\n  )\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };\n  if (read.exitCode !== 0)\n    return {\n      status: \"WARN\",\n      check: \"push\",\n      detail: `git remote get-url --push origin exited ${String(read.exitCode)} (${read.reason}), so the origin push URL could not be checked.`,\n    };\n  const url = read.value.trim();\n  if (url === \"\")\n    return {\n      status: \"ok\",\n      check: \"push\",\n      detail: \"no origin push URL to check.\",\n    };",
+        "reason": "Failed reads never read as absent (CODING_STANDARDS.md): only explicit absence (no origin remote, not a git repository, or an empty push URL) returns ok; any other git failure returns WARN with git's exit code and reason."
       }
     ]
   },

@@ -57,7 +57,7 @@ describe("doctor push parity with bun-typescript-template", () => {
     const record = readSource();
 
     expect(record.repository).toBe("nathanvale/bun-typescript-template");
-    expect(record.commit).toMatch(/^[0-9a-f]{7,40}$/);
+    expect(record.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(record.reason.trim().length).toBeGreaterThan(0);
     expect(sha256(record.pushCheck.templateText)).toBe(
       record.pushCheck.templateSha256,

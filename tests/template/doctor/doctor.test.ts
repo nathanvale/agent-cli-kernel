@@ -1,14 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  fallowDoctor,
+  readyFallowReport,
+  writeToolchain,
+} from "../../support/doctor-fixture.ts";
+import { write } from "../../support/fixture-files.ts";
 import { gitEnv, gitOutput, inherited } from "../../support/git-fixture.ts";
 
 const repository = join(import.meta.dir, "../../..");
@@ -24,11 +23,6 @@ const projects: string[] = [];
 afterAll(() => {
   for (const project of projects) rmSync(project, { recursive: true });
 });
-
-function write(root: string, path: string, content: string): void {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
-}
 
 type PackageManifest = { readonly packageManager?: string };
 
@@ -48,65 +42,15 @@ function project(
   return root;
 }
 
-function installedToolchain(lintVersion: string): Record<string, string> {
-  return {
-    "node_modules/typescript-eslint/package.json":
-      '{"name":"typescript-eslint","main":"index.js"}',
-    "node_modules/typescript-eslint/index.js": "module.exports = {};",
-    "node_modules/typescript/package.json": `{"name":"typescript","version":"${lintVersion}","main":"index.js"}`,
-    "node_modules/typescript/index.js": `module.exports = { version: "${lintVersion}" };`,
-    "node_modules/@typescript/native/package.json": '{"version":"7.1.0-beta"}',
-    "node_modules/fallow-type-aware/package.json":
-      '{"name":"fallow-type-aware","version":"3.43.2"}',
-    "node_modules/fallow-type-aware/node_modules/typescript/package.json":
-      '{"version":"7.0.2"}',
-    "node_modules/.bin/tsc": "#!/bin/sh\necho 'Version 7.1.0-beta'\n",
-  };
-}
-
-type FallowCheck = {
-  readonly id: string;
-  readonly status: string;
-  readonly message: string;
-  readonly remediation?: {
-    readonly command: string;
-    readonly cwd: string;
-    readonly mutating: boolean;
-  };
-};
-
-type FallowDoctorReport = {
-  readonly status: string;
-  readonly checks: readonly FallowCheck[];
-};
-
-function fallowDoctor(
-  report: FallowDoctorReport | string,
-  exitCode = 0,
-): string {
-  const body = typeof report === "string" ? report : JSON.stringify(report);
-  return `#!/bin/sh\ncat <<'REPORT'\n${body}\nREPORT\nexit ${exitCode}\n`;
-}
-
-const ready = { status: "pass", checks: [] };
-
 function withToolchain(
   lintVersion: string,
   files: Record<string, string> = {},
-  fallow: string | null = fallowDoctor(ready),
+  fallow: string | null = fallowDoctor(readyFallowReport),
 ) {
-  const installed = installedToolchain(lintVersion);
-  const root = project(
-    { packageManager: `bun@${Bun.version}` },
-    {
-      ...(fallow === null
-        ? installed
-        : { ...installed, "node_modules/.bin/fallow": fallow }),
-      ...files,
-    },
-  );
-  chmodSync(join(root, "node_modules/.bin/tsc"), 0o755);
-  if (fallow !== null) chmodSync(join(root, "node_modules/.bin/fallow"), 0o755);
+  const root = project({ packageManager: `bun@${Bun.version}` });
+  writeToolchain(root, lintVersion, fallow);
+  for (const [path, content] of Object.entries(files))
+    write(root, path, content);
   return root;
 }
 
