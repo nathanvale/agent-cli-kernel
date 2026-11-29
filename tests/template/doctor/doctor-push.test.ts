@@ -13,11 +13,16 @@ import {
   writeToolchain,
 } from "../../support/doctor-fixture.ts";
 import { ownedFolders, write } from "../../support/fixture-files.ts";
-import { git, gitEnv, initRepository } from "../../support/git-fixture.ts";
+import {
+  fixtureGitMilliseconds,
+  git,
+  gitEnv,
+  initRepository,
+} from "../../support/git-fixture.ts";
 
 const folder = ownedFolders();
-const pushTestTimeout = 20_000;
-const doctorIntegrationTimeout = 25_000;
+const pushTestTimeout = 5 * fixtureGitMilliseconds + 5_000;
+const doctorIntegrationTimeout = 4 * fixtureGitMilliseconds + 9_000;
 
 function repository(): string {
   const root = folder("doctor-push-");
@@ -285,9 +290,8 @@ describe("doctor push transport check", () => {
 
       expect(result.status).toBe("WARN");
       expect(result.check).toBe("push");
-      expect(result.detail).toStartWith("git could not start (");
-      expect(result.detail).toEndWith(
-        "), so the origin push URL could not be checked.",
+      expect(result.detail).toMatch(
+        /^git could not start \(.+\), so the origin push URL could not be checked\.$/,
       );
     },
     pushTestTimeout,
@@ -302,11 +306,8 @@ describe("doctor push transport check", () => {
 
       expect(result.status).toBe("WARN");
       expect(result.check).toBe("push");
-      expect(result.detail).toStartWith(
-        "git remote get-url --push origin exited 128 (fatal: bad config line",
-      );
-      expect(result.detail).toEndWith(
-        "), so the origin push URL could not be checked.",
+      expect(result.detail).toMatch(
+        /^git remote get-url --push origin exited 128 \(fatal: bad config line .+\), so the origin push URL could not be checked\.$/,
       );
     },
     pushTestTimeout,
