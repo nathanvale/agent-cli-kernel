@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -986,7 +986,6 @@ function memberAccess(
+ function refusedLoaderCall(node: ts.CallExpression): string | undefined {
+   const callee = unwrapParens(node.expression);
+   if (ts.isIdentifier(callee)) {
+-    if (callee.text === "require") return "require(...)";
+     if (callee.text === "createRequire") return "createRequire(...)";
+     return undefined;
+   }

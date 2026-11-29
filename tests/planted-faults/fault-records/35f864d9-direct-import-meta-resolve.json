@@ -1,0 +1,7 @@
+{
+  "id": "35f864d9-direct-import-meta-resolve",
+  "patch": "tests/planted-faults/patches/35f864d9-direct-import-meta-resolve.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses import\\.meta\\.resolve call$",
+  "source": "35f864d9 fix(state): fail closed with allowlist and ts resolution in direct-import guard (#212)"
+}

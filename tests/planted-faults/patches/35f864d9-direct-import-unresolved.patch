@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -1101,8 +1101,6 @@ function directKernelImports(
+       ts.sys,
+     );
+     if (resolution.resolvedModule === undefined) {
+-      const form = `unresolved specifier "${specifier}"`;
+-      refused.set(`${String(line)}:${form}`, { line, form });
+       continue;
+     }
+     const realTarget = realpathSync(resolution.resolvedModule.resolvedFileName);

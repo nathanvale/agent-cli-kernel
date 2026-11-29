@@ -1,0 +1,7 @@
+{
+  "id": "35f864d9-direct-import-equals-require",
+  "patch": "tests/planted-faults/patches/35f864d9-direct-import-equals-require.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses import = require declaration$",
+  "source": "35f864d9 fix(state): fail closed with allowlist and ts resolution in direct-import guard (#212)"
+}
