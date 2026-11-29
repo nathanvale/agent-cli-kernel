@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index 05dd4a7e..71a1aafd 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -122,7 +122,6 @@ const rootedAncestorsHelper = "shared/rooted-ancestors.ts";
+ const tableFile = "addons/state/capability-qualification-table.ts";
+ export const qualifiedDirectImports = [
+   "kernel/capabilities.ts",
+-  "kernel/index.ts",
+   "kernel/types.ts",
+   "kernel/validation/primitives.ts",
+   "kernel/validation/result.ts",
