@@ -1,0 +1,7 @@
+{
+  "id": "9a6955e2-install",
+  "patch": "tests/planted-faults/patches/9a6955e2-install.patch",
+  "testFile": "tests/kernel/state/admission-filesystem.test.ts",
+  "title": "^AF02\\.network-shared-and-unknown-filesystems-refused-before-lock:",
+  "source": "9a6955e2 fix(state): refuse unsupported filesystems at ordinary admission (#226)"
+}

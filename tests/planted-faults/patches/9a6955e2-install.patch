@@ -1,0 +1,26 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index adcee74b..cb087f2a 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -1284,21 +1284,6 @@ export function install(options: StateOptions, seams: Seams) {
+         reason: route.reason,
+         detail: route.detail,
+       });
+-    if (slot.kind === "transaction") {
+-      const fsCheck = seams.qualification.localFilesystem(root, route.route, {
+-        allowOverlay: true,
+-        existingFoldersOnly: true,
+-      });
+-      if (!fsCheck.allowed)
+-        return refuse({
+-          kind: "unavailable",
+-          reason: isFlaggedDeclaration(slot.declaration)
+-            ? supersedeFilesystemReason
+-            : admissionFilesystemReason,
+-          detail: fsCheck.detail,
+-          repairAction: fsCheck.repairAction,
+-        });
+-    }
+     const store = ensureStore(root);
+     if (!store) return refuse({ kind: "unavailable", reason: "store" });
+     const access = accessOf(store);
