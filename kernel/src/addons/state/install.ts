@@ -821,7 +821,14 @@ type LeasedTarget = {
   readonly release: () => void;
 };
 
-function probeLease(access: Locked, id: string): "live" | "free" {
+export type LeaseProbeResult = "live" | "free" | "unreadable";
+
+export function probeLease(
+  access: {
+    readonly tryLock: (path: StorePath, create?: boolean) => LockAttempt;
+  },
+  id: string,
+): LeaseProbeResult {
   const attempt = access.tryLock(
     storePaths.operationFile(id, "owner.lease"),
     false,
@@ -830,7 +837,20 @@ function probeLease(access: Locked, id: string): "live" | "free" {
     attempt.release();
     return "free";
   }
-  return attempt.kind === "busy" ? "live" : "free";
+  return attempt.kind === "busy" ? "live" : "unreadable";
+}
+
+function blockingOperation(
+  access: Locked,
+  closers: ReadonlyMap<string, string>,
+  id: string,
+): Refusal | "unresolved" {
+  const lease = probeLease(access, id);
+  if (lease === "live")
+    return { kind: "held-lock", operationId: closers.get(id) ?? id };
+  if (lease === "unreadable")
+    return { kind: "unavailable", reason: "lease-unreadable" };
+  return "unresolved";
 }
 
 function blocking(
@@ -845,8 +865,8 @@ function blocking(
     const id = operation.intent.operationId;
     if (operation.status !== "unresolved" || id === options.except) continue;
     if (!conflicts(keys, currentKeys(operation.intent.scope))) continue;
-    if (probeLease(access, id) === "live")
-      return { kind: "held-lock", operationId: closers.get(id) ?? id };
+    const found = blockingOperation(access, closers, id);
+    if (found !== "unresolved") return found;
     unresolved ??= id;
   }
   return unresolved === undefined || options.liveOnly
