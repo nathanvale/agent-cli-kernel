@@ -1052,8 +1052,8 @@ export const stateCases: readonly StateCase[] = [
     sources:
       "REC-7b; V-22; V-42; journal version 2 design part 2 section 3; decisions of Nathan, 19 November 2026 (10:10, and T and M at 13:46 and 13:54)",
     observation:
-      "Every production row cites a committed capability qualification record that matches it, marked factSource observed, holding both capability qualification runs with every required case passed and a sourceHash equal to the current qualified source, and names its reviewing session, Nathan's countersignature and the date.",
-    red: "Accept a hosted run link, a capability qualification record made with overrides or for changed source, or one without the index.ts capability qualification run (planted fault).",
+      "Every production row cites a committed capability qualification record that matches it, marked factSource observed, holding both capability qualification runs with every required case passed and a sourceHash equal to the current qualified source, and names its reviewing session (distinct from every run's session), the date and its committed review record covering every closure part and V-42.",
+    red: "Accept a hosted run link, a capability qualification record made with overrides or for changed source, one without the index.ts capability qualification run, a missing or incomplete review record, or a reviewing session that also ran the qualification (planted fault).",
   },
   {
     id: "Q03.b-capability-qualification-run-refuses",
