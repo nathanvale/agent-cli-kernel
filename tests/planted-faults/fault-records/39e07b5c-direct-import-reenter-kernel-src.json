@@ -1,0 +1,7 @@
+{
+  "id": "39e07b5c-direct-import-reenter-kernel-src",
+  "patch": "tests/planted-faults/patches/39e07b5c-direct-import-reenter-kernel-src.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses relative path leaving and re-entering kernel/src from kernel/state-seam.ts$",
+  "source": "39e07b5c fix(state): fail closed in direct-import guard and pin core scan (#212)"
+}

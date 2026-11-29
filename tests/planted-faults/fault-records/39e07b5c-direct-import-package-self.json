@@ -1,0 +1,7 @@
+{
+  "id": "39e07b5c-direct-import-package-self",
+  "patch": "tests/planted-faults/patches/39e07b5c-direct-import-package-self.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses package self-import with subpath$",
+  "source": "39e07b5c fix(state): fail closed in direct-import guard and pin core scan (#212)"
+}

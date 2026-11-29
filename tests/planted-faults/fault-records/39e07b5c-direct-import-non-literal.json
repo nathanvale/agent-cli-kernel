@@ -1,0 +1,7 @@
+{
+  "id": "39e07b5c-direct-import-non-literal",
+  "patch": "tests/planted-faults/patches/39e07b5c-direct-import-non-literal.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^direct-import check refuses dynamic import with a non-literal argument$",
+  "source": "39e07b5c fix(state): fail closed in direct-import guard and pin core scan (#212)"
+}

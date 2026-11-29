@@ -1,0 +1,11 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -975,7 +975,6 @@ function directKernelImports(file: SourceFile): readonly string[] {
+       posix.join(posix.dirname(`${kernelSourcePrefix}${file.path}`), specifier),
+     );
+     if (!resolved.startsWith(kernelSourcePrefix)) {
+-      targets.add(`outside kernel/src: ${resolved}`);
+       continue;
+     }
+     const inside = resolved.slice(kernelSourcePrefix.length);

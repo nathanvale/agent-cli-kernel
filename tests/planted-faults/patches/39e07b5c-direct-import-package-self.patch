@@ -1,0 +1,14 @@
+diff --git a/tests/kernel/state/capability-qualification-record.test.ts b/tests/kernel/state/capability-qualification-record.test.ts
+--- a/tests/kernel/state/capability-qualification-record.test.ts
++++ b/tests/kernel/state/capability-qualification-record.test.ts
+@@ -966,10 +966,6 @@ function directKernelImports(file: SourceFile): readonly string[] {
+   }
+   visit(source);
+   for (const specifier of specifiers) {
+-    if (specifier === packageSelf || specifier.startsWith(`${packageSelf}/`)) {
+-      targets.add(specifier);
+-      continue;
+-    }
+     if (!specifier.startsWith(".")) continue;
+     const resolved = posix.normalize(
+       posix.join(posix.dirname(`${kernelSourcePrefix}${file.path}`), specifier),
