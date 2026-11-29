@@ -1,0 +1,106 @@
+{
+  "schema": "capability-qualification-review/1",
+  "row": "linux-7-btrfs",
+  "session": "neon-review-2026-11-29T091843Z-82a8163f",
+  "date": "2026-11-29",
+  "parts": [
+    {
+      "part": "V-22.1",
+      "applied": [
+        "O07.a-two-closers (fixture.ts: pass; index.ts: not-runnable on closure-staged pause point)",
+        "P06.b-contender-versus-closure (fixture.ts: pass; index.ts: not-runnable on closure-staged pause point)",
+        "K06.a-closure-retry-same-identity (pass in both runs)",
+        "K06.b-conflicting-closure-refused (pass in both runs)"
+      ],
+      "notApplied": [
+        "reclaim-only controls: O07.b-reclaim-race (unproved/pending in both runs), atomic takeover, reused PID, and incarnation checking",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. O07.a (recovery.test.ts:668-695) and P06.b (coordination.test.ts:276-309) prove two closers and a new contender race to at most one closure; P06.b closes the earlier review gap. Reclaim-only controls are not applicable because automaticReclaim and humanAssistedTakeover stay unavailable (qualification.ts:416-417; install.ts:484-486,2841-2842; O09.a passes in fixture.ts)."
+    },
+    {
+      "part": "V-22.2",
+      "applied": [
+        "K08.a-live-writer-blocks-closure (pass in both runs)",
+        "O04.b-stopped-process-still-owner (pass in both runs)",
+        "K11.e-transaction-waits-for-started-effects (pass in both runs)"
+      ],
+      "notApplied": [
+        "reclaim-only controls (automaticReclaim and humanAssistedTakeover stay unavailable)",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. K08.a (recovery.test.ts:505-521), O04.b (recovery.test.ts:578-595), and K11.e (state-addon.test.ts:1333-1338) prove a live owner, a SIGSTOPped owner, and a transaction with unsettled started effects hold the lease and are never closed."
+    },
+    {
+      "part": "V-22.3",
+      "applied": [
+        "K08.b-recorded-delegate-blocks-closure (pass in both runs)",
+        "K08.c-surviving-delegate-process (pass in both runs)",
+        "K11.a-delegate-same-boot-refused (pass in both runs)",
+        "K11.f-record-hidden-in-torn-tail-refuses (pass in both runs)",
+        "K11.g-no-append-after-torn-tail (pass in both runs)"
+      ],
+      "notApplied": [
+        "O06.a-delegated-writer (detached-delegate variant outside coveredFamilies; boot-identity gate still refuses independent of process groups)",
+        "K11.b-delegate-other-boot-closes (requires fact override; owned by the test suite)",
+        "reclaim-only controls (automaticReclaim and humanAssistedTakeover stay unavailable)",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. K08.b, K08.c, K11.a, K11.f, and K11.g (recovery.test.ts:523-536,1300-1326,1471-1488,1657-1717) prove a recorded or surviving delegated program on the same boot blocks closure and no delegate record can be hidden inside or appended after a torn tail."
+    },
+    {
+      "part": "V-22.4",
+      "applied": [
+        "O04.a-age-is-not-proof (pass in both runs)",
+        "O05.a-pid-not-consulted (fixture.ts: pass; index.ts: not-runnable because production table matches)"
+      ],
+      "notApplied": [
+        "reclaim-only controls: reused PID and incarnation checking for reclaim (automaticReclaim stays unavailable)",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. O04.a (recovery.test.ts:558-576) and O05.a (recovery.test.ts:618-666) prove file age and live PID presence are never consulted as stopped-owner proof."
+    },
+    {
+      "part": "V-22.5",
+      "applied": [
+        "K06.c-stale-revision-refused (pass in both runs)",
+        "K11.h-post-lease-reread-refuses-stale (fixture.ts: pass; index.ts: not-runnable on closure-read pause point)"
+      ],
+      "notApplied": [
+        "reclaim-only controls (automaticReclaim stays unavailable)",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. K06.c (recovery.test.ts:262-282) and K11.h (recovery.test.ts:1745-1769; install.ts:564-586,2462-2473,2626) prove both caller-stale revisions and pre-lease reads superseded before taking owner.lease refuse as DOMAIN_SX_CLOSE_STALE; K11.h closes the earlier review gap."
+    },
+    {
+      "part": "V-22.6",
+      "applied": [
+        "O01.a-held-lock-refusal (pass in both runs)",
+        "O01.b-admission-rejects-missing-stations (pass in both runs)",
+        "O03.a-bounded-admission-wait (pass in both runs)",
+        "O03.b-signal-during-wait (pass in both runs)",
+        "O03.c-deadline-during-wait (pass in both runs)",
+        "T04.b-held-lock-never-75 (pass in both runs)"
+      ],
+      "notApplied": [
+        "reclaim-only controls (automaticReclaim stays unavailable)",
+        "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. O01.a, O03.a, O03.b, O03.c (coordination.test.ts:311-330,375-438), O01.b (state-addon.test.ts:581-621), and T04.b (transient.test.ts:137-148) all pass in both runs, proving bounded waits honour SIGTERM and deadlines and held-lock refusals exit 3 with retryable false; this closes the earlier review gap."
+    },
+    {
+      "part": "V-42",
+      "applied": [
+        "Q02.e-production-row-closes (fixture.ts: not-runnable; index.ts: pass)",
+        "K07.a-closed-stays-closed (pass in both runs)",
+        "Q03.a-row-cites-capability-qualification-record (observed facts, matching platform/filesystem/primitive/bootIdentitySource, matching sourceHash across both runs, distinct reviewing session, committed review record)"
+      ],
+      "notApplied": [
+        "fact-override and suite-owned cases Q02.a, Q02.b, Q02.c, Q02.d, Q02.f, Q03.b, K04.a, K05.a, K05.b (owned by the test suite per DESIGN-V2-CLOSURE.md section 3)",
+        "external host-signed attestation of agents-pilot execution and uid 1000 recording (not captured by capability-qualification-record/1)",
+        "full Contract 3 V-42 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
+      ],
+      "why": "PASS. Q02.e (recovery.test.ts:1212-1236) proves production-table closures stamp linux-7-btrfs; K07.a (recovery.test.ts:340-355) proves closed cases stay closed; both runs (bf6bf014 fixture.ts and d96e98ff index.ts) record factSource observed and identical current sourceHash f829e57f447fae1a5aaf65c91772e5a884de19ff3fd73910034476f3a258327b, reviewed by distinct session neon-review-2026-11-29T091843Z-82a8163f."
+    }
+  ]
+}
