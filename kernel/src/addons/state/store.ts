@@ -856,6 +856,21 @@ function endsOnWholeRecord(bytes: Uint8Array): boolean {
   return parsed.ok && !parsed.tornTail;
 }
 
+const failedAppends = new WeakMap<RootedStore, Set<StorePath>>();
+
+function markAppendFailed(store: RootedStore, eventsPath: StorePath): void {
+  let paths = failedAppends.get(store);
+  if (paths === undefined) {
+    paths = new Set<StorePath>();
+    failedAppends.set(store, paths);
+  }
+  paths.add(eventsPath);
+}
+
+function appendHasFailed(store: RootedStore, eventsPath: StorePath): boolean {
+  return failedAppends.get(store)?.has(eventsPath) === true;
+}
+
 // Accepted decision (Nathan, 19 November 2026, 16:29 AEDT): nothing is
 // appended after torn bytes, so a failed partial write ends the case's
 // journal and a later delegate start refuses before its program starts.
@@ -869,6 +884,10 @@ function writeEventRecord(
   kind: EventKind,
   payload: Readonly<Record<string, unknown>>,
 ): void {
+  if (appendHasFailed(store, eventsPath))
+    throw new Error(
+      "An earlier journal append write or flush failed, so nothing more is appended to this case.",
+    );
   const opened = store.openWrite(eventsPath, { mode: "append" });
   if (opened.kind === "refused") throw refusalError(opened);
   if (opened.kind !== "opened")
@@ -884,8 +903,13 @@ function writeEventRecord(
         ? { ...payload, settledAt: Date.now() }
         : payload,
     );
-    opened.handle.writeAll(bytes);
-    opened.handle.sync();
+    try {
+      opened.handle.writeAll(bytes);
+      opened.handle.sync();
+    } catch (error) {
+      markAppendFailed(store, eventsPath);
+      throw error;
+    }
   } finally {
     opened.handle.close();
   }

@@ -3,6 +3,7 @@ import type { Phase, StateOptions } from "./install.ts";
 import { resolveCoordination } from "./coordination.ts";
 import type { CoordinationRoute } from "./coordination.ts";
 import type { CapabilityQualificationRow } from "./capability-qualification-table.ts";
+import type { RootedStore } from "./rooted-store.ts";
 import {
   candidateQualification,
   machineBootIdentity,
@@ -59,7 +60,12 @@ export function stateAddonWithTestSeams(
     readonly coordinationLibrary?: string;
     readonly coordination?: CoordinationRoute;
     readonly moverStart?: number;
-    readonly moverReport?: (examined: number, moved: number) => void;
+    readonly moverReport?: (
+      examined: number,
+      moved: number,
+      unconfirmed?: readonly string[],
+    ) => void;
+    readonly wrapStore?: (store: RootedStore) => RootedStore;
   },
 ) {
   const start = seams.moverStart;
@@ -68,6 +74,7 @@ export function stateAddonWithTestSeams(
     ...(seams.moverReport === undefined
       ? {}
       : { moverReport: seams.moverReport }),
+    ...(seams.wrapStore === undefined ? {} : { wrapStore: seams.wrapStore }),
     qualification: fixtureQualification(seams),
     phase: seams.phase ?? (() => Promise.resolve()),
     coordination:

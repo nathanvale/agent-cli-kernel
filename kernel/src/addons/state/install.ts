@@ -152,6 +152,8 @@ export type TransactionResult<Effect extends string> = {
       readonly kind: "ran";
       readonly operationId: string;
       readonly workFailed: boolean;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
     }
   | Refusal
 );
@@ -174,6 +176,8 @@ export type CloseResult<Effect extends string> = {
       readonly kind: "closed";
       readonly closure: Closure;
       readonly recoveryOperationId: string;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
     }
   | { readonly kind: "already-closed"; readonly closure: Closure }
   | { readonly kind: "not-found" }
@@ -185,7 +189,12 @@ export type CloseResult<Effect extends string> = {
       readonly kind: "evidence-insufficient";
       readonly classes: Readonly<Record<string, RecoveryClass>>;
     }
-  | { readonly kind: "recovery-failed"; readonly recoveryOperationId: string }
+  | {
+      readonly kind: "recovery-failed";
+      readonly recoveryOperationId: string;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
+    }
   | Refusal
 );
 
@@ -256,6 +265,8 @@ type TransactionResultBody = (
       readonly kind: "ran";
       readonly operationId: string;
       readonly workFailed: boolean;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
     }
 ) & { readonly superseded?: readonly string[] };
 
@@ -277,6 +288,8 @@ type CloseResultBody =
       readonly kind: "closed";
       readonly closure: Closure;
       readonly recoveryOperationId: string;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
     }
   | { readonly kind: "already-closed"; readonly closure: Closure }
   | {
@@ -291,7 +304,12 @@ type CloseResultBody =
       readonly kind: "evidence-insufficient";
       readonly classes: Readonly<Record<string, RecoveryClass>>;
     }
-  | { readonly kind: "recovery-failed"; readonly recoveryOperationId: string }
+  | {
+      readonly kind: "recovery-failed";
+      readonly recoveryOperationId: string;
+      readonly storageFailure?: string;
+      readonly movedUnconfirmed?: readonly string[];
+    }
   | Refusal;
 
 type ActiveRun = {
@@ -307,6 +325,7 @@ type Recording<Effect extends string> = {
   readonly records: InFlight;
   readonly started: Effect[];
   readonly confirmed: Effect[];
+  storageFailure?: string;
 };
 
 type OpenRefusal<Effect extends string> = {
@@ -1217,7 +1236,12 @@ export type Seams = {
   readonly phase: (name: Phase) => Promise<void>;
   readonly coordination: CoordinationRoute;
   readonly moverStart?: (candidates: number) => number;
-  readonly moverReport?: (examined: number, moved: number) => void;
+  readonly moverReport?: (
+    examined: number,
+    moved: number,
+    unconfirmed?: readonly string[],
+  ) => void;
+  readonly wrapStore?: (store: RootedStore) => RootedStore;
 };
 
 // Accepted decision (Nathan, 19 November 2026, 12:08 AEDT; journal version 2
@@ -1319,8 +1343,9 @@ export function install(options: StateOptions, seams: Seams) {
           repairAction: fsCheck.repairAction,
         });
     }
-    const store = ensureStore(root);
-    if (!store) return refuse({ kind: "unavailable", reason: "store" });
+    const rawStore = ensureStore(root);
+    if (!rawStore) return refuse({ kind: "unavailable", reason: "store" });
+    const store = seams.wrapStore ? seams.wrapStore(rawStore) : rawStore;
     const access = accessOf(store);
     return slot.kind === "transaction"
       ? transact(
@@ -1558,20 +1583,27 @@ export function install(options: StateOptions, seams: Seams) {
     } catch {
       opened = undefined;
     }
-    if (opened) moveSettled(access, gate, admitted.operations);
+    const movedUnconfirmed = opened
+      ? moveSettled(access, gate, admitted.operations)
+      : undefined;
     admitted.releaseAdmission();
-    return opened;
+    if (!opened) return undefined;
+    return {
+      ...opened,
+      ...(movedUnconfirmed === undefined ? {} : { movedUnconfirmed }),
+    };
   }
 
   function moveSettled(
     access: Locked,
     gate: WriteGate,
     read: readonly Operation[],
-  ): void {
+  ): readonly string[] | undefined {
     const candidates = read.filter(
       (operation) => operation.status !== "unresolved",
     );
     const tally = { examined: 0, moved: 0 };
+    const movedIds: string[] = [];
     const examinable = settledIsPrivate(access.store)
       ? Math.min(candidates.length, examineBound)
       : 0;
@@ -1590,15 +1622,25 @@ export function install(options: StateOptions, seams: Seams) {
           movable(access, candidate) &&
           moveSettledCase(gate, access.store, candidate.intent.operationId) ===
             "moved"
-        )
+        ) {
           tally.moved += 1;
+          movedIds.push(candidate.intent.operationId);
+        }
       }
     } catch {
-      return;
-    } finally {
-      flushMoved(access.store, tally.moved);
-      reportMoves(tally);
+      return finishMoveSettled(access.store, tally, movedIds);
     }
+    return finishMoveSettled(access.store, tally, movedIds);
+  }
+
+  function finishMoveSettled(
+    store: RootedStore,
+    tally: { readonly examined: number; readonly moved: number },
+    movedIds: readonly string[],
+  ): readonly string[] | undefined {
+    const unconfirmed = flushMoved(store, movedIds);
+    reportMoves(tally, unconfirmed);
+    return unconfirmed;
   }
 
   function movable(access: Locked, candidate: Operation): boolean {
@@ -1625,24 +1667,39 @@ export function install(options: StateOptions, seams: Seams) {
     );
   }
 
-  function reportMoves(tally: {
-    readonly examined: number;
-    readonly moved: number;
-  }): void {
+  function reportMoves(
+    tally: {
+      readonly examined: number;
+      readonly moved: number;
+    },
+    unconfirmed: readonly string[] | undefined,
+  ): void {
     try {
-      seams.moverReport?.(tally.examined, tally.moved);
+      seams.moverReport?.(tally.examined, tally.moved, unconfirmed);
     } catch {
       return;
     }
   }
 
-  function flushMoved(store: RootedStore, moved: number): void {
-    if (moved === 0) return;
+  function flushMoved(
+    store: RootedStore,
+    movedIds: readonly string[],
+  ): readonly string[] | undefined {
+    if (movedIds.length === 0) return undefined;
     try {
       flushMoves(store);
+      return undefined;
     } catch {
-      return;
+      return Object.freeze([...movedIds].sort());
     }
+  }
+
+  function recordStorageFailure(
+    recording: { storageFailure?: string },
+    error: unknown,
+  ): void {
+    recording.storageFailure ??=
+      error instanceof Error ? error.message : String(error);
   }
 
   // Accepted decision (Nathan, 19 November 2026, 13:46 AEDT; journal version 2
@@ -1687,8 +1744,13 @@ export function install(options: StateOptions, seams: Seams) {
         store,
         held.events,
         observationOf(declared, recording.confirmed, recording.started),
+        (error) => recordStorageFailure(recording, error),
       );
-      return { observation, workFailed };
+      return {
+        observation,
+        workFailed,
+        storageFailure: recording.storageFailure,
+      };
     } finally {
       active.delete(runId);
       held.releaseKeyLocks();
@@ -1920,19 +1982,20 @@ export function install(options: StateOptions, seams: Seams) {
     gate: WriteGate,
     operations: readonly Operation[],
     refresh: boolean,
-  ): void {
+  ): readonly string[] | undefined {
     try {
-      gate((done) => {
+      return gate((done) => {
         const refreshed = refresh ? readStore(access.store) : undefined;
-        moveSettled(
-          access,
-          gate,
-          refreshed?.ok ? refreshed.operations : operations,
+        return done(
+          moveSettled(
+            access,
+            gate,
+            refreshed?.ok ? refreshed.operations : operations,
+          ),
         );
-        return done(undefined);
       });
     } catch {
-      return;
+      return undefined;
     }
   }
 
@@ -1953,6 +2016,7 @@ export function install(options: StateOptions, seams: Seams) {
         readonly operationId: string;
         readonly events: StorePath;
         readonly superseded: readonly string[] | undefined;
+        readonly movedUnconfirmed?: readonly string[];
       }
   > {
     if (!runOpenForSupersede(issuer, runId))
@@ -1992,13 +2056,19 @@ export function install(options: StateOptions, seams: Seams) {
           declared,
         ),
       };
-    moveSettledIfOpen(access, gate, operations, closed.ids.length > 0);
+    const movedUnconfirmed = moveSettledIfOpen(
+      access,
+      gate,
+      operations,
+      closed.ids.length > 0,
+    );
     owner.releaseAdmission();
     return {
       ok: true,
       operationId: opened.operationId,
       events: opened.events,
       superseded: frozenSuperseded(closed.ids),
+      ...(movedUnconfirmed === undefined ? {} : { movedUnconfirmed }),
     };
   }
 
@@ -2094,7 +2164,7 @@ export function install(options: StateOptions, seams: Seams) {
       const { opened } = prepared;
       slot.operationId = opened.operationId;
       handedOff = true;
-      const { observation, workFailed } = await runRecorded(
+      const { observation, workFailed, storageFailure } = await runRecorded(
         access.store,
         gate,
         issuer,
@@ -2111,6 +2181,10 @@ export function install(options: StateOptions, seams: Seams) {
         kind: "ran",
         operationId: opened.operationId,
         workFailed,
+        ...(storageFailure === undefined ? {} : { storageFailure }),
+        ...(opened.movedUnconfirmed === undefined
+          ? {}
+          : { movedUnconfirmed: opened.movedUnconfirmed }),
       };
       return issuer.transactionProof(runId, observation);
     } finally {
@@ -2133,6 +2207,7 @@ export function install(options: StateOptions, seams: Seams) {
         readonly operationId: string;
         readonly events: StorePath;
         readonly superseded: readonly string[] | undefined;
+        readonly movedUnconfirmed?: readonly string[];
       }
   > {
     const keys = snapshot.scope.unknown ? undefined : snapshot.scope.keys;
@@ -2213,7 +2288,7 @@ export function install(options: StateOptions, seams: Seams) {
       slot.operationId = opened.operationId;
       if (opened.superseded !== undefined) slot.superseded = opened.superseded;
       const transferred = owner.transferToRun();
-      const { observation, workFailed } = await runRecorded(
+      const { observation, workFailed, storageFailure } = await runRecorded(
         access.store,
         gate,
         issuer,
@@ -2229,6 +2304,10 @@ export function install(options: StateOptions, seams: Seams) {
         ...(opened.superseded === undefined
           ? {}
           : { superseded: opened.superseded }),
+        ...(storageFailure === undefined ? {} : { storageFailure }),
+        ...(opened.movedUnconfirmed === undefined
+          ? {}
+          : { movedUnconfirmed: opened.movedUnconfirmed }),
       };
       return issuer.transactionProof(runId, observation);
     } finally {
@@ -2276,6 +2355,7 @@ export function install(options: StateOptions, seams: Seams) {
     store: RootedStore,
     events: StorePath,
     observation: StateObservation<Effect>,
+    onStorageFailure?: (error: unknown) => void,
   ): StateObservation<Effect> {
     const effects = observation.effects;
     try {
@@ -2294,7 +2374,8 @@ export function install(options: StateOptions, seams: Seams) {
           remaining: [...effects.remaining],
           uncertain: [...effects.uncertain],
         });
-    } catch {
+    } catch (error) {
+      onStorageFailure?.(error);
       if (
         observation.transactionState === "completed" ||
         observation.transactionState === "unchanged"
@@ -2325,7 +2406,12 @@ export function install(options: StateOptions, seams: Seams) {
       ): Promise<T> {
         if (!declared.includes(effect) || started.includes(effect))
           throw new Error("Undeclared or already recorded effect.");
-        appendStartedEvent(gate, store, events, "effect-started", { effect });
+        try {
+          appendStartedEvent(gate, store, events, "effect-started", { effect });
+        } catch (error) {
+          recordStorageFailure(recording, error);
+          throw error;
+        }
         started.push(effect);
         const lifetime: {
           state: "active" | "closing";
@@ -2355,6 +2441,7 @@ export function install(options: StateOptions, seams: Seams) {
               seams.qualification.bootIdentity(),
             );
           } catch (error) {
+            recordStorageFailure(recording, error);
             return Promise.reject(
               error instanceof Error
                 ? error
@@ -2378,10 +2465,14 @@ export function install(options: StateOptions, seams: Seams) {
         } catch (error) {
           lifetime.state = "closing";
           await settled(lifetime.starts);
-          appendSettlingEvent(store, events, "effect-unconfirmed", {
-            effect,
-            reason: "operation-failed",
-          });
+          try {
+            appendSettlingEvent(store, events, "effect-unconfirmed", {
+              effect,
+              reason: "operation-failed",
+            });
+          } catch (storageError) {
+            recordStorageFailure(recording, storageError);
+          }
           throw error;
         }
         lifetime.state = "closing";
@@ -2394,13 +2485,22 @@ export function install(options: StateOptions, seams: Seams) {
           reason = "read-back-failed";
         }
         if (present) {
-          appendSettlingEvent(store, events, "effect-confirmed", { effect });
           confirmed.push(effect);
-        } else
-          appendSettlingEvent(store, events, "effect-unconfirmed", {
-            effect,
-            reason,
-          });
+          try {
+            appendSettlingEvent(store, events, "effect-confirmed", { effect });
+          } catch (storageError) {
+            recordStorageFailure(recording, storageError);
+          }
+        } else {
+          try {
+            appendSettlingEvent(store, events, "effect-unconfirmed", {
+              effect,
+              reason,
+            });
+          } catch (storageError) {
+            recordStorageFailure(recording, storageError);
+          }
+        }
         return result;
       },
     };
@@ -2603,7 +2703,7 @@ export function install(options: StateOptions, seams: Seams) {
     slot: Extract<Slot, { kind: "close" }>,
   ): Promise<TransactionProof<Effect>> {
     owner.holdRunLease(opened.releaseLease);
-    const { observation } = await runRecorded(
+    const { observation, storageFailure } = await runRecorded(
       store,
       gate,
       issuer,
@@ -2635,14 +2735,25 @@ export function install(options: StateOptions, seams: Seams) {
           )
           .then(() => undefined),
     );
+    const extras = {
+      ...(storageFailure === undefined ? {} : { storageFailure }),
+      ...(opened.movedUnconfirmed === undefined
+        ? {}
+        : { movedUnconfirmed: opened.movedUnconfirmed }),
+    };
     slot.outcome =
       observation.transactionState === "completed"
         ? {
             kind: "closed",
             closure: decision,
             recoveryOperationId: opened.operationId,
+            ...extras,
           }
-        : { kind: "recovery-failed", recoveryOperationId: opened.operationId };
+        : {
+            kind: "recovery-failed",
+            recoveryOperationId: opened.operationId,
+            ...extras,
+          };
     return issuer.transactionProof(runId, observation);
   }
 
