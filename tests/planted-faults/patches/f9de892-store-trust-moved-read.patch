@@ -1,14 +1,16 @@
 diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
 --- a/kernel/src/addons/state/store.ts
 +++ b/kernel/src/addons/state/store.ts
-@@ -564,10 +564,7 @@ function readCaseLeaf(
+@@ -564,11 +564,7 @@ function readCaseLeaf(
    try {
      const result = store.openRead(`${directory}/${name}`);
      if (result.kind === "read") return { kind: "read", bytes: result.bytes };
--    if (result.kind === "missing")
--      return caseFolderMoved(store, directory, id)
--        ? { kind: "moved" }
--        : { kind: "missing" };
+-    if (result.kind === "missing") {
+-      if (caseFolderMoved(store, directory, id)) return { kind: "moved" };
+-      return store.inspectFolder(directory).kind === "directory"
+-        ? { kind: "missing" }
+-        : { kind: "unreadable" };
+-    }
 +    if (result.kind === "missing") return { kind: "missing" };
      if (result.reason === "outside-root")
        return caseFolderMoved(store, directory, id)

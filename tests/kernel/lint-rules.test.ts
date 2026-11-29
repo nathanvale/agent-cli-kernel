@@ -2775,7 +2775,9 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
     if (!active) excluded.push(rel);
   }
   const qualified = [
-    ...qualifiedSourceFiles(root).map(({ path }) => path),
+    ...qualifiedSourceFiles(root)
+      .map(({ path }) => path)
+      .filter((path) => path !== "shared/rooted-ancestors.ts"),
     "addons/state/capability-qualification-table.ts",
   ];
   const pinnedOwners = [
