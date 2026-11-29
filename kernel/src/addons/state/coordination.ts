@@ -1,4 +1,5 @@
 import { arch, release } from "node:os";
+import { errorCode } from "../../shared/error-code.ts";
 import { glibc, loadLinuxFlock } from "./linux-flock.ts";
 import type { FlockResult } from "./linux-flock.ts";
 import type {
@@ -77,39 +78,50 @@ function mapNotOpened(
   return { kind: "failed", code: result.reason };
 }
 
-function darwinTryLock(
+function openLockFile(
   store: RootedStore,
   path: StorePath,
-  create = true,
-): LockAttempt {
+  create: boolean,
+  extraFlags: number,
+):
+  | { readonly kind: "opened"; readonly handle: OpenedStoreFile }
+  | { readonly kind: "stopped"; readonly attempt: LockAttempt } {
   let result: StoreWriteOpenResult;
   try {
     result = store.openWrite(path, {
       mode: "lock",
       create,
-      extraFlags: darwinExclusiveLock | darwinCloseOnExec,
+      extraFlags,
     });
-  } catch {
-    return { kind: "failed", code: "UNKNOWN" };
+  } catch (error) {
+    return {
+      kind: "stopped",
+      attempt: { kind: "failed", code: errorCode(error) ?? "UNKNOWN" },
+    };
   }
   return result.kind === "opened"
-    ? opened(result.handle)
-    : mapNotOpened(result);
+    ? { kind: "opened", handle: result.handle }
+    : { kind: "stopped", attempt: mapNotOpened(result) };
+}
+
+function darwinTryLock(
+  store: RootedStore,
+  path: StorePath,
+  create = true,
+): LockAttempt {
+  const result = openLockFile(
+    store,
+    path,
+    create,
+    darwinExclusiveLock | darwinCloseOnExec,
+  );
+  return result.kind === "opened" ? opened(result.handle) : result.attempt;
 }
 
 function flockTryLock(lock: (fd: number) => FlockResult) {
   return (store: RootedStore, path: StorePath, create = true): LockAttempt => {
-    let openResult: StoreWriteOpenResult;
-    try {
-      openResult = store.openWrite(path, {
-        mode: "lock",
-        create,
-        extraFlags: linuxCloseOnExec,
-      });
-    } catch {
-      return { kind: "failed", code: "UNKNOWN" };
-    }
-    if (openResult.kind !== "opened") return mapNotOpened(openResult);
+    const openResult = openLockFile(store, path, create, linuxCloseOnExec);
+    if (openResult.kind !== "opened") return openResult.attempt;
     let result: FlockResult;
     try {
       result = lock(openResult.handle.fd);

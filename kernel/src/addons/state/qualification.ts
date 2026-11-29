@@ -119,21 +119,31 @@ export function machineBootIdentity(): string | undefined {
   return bootIdentityOf({});
 }
 
-function openStoreForFacts(root: string): RootedStoreResult | undefined {
+type OpenedStoreForFacts =
+  | RootedStoreResult
+  | { readonly kind: "failed"; readonly code: string };
+
+function openStoreForFacts(root: string): OpenedStoreForFacts {
   try {
     return openRootedStore(root);
-  } catch {
-    return undefined;
+  } catch (error) {
+    return { kind: "failed", code: errorCode(error) ?? "UNKNOWN" };
   }
 }
 
+function unopenedFact(
+  opened: Exclude<OpenedStoreForFacts, { readonly kind: "opened" }>,
+): Fact<never> {
+  if (opened.kind === "failed") return { read: false, why: opened.code };
+  if (opened.kind === "missing") return { read: false, why: "ENOENT" };
+  return { read: false, why: opened.reason };
+}
+
 function folderDevice(
-  opened: RootedStoreResult | undefined,
+  opened: OpenedStoreForFacts,
   path: StorePath,
 ): Fact<number> {
-  if (opened === undefined) return { read: false, why: "UNKNOWN" };
-  if (opened.kind === "missing") return { read: false, why: "ENOENT" };
-  if (opened.kind === "refused") return { read: false, why: opened.reason };
+  if (opened.kind !== "opened") return unopenedFact(opened);
   try {
     const inspected = opened.store.inspectFolder(path);
     if (inspected.kind === "directory")
@@ -146,7 +156,7 @@ function folderDevice(
 }
 
 function readDevices(
-  opened: RootedStoreResult | undefined,
+  opened: OpenedStoreForFacts,
   overrides: FactOverrides,
 ): Readonly<Record<DeviceFolder, Fact<number>>> {
   const device = (folder: DeviceFolder, path: StorePath) => {
@@ -167,12 +177,8 @@ function readDevices(
   };
 }
 
-function readRootFilesystem(
-  opened: RootedStoreResult | undefined,
-): Fact<number> {
-  if (opened === undefined) return { read: false, why: "UNKNOWN" };
-  if (opened.kind === "missing") return { read: false, why: "ENOENT" };
-  if (opened.kind === "refused") return { read: false, why: opened.reason };
+function readRootFilesystem(opened: OpenedStoreForFacts): Fact<number> {
+  if (opened.kind !== "opened") return unopenedFact(opened);
   try {
     const type = opened.store.filesystemType();
     return type.kind === "ok"

@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { resolveQualification } from "../../../kernel/src/addons/state/qualification.ts";
 import {
   createRootedStore,
   inspectHostPath,
@@ -339,3 +340,88 @@ console.log(JSON.stringify(opened.store.openWrite("cases/op-1/events", { mode: "
     });
   }
 }, 60_000);
+
+test("qualification.match preserves OS error codes and store refusal reasons", () => {
+  const base = folder("c3-qual-errno-");
+  const blocker = join(base, "blocker");
+  writeFileSync(blocker, "not a folder", { mode: 0o600 });
+  const underFile = join(blocker, "state");
+
+  const qualification = resolveQualification();
+  const underFileMatch = qualification.match(underFile, "test-route");
+  expect(underFileMatch.matched).toBe(false);
+  if (!underFileMatch.matched) {
+    expect(underFileMatch.detail).toContain("filesystem unreadable (ENOTDIR)");
+    expect(underFileMatch.detail).toContain(
+      "devices root unreadable (ENOTDIR), coordination unreadable (ENOTDIR), operations unreadable (ENOTDIR), settled unreadable (ENOTDIR), staging unreadable (ENOTDIR)",
+    );
+  }
+
+  const realRoot = join(base, "real-state");
+  mkdirSync(realRoot, { mode: 0o700 });
+  const linkedRoot = join(base, "linked-state");
+  symlinkSync(realRoot, linkedRoot);
+  const linkedMatch = qualification.match(linkedRoot, "test-route");
+  expect(linkedMatch.matched).toBe(false);
+  if (!linkedMatch.matched) {
+    expect(linkedMatch.detail).toContain(
+      "filesystem unreadable (symbolic-link)",
+    );
+    expect(linkedMatch.detail).toContain(
+      "devices root unreadable (symbolic-link), coordination unreadable (symbolic-link), operations unreadable (symbolic-link), settled unreadable (symbolic-link), staging unreadable (symbolic-link)",
+    );
+  }
+});
+
+test("RootedStore refuses each invalid StorePath guard and rename/link destination link or non-regular target with exact reason and message", () => {
+  const base = folder("c3-rooted-path-guards-");
+  const root = join(base, "state");
+  const store = openedStore(root);
+
+  const expectOutside = (badPath: string) => {
+    expect(store.openRead(badPath)).toEqual({
+      kind: "refused",
+      path: badPath,
+      reason: "outside-root",
+      message: `${badPath} is outside root ${root}. Repair: pass a path inside ${root}.`,
+    });
+  };
+
+  expectOutside("file\0name");
+  expectOutside("sub\\file");
+  expectOutside("");
+  expectOutside("a//b");
+  expectOutside(".");
+  expectOutside("a/./b");
+  expectOutside(join(base, "outside.txt"));
+
+  const src = store.openWrite("src.txt", { mode: "create-exclusive" });
+  expect(src.kind).toBe("opened");
+  if (src.kind === "opened") src.handle.close();
+
+  const renameDest = join(root, "rename-dest");
+  symlinkSync(join(root, "src.txt"), renameDest);
+  expect(store.rename("src.txt", "rename-dest", { overwrite: true })).toEqual({
+    kind: "refused",
+    path: "rename-dest",
+    reason: "symbolic-link",
+    message: `rename-dest is a symbolic link. Repair: replace the link with a regular file inside ${root}.`,
+  });
+
+  const linkDest = join(root, "link-dest");
+  symlinkSync(join(root, "src.txt"), linkDest);
+  expect(store.link("src.txt", "link-dest")).toEqual({
+    kind: "refused",
+    path: "link-dest",
+    reason: "symbolic-link",
+    message: `link-dest is a symbolic link. Repair: replace the link with a regular file inside ${root}.`,
+  });
+
+  expect(store.makeFolder("link-dir")).toEqual({ kind: "created" });
+  expect(store.link("src.txt", "link-dir")).toEqual({
+    kind: "refused",
+    path: "link-dir",
+    reason: "not-regular",
+    message: `link-dir is not a regular file. Repair: replace it with a regular file inside ${root}.`,
+  });
+});

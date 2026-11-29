@@ -223,7 +223,7 @@ function validateStorePath(
 ): ResolvedTarget | StoreRefusal {
   const parentStep = checkParentStep(path);
   if (parentStep !== undefined) return parentStep;
-  if (path.includes("\0") || path.includes("\\") || isAbsolute(path))
+  if (path.includes("\0") || path.includes("\\"))
     return outsideRootRefusal(path, realRoot);
   if (path === "") {
     if (!allowRoot) return outsideRootRefusal(path, realRoot);
