@@ -34,10 +34,7 @@ function fold(name: string): string {
   return name.normalize("NFC").toLowerCase();
 }
 
-export function pathKeys(
-  path: string,
-  depth = 0,
-): readonly string[] | undefined {
+function pathKeys(path: string, depth = 0): readonly string[] | undefined {
   if (!isAbsolute(path) || depth > 32 || path.includes("\0")) return undefined;
   const target = resolve(path);
   const inspected = inspectHostPath(target);

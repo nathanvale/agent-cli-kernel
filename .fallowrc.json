@@ -1,20 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "ignoreBinaries": ["getconf"],
-  "ignoreExports": [
-    {
-      "file": "kernel/src/addons/state/framing.ts",
-      "exports": ["maxPayloadBytes", "checksum"]
-    },
-    {
-      "file": "kernel/src/addons/state/scope.ts",
-      "exports": ["pathKeys"]
-    },
-    {
-      "file": "kernel/src/addons/state/store.ts",
-      "exports": ["recordKinds", "dispositions", "revisionOf"]
-    }
-  ],
   "typeAware": {
     "enabled": true,
     "require": "best-effort"

@@ -11,11 +11,11 @@ const headerSource = `${magic} (${kindPattern}) (\\d{${lengthDigits}}) ([0-9a-f]
 const headerPattern = new RegExp(`^${headerSource}$`);
 const recordStart = new RegExp(`(^|\\n)${headerSource}\\n`);
 const kindOnly = new RegExp(`^${kindPattern}$`);
-export const maxPayloadBytes = 65_536;
+const maxPayloadBytes = 65_536;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-export function checksum(kind: string, payload: Uint8Array): string {
+function checksum(kind: string, payload: Uint8Array): string {
   return createHash("sha256").update(`${kind}\n`).update(payload).digest("hex");
 }
 

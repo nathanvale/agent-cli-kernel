@@ -250,7 +250,7 @@ export type Intent = {
   readonly coordination: readonly string[];
 };
 
-export const recordKinds = { intent: "intent", closure: "closure" } as const;
+const recordKinds = { intent: "intent", closure: "closure" } as const;
 const startingEventKinds = ["effect-started", "delegate-admitted"] as const;
 const settlingEventKinds = [
   "effect-confirmed",
@@ -301,11 +301,7 @@ export function delegateBoot(event: JournalEvent): string | undefined {
     : undefined;
 }
 
-export const dispositions = [
-  "completed",
-  "not-applied",
-  "outcome-unknown",
-] as const;
+const dispositions = ["completed", "not-applied", "outcome-unknown"] as const;
 export type Disposition = (typeof dispositions)[number];
 export type Closure = {
   readonly operationId: string;
@@ -519,10 +515,7 @@ export type ReadResult =
       readonly detail?: string;
     };
 
-export function revisionOf(
-  intentBytes: Uint8Array,
-  eventBytes: Uint8Array,
-): string {
+function revisionOf(intentBytes: Uint8Array, eventBytes: Uint8Array): string {
   return `r-${createHash("sha256").update(intentBytes).update("\n").update(eventBytes).digest("hex")}`;
 }
 
