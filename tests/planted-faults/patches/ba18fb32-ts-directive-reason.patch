@@ -1,0 +1,12 @@
+diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
+--- a/config/comment-directives.mjs
++++ b/config/comment-directives.mjs
+@@ -13,7 +13,7 @@ const eslintBlockDirective = new RegExp(
+   `^(?:eslint-(?:disable|enable)${eslintRuleList}${eslintReason}|eslint\\s+${eslintRule}\\s*:\\s*\\S.*|globals?\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?)*|exported\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*)*)$`,
+ );
+ const tsLineOnlyDirective = /^@ts-check$/;
+-const tsCommentDirective = /^@ts-(?:expect-error|ignore)[\s:].*\p{L}/u;
++const tsCommentDirective = /^@ts-(?:expect-error|ignore)(?:$|[\s:])/;
+ const directiveCandidate =
+   /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore|(?:eslint(?:-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$))/m;
+ const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";

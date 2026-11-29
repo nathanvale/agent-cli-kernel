@@ -1,20 +1,39 @@
 import { expect, test } from "bun:test";
+import { ESLint, type Linter } from "eslint";
+import tseslint from "typescript-eslint";
 import { loadFallowTargets } from "../../../config/comment-directives.mjs";
+import kernelRepositoryRuleSet from "../../../config/kernel-repository-rules.mjs";
+import templateRuleSet from "../../../config/template-rules.mjs";
 import {
   commentCases,
   commentRefusalCases,
+  fullCommentMessage,
+  fullDirectiveReasonMessage,
+  fullDirectiveReasonMessageFor,
+  kernelOnlyDirectiveRefusalCases,
+  laterLineEslintDirectiveCases,
+  nonLetterReasonDirectiveCases,
   supportedFallowTargets,
+  templateDirectiveRefusalCases,
+  templateProbeSamples,
 } from "../../support/lint-comment-cases.ts";
+import {
+  templateSuiteRefusalCases,
+  templateSuiteRepairs,
+} from "../../support/lint-comment-template-cases.ts";
 import {
   hits,
   messages,
+  root,
   templateSourceFile,
 } from "../../support/template-lint.ts";
 
-const fullCommentMessage =
-  "A comment reads as permission, and the next agent builds on it. Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const). Repair: say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.";
-
 const withExport = (comment: string) => `${comment}\nexport const a = 1;`;
+
+const refusedProseLookalikes = [
+  withExport("// eslint-foo bar"),
+  withExport("// eslint-disable-foo bar"),
+] as const;
 
 const refusedDirectiveLookalikes = [
   withExport(
@@ -26,8 +45,19 @@ const refusedDirectiveLookalikes = [
   withExport("// eslint is strict here."),
   withExport("// eslint-disable TODO smuggled prose"),
   withExport("// eslint-enable TODO smuggled prose"),
-  withExport("// eslint-foo bar"),
-  withExport("// eslint-disable-foo bar"),
+  withExport("/* eslint-disable TODO smuggled prose */"),
+  withExport("/* global state is fine here. */"),
+  withExport("/* exported from index. */"),
+  withExport("/* eslint is strict here. */"),
+  withExport("// eslint-disable"),
+  withExport("// eslint-enable"),
+  withExport("// eslint no-console: off"),
+  withExport("// global foo"),
+  withExport("// globals foo"),
+  withExport("// exported a"),
+  withExport("/* globals */"),
+  withExport("/* exported */"),
+  withExport("// @ts-nocheck"),
   withExport("// @ts-foo bar"),
   withExport("// @ts-expect-errors bar"),
   withExport("// biome-ignore-foo bar"),
@@ -58,18 +88,6 @@ const refusedDirectiveLookalikes = [
   withExport("// biome-ignore format"),
   withExport("// biome-ignore prose without colon"),
   withExport("// biome-ignore-all foo: reason"),
-  withExport("/* eslint-disable TODO smuggled prose */"),
-  withExport("/* global state is fine here. */"),
-  withExport("/* exported from index. */"),
-  withExport("/* eslint is strict here. */"),
-  withExport("// eslint-disable"),
-  withExport("// eslint-enable"),
-  withExport("// eslint no-console: off"),
-  withExport("// global foo"),
-  withExport("// globals foo"),
-  withExport("// exported a"),
-  withExport("/* globals */"),
-  withExport("/* exported */"),
   "export const a = 1; /* fallow-ignore-file -- prose */",
   "/* fallow-ignore-file -- prose */ export const b = 1;",
   "export const a = 1; /* fallow-ignore-next-line unused-export -- prose */",
@@ -115,7 +133,6 @@ const admittedDirectives = [
   withExport("// @ts-expect-error -- lock test"),
   withExport("// @ts-expect-error: lock test"),
   withExport("// @ts-ignore reason"),
-  withExport("// @ts-nocheck"),
   withExport("// @ts-check"),
   withExport("// biome-ignore format: keep table"),
   withExport("// biome-ignore lint/style/useConst: keep binding mutable"),
@@ -176,9 +193,14 @@ for (const item of commentRefusalCases)
 
 test("no-comments refuses directive-lookalike prose and trailing lines in template files, and admits exact directives", async () => {
   expect([...loadFallowTargets()].sort()).toEqual([...supportedFallowTargets]);
-  for (const code of refusedDirectiveLookalikes) {
+  for (const code of refusedProseLookalikes) {
     expect(await hits("no-comments", templateSourceFile, code)).toEqual([
       { line: 1, message: fullCommentMessage },
+    ]);
+  }
+  for (const code of refusedDirectiveLookalikes) {
+    expect(await hits("no-comments", templateSourceFile, code)).toEqual([
+      { line: 1, message: fullDirectiveReasonMessage },
     ]);
   }
   for (const code of admittedDirectives) {
@@ -266,3 +288,256 @@ test(
   },
   inlineDirectiveLintBound,
 );
+
+function noCommentsLinter(
+  plugin: typeof templateRuleSet | typeof kernelRepositoryRuleSet,
+  ruleConfig: Linter.RuleEntry,
+  noInlineConfig = false,
+) {
+  return new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.ts"],
+        languageOptions: { parser: tseslint.parser },
+        linterOptions: { noInlineConfig },
+        plugins: { repository: plugin },
+        rules: { "repository/no-comments": ruleConfig },
+      },
+    ],
+  });
+}
+
+async function lintMessages(linter: ESLint, filePath: string, code: string) {
+  const [result] = await linter.lintText(code, { filePath });
+  return (result?.messages ?? []).map(({ ruleId, line, message }) => ({
+    ruleId,
+    line,
+    message,
+  }));
+}
+
+async function noCommentsHits(filePath: string, code: string) {
+  return (await messages(filePath, code)).filter(
+    ({ ruleId }) => ruleId === "repository/no-comments",
+  );
+}
+
+for (const item of templateDirectiveRefusalCases)
+  test(`no-comments refuses template directive case: ${item.name}`, async () => {
+    expect(await noCommentsHits(templateSourceFile, item.code)).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessage,
+      },
+    ]);
+  });
+
+for (const item of kernelOnlyDirectiveRefusalCases)
+  test(`no-comments keeps kernel-only refusal: ${item.name}`, async () => {
+    expect(await noCommentsHits(templateSourceFile, item.code)).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessage,
+      },
+    ]);
+  });
+
+async function assertBiomeLintCase(
+  disallowed: ESLint,
+  allowed: ESLint,
+  code: string,
+) {
+  expect(await lintMessages(disallowed, templateSourceFile, code)).toEqual([
+    {
+      ruleId: "repository/no-comments",
+      line: 1,
+      message: fullDirectiveReasonMessageFor(false),
+    },
+  ]);
+
+  expect(await lintMessages(allowed, templateSourceFile, code)).toEqual([]);
+}
+
+test("no-comments enforces allowBiomeLint option for Biome lint ignores", async () => {
+  const biomeLintCases = [
+    "// biome-ignore lint/style/useConst: the fixture needs it\nexport let a = 1;",
+    "// biome-ignore lint: the fixture needs it\nexport let a = 1;",
+    "// biome-ignore format lint/style/useConst: the fixture needs it\nexport let a = 1;",
+    "// biome-ignore parse: the fixture needs it\nexport const a = 1;",
+    "// biome-ignore assist/source/organizeImports: the fixture needs it\nexport const a = 1;",
+    "// biome-ignore-start format: the fixture needs it\nexport const a = 1;",
+    "// biome-ignore-end format: the fixture needs it\nexport const a = 1;",
+  ];
+  const biomeFormat =
+    "// biome-ignore format: the fixture needs it\nexport const a = 1;";
+  const malformedBiomeLint =
+    "// biome-ignore lint/style/useConst:\nexport let a = 1;";
+
+  for (const plugin of [templateRuleSet, kernelRepositoryRuleSet]) {
+    const disallowed = noCommentsLinter(plugin, [
+      "error",
+      { allowBiomeLint: false },
+    ]);
+    const allowed = noCommentsLinter(plugin, [
+      "error",
+      { allowBiomeLint: true },
+    ]);
+    for (const code of biomeLintCases) {
+      await assertBiomeLintCase(disallowed, allowed, code);
+    }
+    expect(
+      await lintMessages(disallowed, templateSourceFile, biomeFormat),
+    ).toEqual([]);
+    expect(
+      await lintMessages(allowed, templateSourceFile, biomeFormat),
+    ).toEqual([]);
+    expect(
+      await lintMessages(allowed, templateSourceFile, malformedBiomeLint),
+    ).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessageFor(true),
+      },
+    ]);
+  }
+});
+
+test("no-comments checks every line of a comment block for directives", async () => {
+  const mixedBlocks = [
+    "// Platform: Bun drains spawn pipes.\n// @ts-ignore the fixture needs it\nexport const a = 1;",
+    "/* Platform: Bun drains spawn pipes.\n   @ts-ignore the fixture needs it */\nexport const a = 1;",
+    "// Platform: Bun drains spawn pipes.\n/// @ts-ignore the fixture needs it\nexport const a = 1;",
+    ...laterLineEslintDirectiveCases,
+  ];
+  for (const code of mixedBlocks) {
+    expect(await noCommentsHits(templateSourceFile, code)).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessage,
+      },
+    ]);
+  }
+});
+
+test("no-comments refuses directive reasons with no letters", async () => {
+  for (const code of nonLetterReasonDirectiveCases) {
+    expect(await noCommentsHits(templateSourceFile, code)).toEqual([
+      {
+        ruleId: "repository/no-comments",
+        line: 1,
+        message: fullDirectiveReasonMessage,
+      },
+    ]);
+  }
+});
+
+const invalidNoCommentsConfigs: readonly [string, Linter.RuleEntry, string][] =
+  [
+    [
+      "missing option",
+      "error",
+      'Key "rules": Key "repository/no-comments":\n\tValue [] should NOT have fewer than 1 items.\n',
+    ],
+    [
+      "empty option tuple",
+      ["error"],
+      'Key "rules": Key "repository/no-comments":\n\tValue [] should NOT have fewer than 1 items.\n',
+    ],
+    [
+      "extra option object",
+      ["error", { allowBiomeLint: true }, {}],
+      'Key "rules": Key "repository/no-comments":\n\tValue [{"allowBiomeLint":true},{}] should NOT have more than 1 items.\n',
+    ],
+    [
+      "empty object",
+      ["error", {}],
+      'Key "rules": Key "repository/no-comments":\n\tValue {} should have required property \'allowBiomeLint\'.\n',
+    ],
+    [
+      "non-boolean allowBiomeLint",
+      ["error", { allowBiomeLint: "yes" }],
+      'Key "rules": Key "repository/no-comments":\n\tValue "yes" should be boolean.\n',
+    ],
+    [
+      "null allowBiomeLint",
+      ["error", { allowBiomeLint: null }],
+      'Key "rules": Key "repository/no-comments":\n\tValue null should be boolean.\n',
+    ],
+    [
+      "extra key",
+      ["error", { allowBiomeLint: true, extra: true }],
+      'Key "rules": Key "repository/no-comments":\n\tValue {"allowBiomeLint":true,"extra":true} should NOT have additional properties.\n\t\tUnexpected property "extra". Expected properties: "allowBiomeLint".\n',
+    ],
+  ];
+
+for (const [label, ruleConfig, expectedMessage] of invalidNoCommentsConfigs)
+  test(`no-comments refuses malformed allowBiomeLint option: ${label}`, () => {
+    const configured = noCommentsLinter(templateRuleSet, ruleConfig);
+    return expect(
+      configured.lintText("export const value = 1;", {
+        filePath: templateSourceFile,
+      }),
+    ).rejects.toThrow(expectedMessage);
+  });
+
+test("no-comments matches template probe verdicts under allowBiomeLint: false", async () => {
+  const linter = noCommentsLinter(templateRuleSet, [
+    "error",
+    { allowBiomeLint: false },
+  ]);
+  for (const [code, verdict, expectedMessage] of templateProbeSamples) {
+    const found = await lintMessages(linter, templateSourceFile, code);
+    if (verdict === "REFUSED") {
+      expect(found).toEqual([
+        {
+          ruleId: "repository/no-comments",
+          line: 1,
+          message: expectedMessage,
+        },
+      ]);
+    } else {
+      expect(found).toEqual([]);
+    }
+  }
+});
+
+test("no-comments refuses every case the template refuses under allowBiomeLint: false and noInlineConfig: true", async () => {
+  const linter = noCommentsLinter(
+    templateRuleSet,
+    ["error", { allowBiomeLint: false }],
+    true,
+  );
+  for (const [filePath, code, lines] of templateSuiteRefusalCases()) {
+    const found = await lintMessages(linter, filePath, code);
+    expect([...new Set(found.map(({ line }) => line))]).toEqual([...lines]);
+    for (const { ruleId } of found) {
+      expect(ruleId === "repository/no-comments" || ruleId === null).toBe(true);
+    }
+  }
+  for (const [code, repair] of templateSuiteRepairs) {
+    const found = await lintMessages(linter, templateSourceFile, code);
+    expect(found).toHaveLength(1);
+    expect(found[0]?.ruleId).toBe("repository/no-comments");
+    expect(found[0]?.line).toBe(1);
+    expect(found[0]?.message).toContain(repair);
+  }
+  expect(
+    await lintMessages(
+      linter,
+      templateSourceFile,
+      "/* eslint-disable */\nexport const a = 1;",
+    ),
+  ).toEqual([
+    {
+      ruleId: null,
+      line: 1,
+      message: noInlineMessage("/* eslint-disable */"),
+    },
+  ]);
+});

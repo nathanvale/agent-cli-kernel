@@ -1,11 +1,11 @@
 diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 --- a/config/comment-directives.mjs
 +++ b/config/comment-directives.mjs
-@@ -257,16 +257,7 @@ function isFallowDirective(text) {
+@@ -362,17 +362,9 @@
+     );
  }
  
- function isFallowBlockPlaced(comment, source) {
--  if (comment.type !== "Block") return true;
+-function isAloneOnLine(comment, source) {
 -  if (!source) return false;
 -  const startLine = source.lines[comment.loc.start.line - 1];
 -  const endLine = source.lines[comment.loc.end.line - 1];
@@ -15,7 +15,8 @@ diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 -    startLine.slice(0, comment.loc.start.column).trim() === "" &&
 -    endLine.slice(comment.loc.end.column).trim() === ""
 -  );
++function isAloneOnLine(comment, source) {
 +  return true;
  }
  
- function isFallowComment(comment, text, source) {
+ function isEslintDirective(comment, text) {

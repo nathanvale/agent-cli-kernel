@@ -1,0 +1,12 @@
+diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
+--- a/config/comment-directives.mjs
++++ b/config/comment-directives.mjs
+@@ -19,7 +19,7 @@ const directiveCandidate =
+ const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";
+ const biomeCategoryToken = new RegExp(biomeCategory, "g");
+ const biomeDirective = new RegExp(
+-  `^biome-ignore(-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):.*\\p{L}`,
++  `^biome-ignore(-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):\\s*\\S`,
+   "u",
+ );
+ const fallowPolicyRule =

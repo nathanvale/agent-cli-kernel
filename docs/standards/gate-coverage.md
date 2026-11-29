@@ -232,20 +232,23 @@ file extensions in those directories.
     state.
   - An `accepted decision` or `accepted decisions` citation naming an id,
     ruling date or question number right after the words.
-  - A directive in its exact tool syntax, single-line across every ECMAScript
-    line terminator (`LF`, `CR`, `U+2028`, `U+2029`) and with every comment in
-    the block judged on its own (never admitting following prose lines):
-    `@ts-expect-error`, `@ts-ignore`, line-only `@ts-nocheck` and `@ts-check`,
-    `biome-ignore` (`-all`, `-start`, `-end`) with one or more valid categories
-    and `: reason`, `fallow-ignore-next-line` and `fallow-ignore-file` with
-    valid targets from the installed Fallow registry and optional `-- reason`,
+  - A directive in exact tool syntax, single-line across every ECMAScript line
+    terminator (`LF`, `CR`, `U+2028`, `U+2029`), alone on its line for
+    TypeScript, Biome and Fallow, with a reason in words for
+    `@ts-expect-error`, `@ts-ignore`, Biome and Fallow, and every line of a
+    block judged on its own (refusing trailing prose or a directive on a later
+    line): line-only `@ts-check` (`@ts-nocheck` is refused), `biome-ignore`
+    (`-all`, `-start`, `-end`) with valid categories (when `allowBiomeLint` is
+    `false`, only `biome-ignore` and `biome-ignore-all` with `format` stay; this
+    repository sets `allowBiomeLint: true` to keep today's behaviour) and
+    `: reason`, `fallow-ignore-next-line`
+    and `fallow-ignore-file` with valid registry targets and `-- reason`,
     `eslint-disable-next-line` and `eslint-disable-line`, plus block-only
     `eslint`, `eslint-disable`, `eslint-enable`, `global`, `globals` and
-    `exported`. Biome category and Fallow target loaders fail closed with a
-    dependency-reinstall repair if their package metadata is missing,
-    unreadable, malformed or incomplete. `eslint.config.mjs` sets
-    `linterOptions.noInlineConfig: true` across every linted path, so ESLint
-    refuses every inline ESLint directive.
+    `exported`. Biome and Fallow metadata loaders fail closed with a reinstall
+    repair when missing, unreadable, malformed or incomplete.
+    `eslint.config.mjs` sets `linterOptions.noInlineConfig: true` across every
+    linted path, so ESLint refuses inline ESLint directives.
   - `SAFETY:` and a justification on its first line, on its own lines
     directly above the statement that holds a type cast (`as T`, not
     `as const`).
@@ -263,6 +266,8 @@ file extensions in those directories.
 - Fault `dc2d34fd-no-comments-decision-citation` admits uncited `accepted
   decision` comments in `config/test-rules.mjs`; the `accepted decision`
   refusal test kills it.
+- Faults `ba18fb32-*` and `4bbc4fe8-*` each drop one directive or option guard;
+  `lint-comments.test.ts` kills each.
 - In review, verify what a `Platform:` or `Interface:` comment claims and
   whether it names something outside this repository.
 - In review, verify each accepted decision citation. Require a Command

@@ -60,7 +60,7 @@ export default [
     files: [`${skill}/**/*.ts`],
     plugins: { repository, platform: platformRules },
     rules: {
-      "repository/no-comments": "error",
+      "repository/no-comments": ["error", { allowBiomeLint: true }],
       "platform/no-host-path-literal": "error",
     },
   },

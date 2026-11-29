@@ -1,0 +1,11 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -246,7 +246,6 @@ export const testRules = {
+             properties: {
+               allowBiomeLint: { type: "boolean" },
+             },
+-            required: ["allowBiomeLint"],
+             additionalProperties: false,
+           },
+         ],

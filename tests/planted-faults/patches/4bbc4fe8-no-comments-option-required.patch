@@ -1,0 +1,12 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -249,8 +249,7 @@ export const testRules = {
+             required: ["allowBiomeLint"],
+             additionalProperties: false,
+           },
+         ],
+-        minItems: 1,
+         maxItems: 1,
+       },
+       messages: {

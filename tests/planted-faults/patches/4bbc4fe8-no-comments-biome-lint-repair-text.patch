@@ -1,0 +1,12 @@
+diff --git a/config/test-rules.mjs b/config/test-rules.mjs
+--- a/config/test-rules.mjs
++++ b/config/test-rules.mjs
+@@ -38,7 +38,7 @@ const directiveReasonProblem =
+ const directiveReasonRepair = (allowBiomeLint) =>
+   `give the reason after the directive, alone on its line (fallow-ignore-next-line kind -- reason, @ts-expect-error reason, ${
+     allowBiomeLint
+-      ? "biome-ignore format: reason, biome-ignore lint/...: reason"
++      ? "biome-ignore format: reason; Biome's linter is off here, so delete biome-ignore lint"
+       : "biome-ignore format: reason; Biome's linter is off here, so delete biome-ignore lint"
+   }) or fix what it suppresses and `;
+ const refusals = {

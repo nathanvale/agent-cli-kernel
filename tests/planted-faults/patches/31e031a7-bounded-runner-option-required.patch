@@ -1,10 +1,12 @@
 diff --git a/config/test-rules.mjs b/config/test-rules.mjs
 --- a/config/test-rules.mjs
 +++ b/config/test-rules.mjs
-@@ -381,6 +381,5 @@ export const testRules = {
+@@ -409,8 +409,7 @@ export const testRules = {
+             required: ["owners"],
              additionalProperties: false,
            },
          ],
 -        minItems: 1,
          maxItems: 1,
        },
+       messages: {

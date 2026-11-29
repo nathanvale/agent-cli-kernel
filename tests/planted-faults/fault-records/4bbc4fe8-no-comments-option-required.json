@@ -1,0 +1,7 @@
+{
+  "id": "4bbc4fe8-no-comments-option-required",
+  "patch": "tests/planted-faults/patches/4bbc4fe8-no-comments-option-required.patch",
+  "testFile": "tests/template/lint/lint-comments.test.ts",
+  "title": "^no-comments refuses malformed allowBiomeLint option: empty option tuple$",
+  "source": "4bbc4fe8 fix(lint): close no-comments directive gaps and require allowBiomeLint option"
+}

@@ -1,17 +1,27 @@
 diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
 --- a/config/comment-directives.mjs
 +++ b/config/comment-directives.mjs
-@@ -183,13 +183,6 @@ const fallowTargets = loadFallowTargets();
+@@ -334,22 +334,8 @@
+ const biomeCategories = loadBiomeCategories();
+ const fallowTargets = loadFallowTargets();
  
- function isBiomeDirective(text) {
+-function isBiomeDirective(text, { allowBiomeLint = true } = {}) {
 -  const match = biomeDirective.exec(text);
--  const entries = match === null ? null : match[1].match(biomeCategoryToken);
+-  if (match === null) return false;
+-  const variant = match[1];
+-  if (!allowBiomeLint && (variant === "-start" || variant === "-end")) {
+-    return false;
+-  }
+-  const entries = match[2].match(biomeCategoryToken);
 -  return (
 -    entries !== null &&
--    entries.every((entry) =>
--      biomeCategories.has(entry.replace(/\([^()]+\)$/, "")),
--    )
+-    entries.every((entry) => {
+-      const category = entry.replace(/\([^()]+\)$/, "");
+-      if (!allowBiomeLint && category !== "format") return false;
+-      return biomeCategories.has(category);
+-    })
 -  );
++function isBiomeDirective(text) {
 +  return /^biome-ignore(?:-all|-start|-end)?(?:\s|$)/.test(text);
  }
  

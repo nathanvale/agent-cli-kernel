@@ -12,19 +12,23 @@ const eslintLineDirective = new RegExp(
 const eslintBlockDirective = new RegExp(
   `^(?:eslint-(?:disable|enable)${eslintRuleList}${eslintReason}|eslint\\s+${eslintRule}\\s*:\\s*\\S.*|globals?\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?)*|exported\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*)*)$`,
 );
-const tsLineOnlyDirective = /^@ts-(?:no)?check$/;
-const tsCommentDirective = /^@ts-(?:expect-error|ignore)(?:$|[\s:])/;
+const tsLineOnlyDirective = /^@ts-check$/;
+const tsCommentDirective = /^@ts-(?:expect-error|ignore)[\s:].*\p{L}/u;
+const directiveCandidate =
+  /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore|(?:eslint(?:-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$))/m;
 const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";
 const biomeCategoryToken = new RegExp(biomeCategory, "g");
 const biomeDirective = new RegExp(
-  `^biome-ignore(?:-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):\\s*\\S`,
+  `^biome-ignore(-all|-start|-end)?\\s+(${biomeCategory}(?:\\s+${biomeCategory})*):.*\\p{L}`,
+  "u",
 );
 const fallowPolicyRule =
   /^policy-violation:[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
 const fallowTargetList =
   "(?:[a-z0-9][a-z0-9:/-]*(?:(?:\\s*,\\s*|\\s+)[a-z0-9][a-z0-9:/-]*)*)";
 const fallowDirective = new RegExp(
-  `^fallow-ignore-(?:next-line|file)(?:\\s+(${fallowTargetList}))?(?:\\s+--\\s+\\S.*)?$`,
+  `^fallow-ignore-(?:next-line|file)(?:\\s+(${fallowTargetList}))?\\s+--\\s+.*\\p{L}`,
+  "u",
 );
 const fallowSuppressComment =
   /^\/\/\s*fallow-ignore-(?:next-line|file)\s+([a-z][a-z0-9-]*)$/;
@@ -330,14 +334,21 @@ export function loadFallowTargets(registryPath) {
 const biomeCategories = loadBiomeCategories();
 const fallowTargets = loadFallowTargets();
 
-function isBiomeDirective(text) {
+function isBiomeDirective(text, { allowBiomeLint = true } = {}) {
   const match = biomeDirective.exec(text);
-  const entries = match === null ? null : match[1].match(biomeCategoryToken);
+  if (match === null) return false;
+  const variant = match[1];
+  if (!allowBiomeLint && (variant === "-start" || variant === "-end")) {
+    return false;
+  }
+  const entries = match[2].match(biomeCategoryToken);
   return (
     entries !== null &&
-    entries.every((entry) =>
-      biomeCategories.has(entry.replace(/\([^()]+\)$/, "")),
-    )
+    entries.every((entry) => {
+      const category = entry.replace(/\([^()]+\)$/, "");
+      if (!allowBiomeLint && category !== "format") return false;
+      return biomeCategories.has(category);
+    })
   );
 }
 
@@ -352,8 +363,7 @@ function isFallowDirective(text) {
     );
 }
 
-function isFallowBlockPlaced(comment, source) {
-  if (comment.type !== "Block") return true;
+function isAloneOnLine(comment, source) {
   if (!source) return false;
   const startLine = source.lines[comment.loc.start.line - 1];
   const endLine = source.lines[comment.loc.end.line - 1];
@@ -365,25 +375,42 @@ function isFallowBlockPlaced(comment, source) {
   );
 }
 
-function isFallowComment(comment, text, source) {
-  return isFallowDirective(text) && isFallowBlockPlaced(comment, source);
+function isEslintDirective(comment, text) {
+  return (
+    eslintLineDirective.test(text) ||
+    (comment.type === "Block" && eslintBlockDirective.test(text))
+  );
 }
 
-function isDirectiveComment(comment, source) {
+function isStandaloneDirective(comment, text, options) {
+  return (
+    (comment.type === "Line" && tsLineOnlyDirective.test(text)) ||
+    tsCommentDirective.test(text) ||
+    isBiomeDirective(text, options) ||
+    isFallowDirective(text)
+  );
+}
+
+function isDirectiveComment(comment, source, options) {
   if (lineBreak.test(comment.value)) return false;
   const text = comment.value.trim();
-  if (comment.type === "Line" && tsLineOnlyDirective.test(text)) return true;
-  if (
-    tsCommentDirective.test(text) ||
-    isBiomeDirective(text) ||
-    isFallowComment(comment, text, source) ||
-    eslintLineDirective.test(text)
-  ) {
-    return true;
-  }
-  return comment.type === "Block" && eslintBlockDirective.test(text);
+  if (isEslintDirective(comment, text)) return true;
+  return (
+    isAloneOnLine(comment, source) &&
+    isStandaloneDirective(comment, text, options)
+  );
 }
 
-export function isDirectiveBlock(block, source) {
-  return block.every((comment) => isDirectiveComment(comment, source));
+function classifyDirectiveComment(comment, source, options) {
+  if (isDirectiveComment(comment, source, options)) return "admitted";
+  return directiveCandidate.test(comment.value) ? "reason" : "text";
+}
+
+export function directiveBlockKind(block, source, options) {
+  const kinds = block.map((comment) =>
+    classifyDirectiveComment(comment, source, options),
+  );
+  if (kinds.every((kind) => kind === "text")) return "text";
+  if (kinds.every((kind) => kind === "admitted")) return "admitted";
+  return "reason";
 }

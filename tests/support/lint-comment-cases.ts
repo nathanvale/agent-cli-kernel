@@ -324,3 +324,115 @@ export const commentRefusalCases = [
       "Repair: cite the decision by its id or ruling date right after the words (accepted decision N4a, or Accepted decision (Nathan, 19 November 2026, 12:08 AEDT), or Accepted decision (Command Contract 3 question 4)); if no ruling exists, ",
   },
 ] as const;
+
+const directiveReasonProblem =
+  "Without its exact form, its own line and a reason in words, nobody can tell whether this directive holds.";
+
+const directiveReasonRepair = (allowBiomeLint: boolean) =>
+  `give the reason after the directive, alone on its line (fallow-ignore-next-line kind -- reason, @ts-expect-error reason, ${
+    allowBiomeLint
+      ? "biome-ignore format: reason, biome-ignore lint/...: reason"
+      : "biome-ignore format: reason; Biome's linter is off here, so delete biome-ignore lint"
+  }) or fix what it suppresses and `;
+
+const commentBody =
+  "Keep a comment only when its first word is Platform: (behaviour of a runtime, operating system or tool this repository cannot change) or Interface: (a public contract the types cannot state), or when it cites an accepted decision (AGENTS.md, Authority), or when it opens with SAFETY: and a justification, on its own lines directly above the statement that holds a type cast (as T, not as const).";
+const commentTail =
+  "say this in code (a clearer name, a type, a test title, or a lint rule whose message states the constraint), then delete the comment.";
+
+export const fullCommentMessage = `A comment reads as permission, and the next agent builds on it. ${commentBody} Repair: ${commentTail}`;
+
+export const fullDirectiveReasonMessageFor = (allowBiomeLint: boolean) =>
+  `${directiveReasonProblem} ${commentBody} Repair: ${directiveReasonRepair(allowBiomeLint)}${commentTail}`;
+
+export const fullDirectiveReasonMessage = fullDirectiveReasonMessageFor(true);
+
+export const templateDirectiveRefusalCases = [
+  {
+    name: "bare @ts-ignore",
+    code: "// @ts-ignore\nexport const a = 1;",
+  },
+  {
+    name: "bare @ts-expect-error",
+    code: "// @ts-expect-error\nexport const a = 1;",
+  },
+  {
+    name: "Fallow ignore with no -- reason",
+    code: "// fallow-ignore-next-line unused-export\nexport const a = 1;",
+  },
+  {
+    name: "directive trailing code",
+    code: "export const b = 1; // @ts-ignore the fixture needs it",
+  },
+  {
+    name: "directive on a later line of a comment block",
+    code: "// Platform: Bun drains spawn pipes.\n// @ts-ignore the fixture needs it\nexport const a = 1;",
+  },
+] as const;
+
+export const laterLineEslintDirectiveCases = [
+  "// Platform: Bun drains spawn pipes.\n// eslint-disable\nexport const a = 1;",
+  "// Platform: Bun drains spawn pipes.\n// eslint-enable\nexport const a = 1;",
+  "// Platform: Bun drains spawn pipes.\n// global foo\nexport const a = 1;",
+  "// Platform: Bun drains spawn pipes.\n// exported foo\nexport const a = 1;",
+  "/* Platform: Bun drains spawn pipes.\n * eslint-disable-next-line no-console\n */\nexport const a = 1;",
+  "/* Platform: Bun drains spawn pipes.\n   eslint-disable no-console */\nexport const a = 1;",
+] as const;
+
+export const nonLetterReasonDirectiveCases = [
+  "// @ts-ignore .\nexport const a = 1;",
+  "// @ts-ignore:\nexport const a = 1;",
+  "// fallow-ignore-next-line unused-export -- .\nexport const a = 1;",
+  "// biome-ignore format: .\nexport const a = 1;",
+  "// biome-ignore format: 123\nexport const a = 1;",
+] as const;
+
+export const kernelOnlyDirectiveRefusalCases = [
+  {
+    name: "@ts-nocheck with trailing reason",
+    code: "// @ts-nocheck: reason\nexport const a = 1;",
+  },
+  {
+    name: "@ts-ignore-me lookalike",
+    code: "// @ts-ignore-me reason\nexport const a = 1;",
+  },
+  {
+    name: "bare fallow-ignore without scope",
+    code: "// fallow-ignore unused-export -- reason\nexport const a = 1;",
+  },
+] as const;
+
+export const templateProbeSamples = [
+  [
+    "// @ts-ignore\nexport const a = 1;",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  [
+    "// @ts-expect-error\nexport const a = 1;",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  [
+    "// fallow-ignore-next-line unused-export\nexport const a = 1;",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  [
+    "export const b = 1; // @ts-ignore the fixture needs it",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  [
+    "// biome-ignore lint/style/useConst: the fixture needs it\nexport let a = 1;",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  [
+    "// Platform: Bun drains spawn pipes.\n// @ts-ignore\nexport const a = 1;",
+    "REFUSED",
+    fullDirectiveReasonMessageFor(false),
+  ],
+  ["// Platform: Bun drains spawn pipes.\nexport const a = 1;", "admitted", ""],
+  ["// just a note\nexport const a = 1;", "REFUSED", fullCommentMessage],
+] as const;

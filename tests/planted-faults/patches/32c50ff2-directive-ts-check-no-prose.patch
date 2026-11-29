@@ -5,8 +5,8 @@ diff --git a/config/comment-directives.mjs b/config/comment-directives.mjs
  const eslintBlockDirective = new RegExp(
    `^(?:eslint-(?:disable|enable)${eslintRuleList}${eslintReason}|eslint\\s+${eslintRule}\\s*:\\s*\\S.*|globals?\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*:\\s*(?:readonly|writable|off|true|false))?)*|exported\\s+[A-Za-z_$][A-Za-z0-9_$]*(?:\\s*,\\s*[A-Za-z_$][A-Za-z0-9_$]*)*)$`,
  );
--const tsLineOnlyDirective = /^@ts-(?:no)?check$/;
-+const tsLineOnlyDirective = /^@ts-(?:no)?check(?:\s|$)/;
- const tsCommentDirective = /^@ts-(?:expect-error|ignore)(?:$|[\s:])/;
- const biomeCategory = "[a-z]+(?:/[A-Za-z][A-Za-z0-9]*){0,2}(?:\\([^()]+\\))?";
- const biomeCategoryToken = new RegExp(biomeCategory, "g");
+-const tsLineOnlyDirective = /^@ts-check$/;
++const tsLineOnlyDirective = /^@ts-check(?:\s|$)/;
+ const tsCommentDirective = /^@ts-(?:expect-error|ignore)[\s:].*\p{L}/u;
+ const directiveCandidate =
+   /^[\s/*]*(?:@ts-|(?:biome|fallow)-ignore|(?:eslint(?:-enable|-disable(?:(?:-next)?-line)?)?|exported|globals?)(?:\s|$))/m;
