@@ -58,6 +58,7 @@ export { station, stationDefaults } from "./stations.ts";
 export { emptyInput } from "./input.ts";
 export { unchangedEffects } from "./state-causes.ts";
 export { boundary } from "./validation/brands.ts";
+export { copyJson } from "./validation/primitives.ts";
 export { issuedScope } from "./state-seam.ts";
 export { commonCauses } from "./causes.ts";
 export const defaultCommandDisclosure =
