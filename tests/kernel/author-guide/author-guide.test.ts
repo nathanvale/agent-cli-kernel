@@ -3095,6 +3095,178 @@ describe("kernel behaviour changing.md states in words", () => {
     expect(state.report()).toEqual({ ok: true, unfinished: [] });
   });
 
+  test("changing.md: state.history() returns declared key or path and facts, and example pending reads key directly", async () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const reportSection =
+      changing.split("## The report command")[1]?.split("\n## ")[0] ?? "";
+    expect(reportSection).toContain(
+      "read each scope resource's declared\n  `key` or `path` directly (not from `keys`)",
+    );
+    expect(reportSection).toContain(
+      "A host that prints history now prints absolute paths.",
+    );
+    const transactionSection =
+      changing.split("## The transaction")[1]?.split("\n## ")[0] ?? "";
+    expect(transactionSection).toContain(
+      "`facts` is kept with the case and returned by `state.history(operationId)`\n  as `history.facts` (`null` when undeclared).",
+    );
+    const example = readFileSync(
+      join(skillFolder, "references/example.md"),
+      "utf8",
+    );
+    expect(example).toContain("?.key ?? null");
+    expect(example).not.toContain('startsWith("key:")');
+
+    const folder = ownedFolder("kernel-author-guide-history-fields-");
+    const root = join(folder, "state");
+    const target = join(folder, "target");
+    await mkdir(target, { recursive: true });
+    const state = stateAddon({ root, report: "hist.report" });
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_HIST_HELD: refusedHandoff,
+      DOMAIN_HIST_UNRESOLVED: refusedHandoff,
+    } as const;
+    const handoff = {
+      handoff: {
+        owner: "human",
+        reason: "Check report.",
+        inspect: [{ kind: "command", command: "hist.report", args: [] }],
+      },
+    } as const;
+    const report = kernel.command({
+      identity: "hist.report",
+      route: ["report"],
+      summary: "List unfinished runs.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "hist.report",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Read.",
+          repairAction: null,
+          guidance: {
+            next: { kind: "instruction", text: "Inspect unfinished cases." },
+          },
+          independentObservable: "hist.report:read",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "hist.report", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Read.", data: null, effects: unchanged },
+        ),
+    });
+    let withFactsId = "";
+    let withoutFactsId = "";
+    let includeFacts = true;
+    const update = kernel.changing({
+      identity: "hist.update",
+      route: ["update"],
+      summary: "Update a target.",
+      input: emptyInput,
+      capabilities: {},
+      effectClass: "repository-local",
+      effects: ["target.write"],
+      ifNoResult: state.descriptor.ifNoResult,
+      heldLockCause: "DOMAIN_HIST_HELD",
+      unresolvedCaseCause: "DOMAIN_HIST_UNRESOLVED",
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "hist.update",
+          causeCode: "SUCCESS_COMPLETED",
+          trigger: "Done.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "hist.update:done",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "hist.update",
+          causeCode: "DOMAIN_HIST_HELD",
+          trigger: "Held.",
+          repairAction: "Wait.",
+          guidance: handoff,
+          independentObservable: "hist.update:held",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "hist.update",
+          causeCode: "DOMAIN_HIST_UNRESOLVED",
+          trigger: "Unresolved.",
+          repairAction: "Inspect.",
+          guidance: handoff,
+          independentObservable: "hist.update:unresolved",
+        }),
+      ],
+      run: async (_input, context) => {
+        const outcome = await state.transaction(
+          context.state,
+          {
+            command: "hist.update",
+            scope: {
+              resources: [
+                { resource: "folder", path: target },
+                { resource: "planet", key: "earth" },
+              ],
+            },
+            ...(includeFacts ? { facts: { planet: "earth" } } : {}),
+          },
+          async (transaction, published) => {
+            if (includeFacts) withFactsId = published.operationId;
+            else withoutFactsId = published.operationId;
+            await transaction.record(
+              "target.write",
+              () => Promise.resolve(),
+              () => Promise.resolve(true),
+            );
+          },
+        );
+        if (outcome.kind !== "ran") throw new Error(outcome.kind);
+        return context.result(
+          { commandIdentity: "hist.update", causeCode: "SUCCESS_COMPLETED" },
+          { message: "Done.", data: null, transaction: outcome.proof },
+        );
+      },
+    });
+    const contract = kernel.contractFor({
+      cli: "hist",
+      commands: [report, update],
+      causes,
+      state: state.descriptor,
+      installedAddons: ["state"],
+    });
+    const run = (argv: readonly string[]) =>
+      kernel.runInProcess(contract, {
+        emergencyRecord: state.emergencyRecord,
+      })(argv);
+    expect(await run(["update"])).toMatchObject({ exitCode: 0 });
+    includeFacts = false;
+    expect(await run(["update"])).toMatchObject({ exitCode: 0 });
+    expect(await state.history(withFactsId)).toMatchObject({
+      ok: true,
+      history: {
+        scope: {
+          resources: [
+            { resource: "folder", path: target },
+            { resource: "planet", key: "earth" },
+          ],
+        },
+        facts: { planet: "earth" },
+      },
+    });
+    expect(await state.history(withoutFactsId)).toMatchObject({
+      ok: true,
+      history: { facts: null },
+    });
+  });
+
   test("changing.md: a fast local write whose operation throws inside transaction.record leaves transactionState unknown and an unresolved case, and another scope succeeds only in a writable parent folder", async () => {
     const folder = ownedFolder("kernel-author-guide-fast-local-");
     const blockedDir = join(folder, "blocked");
