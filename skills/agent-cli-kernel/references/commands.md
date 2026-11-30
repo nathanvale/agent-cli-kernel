@@ -83,6 +83,16 @@ const list = command({
       },
     );
   },
+  plain: (envelope) => {
+    const data = envelope.result.data;
+    const planets =
+      typeof data === "object" && data !== null
+        ? Object.entries(data).find(([key]) => key === "planets")?.[1]
+        : undefined;
+    return Array.isArray(planets)
+      ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
+      : [];
+  },
 });
 ```
 
