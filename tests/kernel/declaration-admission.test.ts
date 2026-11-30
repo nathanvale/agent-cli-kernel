@@ -569,7 +569,10 @@ test("a raw changing declaration with malformed input still throws Invalid input
   }
 });
 
-const plainRefusal = "plain must be a function that returns plain lines";
+const plainRefusal = (identity: string) =>
+  new Error(
+    `${identity}: plain must be a function that returns plain lines, or be left undefined.`,
+  );
 
 test("a non-function plain is refused on every construction route, and plain: undefined is admitted", () => {
   const read = executable("specimen.read");
@@ -615,6 +618,17 @@ test("a non-function plain is refused on every construction route, and plain: un
       get: () => () => [],
     },
   );
+  const getter = (target: object) =>
+    Object.defineProperty({ ...target }, "plain", {
+      enumerable: true,
+      get: () => () => [],
+    });
+  expect(() => {
+    construct(command, getter(readSpec));
+  }).toThrow(plainRefusal("specimen.read"));
+  expect(() => {
+    construct(changing, getter(changingSpec));
+  }).toThrow(plainRefusal("specimen.apply"));
   for (const plain of [3, "lines", null, ["line"], {}]) {
     const routes: readonly (readonly [string, () => unknown])[] = [
       ["command()", () => construct(command, { ...readSpec, plain })],
@@ -633,9 +647,15 @@ test("a non-function plain is refused on every construction route, and plain: un
       ],
     ];
     for (const [route, build] of routes)
-      expect(build, `${route} ${JSON.stringify(plain)}`).toThrow(plainRefusal);
+      expect(build, `${route} ${JSON.stringify(plain)}`).toThrow(
+        plainRefusal(
+          route === "changing()" ? "specimen.apply" : "specimen.read",
+        ),
+      );
   }
-  expect(() => admit(accessor)).toThrow(plainRefusal);
+  expect(() => {
+    admit(accessor);
+  }).toThrow(plainRefusal("specimen.read"));
   expect(command({ ...readSpec, plain: undefined }).commandIdentity).toBe(
     "specimen.read",
   );
