@@ -1,0 +1,7 @@
+{
+  "id": "614de901-capability-qualification-record-review-missing-source-hash",
+  "patch": "tests/planted-faults/patches/614de901-capability-qualification-record-review-missing-source-hash.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^parseReviewRecord refuses a review record missing sourceHash$",
+  "source": "614de901 fix(state): bind capability qualification review record to sourceHash and run sessions (#226)"
+}

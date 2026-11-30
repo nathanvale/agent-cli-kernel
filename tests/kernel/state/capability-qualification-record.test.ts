@@ -985,6 +985,103 @@ test("Q03.a refuses a review record with a repeated part or unreadable shape", (
   ).toThrow(new Error("parts[0].applied[0] is not non-empty text"));
 });
 
+test("parseReviewRecord refuses a review record missing sourceHash", () => {
+  const withoutSourceHash = Object.fromEntries(
+    Object.entries(reviewRecord()).filter(([key]) => key !== "sourceHash"),
+  );
+  expect(() => parseReviewRecord(JSON.stringify(withoutSourceHash))).toThrow(
+    new Error(
+      "the review record has fields [date, parts, row, runs, schema, session], not [date, parts, row, runs, schema, session, sourceHash]",
+    ),
+  );
+});
+
+test("parseReviewRecord refuses a review record missing runs", () => {
+  const withoutRuns = Object.fromEntries(
+    Object.entries(reviewRecord()).filter(([key]) => key !== "runs"),
+  );
+  expect(() => parseReviewRecord(JSON.stringify(withoutRuns))).toThrow(
+    new Error(
+      "the review record has fields [date, parts, row, schema, session, sourceHash], not [date, parts, row, runs, schema, session, sourceHash]",
+    ),
+  );
+});
+
+test("parseReviewRecord refuses a review record whose runs keys are not fixture.ts and index.ts", () => {
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        runs: { "fixture.ts": "local_fixture-run-session" },
+      }),
+    ),
+  ).toThrow(
+    new Error(
+      "the review record.runs has fields [fixture.ts], not [fixture.ts, index.ts]",
+    ),
+  );
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        runs: {
+          "fixture.ts": "local_fixture-run-session",
+          "index.ts": "local_index-run-session",
+          "other.ts": "local_other-run-session",
+        },
+      }),
+    ),
+  ).toThrow(
+    new Error(
+      "the review record.runs has fields [fixture.ts, index.ts, other.ts], not [fixture.ts, index.ts]",
+    ),
+  );
+});
+
+test("parseReviewRecord refuses a review record with an empty run session", () => {
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        runs: {
+          "fixture.ts": " ",
+          "index.ts": "local_index-run-session",
+        },
+      }),
+    ),
+  ).toThrow(new Error('the review record.runs["fixture.ts"] is empty'));
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        runs: {
+          "fixture.ts": "local_fixture-run-session",
+          "index.ts": " ",
+        },
+      }),
+    ),
+  ).toThrow(new Error('the review record.runs["index.ts"] is empty'));
+});
+
+test("parseReviewRecord refuses a review record whose sourceHash is not 64 lowercase hex", () => {
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        sourceHash: "A".repeat(64),
+      }),
+    ),
+  ).toThrow(new Error("the review record.sourceHash is malformed"));
+  expect(() =>
+    parseReviewRecord(
+      JSON.stringify({
+        ...reviewRecord(),
+        sourceHash: "a".repeat(63),
+      }),
+    ),
+  ).toThrow(new Error("the review record.sourceHash is malformed"));
+});
+
 test("Q03.a refuses a record whose run session is empty", () => {
   const root = committedRoot(
     `${JSON.stringify(

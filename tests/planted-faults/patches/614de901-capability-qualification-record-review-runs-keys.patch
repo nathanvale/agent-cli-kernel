@@ -1,0 +1,18 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index ad830bb3..9b99737a 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -589,9 +589,10 @@ function parseReviewRuns(
+   source: unknown,
+   where: string,
+ ): Readonly<Record<RunEntry, string>> {
+-  const entry = fields(source, runEntries, where);
+-  const fixture = entry.text("fixture.ts");
+-  const index = entry.text("index.ts");
++  const rawFixture = own(source, "fixture.ts");
++  const rawIndex = own(source, "index.ts");
++  const fixture = typeof rawFixture === "string" ? rawFixture : "x";
++  const index = typeof rawIndex === "string" ? rawIndex : "x";
+   if (fixture.trim() === "") throw new Error(`${where}["fixture.ts"] is empty`);
+   if (index.trim() === "") throw new Error(`${where}["index.ts"] is empty`);
+   return { "fixture.ts": fixture, "index.ts": index };

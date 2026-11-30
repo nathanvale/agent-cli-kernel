@@ -1,0 +1,7 @@
+{
+  "id": "614de901-capability-qualification-record-review-runs-keys",
+  "patch": "tests/planted-faults/patches/614de901-capability-qualification-record-review-runs-keys.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^parseReviewRecord refuses a review record whose runs keys are not fixture\\.ts and index\\.ts$",
+  "source": "614de901 fix(state): bind capability qualification review record to sourceHash and run sessions (#226)"
+}

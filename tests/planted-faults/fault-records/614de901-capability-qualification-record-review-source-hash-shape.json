@@ -1,0 +1,7 @@
+{
+  "id": "614de901-capability-qualification-record-review-source-hash-shape",
+  "patch": "tests/planted-faults/patches/614de901-capability-qualification-record-review-source-hash-shape.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^parseReviewRecord refuses a review record whose sourceHash is not 64 lowercase hex$",
+  "source": "614de901 fix(state): bind capability qualification review record to sourceHash and run sessions (#226)"
+}
