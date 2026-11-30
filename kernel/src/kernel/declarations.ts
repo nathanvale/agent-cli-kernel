@@ -30,7 +30,9 @@ import {
 import { record, text } from "./validation/primitives.ts";
 import { freeze } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
-import type { Validation } from "./types.ts";
+import type { Envelope, Validation } from "./types.ts";
+export type PlainEnvelope = Omit<Envelope, "diagnostics">;
+export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -48,6 +50,7 @@ export type CommandDeclaration<Identity extends string = string> =
     readonly heldLockCause?: string;
     readonly unresolvedCaseCause?: string;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly execute?: (
       argv: unknown,
       context: unknown,
@@ -368,6 +371,7 @@ export function command<
     readonly stations?: S;
     readonly programStopCause?: P;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly run: (
       input: ParsedInput<I>,
       context: HandlerContext<C> &
@@ -461,6 +465,7 @@ export function changing<
     readonly heldLockCause: string;
     readonly unresolvedCaseCause: string;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly stations: S;
     readonly run: (
       input: ParsedInput<I>,
