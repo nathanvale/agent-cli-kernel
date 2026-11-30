@@ -194,9 +194,21 @@ function hasLookOnlyOption(input: unknown): boolean {
   );
 }
 const plainRenderers = new WeakMap<CommandDeclaration, AdmittedPlain>();
-export function admitPlain(declaration: CommandDeclaration): void {
+function plainOf(declaration: object, identity: unknown): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(declaration, "plain");
   const plain: unknown = descriptor?.value;
+  if (
+    descriptor !== undefined &&
+    (!Object.hasOwn(descriptor, "value") ||
+      (plain !== undefined && typeof plain !== "function"))
+  )
+    throw new Error(
+      `${String(identity)}: plain must be a function that returns plain lines, or be left undefined.`,
+    );
+  return plain;
+}
+export function admitPlain(declaration: CommandDeclaration): void {
+  const plain = plainOf(declaration, declaration.commandIdentity);
   if (typeof plain === "function")
     plainRenderers.set(declaration, (envelope): unknown =>
       Reflect.apply(plain, undefined, [envelope]),
@@ -396,6 +408,7 @@ export function command<
   } & ApprovalFor<C, I>,
 ) {
   admitSpecification(spec);
+  const plain = plainOf(spec, spec.identity);
   validateInspectShape({
     summary: spec.summary,
     capabilities: spec.capabilities,
@@ -447,7 +460,7 @@ export function command<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations ?? []),
     capabilities: capabilities ?? {},
-    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
+    ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.programStopCause !== undefined)
@@ -493,6 +506,7 @@ export function changing<
   } & ApprovalFor<C, I>,
 ) {
   admitSpecification(spec);
+  const plain = plainOf(spec, spec.identity);
   if (!isIssuedIfNoResult(spec.ifNoResult))
     throw new Error("ifNoResult must come from the state add-on descriptor.");
   validateChangingShape(spec);
@@ -548,7 +562,7 @@ export function changing<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations),
     capabilities: spec.capabilities ?? {},
-    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
+    ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.notInteractiveCause !== undefined)

@@ -8,6 +8,8 @@ const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
 const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
 const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
 const lineCharacterLimit = 2_000;
+const plainLineLimit = 1_000;
+const plainCharacterLimit = 100_000;
 
 function oneLine(value: string): string {
   return value.replace(unsafeRun, " ").trim().slice(0, lineCharacterLimit);
@@ -199,6 +201,25 @@ export function renderHuman(
   ];
 }
 
+function bounded(lines: readonly string[]): readonly string[] {
+  const shown: string[] = [];
+  let characters = 0;
+  for (const line of lines) {
+    const filtered = plainLine(line);
+    if (shown.length === plainLineLimit) break;
+    if (characters + filtered.length > plainCharacterLimit) break;
+    shown.push(filtered);
+    characters += filtered.length;
+  }
+  const hidden = lines.length - shown.length;
+  return hidden === 0
+    ? shown
+    : [
+        ...shown,
+        `(${String(hidden)} more lines not shown; the --json result carries every fact.)`,
+      ];
+}
+
 function plainEnvelope(envelope: Envelope): PlainEnvelope {
   const copy = structuredClone(envelope);
   return freeze({
@@ -230,7 +251,7 @@ function plainLines(
 ): readonly string[] | undefined {
   try {
     const lines = returnedLines(plain(plainEnvelope(envelope)));
-    return lines?.map(plainLine);
+    return lines && bounded(lines);
   } catch {
     return undefined;
   }
