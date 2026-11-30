@@ -1,0 +1,7 @@
+{
+  "id": "2c338f5a-install",
+  "patch": "tests/planted-faults/patches/2c338f5a-install.patch",
+  "testFile": "tests/kernel/state/history.test.ts",
+  "title": "history refuses a case whose facts exceed the copyJson nesting limit as corrupt while report still lists it",
+  "source": "2c338f5a feat(state): return declared path, key, and facts from state.history() (#228)"
+}
