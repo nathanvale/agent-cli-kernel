@@ -1,0 +1,7 @@
+{
+  "id": "f7e7fc12-qualification",
+  "patch": "tests/planted-faults/patches/f7e7fc12-qualification.patch",
+  "testFile": "tests/kernel/state/admission-filesystem.test.ts",
+  "title": "^AF04\\.folder-on-other-device-refused-at-admission: coordination/ on another device is declined at ordinary admission before the admission lock with observed facts and the repair action$",
+  "source": "f7e7fc12 fix(state): restore readable-folder device check at ordinary admission (#226)"
+}
