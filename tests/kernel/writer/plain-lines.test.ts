@@ -10,6 +10,9 @@ import { recordingHost } from "../lifecycle/recording-host.ts";
 import { marker, plainCli } from "./plain-commands.ts";
 
 const entry = new URL("fixtures/plain-cli.ts", import.meta.url).pathname;
+const more = (count: number) =>
+  `(${String(count)} more lines not shown; the --json result carries every fact.)`;
+
 async function printed(argv: readonly string[], renderer = true) {
   const recorded = recordingHost();
   const { contract, setup } = plainCli(renderer);
@@ -104,6 +107,35 @@ describe("a refusal or failure prints today's one stderr line", () => {
   );
 });
 
+describe("every renderer line passes the line filter", () => {
+  test("control, format and separator characters print as spaces; leading spaces stay", async () => {
+    expect((await printed(["check", "--kind", "hostile"])).stdout).toBe(
+      body(
+        success,
+        "  esc [31mred [0m",
+        "cr lf tab nul end",
+        "c1 bidi zero ls ps end",
+        "    trailing",
+      ),
+    );
+  });
+  for (const [width, shown] of [
+    [2000, 2000],
+    [2001, 2000],
+    [3000, 2000],
+  ] as const)
+    test(`a ${String(width)}-character line prints ${String(shown)}`, async () => {
+      const run = await printed([
+        "check",
+        "--kind",
+        "long",
+        "--width",
+        String(width),
+      ]);
+      expect(run.stdout).toBe(body(success, "z".repeat(shown)));
+    });
+});
+
 function many(count: number, width: number) {
   return [
     "check",
@@ -115,6 +147,38 @@ function many(count: number, width: number) {
     String(width),
   ];
 }
+const numbered = (count: number, width: number) =>
+  Array.from({ length: count }, (_, index) =>
+    String(index).padStart(width, "0"),
+  );
+
+describe("the renderer's output is bounded", () => {
+  test("1,000 lines print in full; 1,001 print 1,000 and a more-lines line", async () => {
+    expect((await printed(many(1000, 1))).stdout).toBe(
+      body(success, ...numbered(1000, 1)),
+    );
+    expect((await printed(many(1001, 1))).stdout).toBe(
+      body(success, ...numbered(1000, 1), more(1)),
+    );
+  });
+  test("100,000 characters print in full; one line past the bound is not shown", async () => {
+    expect((await printed(many(50, 2000))).stdout).toBe(
+      body(success, ...numbered(50, 2000)),
+    );
+    expect((await printed(many(53, 2000))).stdout).toBe(
+      body(success, ...numbered(50, 2000), more(3)),
+    );
+  });
+  for (const kind of ["throws", "promise", "rejects", "object", "number"])
+    test(`a renderer result of kind ${kind} gets today's rendering`, async () => {
+      const argv = ["check", "--kind", kind];
+      const run = await printed(argv);
+      expect(run.code).toBe(0);
+      expect(run).toEqual(await printed(argv, false));
+      expect(run.stdout).not.toContain(marker);
+    });
+});
+
 const kernelBuilt: readonly (readonly string[])[] = [
   ["check", "--bogus"],
   ["check", "--outcome", "wait", "--deadline-ms", "50"],

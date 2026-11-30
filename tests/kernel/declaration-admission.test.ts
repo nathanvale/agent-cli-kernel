@@ -568,3 +568,78 @@ test("a raw changing declaration with malformed input still throws Invalid input
     );
   }
 });
+
+const plainRefusal = "plain must be a function that returns plain lines";
+
+test("a non-function plain is refused on every construction route, and plain: undefined is admitted", () => {
+  const read = executable("specimen.read");
+  const readSpec = {
+    identity: "specimen.read",
+    route: ["read"],
+    summary: "Read.",
+    input: empty,
+    capabilities: {},
+    run: () => Promise.reject(new Error("Never runs.")),
+  };
+  const state = inertState("specimen");
+  const changingSpec = {
+    identity: "specimen.apply",
+    route: ["apply"],
+    summary: "Apply a change.",
+    input: empty,
+    capabilities: {},
+    effectClass: "repository-local",
+    effects: ["specimen.write"],
+    ifNoResult: state.ifNoResult,
+    heldLockCause: "DOMAIN_SPECIMEN_HELD",
+    unresolvedCaseCause: "DOMAIN_SPECIMEN_UNRESOLVED",
+    stations: changingStations("specimen.apply"),
+    run: () => Promise.reject(new Error("Never runs.")),
+  };
+  const admit = (declaration: unknown): void => {
+    Reflect.apply(contractFor, undefined, [
+      { cli: "specimen", commands: [declaration] },
+    ]);
+  };
+  const construct = (
+    constructor: (...args: never[]) => unknown,
+    spec: unknown,
+  ): void => {
+    Reflect.apply(constructor, undefined, [spec]);
+  };
+  const accessor = Object.defineProperty(
+    { ...host("specimen.read") },
+    "plain",
+    {
+      enumerable: true,
+      get: () => () => [],
+    },
+  );
+  for (const plain of [3, "lines", null, ["line"], {}]) {
+    const routes: readonly (readonly [string, () => unknown])[] = [
+      ["command()", () => construct(command, { ...readSpec, plain })],
+      ["changing()", () => construct(changing, { ...changingSpec, plain })],
+      [
+        "raw object",
+        () => {
+          admit({ ...host("specimen.read"), plain });
+        },
+      ],
+      [
+        "spread",
+        () => {
+          admit({ ...read, plain });
+        },
+      ],
+    ];
+    for (const [route, build] of routes)
+      expect(build, `${route} ${JSON.stringify(plain)}`).toThrow(plainRefusal);
+  }
+  expect(() => admit(accessor)).toThrow(plainRefusal);
+  expect(command({ ...readSpec, plain: undefined }).commandIdentity).toBe(
+    "specimen.read",
+  );
+  expect(() => {
+    admit({ ...host("specimen.read"), plain: undefined });
+  }).not.toThrow();
+});
