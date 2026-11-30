@@ -363,4 +363,22 @@ export const boundaries = [
     valid:
       'F.contractFor({ cli: "specimen", causes: F.exemplarCauses, commands: [F.reportFor("specimen.version")] });',
   },
+  {
+    id: "state-resource-declaration-exclusive",
+    code: 2322,
+    setup: "",
+    invalid:
+      'const scope: F.ScopeDeclaration = { resources: [{ resource: "wiki", path: "/tmp/wiki", key: "earth" }] }; void scope;',
+    valid:
+      'const scope: F.ScopeDeclaration = { resources: [{ resource: "wiki", path: "/tmp/wiki" }, { resource: "planet", key: "earth" }] }; void scope;',
+  },
+  {
+    id: "state-history-resource-fields",
+    code: 2322,
+    setup:
+      'declare const history: F.HistoryData; declare const item: F.HistoryData["scope"]["resources"][number];',
+    invalid: "const key: string = item.key; void key;",
+    valid:
+      "const key: string | undefined = item.key; const path: string | undefined = item.path; const facts: F.JsonValue = history.facts; void key; void path; void facts;",
+  },
 ] as const;

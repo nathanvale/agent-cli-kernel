@@ -108,9 +108,8 @@ the list:
 
 ## The report command
 
-`pending` is an ordinary read-only command. It reads `state.report()`,
-which never creates the state folder, and `state.history(operationId)` so
-each entry names the planet from its scope:
+`pending` is an inspect command. It reads `state.report()` (never creating the
+state folder) and `state.history(operationId)` to name each planet:
 
 ```ts
       const report = state.report();
@@ -118,20 +117,19 @@ each entry names the planet from its scope:
 ```
 
 - `report.ok` is true with `report.unfinished`: one entry per unresolved case
-  (`operationId`, `commandIdentity`, `effects`). Read
-  `state.history(entry.operationId)` to include the scope's resource key (here
-  `planet`), so callers can tell unfinished visits apart.
+  (`operationId`, `commandIdentity`, `effects`). Call
+  `state.history(entry.operationId)` and read each scope resource's declared
+  `key` or `path` directly (not from `keys`), so callers can tell unfinished
+  cases apart. A host that prints history now prints absolute paths.
 - `report.reason` is `"missing"` before the first change makes the state
   folder. Answer it as an empty list. Refuse `"unreadable"` and `"corrupt"`
   with a station of the command's own.
 
 ## The transaction
 
-**Look and ask first, change last.** Every look-up and every question to
-the caller happens before the transaction opens, because the transaction
-holds a coordination lock on its scope until its work returns. A reviewer
-refuses a handler that looks something up or waits for a person inside the
-work; no check can see it.
+**Look and ask first, change last.** Do every look-up and question before the
+transaction opens, because it holds a coordination lock until `work` returns.
+A reviewer refuses look-ups or prompts inside `work`; no check sees them.
 
 If the command sets `deadlineSupported: true` and `--deadline-ms` expires
 before `state.transaction` opens, the kernel closes the state capability so
@@ -151,7 +149,8 @@ code 3), and leaves nothing pending.
 
 - `transaction(context.state, declaration, work)` opens the transaction.
   `scope` is what it locks; see [Choosing the scope](#choosing-the-scope).
-  `facts` is kept with the case.
+  `facts` is kept with the case and returned by `state.history(operationId)`
+  as `history.facts` (`null` when undeclared).
 - `declaration.revisions` is an optional map of resource keys to observed
   revision strings. `state.transaction` records it in the journal intent,
   returns it from `state.history(operationId)` as `history.revisions`, and
@@ -160,13 +159,12 @@ code 3), and leaves nothing pending.
   and offers no built-in staleness check today. If `work` returns before
   calling `transaction.record`, `state.transaction` finishes with
   `outcome.kind === "ran"` and `outcome.proof.transactionState === "unchanged"`,
-  which allows returning a refused `unchanged` station with
-  `effects: nothingChanged` and leaves no unresolved case.
+  allowing a refused `unchanged` station with `effects: nothingChanged` and
+  leaving no unresolved case.
 - Inside `work`, call `transaction.record(effect, operation, readBack)`
-  once for each effect, in order, and await each one.
-- `outcome.kind` is `"ran"`, or the refusal that kept the work from
-  running: `"held-lock"`, `"unresolved-case"` or another kind. Select a
-  station for each:
+  once per effect, in order, and await each one.
+- `outcome.kind` is `"ran"` or a refusal (`"held-lock"`, `"unresolved-case"`,
+  or another). Select a station for each:
 
 ```ts
       if (outcome.kind !== "ran") {
@@ -178,11 +176,10 @@ code 3), and leaves nothing pending.
               : "DOMAIN_MOONS_VISIT_UNAVAILABLE";
 ```
 
-A refusal changed nothing, so its facts carry `effects: nothingChanged`.
-After a run, select by `outcome.proof.transactionState` and pass
-`transaction: outcome.proof` on every non-refused station. The kernel
-requires the proof's `transactionState` to match the selected cause row's
-declared `transactionState`, or it refuses the result:
+A refusal changed nothing (`effects: nothingChanged`). After a run, select by
+`outcome.proof.transactionState` and pass `transaction: outcome.proof` on every
+non-refused station; the proof's `transactionState` must match the cause row's,
+or the kernel refuses the result:
 
 - `completed`: `SUCCESS_COMPLETED` when the opener exited 0, or a
   `failed`, `completed` station with a handoff

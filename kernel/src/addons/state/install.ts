@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { contractFor } from "../../kernel/index.ts";
+import { contractFor, copyJson } from "../../kernel/index.ts";
 import type {
   ApprovalRequest,
   ApprovalRuntime,
   EffectTransaction,
   EmergencyFacts,
   ExclusiveScope,
+  JsonValue,
   RecordedEffect,
   StateAddonDescriptor,
   StateCapability,
@@ -29,7 +30,12 @@ import {
   readPlainScope,
   readPlainStrings,
 } from "./scope.ts";
-import type { CanonicalScope, OnceReader, ScopeDeclaration } from "./scope.ts";
+import type {
+  CanonicalScope,
+  OnceReader,
+  ResourceDeclaration,
+  ScopeDeclaration,
+} from "./scope.ts";
 import {
   appendDelegateStart,
   appendSettlingEvent,
@@ -69,7 +75,7 @@ import type {
   WriteGate,
 } from "./store.ts";
 
-export type { ScopeDeclaration } from "./scope.ts";
+export type { ResourceDeclaration, ScopeDeclaration } from "./scope.ts";
 export type { Disposition } from "./store.ts";
 
 // Interface: Independent resource evidence for recovery (DESIGN.md section 8). A host
@@ -226,14 +232,14 @@ export type HistoryData = {
   readonly effects: readonly string[];
   readonly status: Operation["status"];
   readonly scope: {
-    readonly resources: readonly {
-      readonly resource: string;
+    readonly resources: readonly (ResourceDeclaration & {
       readonly keys: readonly string[];
-    }[];
+    })[];
     readonly invariants: readonly string[];
     readonly unknown: boolean;
   };
   readonly revisions: Readonly<Record<string, string>>;
+  readonly facts: JsonValue;
   readonly approvalReference: string | null;
   readonly closes: string | null;
   readonly journal: {
@@ -2923,6 +2929,8 @@ export function install(options: StateOptions, seams: Seams) {
     const operation = readCase(opened.store, operationId);
     if (typeof operation === "string") return { ok: false, reason: operation };
     const intent = operation.intent;
+    const facts = copyJson(intent.facts);
+    if (!facts.ok) return { ok: false, reason: "corrupt" };
     const closure = operation.closure;
     return {
       ok: true,
@@ -2933,14 +2941,24 @@ export function install(options: StateOptions, seams: Seams) {
         effects: [...intent.effects],
         status: operation.status,
         scope: {
-          resources: intent.scope.resources.map((item) => ({
-            resource: item.resource,
-            keys: [...item.keys],
-          })),
+          resources: intent.scope.resources.map((item) =>
+            item.path !== undefined
+              ? {
+                  resource: item.resource,
+                  path: item.path,
+                  keys: [...item.keys],
+                }
+              : {
+                  resource: item.resource,
+                  key: item.key,
+                  keys: [...item.keys],
+                },
+          ),
           invariants: [...intent.scope.invariants],
           unknown: intent.scope.unknown,
         },
         revisions: { ...intent.revisions },
+        facts: facts.value,
         approvalReference: intent.approval?.reference ?? null,
         closes: intent.closes,
         journal: {

@@ -2,8 +2,8 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { inspectHostPath } from "./rooted-store.ts";
 
 export type ResourceDeclaration =
-  | { readonly resource: string; readonly path: string }
-  | { readonly resource: string; readonly key: string };
+  | { readonly resource: string; readonly path: string; readonly key?: never }
+  | { readonly resource: string; readonly key: string; readonly path?: never };
 export type ScopeDeclaration =
   | {
       readonly resources: readonly ResourceDeclaration[];
@@ -12,12 +12,9 @@ export type ScopeDeclaration =
   | { readonly unknown: true };
 
 export type CanonicalScope = {
-  readonly resources: readonly {
-    readonly resource: string;
-    readonly path?: string;
-    readonly key?: string;
+  readonly resources: readonly (ResourceDeclaration & {
     readonly keys: readonly string[];
-  }[];
+  })[];
   readonly invariants: readonly string[];
   readonly unknown: boolean;
   readonly keys: readonly string[];
@@ -76,7 +73,7 @@ function resourceKeys(
   item: ResourceDeclaration,
 ): CanonicalScope["resources"][number] | undefined {
   if (!textPattern.test(item.resource)) return undefined;
-  if ("path" in item) {
+  if (item.path !== undefined) {
     const keys = pathKeys(item.path);
     return keys
       ? { resource: item.resource, path: item.path, keys }

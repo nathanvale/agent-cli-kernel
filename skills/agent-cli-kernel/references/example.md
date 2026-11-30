@@ -542,14 +542,14 @@ export function moonsCli(home: string, opener: string) {
         ? await Promise.all(
             report.unfinished.map(async (entry) => {
               const record = await state.history(entry.operationId);
-              const key = record.ok
-                ? record.history.scope.resources.find(
+              const planet = record.ok
+                ? (record.history.scope.resources.find(
                     (item) => item.resource === "planet",
-                  )?.keys[0]
-                : undefined;
+                  )?.key ?? null)
+                : null;
               return {
                 operationId: entry.operationId,
-                planet: key?.startsWith("key:") ? key.slice(4) : null,
+                planet,
                 effects: entry.effects,
               };
             }),

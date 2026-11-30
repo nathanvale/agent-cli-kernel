@@ -1,0 +1,21 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 2a9e5bc2..960c2c74 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2930,7 +2930,6 @@ export function install(options: StateOptions, seams: Seams) {
+     if (typeof operation === "string") return { ok: false, reason: operation };
+     const intent = operation.intent;
+     const facts = copyJson(intent.facts);
+-    if (!facts.ok) return { ok: false, reason: "corrupt" };
+     const closure = operation.closure;
+     return {
+       ok: true,
+@@ -2958,7 +2957,7 @@ export function install(options: StateOptions, seams: Seams) {
+           unknown: intent.scope.unknown,
+         },
+         revisions: { ...intent.revisions },
+-        facts: facts.value,
++        facts: facts.ok ? facts.value : null,
+         approvalReference: intent.approval?.reference ?? null,
+         closes: intent.closes,
+         journal: {
