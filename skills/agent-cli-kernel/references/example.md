@@ -116,16 +116,6 @@ const list = command({
     ],
   },
   capabilities: {},
-  plain: (envelope) => {
-    const data = envelope.result.data;
-    const planets =
-      typeof data === "object" && data !== null && !Array.isArray(data)
-        ? data.planets
-        : undefined;
-    return Array.isArray(planets)
-      ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
-      : [];
-  },
   run: (input, context) => {
     const atLeast = input["--at-least"] ?? 0;
     const planets = [...moons]
@@ -142,6 +132,16 @@ const list = command({
         effects: nothingChanged,
       },
     );
+  },
+  plain: (envelope) => {
+    const data = envelope.result.data;
+    const planets =
+      typeof data === "object" && data !== null
+        ? Object.entries(data).find(([key]) => key === "planets")?.[1]
+        : undefined;
+    return Array.isArray(planets)
+      ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
+      : [];
   },
 });
 

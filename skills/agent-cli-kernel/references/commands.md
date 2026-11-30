@@ -182,8 +182,8 @@ planet per line:
 plain: (envelope) => {
   const data = envelope.result.data;
   const planets =
-    typeof data === "object" && data !== null && !Array.isArray(data)
-      ? data.planets
+    typeof data === "object" && data !== null
+      ? Object.entries(data).find(([key]) => key === "planets")?.[1]
       : undefined;
   return Array.isArray(planets)
     ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
@@ -195,7 +195,8 @@ plain: (envelope) => {
   including the implicit `SUCCESS_UNCHANGED` of a command that declares no
   stations. A refusal or failure still prints its one stderr line and never
   calls `plain`. A result the kernel builds itself (a usage or deadline
-  refusal, an internal failure, the fallback result) never reaches it.
+  refusal, an internal failure, a declared station the kernel emits, the
+  fallback result) never reaches it.
 - The kernel prints the message line, then your lines, on stdout, in place
   of the JSON. An empty array prints only the message line.
 - Every line passes one filter. Each control, format, line separator and
