@@ -945,6 +945,10 @@ describe("KF6 the human Diagnostics line", () => {
         ].map((status) => [["report"], status] as const),
         [["report", "--refuse"], "no-file-no-failure"],
         [["report", "--throw"], "no-file-no-failure"],
+        [["lines"], "available"],
+        [["lines"], "no-file-no-failure"],
+        [["lines", "--refuse"], "available"],
+        [["lines", "--refuse"], "no-file-no-failure"],
         [["report", "--throw"], "available"],
         [["report", "--wait-ms", "2000", "--deadline-ms", "100"], "available"],
         [["report", "--refuse"], "available"],
@@ -1024,6 +1028,25 @@ describe("KF6 the human Diagnostics line", () => {
       } finally {
         await release(launched);
       }
+    },
+    timeout,
+  );
+  test(
+    "KF6.i renderer-lines-keep-the-line: a renderer's lines sit between the message and the Diagnostics line",
+    async () => {
+      const run = await human(["lines"], "available");
+      expect({ code: run.code, stderr: run.stderr }).toEqual({
+        code: 0,
+        stderr: "",
+      });
+      expect(run.stdout).toBe(
+        `The lines finished.\n  SUCCESS_UNCHANGED\nDiagnostics: ${ownAvailable.file}\n`,
+      );
+      const refused = await human(["lines", "--refuse"], "available");
+      expect(refused.stderr).toBe(
+        "st: The lines refused. [DOMAIN_ST_REPORT_REFUSED]\n",
+      );
+      expect(refused.stdout).toBe(`Diagnostics: ${ownAvailable.file}\n`);
     },
     timeout,
   );
