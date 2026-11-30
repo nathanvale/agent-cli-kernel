@@ -169,6 +169,55 @@ const nothingChanged = {
 } as const;
 ```
 
+## Plain output
+
+Without `--json`, a person reads plain output. A success prints its
+`message`, then its `data` as indented JSON unless `data` is `null`. To
+print readable lines instead, give the command a plain renderer: a `plain`
+function that receives the validated envelope, less its `diagnostics`
+field, and returns an array of strings. The example's `list` prints one
+planet per line:
+
+```ts
+plain: (envelope) => {
+  const data = envelope.result.data;
+  const planets =
+    typeof data === "object" && data !== null && !Array.isArray(data)
+      ? data.planets
+      : undefined;
+  return Array.isArray(planets)
+    ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
+    : [];
+},
+```
+
+- The kernel calls `plain` only for a success your handler returned,
+  including the implicit `SUCCESS_UNCHANGED` of a command that declares no
+  stations. A refusal or failure still prints its one stderr line and never
+  calls `plain`. A result the kernel builds itself (a usage or deadline
+  refusal, an internal failure, the fallback result) never reaches it.
+- The kernel prints the message line, then your lines, on stdout, in place
+  of the JSON. An empty array prints only the message line.
+- Every line passes one filter. Each control, format, line separator and
+  paragraph separator character (Unicode Cc, Cf, Zl and Zp: line feed,
+  carriage return, tab, NUL, ESC, bidirectional overrides, zero-width
+  characters) becomes a space. Trailing space is trimmed, leading spaces
+  stay, and the line is cut at 2,000 characters. Only the kernel joins
+  lines, with a plain line feed.
+- The kernel prints at most 1,000 lines and 100,000 characters across them.
+  Past either bound it prints the lines that fit, then
+  `(<n> more lines not shown; the --json result carries every fact.)`.
+- Return the array synchronously. A renderer that throws, returns a
+  promise, something other than an array, or an entry that is not a string
+  gets the default output. The exit code never changes.
+- `plain` is a function or left out. Any other value, or a getter, throws
+  when the CLI starts.
+- `--json`, discovery and the envelope are the same with or without
+  `plain`. The renderer sees only what the result holds, so a value the
+  handler kept out of the result never reaches plain output.
+- The kernel's lint refuses a stream write or `console` in a renderer, as
+  anywhere in `src/`. Return the lines.
+
 ## Register and run
 
 Declare each command in its own `const`, then list them. A command with no
@@ -229,8 +278,14 @@ it out and the CLI uses none.
   `--discover-all` and `--discover-command <identity>`. With `--json` the
   result is one JSON envelope on stdout.
 - Without `--json`, a success of one of your commands prints its message
-  to stdout, then its data unless the data is `null`. Any other result
-  prints one line to stderr.
+  to stdout, then its data unless the data is `null`, or the lines of its
+  [plain renderer](#plain-output). Any other result prints one line to
+  stderr.
+- With the diagnostics add-on, plain output ends with a `Diagnostics:` line
+  on stdout that names the log file or what went wrong. A success with no
+  log file, no sink failure and no dropped, unflushed, truncated or
+  uncounted record prints no `Diagnostics:` line; `--json` still carries the
+  status.
 - `--help` (or `-h`) lists the commands with their identities. `<command> --help`
   answers with exit code 0 and that command's discovery: its arguments,
   options and possible results, the same as

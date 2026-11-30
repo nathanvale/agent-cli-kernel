@@ -1039,6 +1039,61 @@ describe("kernel behaviour the author skill states in words", () => {
     });
   }
 
+  test("commands.md: plain lines follow a success's message, a refusal prints one stderr line without calling plain, a clean success prints no Diagnostics line, and a plain that is not a function throws at start-up", async () => {
+    const run = kernel.runInProcess(readContract());
+    const success = await run(["read"]);
+    const refusal = await run(["read", "--bogus"]);
+    if (success.kind !== "envelope" || refusal.kind !== "envelope")
+      throw new Error("Expected two envelopes.");
+    const calls: string[] = [];
+    const plain = (envelope: unknown): readonly string[] => {
+      calls.push(JSON.stringify(envelope));
+      return ["  one", "two\u001b"];
+    };
+    expect(renderHuman("guide", success.envelope, plain)).toEqual([
+      { stream: "stdout", text: "Read.\n  one\ntwo\n" },
+    ]);
+    expect(renderHuman("guide", refusal.envelope, plain)).toEqual([
+      {
+        stream: "stderr",
+        text: `guide: ${refusal.envelope.message} [USAGE_INVALID_INVOCATION]\n`,
+      },
+    ]);
+    expect(calls).toHaveLength(1);
+    const clean = {
+      status: "available",
+      file: null,
+      sinkFailure: null,
+      droppedRecords: 0,
+      unflushedRecords: 0,
+      truncatedRecords: 0,
+      countsComplete: true,
+      closed: false,
+    } as const;
+    expect(
+      renderHuman("guide", { ...success.envelope, diagnostics: clean }),
+    ).toEqual([{ stream: "stdout", text: "Read.\n" }]);
+    expect(
+      renderHuman("guide", {
+        ...success.envelope,
+        diagnostics: { ...clean, droppedRecords: 1 },
+      }).at(-1),
+    ).toEqual({ stream: "stdout", text: "Diagnostics: no log file\n" });
+    expect(() => {
+      Reflect.apply(kernel.command, undefined, [
+        {
+          identity: "guide.lines",
+          route: ["lines"],
+          summary: "Lines.",
+          input: emptyInput,
+          capabilities: {},
+          plain: "lines",
+          run: () => Promise.reject(new Error("Never runs.")),
+        },
+      ]);
+    }).toThrow("plain must be a function");
+  });
+
   test("commands.md: the package exports emptyInput", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
     expect(Object.keys(kernel)).toContain("commonCauses");

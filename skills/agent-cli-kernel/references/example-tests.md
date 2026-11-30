@@ -217,6 +217,13 @@ test("a refusal exits with its cause's code and writes one line to stderr", () =
   );
 });
 
+test("list without --json prints the message, then one planet per line", () => {
+  const ran = invoke("list", "--at-least", "1");
+  expect(ran.exitCode).toBe(0);
+  expect(ran.stderr).toBe("");
+  expect(ran.stdout).toBe("2 planets.\n  earth\n  mars\n");
+});
+
 test("list runs through the real entry", () => {
   const ran = invoke("list", "--at-least", "1", "--json");
   const envelope: unknown = JSON.parse(ran.stdout);

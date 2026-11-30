@@ -87,6 +87,18 @@ test("a refusal exits with its cause's code and writes one line to stderr", () =
 });
 ```
 
+A command that declares a [plain renderer](commands.md#plain-output) prints
+its message, then its lines:
+
+```ts
+test("list without --json prints the message, then one planet per line", () => {
+  const ran = invoke("list", "--at-least", "1");
+  expect(ran.exitCode).toBe(0);
+  expect(ran.stderr).toBe("");
+  expect(ran.stdout).toBe("2 planets.\n  earth\n  mars\n");
+});
+```
+
 - Bound each child below its test's timeout, so a hung child fails its
   test instead of outliving it. `setDefaultTimeout` raises the file's test
   timeout above the child's 20 second bound.
