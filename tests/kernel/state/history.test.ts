@@ -15,54 +15,24 @@ import type {
 import { stateAddon } from "../../../kernel/src/addons/state/index.ts";
 import type { ScopeDeclaration } from "../../../kernel/src/addons/state/index.ts";
 import { testFolder } from "../../support/test-folder.ts";
+import { readsUnchanged } from "../kernel-repair/handlers.ts";
+import {
+  emptyInput,
+  refusedHandoff,
+  stationWords,
+} from "../kernel-repair/shapes.ts";
 
 const causes = {
-  DOMAIN_HIST_LOCK_HELD: {
-    outcome: "refused",
-    transactionState: "unchanged",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
-  },
-  DOMAIN_HIST_UNRESOLVED: {
-    outcome: "refused",
-    transactionState: "unchanged",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
-  },
+  DOMAIN_HIST_LOCK_HELD: refusedHandoff,
+  DOMAIN_HIST_UNRESOLVED: refusedHandoff,
   DOMAIN_HIST_UNCONFIRMED: {
+    ...refusedHandoff,
     outcome: "failed",
     transactionState: "unknown",
-    failureClass: "domain",
-    exitCode: 3,
-    retryable: false,
-    guidance: "handoff",
   },
 } as const satisfies CauseTable;
 
 const allCauses = { ...commonCauses, ...causes };
-const words = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-const emptyEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-const none = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
 const pendingStep = {
   kind: "command",
   command: "hist.pending",
@@ -106,11 +76,11 @@ async function runCase(options: RunCaseOptions): Promise<{
     identity: "hist.pending",
     route: ["pending"],
     summary: "Report unfinished work.",
-    input: none,
+    input: emptyInput,
     capabilities: {},
     stations: [
       station(allCauses, {
-        ...words,
+        ...stationWords,
         commandIdentity: "hist.pending",
         causeCode: "SUCCESS_UNCHANGED",
         trigger: "Read.",
@@ -121,17 +91,13 @@ async function runCase(options: RunCaseOptions): Promise<{
         independentObservable: "hist.pending:read",
       }),
     ],
-    run: (_input, context) =>
-      context.result(
-        { commandIdentity: "hist.pending", causeCode: "SUCCESS_UNCHANGED" },
-        { message: "Read.", data: null, effects: emptyEffects },
-      ),
+    run: readsUnchanged("hist.pending"),
   });
   const change = changing({
     identity: "hist.change",
     route: ["change"],
     summary: "Run one history test case.",
-    input: none,
+    input: emptyInput,
     capabilities: {},
     effectClass: "repository-local",
     effects: ["e.one"],
@@ -140,7 +106,7 @@ async function runCase(options: RunCaseOptions): Promise<{
     unresolvedCaseCause: "DOMAIN_HIST_UNRESOLVED",
     stations: [
       station(allCauses, {
-        ...words,
+        ...stationWords,
         commandIdentity: "hist.change",
         causeCode: "SUCCESS_COMPLETED",
         trigger: "Completed.",
@@ -149,7 +115,7 @@ async function runCase(options: RunCaseOptions): Promise<{
         independentObservable: "hist.change:done",
       }),
       station(allCauses, {
-        ...words,
+        ...stationWords,
         commandIdentity: "hist.change",
         causeCode: "DOMAIN_HIST_UNCONFIRMED",
         trigger: "Unconfirmed.",
@@ -158,7 +124,7 @@ async function runCase(options: RunCaseOptions): Promise<{
         independentObservable: "hist.change:unknown",
       }),
       station(allCauses, {
-        ...words,
+        ...stationWords,
         commandIdentity: "hist.change",
         causeCode: "DOMAIN_HIST_LOCK_HELD",
         trigger: "Held.",
@@ -167,7 +133,7 @@ async function runCase(options: RunCaseOptions): Promise<{
         independentObservable: "hist.change:held",
       }),
       station(allCauses, {
-        ...words,
+        ...stationWords,
         commandIdentity: "hist.change",
         causeCode: "DOMAIN_HIST_UNRESOLVED",
         trigger: "Unresolved.",
