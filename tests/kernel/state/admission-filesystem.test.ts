@@ -525,3 +525,33 @@ supportingTest(
     expect(closed.detail).toContain("differs in filesystem");
   },
 );
+
+supportingTest(
+  "AF04.folder-on-other-device-refused-at-admission: coordination/ on another device is declined at ordinary admission before the admission lock with observed facts and the repair action",
+  async () => {
+    const root = stateRoot();
+    const { outcome, phases } = await runAdmission({
+      root,
+      os: "linux",
+      factOverrides: {
+        os: "linux",
+        filesystem: 0x9123683e,
+        devices: { root: 1, coordination: 2 },
+      },
+    });
+    expect(outcome).toMatchObject({
+      kind: "unavailable",
+      reason: admissionFilesystemReason,
+      repairAction: expectedRepairAction,
+    });
+    if (outcome.kind !== "unavailable")
+      throw new Error(
+        "Expected unavailable when coordination/ is on another device.",
+      );
+    expect(outcome.detail).toBe(
+      "os linux, not on the state root's device: coordination/",
+    );
+    expect(phases).not.toContain("admission-wait");
+    expect(existsSync(root)).toBe(false);
+  },
+);

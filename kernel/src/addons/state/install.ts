@@ -1337,7 +1337,8 @@ export function install(options: StateOptions, seams: Seams) {
       }
       const fsCheck = seams.qualification.localFilesystem(root, route.route, {
         allowOverlay: true,
-        checkDevices: false,
+        allowMissingRoot: true,
+        readableFoldersOnly: true,
       });
       if (!fsCheck.allowed)
         return refuse({
