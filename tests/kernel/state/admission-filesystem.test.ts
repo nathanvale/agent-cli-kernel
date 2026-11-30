@@ -1,4 +1,4 @@
-import { afterEach, expect } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -359,7 +359,7 @@ async function runClose(options: {
 }
 
 supportingTest(
-  "AF01.local-filesystem-allowed-at-admission: local Linux and Darwin filesystems pass ordinary admission",
+  "AF01.local-filesystem-allowed-at-admission: local Linux filesystems pass ordinary admission",
   async () => {
     for (const type of [0x9123683e, 0xef53, 0x58465342, 0x01021994]) {
       const root = stateRoot();
@@ -372,22 +372,54 @@ supportingTest(
       expect(outcome.proof.transactionState).toBe("completed");
       expect(phases).toContain("admission-wait");
     }
-    if (process.platform === "darwin") {
-      const root = stateRoot();
-      const { outcome, phases } = await runAdmission({
-        root,
-        os: "darwin",
-        factOverrides: { os: "darwin", filesystem: statfsSync("/").type },
-      });
-      expect(outcome.kind).toBe("ran");
-      expect(outcome.proof.transactionState).toBe("completed");
-      expect(phases).toContain("admission-wait");
-    }
   },
 );
 
+if (process.platform === "darwin") {
+  supportingTest(
+    "AF01b.darwin-local-and-orbstack-nfs: local Darwin APFS passes ordinary admission and OrbStack NFS refuses before lock",
+    async () => {
+      const localRoot = stateRoot();
+      const localType = statfsSync("/").type;
+      const allowed = await runAdmission({
+        root: localRoot,
+        os: "darwin",
+        factOverrides: { os: "darwin", filesystem: localType },
+      });
+      expect(allowed.outcome.kind).toBe("ran");
+      expect(allowed.outcome.proof.transactionState).toBe("completed");
+      expect(allowed.phases).toContain("admission-wait");
+
+      const nfsRoot = stateRoot();
+      const nfsType = localType + 1;
+      const refused = await runAdmission({
+        root: nfsRoot,
+        os: "darwin",
+        factOverrides: { os: "darwin", filesystem: nfsType },
+      });
+      expect(refused.outcome).toMatchObject({
+        kind: "unavailable",
+        reason: admissionFilesystemReason,
+        repairAction: expectedRepairAction,
+      });
+      if (refused.outcome.kind !== "unavailable")
+        throw new Error("Expected unavailable for darwin-orbstack-nfs.");
+      expect(refused.outcome.detail).toContain("os darwin");
+      expect(refused.outcome.detail).toContain(
+        `0x${nfsType.toString(16).toUpperCase()}`,
+      );
+      expect(refused.phases).not.toContain("admission-wait");
+      expect(existsSync(nfsRoot)).toBe(false);
+    },
+  );
+} else {
+  test(`AF01b.darwin-local-and-orbstack-nfs UNPROVED on ${process.platform}: requires macOS APFS root volume`, () => {
+    expect(process.platform).not.toBe("darwin");
+  });
+}
+
 supportingTest(
-  "AF02.network-shared-and-unknown-filesystems-refused-before-lock: network, shared, OrbStack NFS, Tart/unknown, and unreadable filesystems refuse before taking the admission lock with observed facts and the one-line repair action",
+  "AF02.network-shared-and-unknown-filesystems-refused-before-lock: network, shared, Tart/unknown, and unreadable filesystems refuse before taking the admission lock with observed facts and the one-line repair action",
   async () => {
     expect(unsupportedFilesystemRepairAction).toBe(expectedRepairAction);
     const cases: readonly {
@@ -432,16 +464,6 @@ supportingTest(
         overrides: { os: "linux", filesystem: null },
         expectedFact: "unreadable",
       },
-      ...(process.platform === "darwin"
-        ? [
-            {
-              label: "darwin-orbstack-nfs",
-              os: "darwin",
-              overrides: { os: "darwin", filesystem: statfsSync("/").type + 1 },
-              expectedFact: `0x${(statfsSync("/").type + 1).toString(16).toUpperCase()}`,
-            },
-          ]
-        : []),
     ];
     for (const entry of cases) {
       const root = stateRoot();

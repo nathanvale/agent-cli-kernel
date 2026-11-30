@@ -1329,6 +1329,12 @@ export function install(options: StateOptions, seams: Seams) {
         detail: route.detail,
       });
     if (slot.kind === "transaction") {
+      try {
+        if (openRootedStore(root).kind === "refused")
+          return refuse({ kind: "unavailable", reason: "store" });
+      } catch {
+        return refuse({ kind: "unavailable", reason: "store" });
+      }
       const fsCheck = seams.qualification.localFilesystem(root, route.route, {
         allowOverlay: true,
         checkDevices: false,

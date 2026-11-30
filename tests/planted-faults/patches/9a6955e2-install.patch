@@ -1,12 +1,11 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index adcee74b..cb087f2a 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1284,21 +1284,6 @@ export function install(options: StateOptions, seams: Seams) {
-         reason: route.reason,
-         detail: route.detail,
-       });
--    if (slot.kind === "transaction") {
+@@ -1334,19 +1334,6 @@ export function install(options: StateOptions, seams: Seams) {
+       } catch {
+         return refuse({ kind: "unavailable", reason: "store" });
+       }
 -      const fsCheck = seams.qualification.localFilesystem(root, route.route, {
 -        allowOverlay: true,
 -        checkDevices: false,
@@ -20,7 +19,6 @@ index adcee74b..cb087f2a 100644
 -          detail: fsCheck.detail,
 -          repairAction: fsCheck.repairAction,
 -        });
--    }
-     const store = ensureStore(root);
-     if (!store) return refuse({ kind: "unavailable", reason: "store" });
-     const access = accessOf(store);
+     }
+     const rawStore = ensureStore(root);
+     if (!rawStore) return refuse({ kind: "unavailable", reason: "store" });

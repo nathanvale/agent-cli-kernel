@@ -2,7 +2,7 @@ diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/instal
 index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2737,20 +2737,24 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2743,20 +2743,23 @@ export function install(options: StateOptions, seams: Seams) {
          ? {}
          : { movedUnconfirmed: opened.movedUnconfirmed }),
      };

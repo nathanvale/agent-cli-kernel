@@ -229,16 +229,18 @@ supportingTest(
       const bytesAfterFailure = readFileSync(
         join(root, "operations", id, "events"),
       );
+      const stoppedMessage =
+        "An earlier journal append write or flush failed, so nothing more is appended to this case.";
       expect(() => {
         appendSettlingEvent(wrapped, eventsPath, "effect-confirmed", {
           effect: "note.write",
         });
-      }).toThrow(/earlier journal append write or flush failed/i);
+      }).toThrow(stoppedMessage);
       expect(() => {
         appendSettlingEvent(wrapped, eventsPath, "completion", {
           completed: ["note.write"],
         });
-      }).toThrow(/earlier journal append write or flush failed/i);
+      }).toThrow(stoppedMessage);
 
       const bytesAfterRefusals = readFileSync(
         join(root, "operations", id, "events"),
@@ -385,6 +387,14 @@ supportingTest(
     expect(outcome2.storageFailure).toContain(
       "EIO: planted append write failure",
     );
+    const parsed2 = parseRecords(
+      readFileSync(join(root2, "operations", outcome2.operationId, "events")),
+    );
+    expect(parsed2.ok).toBe(true);
+    if (parsed2.ok)
+      expect(parsed2.records.map((entry) => entry.kind)).toEqual([
+        "effect-started",
+      ]);
   },
 );
 
