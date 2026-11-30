@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+index d81c64f8..32879199 100644
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -4,7 +4,7 @@ import type { Diagnostics, Envelope } from "./types.ts";
+ import { record } from "./validation/primitives.ts";
+ import { contractVersion } from "./validation/version.ts";
+ 
+-const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
++const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zp}`;
+ const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
+ const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
+ const lineCharacterLimit = 2_000;

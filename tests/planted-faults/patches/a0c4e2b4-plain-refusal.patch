@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+index b07e15df..97d6a515 100644
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -198,7 +198,7 @@ function plainOf(declaration: object, identity: unknown): unknown {
+   const descriptor = Object.getOwnPropertyDescriptor(declaration, "plain");
+   const plain: unknown = descriptor?.value;
+   if (
+-    descriptor !== undefined &&
++    descriptor === null &&
+     (!Object.hasOwn(descriptor, "value") ||
+       (plain !== undefined && typeof plain !== "function"))
+   )

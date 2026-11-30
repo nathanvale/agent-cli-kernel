@@ -1,0 +1,7 @@
+{
+  "id": "30a2dcca-plain-line-cut",
+  "patch": "tests/planted-faults/patches/30a2dcca-plain-line-cut.patch",
+  "testFile": "tests/kernel/writer/plain-lines.test.ts",
+  "title": "a 2001-character line prints 2000",
+  "source": "30a2dcca feat(kernel): print a success's plain renderer lines (#231)"
+}

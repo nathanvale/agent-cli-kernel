@@ -1,0 +1,7 @@
+{
+  "id": "30a2dcca-plain-filter-zp",
+  "patch": "tests/planted-faults/patches/30a2dcca-plain-filter-zp.patch",
+  "testFile": "tests/kernel/writer/plain-lines.test.ts",
+  "title": "control, format and separator characters print as spaces",
+  "source": "30a2dcca feat(kernel): print a success's plain renderer lines (#231)"
+}

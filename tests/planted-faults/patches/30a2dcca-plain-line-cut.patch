@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+index d81c64f8..bd9c8b78 100644
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -18,7 +18,6 @@ function oneLine(value: string): string {
+ function plainLine(value: string): string {
+   return value
+     .replace(unsafeCharacter, " ")
+-    .slice(0, lineCharacterLimit)
+     .trimEnd();
+ }
+ 

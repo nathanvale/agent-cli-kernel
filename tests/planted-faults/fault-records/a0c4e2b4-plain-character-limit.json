@@ -1,0 +1,7 @@
+{
+  "id": "a0c4e2b4-plain-character-limit",
+  "patch": "tests/planted-faults/patches/a0c4e2b4-plain-character-limit.patch",
+  "testFile": "tests/kernel/writer/plain-lines.test.ts",
+  "title": "100,000 characters print in full",
+  "source": "a0c4e2b4 feat(kernel): bound plain lines and refuse a non-function plain (#231)"
+}
