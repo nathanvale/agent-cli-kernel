@@ -30,6 +30,8 @@ export type CapabilityQualificationReviewRecord = {
   readonly row: string;
   readonly session: string;
   readonly date: string;
+  readonly sourceHash: string;
+  readonly runs: Readonly<Record<RunEntry, string>>;
   readonly parts: readonly ReviewPartEntry[];
 };
 
@@ -583,13 +585,25 @@ function parseReviewPart(source: unknown, where: string): ReviewPartEntry {
   return { part, applied, notApplied, why };
 }
 
+function parseReviewRuns(
+  source: unknown,
+  where: string,
+): Readonly<Record<RunEntry, string>> {
+  const entry = fields(source, runEntries, where);
+  const fixture = entry.text("fixture.ts");
+  const index = entry.text("index.ts");
+  if (fixture.trim() === "") throw new Error(`${where}["fixture.ts"] is empty`);
+  if (index.trim() === "") throw new Error(`${where}["index.ts"] is empty`);
+  return { "fixture.ts": fixture, "index.ts": index };
+}
+
 export function parseReviewRecord(
   text: string,
 ): CapabilityQualificationReviewRecord {
   const parsed: unknown = JSON.parse(text);
   const record = fields(
     parsed,
-    ["schema", "row", "session", "date", "parts"],
+    ["schema", "row", "session", "date", "sourceHash", "runs", "parts"],
     "the review record",
   );
   const schema = record.text("schema");
@@ -600,6 +614,12 @@ export function parseReviewRecord(
     row: record.text("row"),
     session: record.text("session"),
     date: record.text("date"),
+    sourceHash: shaped(
+      record.text("sourceHash"),
+      /^[0-9a-f]{64}$/,
+      "the review record.sourceHash",
+    ),
+    runs: parseReviewRuns(record.value("runs"), "the review record.runs"),
     parts: record
       .list("parts")
       .map((entry, index) => parseReviewPart(entry, `parts[${index}]`)),
@@ -608,6 +628,7 @@ export function parseReviewRecord(
 
 function reviewRecordProblems(
   row: CapabilityQualificationRow,
+  record: CapabilityQualificationRecord,
   review: CapabilityQualificationReviewRecord,
 ): readonly string[] {
   const { session, date } = row.evidence.review;
@@ -628,6 +649,20 @@ function reviewRecordProblems(
     ...closureReviewParts
       .filter((part) => !covered.has(part.id))
       .map((part) => `the review record omits ${part.id}`),
+    ...record.runs.flatMap((run) =>
+      review.sourceHash === run.sourceHash
+        ? []
+        : [
+            `the review record names sourceHash ${review.sourceHash}, not the ${run.entry} run's ${run.sourceHash}`,
+          ],
+    ),
+    ...record.runs.flatMap((run) =>
+      review.runs[run.entry] === run.session
+        ? []
+        : [
+            `the review record names ${run.entry} run session ${review.runs[run.entry]}, not ${run.session}`,
+          ],
+    ),
   ];
 }
 
@@ -664,7 +699,7 @@ function reviewProblems(
   try {
     return [
       ...problems,
-      ...reviewRecordProblems(row, parseReviewRecord(committed)),
+      ...reviewRecordProblems(row, record, parseReviewRecord(committed)),
     ];
   } catch (error) {
     return [

@@ -1,0 +1,26 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index ad830bb3..f6a7e85e 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -603,7 +603,7 @@ export function parseReviewRecord(
+   const parsed: unknown = JSON.parse(text);
+   const record = fields(
+     parsed,
+-    ["schema", "row", "session", "date", "sourceHash", "runs", "parts"],
++    ["schema", "row", "session", "date", "runs", "parts"],
+     "the review record",
+   );
+   const schema = record.text("schema");
+@@ -614,11 +614,7 @@ export function parseReviewRecord(
+     row: record.text("row"),
+     session: record.text("session"),
+     date: record.text("date"),
+-    sourceHash: shaped(
+-      record.text("sourceHash"),
+-      /^[0-9a-f]{64}$/,
+-      "the review record.sourceHash",
+-    ),
++    sourceHash: "",
+     runs: parseReviewRuns(record.value("runs"), "the review record.runs"),
+     parts: record
+       .list("parts")

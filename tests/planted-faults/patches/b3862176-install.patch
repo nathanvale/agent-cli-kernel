@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2486,11 +2486,7 @@ export function install(options: StateOptions, seams: Seams) {
+         }
+         if (present) {
+           confirmed.push(effect);
+-          try {
+-            appendSettlingEvent(store, events, "effect-confirmed", { effect });
+-          } catch (storageError) {
+-            recordStorageFailure(recording, storageError);
+-          }
++          appendSettlingEvent(store, events, "effect-confirmed", { effect });
+         } else {
+           try {
+             appendSettlingEvent(store, events, "effect-unconfirmed", {

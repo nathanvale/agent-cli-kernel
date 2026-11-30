@@ -1,8 +1,8 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 3ab6b34d..1330e703 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1644,11 +1644,12 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1748,12 +1748,14 @@ export function install(options: StateOptions, seams: Seams) {
        }
        recording.ended = true;
        await settled(recording.records);
@@ -10,19 +10,23 @@ index 3ab6b34d..1330e703 100644
 -        store,
 -        held.events,
 -        observationOf(declared, recording.confirmed, recording.started),
+-        (error) => recordStorageFailure(recording, error),
 +      const observation = observationOf(
 +        declared,
 +        recording.confirmed,
 +        recording.started,
++      );
++      finish(store, held.events, observation, (error) =>
++        recordStorageFailure(recording, error),
        );
-+      finish(store, held.events, observation);
-       return { observation, workFailed };
-     } finally {
-       active.delete(runId);
-@@ -2255,14 +2256,7 @@ export function install(options: StateOptions, seams: Seams) {
+       return {
+         observation,
+         workFailed,
+@@ -2377,15 +2379,8 @@ export function install(options: StateOptions, seams: Seams) {
            uncertain: [...effects.uncertain],
          });
-     } catch {
+     } catch (error) {
+       onStorageFailure?.(error);
 -      if (
 -        observation.transactionState === "completed" ||
 -        observation.transactionState === "unchanged"

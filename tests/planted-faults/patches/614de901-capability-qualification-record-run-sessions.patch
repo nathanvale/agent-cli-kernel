@@ -1,0 +1,18 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index 11111111..22222222 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -656,13 +656,6 @@ function reviewRecordProblems(
+             `the review record names sourceHash ${review.sourceHash}, not the ${run.entry} run's ${run.sourceHash}`,
+           ],
+     ),
+-    ...record.runs.flatMap((run) =>
+-      review.runs[run.entry] === run.session
+-        ? []
+-        : [
+-            `the review record names ${run.entry} run session ${review.runs[run.entry]}, not ${run.session}`,
+-          ],
+-    ),
+   ];
+ }
+ 

@@ -613,6 +613,7 @@ function committedProblem(place: GitPlace, commit: string): string | undefined {
 }
 
 const factNames = Object.keys({
+  os: true,
   release: true,
   filesystem: true,
   bootIdentity: true,

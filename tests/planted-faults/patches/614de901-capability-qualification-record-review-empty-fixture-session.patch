@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index ad830bb3..857a405c 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -592,7 +592,6 @@ function parseReviewRuns(
+   const entry = fields(source, runEntries, where);
+   const fixture = entry.text("fixture.ts");
+   const index = entry.text("index.ts");
+-  if (fixture.trim() === "") throw new Error(`${where}["fixture.ts"] is empty`);
+   if (index.trim() === "") throw new Error(`${where}["index.ts"] is empty`);
+   return { "fixture.ts": fixture, "index.ts": index };
+ }

@@ -1329,7 +1329,10 @@ supportingTest(
   "K11.a supporting (fact override, not an observed-facts proof): the same refusals and the other-boot control with boot identities set by the test entry",
   plain(async (world) => {
     await world.killAt(apply("a"), "effect", {
-      ...sameBoot,
+      ...under(candidate(), {
+        release: pilotRelease,
+        bootIdentity: "boot-one",
+      }),
       SX_FAULT: "admit-delegate",
     });
     const id = only(world);
@@ -1354,7 +1357,10 @@ caseTest(
   "K11.b-delegate-other-boot-closes",
   plain(async (world) => {
     await world.killAt(apply("a"), "effect", {
-      ...sameBoot,
+      ...under(candidate(), {
+        release: pilotRelease,
+        bootIdentity: "boot-one",
+      }),
       SX_FAULT: "admit-delegate",
     });
     const id = only(world);
@@ -1453,7 +1459,10 @@ async function delegateBlocks(
 supportingTest(
   "X28 supporting: an unreadable boot identity writes delegate-admitted without boot, and the program still starts",
   withDelegates(async (world) => {
-    const unreadable = under(candidate(), { ...readable, bootIdentity: null });
+    const unreadable = under(candidate(), {
+      release: pilotRelease,
+      bootIdentity: null,
+    });
     await world.killAt(apply("a"), "intent", {
       ...unreadable,
       SX_FAULT: "delegate-survives",

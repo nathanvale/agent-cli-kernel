@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/qualification.ts b/kernel/src/addons/state/qualification.ts
+index 22d0e5dc..bfd5c19a 100644
+--- a/kernel/src/addons/state/qualification.ts
++++ b/kernel/src/addons/state/qualification.ts
+@@ -306,7 +306,7 @@ function deviceProblem(
+   const off = Object.entries(folders)
+     .filter(([, device]) =>
+       options.readableFoldersOnly === true
+-        ? device.read && device.value !== root.value
++        ? false
+         : !equals(device, root.value),
+     )
+     .map(([folder]) => `${folder}/`);

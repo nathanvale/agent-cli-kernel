@@ -45,7 +45,9 @@ to one commit. This skill ships inside that package, at
   [example tests](references/example-tests.md).
 - Writing a command that changes a file or any other resource, its state
   add-on, its report command, or a case it leaves unfinished: read
-  [changing](references/changing.md).
+  [changing](references/changing.md). For where a state folder may live and
+  why shared folders are unsupported, read section "Shared state folders" in
+  `node_modules/agent-cli-kernel/kernel/src/addons/state/DESIGN.md`.
 - Adding a second subject to a CLI, placing a command, rule or shared edge
   file, or repairing a boundary violation: read
   [source layout](references/source-layout.md).

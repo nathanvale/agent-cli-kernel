@@ -1,13 +1,13 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 3ab6b34d..c9563e38 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2563,13 +2563,18 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2702,13 +2702,18 @@ export function install(options: StateOptions, seams: Seams) {
      slot: Extract<Slot, { kind: "close" }>,
    ): Promise<TransactionProof<Effect>> {
      owner.holdRunLease(opened.releaseLease);
 +    const transferred = owner.transferToRun();
-     const { observation } = await runRecorded(
+     const { observation, storageFailure } = await runRecorded(
        store,
        gate,
        issuer,
@@ -22,7 +22,7 @@ index 3ab6b34d..c9563e38 100644
        (transaction) =>
          transaction
            .record(
-@@ -2577,7 +2582,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2716,7 +2721,7 @@ export function install(options: StateOptions, seams: Seams) {
              async () => {
                const staged = stageClosure(gate, store, decision);
                try {

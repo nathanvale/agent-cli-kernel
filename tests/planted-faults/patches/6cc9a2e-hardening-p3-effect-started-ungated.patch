@@ -1,15 +1,19 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 3ab6b34d..88654cb7 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -2285,7 +2285,9 @@ export function install(options: StateOptions, seams: Seams) {
-       ): Promise<T> {
+@@ -2406,7 +2406,13 @@ export function install(options: StateOptions, seams: Seams) {
          if (!declared.includes(effect) || started.includes(effect))
            throw new Error("Undeclared or already recorded effect.");
--        appendStartedEvent(gate, store, events, "effect-started", { effect });
-+        appendStartedEvent(unflaggedWriteGate(), store, events, "effect-started", {
-+          effect,
-+        });
-         started.push(effect);
-         const lifetime: {
-           state: "active" | "closing";
+         try {
+-          appendStartedEvent(gate, store, events, "effect-started", { effect });
++          appendStartedEvent(
++            unflaggedWriteGate(),
++            store,
++            events,
++            "effect-started",
++            { effect },
++          );
+         } catch (error) {
+           recordStorageFailure(recording, error);
+           throw error;

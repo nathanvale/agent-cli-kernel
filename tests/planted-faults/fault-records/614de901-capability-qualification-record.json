@@ -1,0 +1,7 @@
+{
+  "id": "614de901-capability-qualification-record",
+  "patch": "tests/planted-faults/patches/614de901-capability-qualification-record.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^Q03\\.a refuses a review record whose sourceHash or run sessions differ from the row's current runs$",
+  "source": "614de901 fix(state): bind capability qualification review record to sourceHash and run sessions (#226)"
+}

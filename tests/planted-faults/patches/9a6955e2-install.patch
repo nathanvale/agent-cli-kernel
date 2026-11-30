@@ -1,0 +1,25 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index bd0f29d8..4bba5660 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -1335,20 +1335,6 @@ export function install(options: StateOptions, seams: Seams) {
+       } catch {
+         return refuse({ kind: "unavailable", reason: "store" });
+       }
+-      const fsCheck = seams.qualification.localFilesystem(root, route.route, {
+-        allowOverlay: true,
+-        allowMissingRoot: true,
+-        readableFoldersOnly: true,
+-      });
+-      if (!fsCheck.allowed)
+-        return refuse({
+-          kind: "unavailable",
+-          reason: isFlaggedDeclaration(slot.declaration)
+-            ? supersedeFilesystemReason
+-            : admissionFilesystemReason,
+-          detail: fsCheck.detail,
+-          repairAction: fsCheck.repairAction,
+-        });
+     }
+     const rawStore = ensureStore(root);
+     if (!rawStore) return refuse({ kind: "unavailable", reason: "store" });

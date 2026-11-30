@@ -1,4 +1,5 @@
 import { release } from "node:os";
+import { dirname } from "node:path";
 import { capabilityQualificationTable } from "./capability-qualification-table.ts";
 import type { CapabilityQualificationRow } from "./capability-qualification-table.ts";
 import { errorCode } from "../../shared/error-code.ts";
@@ -34,6 +35,7 @@ export type DeviceFolder = (typeof deviceFolders)[number];
 // state root's filesystem facts Q02.f needs, part 2 section 3). `null`
 // stands for a fact that cannot be read.
 export type FactOverrides = {
+  readonly os?: string;
   readonly release?: string;
   readonly filesystem?: number | null;
   readonly bootIdentity?: string | null;
@@ -62,9 +64,22 @@ export type Match =
     }
   | { readonly matched: false; readonly detail: string };
 
+export const unsupportedFilesystemRepairAction =
+  "Move the state folder to a local disk on this machine by setting XDG_STATE_HOME to a local folder (for example ~/.local/state on the Mac, or a folder under the guest's own home), run the command again, and never share one state folder between the Mac and a guest.";
+
+export type LocalFilesystemOptions = {
+  readonly allowOverlay?: boolean;
+  readonly allowMissingRoot?: boolean;
+  readonly readableFoldersOnly?: boolean;
+};
+
 export type LocalFilesystemCheck =
   | { readonly allowed: true }
-  | { readonly allowed: false; readonly detail: string };
+  | {
+      readonly allowed: false;
+      readonly detail: string;
+      readonly repairAction: string;
+    };
 
 // Interface: `bootIdentity` reads the boot identity now, with a test entry's
 // override, and is undefined when it cannot be read or is empty. A matched
@@ -77,6 +92,7 @@ export type Qualification = {
   readonly localFilesystem: (
     root: string,
     primitive: string | undefined,
+    options?: LocalFilesystemOptions,
   ) => LocalFilesystemCheck;
 };
 
@@ -177,7 +193,29 @@ function readDevices(
   };
 }
 
-function readRootFilesystem(opened: OpenedStoreForFacts): Fact<number> {
+function readAncestorFilesystem(root: string): Fact<number> {
+  let current = root;
+  for (;;) {
+    try {
+      return { read: true, value: readHostFilesystemType(current) };
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        return { read: false, why: code ?? "UNKNOWN" };
+      const parent = dirname(current);
+      if (parent === current) return { read: false, why: "ENOENT" };
+      current = parent;
+    }
+  }
+}
+
+function readRootFilesystem(
+  opened: OpenedStoreForFacts,
+  root: string,
+  allowMissingRoot: boolean,
+): Fact<number> {
+  if (opened.kind === "missing" && allowMissingRoot)
+    return readAncestorFilesystem(root);
   if (opened.kind !== "opened") return unopenedFact(opened);
   try {
     const type = opened.store.filesystemType();
@@ -193,15 +231,16 @@ function readFacts(
   root: string,
   primitive: string | undefined,
   overrides: FactOverrides,
+  allowMissingRoot = false,
 ): EnvironmentFacts {
   const observed = overrides.release ?? release();
   const opened = openStoreForFacts(root);
   return {
-    os: process.platform,
+    os: overrides.os ?? process.platform,
     release: observed,
     majorRelease: majorReleaseOf(observed),
     filesystem: overridden(overrides.filesystem, () =>
-      readRootFilesystem(opened),
+      readRootFilesystem(opened, root, allowMissingRoot),
     ),
     primitive:
       primitive === undefined
@@ -251,11 +290,25 @@ function differences(
     .map(([name]) => name);
 }
 
-function deviceProblem(facts: EnvironmentFacts): string | undefined {
+function deviceProblem(
+  facts: EnvironmentFacts,
+  options: Pick<
+    LocalFilesystemOptions,
+    "allowMissingRoot" | "readableFoldersOnly"
+  > = {},
+): string | undefined {
   const { root, ...folders } = facts.devices;
-  if (!root.read) return "the state root's device is unreadable";
+  if (!root.read) {
+    if (options.allowMissingRoot === true && root.why === "ENOENT")
+      return undefined;
+    return "the state root's device is unreadable";
+  }
   const off = Object.entries(folders)
-    .filter(([, device]) => !equals(device, root.value))
+    .filter(([, device]) =>
+      options.readableFoldersOnly === true
+        ? device.read && device.value !== root.value
+        : !equals(device, root.value),
+    )
     .map(([folder]) => `${folder}/`);
   return off.length === 0
     ? undefined
@@ -315,11 +368,13 @@ function matchFacts(
 // Platform: Linux <linux/magic.h> f_type values for local filesystems that
 // honour flock(2): btrfs, ext2/3/4, xfs, tmpfs, zfs, f2fs, and bcachefs.
 // Refuses NFS (0x6969), SMB/CIFS (0x517B, 0xFE534D42, 0xFF534D42), overlay
-// (0x794C7630), FUSE (0x65735546), 9p (0x01021997), and unknown types.
+// (0x794C7630, allowed for locking only when requested), FUSE (0x65735546),
+// 9p (0x01021997), and unknown types.
 const linuxLocalFilesystems: ReadonlySet<number> = new Set([
   0x9123683e, 0xef53, 0x58465342, 0x01021994, 0x2fc12fc1, 0xf2f52010,
   0xca451a4e,
 ]);
+const linuxOverlayFilesystem = 0x794c7630;
 
 // Platform: Darwin assigns statfs f_type numbers per boot by VFS registration
 // order, while the root volume "/" is always mounted on the local APFS boot
@@ -334,30 +389,50 @@ function darwinLocalFilesystemType(): number | undefined {
   }
 }
 
-function localFilesystemAllowed(os: string, type: number): boolean {
-  if (os === "linux") return linuxLocalFilesystems.has(type);
+function localFilesystemAllowed(
+  os: string,
+  type: number,
+  allowOverlay: boolean,
+): boolean {
+  if (os === "linux")
+    return (
+      linuxLocalFilesystems.has(type) ||
+      (allowOverlay && type === linuxOverlayFilesystem)
+    );
   if (os === "darwin") return type === darwinLocalFilesystemType();
   return false;
 }
 
-function checkLocalFilesystem(facts: EnvironmentFacts): LocalFilesystemCheck {
+function checkLocalFilesystem(
+  facts: EnvironmentFacts,
+  options: LocalFilesystemOptions = {},
+): LocalFilesystemCheck {
+  const allowOverlay = options.allowOverlay === true;
   if (!facts.primitive.read)
     return {
       allowed: false,
-      detail: `coordination route ${facts.primitive.why}`,
+      detail: `os ${facts.os}, coordination route ${facts.primitive.why}`,
+      repairAction: unsupportedFilesystemRepairAction,
     };
-  const devices = deviceProblem(facts);
-  if (devices !== undefined) return { allowed: false, detail: devices };
+  const devices = deviceProblem(facts, options);
+  if (devices !== undefined)
+    return {
+      allowed: false,
+      detail: `os ${facts.os}, ${devices}`,
+      repairAction: unsupportedFilesystemRepairAction,
+    };
   if (!facts.filesystem.read)
     return {
       allowed: false,
-      detail: `filesystem unreadable (${facts.filesystem.why})`,
+      detail: `os ${facts.os}, filesystem unreadable (${facts.filesystem.why})`,
+      repairAction: unsupportedFilesystemRepairAction,
     };
-  if (localFilesystemAllowed(facts.os, facts.filesystem.value))
+  if (localFilesystemAllowed(facts.os, facts.filesystem.value, allowOverlay))
     return { allowed: true };
   return {
     allowed: false,
     detail: `os ${facts.os}, filesystem ${hex(facts.filesystem.value)} is not a supported local filesystem for coordination locks`,
+    repairAction: unsupportedFilesystemRepairAction,
   };
 }
 
@@ -372,8 +447,20 @@ function qualificationOver(
     match: (root: string, primitive: string | undefined) =>
       matchFacts(rows, readFacts(root, primitive, overrides), label),
     bootIdentity: () => bootIdentityOf(overrides),
-    localFilesystem: (root: string, primitive: string | undefined) =>
-      checkLocalFilesystem(readFacts(root, primitive, overrides)),
+    localFilesystem: (
+      root: string,
+      primitive: string | undefined,
+      options?: LocalFilesystemOptions,
+    ) =>
+      checkLocalFilesystem(
+        readFacts(
+          root,
+          primitive,
+          overrides,
+          options?.allowMissingRoot === true,
+        ),
+        options,
+      ),
   });
 }
 

@@ -1,12 +1,12 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
-index 3ab6b34d..a26661be 100644
+index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1952,6 +1952,7 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -2054,6 +2054,7 @@ export function install(options: StateOptions, seams: Seams) {
            declared,
          ),
        };
 +    access.store.makeFolder(storePaths.stagedFile(`healed-${opened.operationId}`));
-     moveSettledIfOpen(access, gate, operations, closed.ids.length > 0);
-     owner.releaseAdmission();
-     return {
+     const movedUnconfirmed = moveSettledIfOpen(
+       access,
+       gate,

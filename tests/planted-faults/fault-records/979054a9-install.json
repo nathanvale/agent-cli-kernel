@@ -1,0 +1,7 @@
+{
+  "id": "979054a9-install",
+  "patch": "tests/planted-faults/patches/979054a9-install.patch",
+  "testFile": "tests/kernel/state/lease-probe.test.ts",
+  "title": "^LP02\\.closer-and-admission-refuse-unreadable-lease:",
+  "source": "979054a9 fix(state): return unreadable from lease probe and refuse on unreadable (#226)"
+}
