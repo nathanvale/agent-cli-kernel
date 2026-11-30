@@ -151,10 +151,23 @@ function diagnosticsWords(status: Diagnostics): string {
     : `${status.file} (incomplete: ${status.sinkFailure})`;
 }
 
+function nothingToLookAt(status: Diagnostics): boolean {
+  return (
+    status.status === "available" &&
+    status.file === null &&
+    status.sinkFailure === null &&
+    status.droppedRecords === 0 &&
+    status.unflushedRecords === 0 &&
+    status.truncatedRecords === 0 &&
+    status.countsComplete
+  );
+}
+
 function diagnosticsLine(
   status: Diagnostics | undefined,
+  outcome: Envelope["result"]["outcome"],
 ): readonly HumanWrite[] {
-  return status
+  return status && !(outcome === "success" && nothingToLookAt(status))
     ? [
         {
           stream: "stdout",
@@ -168,7 +181,10 @@ export function renderHuman(
   cli: string,
   envelope: Envelope,
 ): readonly HumanWrite[] {
-  return [resultText(cli, envelope), ...diagnosticsLine(envelope.diagnostics)];
+  return [
+    resultText(cli, envelope),
+    ...diagnosticsLine(envelope.diagnostics, envelope.result.outcome),
+  ];
 }
 
 function successLines(cli: string, envelope: Envelope): string[] {
