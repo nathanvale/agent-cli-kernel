@@ -255,6 +255,34 @@ describe("kernelLint in a host layout", () => {
   );
 
   test(
+    "a plain renderer that writes a stream or the console is refused like any other source",
+    async () => {
+      const tree = await hostTree([], []);
+      await writeFile(
+        join(tree, "src/app/plain-stream.ts"),
+        'export const plain = (): readonly string[] => {\n  process.stdout.write("x");\n  return [];\n};\n',
+      );
+      await writeFile(
+        join(tree, "src/app/plain-console.ts"),
+        'export const plain = (): readonly string[] => {\n  console.log("x");\n  return [];\n};\n',
+      );
+      expect(
+        await findings(tree, tree, [
+          "src/app/plain-stream.ts",
+          "src/app/plain-console.ts",
+        ]),
+      ).toEqual([
+        { file: "src/app/plain-console.ts", ruleId: "no-console" },
+        {
+          file: "src/app/plain-stream.ts",
+          ruleId: "repository/no-domain-output",
+        },
+      ]);
+    },
+    lintBound,
+  );
+
+  test(
     "a run from a subfolder fails loudly instead of switching cause-literal-owner off",
     async () => {
       const tree = await hostTree(["state"], ["state"]);
