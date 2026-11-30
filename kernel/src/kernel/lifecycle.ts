@@ -21,7 +21,8 @@ import type { ContractKey } from "./runtime.ts";
 import type { Attach, ContractRuntime, Enter, Resolution } from "./runtime.ts";
 import type { CommandResult } from "./command-result.ts";
 import type { CommandDeclaration } from "./declarations.ts";
-import { notInteractiveCauseOf } from "./declarations.ts";
+import { notInteractiveCauseOf, plainRendererOf } from "./declarations.ts";
+import type { AdmittedPlain } from "./declarations.ts";
 import { programStopOf } from "./program-stop.ts";
 import type { StateObservation } from "./state-seam.ts";
 import {
@@ -223,7 +224,11 @@ type Run = {
 };
 type EnteredHandler = { returned: boolean; readonly returning: Promise<void> };
 type Delivery =
-  | { readonly candidate: Validation<unknown>; readonly trusted: TrustedRun }
+  | {
+      readonly candidate: Validation<unknown>;
+      readonly trusted: TrustedRun;
+      readonly plain?: AdmittedPlain;
+    }
   | undefined;
 type Resolved = Extract<Resolution, { readonly ok: true }>["value"];
 
@@ -621,9 +626,11 @@ async function afterHandler(
       },
       trusted,
     };
+  const plain = plainRendererOf(command);
   return {
     candidate: await run.runtime.buildResult(outcome.value),
     trusted,
+    ...(plain === undefined ? {} : { plain }),
   };
 }
 
@@ -879,7 +886,12 @@ async function deliver(
   const report =
     reporter && !run.stopped ? await freezeStatus(run, reporter) : undefined;
   run.phase = "emitting";
-  return writer.emit(delivery.candidate, delivery.trusted, report);
+  return writer.emit(
+    delivery.candidate,
+    delivery.trusted,
+    report,
+    delivery.plain,
+  );
 }
 
 async function runInvocation(run: Run, argv: unknown): Promise<number> {

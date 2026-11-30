@@ -33,6 +33,7 @@ import type { DeclaredStation } from "./stations.ts";
 import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
 export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
+export type AdmittedPlain = (envelope: PlainEnvelope) => unknown;
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -191,6 +192,20 @@ function hasLookOnlyOption(input: unknown): boolean {
       lookOnlyChangingOptions.has(option.name) ||
       option.aliases.some((alias) => lookOnlyChangingOptions.has(alias)),
   );
+}
+const plainRenderers = new WeakMap<CommandDeclaration, AdmittedPlain>();
+export function admitPlain(declaration: CommandDeclaration): void {
+  const descriptor = Object.getOwnPropertyDescriptor(declaration, "plain");
+  const plain: unknown = descriptor?.value;
+  if (typeof plain === "function")
+    plainRenderers.set(declaration, (envelope): unknown =>
+      Reflect.apply(plain, undefined, [envelope]),
+    );
+}
+export function plainRendererOf(
+  declaration: CommandDeclaration,
+): AdmittedPlain | undefined {
+  return plainRenderers.get(declaration);
 }
 export function validateCommandIdentity(identity: string): void {
   if (!text(identity) || new TextEncoder().encode(identity).byteLength > 128)
@@ -432,6 +447,7 @@ export function command<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations ?? []),
     capabilities: capabilities ?? {},
+    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.programStopCause !== undefined)
@@ -532,6 +548,7 @@ export function changing<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations),
     capabilities: spec.capabilities ?? {},
+    ...(spec.plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.notInteractiveCause !== undefined)

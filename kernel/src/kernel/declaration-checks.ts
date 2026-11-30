@@ -7,6 +7,7 @@ import { builtins } from "./navigation.ts";
 import type { NavigationBuiltinName } from "./navigation.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import {
+  admitPlain,
   validateChangingShape,
   validateCommandIdentity,
   validateInspectShape,
@@ -215,6 +216,7 @@ function admitCommand(
   if (host && typeof command.execute !== "function")
     throw new Error("Host command needs an executable handler.");
   if (host && !preparerOf(command)) refuseRawWhereConstructorNeeded(command);
+  admitPlain(command);
 }
 function refuseRawWhereConstructorNeeded(command: CommandDeclaration): void {
   if (
