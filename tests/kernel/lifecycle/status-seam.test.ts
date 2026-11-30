@@ -938,7 +938,13 @@ describe("KF6 the human Diagnostics line", () => {
           "trusted-file-null",
           "trusted-sink",
           "no-file-no-failure",
+          "no-file-dropped",
+          "no-file-unflushed",
+          "no-file-truncated",
+          "no-file-uncounted",
         ].map((status) => [["report"], status] as const),
+        [["report", "--refuse"], "no-file-no-failure"],
+        [["report", "--throw"], "no-file-no-failure"],
         [["report", "--throw"], "available"],
         [["report", "--wait-ms", "2000", "--deadline-ms", "100"], "available"],
         [["report", "--refuse"], "available"],
@@ -1022,15 +1028,53 @@ describe("KF6 the human Diagnostics line", () => {
     timeout,
   );
   test(
-    "KF6.f human-line-no-file-no-failure",
+    "KF6.f clean-success-no-line: a success with nothing to look at prints no Diagnostics line",
     async () => {
       const run = await human(["report"], "no-file-no-failure");
       expect({ code: run.code, stderr: run.stderr }).toEqual({
         code: 0,
         stderr: "",
       });
-      expect(lastLine(run.stdout)).toBe("Diagnostics: no log file");
+      expect(run.stdout).not.toContain("Diagnostics:");
+      expect(lastLine(run.stdout)).toBe("}");
+      const twin = await machineTwin(["report"], "no-file-no-failure");
+      expect(twin.envelope.diagnostics).toEqual({
+        ...ownAvailable,
+        file: null,
+      });
     },
     timeout,
   );
+  for (const [variant, argv] of [
+    ["refusal", ["report", "--refuse"]],
+    ["failure", ["report", "--throw"]],
+  ] as const)
+    test(
+      `KF6.g no-file-line-on-${variant}: a refusal or failure keeps Diagnostics: no log file`,
+      async () => {
+        const run = await human(argv, "no-file-no-failure");
+        expect(run.code).not.toBe(0);
+        expect(lineCount(run.stderr)).toBe(1);
+        expect(run.stdout).toBe("Diagnostics: no log file\n");
+      },
+      timeout,
+    );
+  for (const status of [
+    "no-file-dropped",
+    "no-file-unflushed",
+    "no-file-truncated",
+    "no-file-uncounted",
+  ] as const)
+    test(
+      `KF6.h dirty-count-keeps-line ${status}: a success with a lost or uncounted record keeps its line`,
+      async () => {
+        const run = await human(["report"], status);
+        expect({ code: run.code, stderr: run.stderr }).toEqual({
+          code: 0,
+          stderr: "",
+        });
+        expect(lastLine(run.stdout)).toBe("Diagnostics: no log file");
+      },
+      timeout,
+    );
 });

@@ -57,6 +57,30 @@ const statuses: Readonly<Record<string, unknown>> = {
   },
   "no-file": { ...availableStatus, file: null, sinkFailure: "setup" },
   "no-file-no-failure": { ...availableStatus, file: null, sinkFailure: null },
+  "no-file-dropped": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    droppedRecords: 1,
+  },
+  "no-file-unflushed": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    unflushedRecords: 1,
+  },
+  "no-file-truncated": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    truncatedRecords: 1,
+  },
+  "no-file-uncounted": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    countsComplete: false,
+  },
   "trusted-file": {
     status: "unavailable",
     reason: "status-invalid",
