@@ -1,9 +1,9 @@
 {
   "schema": "capability-qualification-review/1",
   "row": "linux-7-btrfs",
-  "session": "neon-review-2026-11-30T012805Z-9b6e80a1",
+  "session": "neon-review-2026-11-30T113130Z-e390909d",
   "date": "2026-11-30",
-  "sourceHash": "2c115678e4701caf0ce101fc31dcd65f85fc7b915b218842337315f89393e00f",
+  "sourceHash": "253b9bb912ff35ec54b1bd7ba90d3c8359bcfe38bc2993be16e39f89bfe92fe5",
   "runs": {
     "fixture.ts": "6f0832ac-00d4-455f-bc82-f8ad01adb325",
     "index.ts": "6f0832ac-00d4-455f-bc82-f8ad01adb325"
@@ -22,7 +22,7 @@
         "reclaim-only controls: O07.b-reclaim-race (unproved/pending in both runs), atomic takeover, reused PID, and incarnation checking",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. O07.a (recovery.test.ts:668-695) and P06.b (coordination.test.ts:276-309) prove two closers and a new contender race to at most one closure; K06.a, K06.b (recovery.test.ts:227-260) and K06.f confirm retry idempotence and conflict refusal. Reclaim-only controls are not applicable because automaticReclaim and humanAssistedTakeover stay unavailable (qualification.ts:503-504; install.ts:507-509,2999-3000; O09.a passes in fixture.ts at recovery.test.ts:697-710). No case result changed from the 29 November record."
+      "why": "PASS. O07.a (recovery.test.ts:668-695) and P06.b (coordination.test.ts:276-309) prove two closers and a new contender race to at most one closure; K06.a, K06.b (recovery.test.ts:227-260), and K06.f (recovery.test.ts:813-834) confirm retry idempotence and conflict refusal. Reclaim-only controls are not applicable because automaticReclaim and humanAssistedTakeover stay unavailable (qualification.ts:503-504; install.ts:513-515,3017-3018; O09.a passes in fixture.ts at recovery.test.ts:697-710). No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-22.2",
@@ -35,7 +35,7 @@
         "reclaim-only controls (automaticReclaim and humanAssistedTakeover stay unavailable)",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. K08.a (recovery.test.ts:505-521), O04.b (recovery.test.ts:578-595), and K11.e (state-addon.test.ts:1333-1338) prove a live owner, a SIGSTOPped owner, and a transaction with unsettled started effects hold the lease and are never closed; unreadable lease probes now also refuse lease-unreadable rather than treating the lease as free (install.ts:587-609,845-873,2609-2619). No case result changed from the 29 November record."
+      "why": "PASS. K08.a (recovery.test.ts:505-521), O04.b (recovery.test.ts:578-595), and K11.e (state-addon.test.ts:1333-1338) prove a live owner, a SIGSTOPped owner, and a transaction with unsettled started effects hold the lease and are never closed; unreadable lease probes refuse lease-unreadable rather than treating the lease as free (install.ts:593-615,851-879,2615-2625). No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-22.3",
@@ -52,7 +52,7 @@
         "reclaim-only controls (automaticReclaim and humanAssistedTakeover stay unavailable)",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. K08.b, K11.a, K08.c, K11.f, and K11.g (recovery.test.ts:523-536,1300-1326,1480-1497,1666-1726) prove a recorded or surviving delegated program on the same boot blocks closure and no delegate record can be hidden inside or appended after a torn tail; failed append writes or flushes also stop further appends to that case (store.ts:859-915). No case result changed from the 29 November record."
+      "why": "PASS. K08.b, K11.a, K08.c, K11.f, and K11.g (recovery.test.ts:523-536,1300-1326,1480-1497,1666-1726) prove a recorded or surviving delegated program on the same boot blocks closure and no delegate record can be hidden inside or appended after a torn tail; failed append writes or flushes also stop further appends to that case (store.ts:859-916; install.ts:561-572). No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-22.4",
@@ -64,7 +64,7 @@
         "reclaim-only controls: reused PID and incarnation checking for reclaim (automaticReclaim stays unavailable)",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. O04.a (recovery.test.ts:558-576) and O05.a (recovery.test.ts:618-666) prove file age and live PID presence are never consulted as stopped-owner proof. No case result changed from the 29 November record."
+      "why": "PASS. O04.a (recovery.test.ts:558-576) and O05.a (recovery.test.ts:618-666) prove file age and live PID presence are never consulted as stopped-owner proof. No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-22.5",
@@ -76,7 +76,7 @@
         "reclaim-only controls (automaticReclaim stays unavailable)",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. K06.c (recovery.test.ts:262-282) and K11.h (recovery.test.ts:1754-1778; install.ts:568-609,2592-2621) prove both caller-stale revisions and pre-lease reads superseded before taking owner.lease refuse as DOMAIN_SX_CLOSE_STALE. No case result changed from the 29 November record."
+      "why": "PASS. K06.c (recovery.test.ts:262-282) and K11.h (recovery.test.ts:1754-1778; install.ts:574-615,2598-2627) prove both caller-stale revisions and pre-lease reads superseded before taking owner.lease refuse as DOMAIN_SX_CLOSE_STALE. No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-22.6",
@@ -92,7 +92,7 @@
         "reclaim-only controls (automaticReclaim stays unavailable)",
         "full Contract 3 V-22 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. O01.a, O03.a, O03.b, O03.c (coordination.test.ts:311-330,375-438), O01.b (state-addon.test.ts:581-621), and T04.b (transient.test.ts:137-148) all pass in both runs, proving bounded waits honour SIGTERM and deadlines and held-lock refusals exit 3 with retryable false. No case result changed from the 29 November record."
+      "why": "PASS. O01.a, O03.a, O03.b, O03.c (coordination.test.ts:311-330,375-438), O01.b (state-addon.test.ts:581-621), and T04.b (transient.test.ts:137-148) all pass in both runs, proving bounded waits honour SIGTERM and deadlines and held-lock refusals exit 3 with retryable false. No case result changed from the 30 November 12:30 record."
     },
     {
       "part": "V-42",
@@ -106,7 +106,7 @@
         "external host-signed attestation of agents-pilot execution and uid 1000 recording (not captured by capability-qualification-record/1)",
         "full Contract 3 V-42 text (not available locally; applied DESIGN-V2-CLOSURE.md section 3)"
       ],
-      "why": "PASS. Q02.e (recovery.test.ts:1212-1236) proves production-table closures stamp linux-7-btrfs; K07.a (recovery.test.ts:340-355) proves closed cases stay closed; both runs (64cf860b fixture.ts and eeba9237 index.ts, session 6f0832ac-00d4-455f-bc82-f8ad01adb325) record factSource observed and identical current sourceHash 2c115678e4701caf0ce101fc31dcd65f85fc7b915b218842337315f89393e00f with no case result changes from the 29 November record, reviewed by distinct session neon-review-2026-11-30T012805Z-9b6e80a1."
+      "why": "PASS. Q02.e (recovery.test.ts:1212-1236) proves production-table closures stamp linux-7-btrfs; K07.a (recovery.test.ts:340-355) proves closed cases stay closed; both runs (c06f0827 fixture.ts and 41992c05 index.ts, session 6f0832ac-00d4-455f-bc82-f8ad01adb325) record factSource observed and identical current sourceHash 253b9bb912ff35ec54b1bd7ba90d3c8359bcfe38bc2993be16e39f89bfe92fe5 with no case result changes from the 30 November 12:30 record, reviewed by distinct session neon-review-2026-11-30T113130Z-e390909d."
     }
   ]
 }
