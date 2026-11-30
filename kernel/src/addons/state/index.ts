@@ -50,6 +50,7 @@ export type {
   RecoveryClass,
   Refusal,
   ReportResult,
+  ResourceDeclaration,
   ScopeDeclaration,
   StateOptions,
   TransactionResult,

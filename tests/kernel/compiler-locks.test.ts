@@ -157,5 +157,6 @@ test("supplementary compiler boundaries retain their independent identities", ()
     "handoff-full-discovery",
     "next-version",
     "handoff-version",
+    "state-resource-declaration-exclusive",
   ]);
 });

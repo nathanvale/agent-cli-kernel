@@ -14,6 +14,11 @@ export {
   contractFor,
 } from "../../../kernel/src/kernel/index.ts";
 export type * from "../../../kernel/src/kernel/index.ts";
+export type {
+  HistoryData,
+  ResourceDeclaration,
+  ScopeDeclaration,
+} from "../../../kernel/src/addons/state/index.ts";
 export type Result = ResultFor<typeof commonCauses>;
 export const handoff = {
   owner: "operator",

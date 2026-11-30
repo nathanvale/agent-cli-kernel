@@ -69,7 +69,7 @@ import type {
   WriteGate,
 } from "./store.ts";
 
-export type { ScopeDeclaration } from "./scope.ts";
+export type { ResourceDeclaration, ScopeDeclaration } from "./scope.ts";
 export type { Disposition } from "./store.ts";
 
 // Interface: Independent resource evidence for recovery (DESIGN.md section 8). A host
