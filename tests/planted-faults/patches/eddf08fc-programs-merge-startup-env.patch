@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index 62c02402..b7951614 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -291,7 +291,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+       stdout: "pipe",
+       stderr: "pipe",
+       ...(request.environment !== undefined
+-        ? { env: request.environment }
++        ? { env: { ...process.env, ...request.environment } }
+         : {}),
+       ...(request.workingFolder !== undefined
+         ? { cwd: request.workingFolder }

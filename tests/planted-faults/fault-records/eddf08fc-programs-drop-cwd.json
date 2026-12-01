@@ -1,0 +1,7 @@
+{
+  "id": "eddf08fc-programs-drop-cwd",
+  "patch": "tests/planted-faults/patches/eddf08fc-programs-drop-cwd.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "workingFolder runs the program in that folder and leaves cwd unchanged|symlink workingFolder runs the program in its target folder",
+  "source": "eddf08fc feat(programs): pass exact environment and working folder on all routes (#234)"
+}

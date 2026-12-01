@@ -6,3 +6,9 @@ This file holds the words of the programs add-on; `GLOSSARY-MAP.md` lists every 
 
 **Programs add-on**:
 The add-on that owns starting and stopping the programs a command runs.
+
+**Program environment**:
+The exact variables a program starts with when a request names them.
+
+**Working folder**:
+The absolute folder a program starts in when a request names one.

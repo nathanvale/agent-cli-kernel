@@ -1,0 +1,7 @@
+{
+  "id": "eddf08fc-programs-empty-env-with-folder",
+  "patch": "tests/planted-faults/patches/eddf08fc-programs-empty-env-with-folder.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "workingFolder alone still inherits the startup environment",
+  "source": "eddf08fc feat(programs): pass exact environment and working folder on all routes (#234)"
+}

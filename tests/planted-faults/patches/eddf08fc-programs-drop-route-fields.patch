@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index 62c02402..0cedb5bc 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -352,7 +352,11 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+     inspect: start,
+     supplied(request: ProgramRequest) {
+       return run.summary.includes(callerProgramDisclosure)
+-        ? start(request)
++        ? start({
++            ...request,
++            environment: undefined,
++            workingFolder: undefined,
++          })
+         : Promise.reject(
+             new Error("The command summary does not disclose caller programs."),
+           );
