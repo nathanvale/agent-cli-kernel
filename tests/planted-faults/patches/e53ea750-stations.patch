@@ -1,14 +1,13 @@
 diff --git a/kernel/src/kernel/stations.ts b/kernel/src/kernel/stations.ts
-index 0f141087..880587a5 100644
+index fea2479c..047a2765 100644
 --- a/kernel/src/kernel/stations.ts
 +++ b/kernel/src/kernel/stations.ts
-@@ -40,8 +40,7 @@ export function reservedFallbackCause(causeCode: string): boolean {
- }
- export function freeze<T>(value: T): T {
+@@ -43,8 +43,6 @@ export function freeze<T>(value: T): T {
    if (value !== null && typeof value === "object") {
--    for (const field of Object.values(Object.getOwnPropertyDescriptors(value)))
--      if (field.enumerable === true && "value" in field) freeze(field.value);
-+    for (const item of Object.values(value)) freeze(item);
+     for (const key of Object.keys(value)) {
+       const field = Object.getOwnPropertyDescriptor(value, key);
+-      if (key === plainKey && field !== undefined && !("value" in field))
+-        continue;
+       freeze(Reflect.get(value, key));
+     }
      Object.freeze(value);
-   }
-   return value;
