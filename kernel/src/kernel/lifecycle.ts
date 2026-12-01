@@ -22,7 +22,7 @@ import type { Attach, ContractRuntime, Enter, Resolution } from "./runtime.ts";
 import type { CommandResult } from "./command-result.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import { notInteractiveCauseOf, plainRendererOf } from "./declarations.ts";
-import type { AdmittedPlain } from "./declarations.ts";
+import type { ValidatedPlain } from "./declarations.ts";
 import { programStopOf } from "./program-stop.ts";
 import type { StateObservation } from "./state-seam.ts";
 import {
@@ -227,7 +227,7 @@ type Delivery =
   | {
       readonly candidate: Validation<unknown>;
       readonly trusted: TrustedRun;
-      readonly plain?: AdmittedPlain;
+      readonly plain?: ValidatedPlain;
     }
   | undefined;
 type Resolved = Extract<Resolution, { readonly ok: true }>["value"];

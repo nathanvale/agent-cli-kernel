@@ -1,6 +1,6 @@
 import { fallbackText, unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
-import type { AdmittedPlain } from "./declarations.ts";
+import type { ValidatedPlain } from "./declarations.ts";
 import { renderHuman } from "./human.ts";
 import type { HumanWrite } from "./human.ts";
 import type { ProcessHost } from "./process-types.ts";
@@ -16,7 +16,7 @@ export type Writer = {
     candidate: Validation<unknown>,
     trusted: TrustedRun,
     report?: StatusReport,
-    plain?: AdmittedPlain,
+    plain?: ValidatedPlain,
   ) => Promise<number | undefined>;
 };
 
@@ -68,7 +68,7 @@ export function createWriter(options: {
   function output(
     text: string,
     envelope: Envelope,
-    plain?: AdmittedPlain,
+    plain?: ValidatedPlain,
   ): readonly HumanWrite[] {
     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
     return renderHuman(runtime.cli, envelope, plain);
@@ -90,7 +90,7 @@ export function createWriter(options: {
   async function validateCandidateForWrite(
     candidate: Validation<unknown>,
     trusted: TrustedRun,
-    plain: AdmittedPlain | undefined,
+    plain: ValidatedPlain | undefined,
   ) {
     if (!candidate.ok) return undefined;
     try {

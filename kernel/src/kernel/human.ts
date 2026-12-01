@@ -1,4 +1,4 @@
-import type { AdmittedPlain, PlainEnvelope } from "./declarations.ts";
+import type { ValidatedPlain, PlainEnvelope } from "./declarations.ts";
 import { freeze } from "./stations.ts";
 import type { Diagnostics, Envelope } from "./types.ts";
 import { record } from "./validation/primitives.ts";
@@ -193,7 +193,7 @@ function diagnosticsLine(
 export function renderHuman(
   cli: string,
   envelope: Envelope,
-  plain?: AdmittedPlain,
+  plain?: ValidatedPlain,
 ): readonly HumanWrite[] {
   return [
     resultText(cli, envelope, plain),
@@ -246,7 +246,7 @@ function returnedLines(value: unknown): readonly string[] | undefined {
 }
 
 function plainLines(
-  plain: AdmittedPlain,
+  plain: ValidatedPlain,
   envelope: Envelope,
 ): readonly string[] | undefined {
   try {
@@ -260,7 +260,7 @@ function plainLines(
 function successLines(
   cli: string,
   envelope: Envelope,
-  plain: AdmittedPlain | undefined,
+  plain: ValidatedPlain | undefined,
 ): string[] {
   const { commandIdentity, data } = envelope.result;
   if (commandIdentity === `${cli}.help`) return help(data);
@@ -280,7 +280,7 @@ function successLines(
 function resultText(
   cli: string,
   envelope: Envelope,
-  plain: AdmittedPlain | undefined,
+  plain: ValidatedPlain | undefined,
 ): HumanWrite {
   const result = envelope.result;
   if (result.outcome !== "success")

@@ -33,7 +33,7 @@ import type { DeclaredStation } from "./stations.ts";
 import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
 export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
-export type AdmittedPlain = (envelope: PlainEnvelope) => unknown;
+export type ValidatedPlain = (envelope: PlainEnvelope) => unknown;
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -193,7 +193,7 @@ function hasLookOnlyOption(input: unknown): boolean {
       option.aliases.some((alias) => lookOnlyChangingOptions.has(alias)),
   );
 }
-const plainRenderers = new WeakMap<CommandDeclaration, AdmittedPlain>();
+const plainRenderers = new WeakMap<CommandDeclaration, ValidatedPlain>();
 function plainOf(declaration: object, identity: unknown): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(declaration, "plain");
   const plain: unknown = descriptor?.value;
@@ -207,7 +207,7 @@ function plainOf(declaration: object, identity: unknown): unknown {
     );
   return plain;
 }
-export function admitPlain(declaration: CommandDeclaration): void {
+export function validatePlain(declaration: CommandDeclaration): void {
   const plain = plainOf(declaration, declaration.commandIdentity);
   if (typeof plain === "function")
     plainRenderers.set(declaration, (envelope): unknown =>
@@ -216,7 +216,7 @@ export function admitPlain(declaration: CommandDeclaration): void {
 }
 export function plainRendererOf(
   declaration: CommandDeclaration,
-): AdmittedPlain | undefined {
+): ValidatedPlain | undefined {
   return plainRenderers.get(declaration);
 }
 export function validateCommandIdentity(identity: string): void {
