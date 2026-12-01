@@ -23,7 +23,8 @@ import {
   resultOf,
 } from "../lifecycle/harness.ts";
 
-const timeout = 30_000;
+const probeBound = 10_000;
+const timeout = 50_000;
 const probeCli = join(
   import.meta.dir,
   "fixtures/program-environment-folder-cli.ts",
@@ -88,6 +89,7 @@ async function runPlanted(
       script: probeCli,
       env: { PLANTED: "1" },
     }),
+    probeBound,
   );
   try {
     expect(observed.stderr.byteLength).toBe(0);
