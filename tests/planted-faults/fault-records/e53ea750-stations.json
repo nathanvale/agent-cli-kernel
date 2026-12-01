@@ -1,0 +1,7 @@
+{
+  "id": "e53ea750-stations",
+  "patch": "tests/planted-faults/patches/e53ea750-stations.patch",
+  "testFile": "tests/kernel/declaration-admission.test.ts",
+  "title": "a plain getter is refused on every route before it runs, even one that throws",
+  "source": "e53ea750 fix(kernel): refuse a plain getter before freeze can run it (#231)"
+}
