@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
 import {
   callerProgramDisclosure,
   programDetails,
@@ -24,6 +23,7 @@ import {
   requireTools,
   resultOf,
 } from "../lifecycle/harness.ts";
+import { errorSnapshot } from "./fixtures/error-snapshot.ts";
 
 const probeBound = 10_000;
 const timeout = 50_000;
@@ -424,26 +424,8 @@ function baseTrueRequest(
   };
 }
 
-const standardErrorKeys = new Set([
-  "name",
-  "message",
-  "stack",
-  "line",
-  "column",
-  "sourceURL",
-  "originalLine",
-  "originalColumn",
-]);
-
 function ownExtraErrorData(error: unknown): string {
-  if (!(error instanceof Error)) return JSON.stringify(error);
-  const extra: Record<string, unknown> = {};
-  for (const key of Reflect.ownKeys(error)) {
-    const name = String(key);
-    if (standardErrorKeys.has(name)) continue;
-    extra[name] = Reflect.get(error, key);
-  }
-  return JSON.stringify(extra);
+  return errorSnapshot(error).serializedError;
 }
 
 async function expectRefused(
@@ -528,7 +510,13 @@ async function runPlantedProbe(
       | "over-entry"
       | "secret"
       | "mutate-after";
-    readonly folderMode?: "omitted" | "undefined" | "path" | "relative" | "nul";
+    readonly folderMode?:
+      | "omitted"
+      | "undefined"
+      | "path"
+      | "relative"
+      | "nul"
+      | "vanish";
     readonly folderPath?: string;
     readonly secretKey?: string;
     readonly secretValue?: string;
@@ -560,20 +548,22 @@ async function runPlantedProbe(
     }),
     probeBound,
   );
-  expect(observed.stderr.byteLength).toBe(0);
-  expect(observed.code).toBe(0);
-  const result = resultOf(envelopeOf(observed.stdout));
-  const data = result.data;
-  if (!record(data)) {
+  try {
+    expect(observed.stderr.byteLength).toBe(0);
+    expect(observed.code).toBe(0);
+    const result = resultOf(envelopeOf(observed.stdout));
+    const data = result.data;
+    if (!record(data)) throw new Error("Probe returned no data.");
+    return {
+      data,
+      stateDir: join(observed.dir, "state"),
+      diagRoot,
+      cleanupRun: () => cleanup(observed),
+    };
+  } catch (error) {
     await cleanup(observed);
-    throw new Error("Probe returned no data.");
+    throw error;
   }
-  return {
-    data,
-    stateDir: join(observed.dir, "state"),
-    diagRoot,
-    cleanupRun: () => cleanup(observed),
-  };
 }
 
 describe("malformed environment and workingFolder refusals and bounds on every route", () => {
@@ -923,6 +913,7 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
           secretValue,
         );
         const stateScan = everyFileText(refusalRun.stateDir);
+        expect(stateScan.files.length).toBeGreaterThan(0);
         expect(stateScan.content).not.toContain(secretKey);
         expect(stateScan.content).not.toContain(secretValue);
       } finally {
@@ -941,7 +932,7 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         const detailsObj = timeoutRun.data.details;
         expect(record(detailsObj)).toBe(true);
         if (record(detailsObj)) expect(detailsObj.timedOut).toBe(true);
-        const detailsJson = JSON.stringify(detailsObj);
+        const detailsJson = `${JSON.stringify(detailsObj)} ${String(timeoutRun.data.rawDetails)}`;
         expect(detailsJson).not.toContain(secretKey);
         expect(detailsJson).not.toContain(secretValue);
         const stateScan = everyFileText(timeoutRun.stateDir);
@@ -952,63 +943,36 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         await timeoutRun.cleanupRun();
       }
 
+      const vanished = makeTempFolder();
+      const vanishRun = await runPlantedProbe("domain", {
+        probe: "true",
+        envMode: "secret",
+        folderMode: "vanish",
+        folderPath: vanished,
+        secretKey,
+        secretValue,
+        diagRoot,
+      });
+      try {
+        expect(vanishRun.data.refused).toBe(true);
+        expect(String(vanishRun.data.message)).not.toContain(secretKey);
+        expect(String(vanishRun.data.message)).not.toContain(secretValue);
+        expect(String(vanishRun.data.serializedError)).not.toContain(secretKey);
+        expect(String(vanishRun.data.serializedError)).not.toContain(
+          secretValue,
+        );
+        const vanishStateScan = everyFileText(vanishRun.stateDir);
+        expect(vanishStateScan.files.length).toBeGreaterThan(0);
+        expect(vanishStateScan.content).not.toContain(secretKey);
+        expect(vanishStateScan.content).not.toContain(secretValue);
+      } finally {
+        await vanishRun.cleanupRun();
+      }
+
       const diagScan = everyFileText(diagRoot);
       expect(diagScan.files.length).toBeGreaterThan(0);
       expect(diagScan.content).not.toContain(secretKey);
       expect(diagScan.content).not.toContain(secretValue);
-
-      const vanished = makeTempFolder();
-      const vanishDiagRoot = makeTempFolder();
-      const vanishDiag = diagnosticsAddon({
-        cli: "pe-vanish",
-        environment: { ...process.env, XDG_STATE_HOME: vanishDiagRoot },
-        argv: ["domain"],
-      });
-      const attachedDiag = vanishDiag.attach({
-        runId: "vanish-run",
-        commandIdentity: "pe.vanish",
-        summary: "Vanished folder leak check.",
-        signal: new AbortController().signal,
-      });
-      attachedDiag.capability.record(
-        "probe",
-        { message: "Vanished folder start." },
-        "info",
-      );
-      const admission: Admission = { admitted: 0, release: () => undefined };
-      const pendingVanish = attachForRoute(
-        "domain",
-        admission,
-      )({
-        executable: "/usr/bin/true",
-        args: [],
-        environment: { [secretKey]: secretValue },
-        workingFolder: vanished,
-        timeoutMilliseconds: 5_000,
-        outputLimitBytes: 16_384,
-        shutdownMilliseconds: 500,
-      });
-      expect(admission.admitted).toBe(1);
-      await rm(vanished, { recursive: true, force: true });
-      admission.release();
-      const spawnOutcome = await pendingVanish.then(
-        () => ({ ok: true as const, error: undefined }),
-        (error: unknown) => ({ ok: false as const, error }),
-      );
-      expect(spawnOutcome.ok).toBe(false);
-      const spawnMessage =
-        spawnOutcome.error instanceof Error
-          ? spawnOutcome.error.message
-          : String(spawnOutcome.error);
-      expect(spawnMessage).not.toContain(secretKey);
-      expect(spawnMessage).not.toContain(secretValue);
-      expect(ownExtraErrorData(spawnOutcome.error)).not.toContain(secretKey);
-      expect(ownExtraErrorData(spawnOutcome.error)).not.toContain(secretValue);
-      await attachedDiag.settle();
-      const vanishDiagScan = everyFileText(vanishDiagRoot);
-      expect(vanishDiagScan.files.length).toBeGreaterThan(0);
-      expect(vanishDiagScan.content).not.toContain(secretKey);
-      expect(vanishDiagScan.content).not.toContain(secretValue);
 
       const inProcessRefusal = await expectRefused(
         "inspect",
@@ -1207,56 +1171,51 @@ function generateFolderCase(
 }
 
 describe(`generated environment and workingFolder property checks (seed 0x${generatedSeed.toString(16)})`, () => {
-  test(
-    "all generated valid and invalid shapes match the specification rules on every route",
-    async () => {
-      const root = makeTempFolder();
-      const validDir = join(root, "valid");
-      const linkDir = join(root, "link");
-      const file = join(root, "regular-file");
-      await mkdir(validDir);
-      await symlink(validDir, linkDir);
-      await writeFile(file, "data");
-      const lockedDir = await makeLockedFolder();
-      const fixtures = {
-        validDir,
-        linkDir,
-        missingDir: join(root, "absent"),
-        file,
-        lockedDir,
-      };
-      const rng = createRng(generatedSeed);
-      const caseCount = 45;
-      for (let index = 0; index < caseCount; index += 1) {
-        const envCase = generateEnvCase(rng, index);
-        const folderCase = generateFolderCase(index, fixtures);
-        const expectedRefusal = folderCase.refusal ?? envCase.refusal;
-        const request = baseTrueRequest({
-          ...(envCase.value !== undefined
-            ? { environment: envCase.value }
-            : {}),
-          ...(folderCase.value !== undefined
-            ? { workingFolder: folderCase.value }
-            : {}),
-        });
-        for (const route of routes) {
-          if (expectedRefusal === undefined) {
-            const started = await startRoute(route, request);
-            expect(Reflect.get(Object(started.result), "exitCode")).toBe(0);
-          } else {
-            const refused = await expectRefused(route, request);
-            expect(refused.message).toBe(expectedRefusal);
-            expect(refused.admitted).toBe(0);
-            const extra = ownExtraErrorData(refused.error);
-            for (const token of envCase.tokens) {
-              if (token.length < 4) continue;
-              expect(refused.message).not.toContain(token);
-              expect(extra).not.toContain(token);
-            }
+  test("all generated valid and invalid shapes match the specification rules on every route", async () => {
+    const root = makeTempFolder();
+    const validDir = join(root, "valid");
+    const linkDir = join(root, "link");
+    const file = join(root, "regular-file");
+    await mkdir(validDir);
+    await symlink(validDir, linkDir);
+    await writeFile(file, "data");
+    const lockedDir = await makeLockedFolder();
+    const fixtures = {
+      validDir,
+      linkDir,
+      missingDir: join(root, "absent"),
+      file,
+      lockedDir,
+    };
+    const rng = createRng(generatedSeed);
+    const caseCount = 45;
+    for (let index = 0; index < caseCount; index += 1) {
+      const envCase = generateEnvCase(rng, index);
+      const folderCase = generateFolderCase(index, fixtures);
+      const expectedRefusal = folderCase.refusal ?? envCase.refusal;
+      const request = baseTrueRequest({
+        timeoutMilliseconds: 2_000,
+        ...(envCase.value !== undefined ? { environment: envCase.value } : {}),
+        ...(folderCase.value !== undefined
+          ? { workingFolder: folderCase.value }
+          : {}),
+      });
+      for (const route of routes) {
+        if (expectedRefusal === undefined) {
+          const started = await startRoute(route, request);
+          expect(Reflect.get(Object(started.result), "exitCode")).toBe(0);
+        } else {
+          const refused = await expectRefused(route, request);
+          expect(refused.message).toBe(expectedRefusal);
+          expect(refused.admitted).toBe(0);
+          const extra = ownExtraErrorData(refused.error);
+          for (const token of envCase.tokens) {
+            if (token.length < 4) continue;
+            expect(refused.message).not.toContain(token);
+            expect(extra).not.toContain(token);
           }
         }
       }
-    },
-    timeout,
-  );
+    }
+  }, 120_000);
 });

@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   changing,
@@ -22,6 +23,7 @@ import {
   refusedHandoff,
   unchanged,
 } from "../../kernel-repair/shapes.ts";
+import { errorSnapshot } from "./error-snapshot.ts";
 
 const bounds = {
   timeoutMilliseconds: 5_000,
@@ -92,7 +94,14 @@ const probeInput = {
         kind: "string" as const,
         minLength: 1,
         maxLength: 16,
-        choices: ["omitted", "undefined", "path", "relative", "nul"] as const,
+        choices: [
+          "omitted",
+          "undefined",
+          "path",
+          "relative",
+          "nul",
+          "vanish",
+        ] as const,
         pattern: null,
       },
     },
@@ -215,47 +224,12 @@ function buildProbe(input: Readonly<Record<string, unknown>>): BuiltProbe {
   if (folderMode === "undefined") base.workingFolder = undefined;
   else if (folderMode === "relative") base.workingFolder = "relative/folder";
   else if (folderMode === "nul") base.workingFolder = "/tmp/\0bad";
-  else if (folderMode === "path") {
+  else if (folderMode === "path" || folderMode === "vanish") {
     if (folderPath === undefined) throw new Error("Missing --folder-path.");
     base.workingFolder = cli.boundary.path(folderPath);
   }
 
   return { request: base, mutateAfter };
-}
-
-const standardErrorKeys = new Set([
-  "name",
-  "message",
-  "stack",
-  "line",
-  "column",
-  "sourceURL",
-  "originalLine",
-  "originalColumn",
-]);
-
-function errorSnapshot(error: unknown) {
-  if (!(error instanceof Error)) {
-    const extraProperties: string[] = [];
-    return {
-      refused: true,
-      message: String(error),
-      extraProperties,
-      serializedError: JSON.stringify(error),
-    };
-  }
-  const extra: Record<string, unknown> = {};
-  for (const key of Reflect.ownKeys(error)) {
-    const name = String(key);
-    if (standardErrorKeys.has(name)) continue;
-    extra[name] = Reflect.get(error, key);
-  }
-  return {
-    refused: true,
-    message: error.message,
-    extraProperties: Object.keys(extra),
-    serializedError: JSON.stringify(extra),
-  };
 }
 
 function payload(result: unknown) {
@@ -307,6 +281,7 @@ function payload(result: unknown) {
               typeof stderrTruncated === "boolean" ? stderrTruncated : null,
             groupEmpty: typeof groupEmpty === "boolean" ? groupEmpty : null,
           },
+    rawDetails: JSON.stringify(rawInfo ?? null),
   };
 }
 
@@ -490,20 +465,28 @@ const domainCommand = changing({
         facts: { probe: "one" },
       },
       async (transaction) => {
+        const folderMode = stringField(input, "--folder-mode");
+        const folderPath = stringField(input, "--folder-path");
         observed = await transaction.record(
           "program.run",
           (recorded) => {
-            const handle = context.programs.domain(recorded);
-            const built = buildProbe(input);
-            const pendingStart: unknown = Reflect.apply(handle.start, handle, [
-              built.request,
-            ]);
-            if (built.mutateAfter !== undefined)
-              built.mutateAfter.A = "mutated";
-            return Promise.resolve(pendingStart).then(
-              (value) => payload(value),
-              (error: unknown) => errorSnapshot(error),
-            );
+            const effect =
+              folderMode === "vanish" && folderPath !== undefined
+                ? {
+                    ...recorded,
+                    admitStart: <T>(
+                      runId: string,
+                      effectName: "program.run",
+                      start: () => Promise<T>,
+                    ) =>
+                      recorded.admitStart(runId, effectName, async () => {
+                        await rm(folderPath, { recursive: true, force: true });
+                        return start();
+                      }),
+                  }
+                : recorded;
+            const handle = context.programs.domain(effect);
+            return runStart(handle.start, handle, buildProbe(input));
           },
           () => Promise.resolve(true),
         );
