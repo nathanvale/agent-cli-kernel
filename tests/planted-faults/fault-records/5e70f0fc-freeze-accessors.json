@@ -1,0 +1,7 @@
+{
+  "id": "5e70f0fc-freeze-accessors",
+  "patch": "tests/planted-faults/patches/5e70f0fc-freeze-accessors.patch",
+  "testFile": "tests/kernel/declaration-admission.test.ts",
+  "title": "getter-backed route, input, stations and capabilities are frozen at admission",
+  "source": "5e70f0fc fix(kernel): freeze getter-backed declaration values again, leaving only a plain getter unread (#231)"
+}

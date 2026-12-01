@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+index d81c64f8..76e0927f 100644
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -206,7 +206,6 @@ function bounded(lines: readonly string[]): readonly string[] {
+   let characters = 0;
+   for (const line of lines) {
+     const filtered = plainLine(line);
+-    if (shown.length === plainLineLimit) break;
+     if (characters + filtered.length > plainCharacterLimit) break;
+     shown.push(filtered);
+     characters += filtered.length;

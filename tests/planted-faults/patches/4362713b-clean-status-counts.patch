@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+index d81c64f8..ec310978 100644
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -169,7 +169,6 @@ function nothingToLookAt(status: Diagnostics): boolean {
+     status.status === "available" &&
+     status.file === null &&
+     status.sinkFailure === null &&
+-    status.droppedRecords === 0 &&
+     status.unflushedRecords === 0 &&
+     status.truncatedRecords === 0 &&
+     status.countsComplete

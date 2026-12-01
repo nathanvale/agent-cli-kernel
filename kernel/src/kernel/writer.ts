@@ -1,5 +1,6 @@
 import { fallbackText, unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
+import type { ValidatedPlain } from "./declarations.ts";
 import { renderHuman } from "./human.ts";
 import type { HumanWrite } from "./human.ts";
 import type { ProcessHost } from "./process-types.ts";
@@ -15,6 +16,7 @@ export type Writer = {
     candidate: Validation<unknown>,
     trusted: TrustedRun,
     report?: StatusReport,
+    plain?: ValidatedPlain,
   ) => Promise<number | undefined>;
 };
 
@@ -63,9 +65,13 @@ export function createWriter(options: {
     return { text, envelope: checked.value };
   }
 
-  function output(text: string, envelope: Envelope): readonly HumanWrite[] {
+  function output(
+    text: string,
+    envelope: Envelope,
+    plain?: ValidatedPlain,
+  ): readonly HumanWrite[] {
     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
-    return renderHuman(runtime.cli, envelope);
+    return renderHuman(runtime.cli, envelope, plain);
   }
 
   async function write(stream: "stdout" | "stderr", text: string) {
@@ -84,12 +90,13 @@ export function createWriter(options: {
   async function validateCandidateForWrite(
     candidate: Validation<unknown>,
     trusted: TrustedRun,
+    plain: ValidatedPlain | undefined,
   ) {
     if (!candidate.ok) return undefined;
     try {
       const value = await validateForWrite(candidate.value, trusted);
       return value
-        ? { ...value, target: output(value.text, value.envelope) }
+        ? { ...value, target: output(value.text, value.envelope, plain) }
         : undefined;
     } catch {
       return undefined;
@@ -108,7 +115,7 @@ export function createWriter(options: {
   }
 
   return {
-    async emit(candidate, trusted, report) {
+    async emit(candidate, trusted, report, plain) {
       if (used || stopping()) return undefined;
       used = true;
       const status = report ? frozenDiagnostics(report) : undefined;
@@ -116,6 +123,7 @@ export function createWriter(options: {
       const ready = await validateCandidateForWrite(
         withStatus(candidate, status),
         run,
+        plain,
       );
       if (!ready) return fallback(run);
       const drained = await writeAll(ready.target);

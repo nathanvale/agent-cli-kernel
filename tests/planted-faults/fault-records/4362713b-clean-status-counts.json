@@ -1,0 +1,7 @@
+{
+  "id": "4362713b-clean-status-counts",
+  "patch": "tests/planted-faults/patches/4362713b-clean-status-counts.patch",
+  "testFile": "tests/kernel/lifecycle/status-seam.test.ts",
+  "title": "KF6\\.h dirty-count-keeps-line no-file-dropped",
+  "source": "4362713b fix(kernel): print no Diagnostics line on a clean success (#231)"
+}

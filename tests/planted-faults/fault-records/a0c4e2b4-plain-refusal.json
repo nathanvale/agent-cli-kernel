@@ -1,0 +1,7 @@
+{
+  "id": "a0c4e2b4-plain-refusal",
+  "patch": "tests/planted-faults/patches/a0c4e2b4-plain-refusal.patch",
+  "testFile": "tests/kernel/declaration-admission.test.ts",
+  "title": "a non-function plain is refused on every construction route",
+  "source": "a0c4e2b4 feat(kernel): bound plain lines and refuse a non-function plain (#231)"
+}

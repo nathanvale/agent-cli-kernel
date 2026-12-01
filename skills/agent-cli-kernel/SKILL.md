@@ -31,8 +31,8 @@ to one commit. This skill ships inside that package, at
 
 ## Routes
 
-- Writing, naming or changing a command, its input, its entry file, or the
-  add-ons a CLI uses (`installedAddons`): read
+- Writing, naming or changing a command, its input, its entry file, its
+  plain output, or the add-ons a CLI uses (`installedAddons`): read
   [commands](references/commands.md).
 - Declaring a result a command can produce, such as a refusal, or reading a
   throw when the CLI starts: read [stations](references/stations.md).

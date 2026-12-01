@@ -80,13 +80,15 @@ two shapes:
   structured findings in `data` (such as `{ findings }`). Use this when
   findings are data for the caller to inspect rather than a failing gate.
   Plain output prints the message line followed by pretty-printed `data` on
-  stdout.
+  stdout, or by the lines of the command's
+  [plain renderer](commands.md#plain-output).
 - **Failing gate (exit 3)**: declare a host-owned `refused`, `unchanged`,
   `domain` cause row with `carriesData: true` and return findings in `data`
   when any finding is present (and `SUCCESS_UNCHANGED` when clean). Use this
   when any finding must fail the invocation. With `--json`, the envelope
   carries `data`; without `--json`, plain output prints only one line to
-  stderr (`<cli>: <message> [<causeCode>]`) and omits `data`.
+  stderr (`<cli>: <message> [<causeCode>]`) and omits `data`, even when the
+  command declares a plain renderer, which runs for successes only.
 
 ## A station
 

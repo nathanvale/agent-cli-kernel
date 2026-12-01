@@ -1,12 +1,25 @@
+import type { ValidatedPlain, PlainEnvelope } from "./declarations.ts";
+import { freeze } from "./stations.ts";
 import type { Diagnostics, Envelope } from "./types.ts";
 import { record } from "./validation/primitives.ts";
 import { contractVersion } from "./validation/version.ts";
 
+const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
+const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
+const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
+const lineCharacterLimit = 2_000;
+const plainLineLimit = 1_000;
+const plainCharacterLimit = 100_000;
+
 function oneLine(value: string): string {
+  return value.replace(unsafeRun, " ").trim().slice(0, lineCharacterLimit);
+}
+
+function plainLine(value: string): string {
   return value
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
-    .trim()
-    .slice(0, 2000);
+    .replace(unsafeCharacter, " ")
+    .slice(0, lineCharacterLimit)
+    .trimEnd();
 }
 
 function texts(value: unknown, key: string): string {
@@ -151,10 +164,23 @@ function diagnosticsWords(status: Diagnostics): string {
     : `${status.file} (incomplete: ${status.sinkFailure})`;
 }
 
+function nothingToLookAt(status: Diagnostics): boolean {
+  return (
+    status.status === "available" &&
+    status.file === null &&
+    status.sinkFailure === null &&
+    status.droppedRecords === 0 &&
+    status.unflushedRecords === 0 &&
+    status.truncatedRecords === 0 &&
+    status.countsComplete
+  );
+}
+
 function diagnosticsLine(
   status: Diagnostics | undefined,
+  outcome: Envelope["result"]["outcome"],
 ): readonly HumanWrite[] {
-  return status
+  return status && !(outcome === "success" && nothingToLookAt(status))
     ? [
         {
           stream: "stdout",
@@ -167,11 +193,75 @@ function diagnosticsLine(
 export function renderHuman(
   cli: string,
   envelope: Envelope,
+  plain?: ValidatedPlain,
 ): readonly HumanWrite[] {
-  return [resultText(cli, envelope), ...diagnosticsLine(envelope.diagnostics)];
+  return [
+    resultText(cli, envelope, plain),
+    ...diagnosticsLine(envelope.diagnostics, envelope.result.outcome),
+  ];
 }
 
-function successLines(cli: string, envelope: Envelope): string[] {
+function bounded(lines: readonly string[]): readonly string[] {
+  const shown: string[] = [];
+  let characters = 0;
+  for (const line of lines) {
+    const filtered = plainLine(line);
+    if (shown.length === plainLineLimit) break;
+    if (characters + filtered.length > plainCharacterLimit) break;
+    shown.push(filtered);
+    characters += filtered.length;
+  }
+  const hidden = lines.length - shown.length;
+  return hidden === 0
+    ? shown
+    : [
+        ...shown,
+        `(${String(hidden)} more lines not shown; the --json result carries every fact.)`,
+      ];
+}
+
+function plainEnvelope(envelope: Envelope): PlainEnvelope {
+  const copy = structuredClone(envelope);
+  return freeze({
+    contractVersion: copy.contractVersion,
+    message: copy.message,
+    availablePaths: copy.availablePaths,
+    result: copy.result,
+  });
+}
+
+function returnedLines(value: unknown): readonly string[] | undefined {
+  if (value instanceof Promise) {
+    value.catch(() => undefined);
+    return undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const lines: string[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const line: unknown = value[index];
+    if (typeof line !== "string") return undefined;
+    lines.push(line);
+  }
+  return lines;
+}
+
+function plainLines(
+  plain: ValidatedPlain,
+  envelope: Envelope,
+): readonly string[] | undefined {
+  try {
+    const lines = returnedLines(plain(plainEnvelope(envelope)));
+    return lines && bounded(lines);
+  } catch {
+    return undefined;
+  }
+}
+
+function successLines(
+  cli: string,
+  envelope: Envelope,
+  plain: ValidatedPlain | undefined,
+): string[] {
   const { commandIdentity, data } = envelope.result;
   if (commandIdentity === `${cli}.help`) return help(data);
   if (commandIdentity === `${cli}.version`) return version(cli, data);
@@ -179,19 +269,25 @@ function successLines(cli: string, envelope: Envelope): string[] {
   if (commandIdentity === `${cli}.full-discovery`) return fullDiscovery(data);
   if (commandIdentity === `${cli}.command-discovery`)
     return commandDiscovery(data);
+  const body = plain ? plainLines(plain, envelope) : undefined;
+  if (body) return [oneLine(envelope.message), ...body];
   return [
     oneLine(envelope.message),
     ...(data === null ? [] : [JSON.stringify(data, null, 2)]),
   ];
 }
 
-function resultText(cli: string, envelope: Envelope): HumanWrite {
+function resultText(
+  cli: string,
+  envelope: Envelope,
+  plain: ValidatedPlain | undefined,
+): HumanWrite {
   const result = envelope.result;
   if (result.outcome !== "success")
     return {
       stream: "stderr",
       text: `${oneLine(cli)}: ${oneLine(envelope.message)} [${result.causeCode}]\n`,
     };
-  const lines = successLines(cli, envelope);
+  const lines = successLines(cli, envelope, plain);
   return { stream: "stdout", text: `${lines.join("\n")}\n` };
 }

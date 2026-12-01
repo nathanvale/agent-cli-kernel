@@ -19,6 +19,12 @@ _Avoid_: built-in station (for a kernel station)
 The station fields most stations share: required reachability, no unreachable
 rationale and no retry delay.
 
+**Plain renderer**:
+A command's optional `plain` function. It receives the validated envelope of
+a success the command's handler returned, less its diagnostics field, and
+returns the lines the kernel prints after the message without `--json`.
+_Avoid_: formatter, output hook
+
 **Full discovery**:
 `--discover-all`: every command's `--discover-command` data, less station prose.
 

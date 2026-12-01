@@ -28,9 +28,12 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
-import { freeze } from "./stations.ts";
+import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
-import type { Validation } from "./types.ts";
+import type { Envelope, Validation } from "./types.ts";
+export type PlainEnvelope = Omit<Envelope, "diagnostics">;
+export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
+export type ValidatedPlain = (envelope: PlainEnvelope) => unknown;
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -48,6 +51,7 @@ export type CommandDeclaration<Identity extends string = string> =
     readonly heldLockCause?: string;
     readonly unresolvedCaseCause?: string;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly execute?: (
       argv: unknown,
       context: unknown,
@@ -188,6 +192,32 @@ function hasLookOnlyOption(input: unknown): boolean {
       lookOnlyChangingOptions.has(option.name) ||
       option.aliases.some((alias) => lookOnlyChangingOptions.has(alias)),
   );
+}
+const plainRenderers = new WeakMap<CommandDeclaration, ValidatedPlain>();
+function plainOf(declaration: object, identity: unknown): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(declaration, plainKey);
+  const plain: unknown = descriptor?.value;
+  if (
+    descriptor !== undefined &&
+    (!Object.hasOwn(descriptor, "value") ||
+      (plain !== undefined && typeof plain !== "function"))
+  )
+    throw new Error(
+      `${String(identity)}: plain must be a function that returns plain lines, or be left undefined.`,
+    );
+  return plain;
+}
+export function validatePlain(declaration: CommandDeclaration): void {
+  const plain = plainOf(declaration, declaration.commandIdentity);
+  if (typeof plain === "function")
+    plainRenderers.set(declaration, (envelope): unknown =>
+      Reflect.apply(plain, undefined, [envelope]),
+    );
+}
+export function plainRendererOf(
+  declaration: CommandDeclaration,
+): ValidatedPlain | undefined {
+  return plainRenderers.get(declaration);
 }
 export function validateCommandIdentity(identity: string): void {
   if (!text(identity) || new TextEncoder().encode(identity).byteLength > 128)
@@ -368,6 +398,7 @@ export function command<
     readonly stations?: S;
     readonly programStopCause?: P;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly run: (
       input: ParsedInput<I>,
       context: HandlerContext<C> &
@@ -377,6 +408,7 @@ export function command<
   } & ApprovalFor<C, I>,
 ) {
   admitSpecification(spec);
+  const plain = plainOf(spec, spec.identity);
   validateInspectShape({
     summary: spec.summary,
     capabilities: spec.capabilities,
@@ -428,6 +460,7 @@ export function command<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations ?? []),
     capabilities: capabilities ?? {},
+    ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.programStopCause !== undefined)
@@ -461,6 +494,7 @@ export function changing<
     readonly heldLockCause: string;
     readonly unresolvedCaseCause: string;
     readonly notInteractiveCause?: string;
+    readonly plain?: PlainRenderer | undefined;
     readonly stations: S;
     readonly run: (
       input: ParsedInput<I>,
@@ -472,6 +506,7 @@ export function changing<
   } & ApprovalFor<C, I>,
 ) {
   admitSpecification(spec);
+  const plain = plainOf(spec, spec.identity);
   if (!isIssuedIfNoResult(spec.ifNoResult))
     throw new Error("ifNoResult must come from the state add-on descriptor.");
   validateChangingShape(spec);
@@ -527,6 +562,7 @@ export function changing<
     futureBindings: structuredClone(spec.futureBindings ?? {}),
     stations: structuredClone(spec.stations),
     capabilities: spec.capabilities ?? {},
+    ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
   if (spec.notInteractiveCause !== undefined)

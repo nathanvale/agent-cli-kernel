@@ -210,6 +210,9 @@ export const locks = [
   {
     id: "S1",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup: "",
     invalid:
       'F.contractFor({ cli: "specimen", commands: [F.inspectFor("specimen.missing")] });',
@@ -239,6 +242,9 @@ export const locks = [
   {
     id: "S7",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup:
       'declare const changing: Omit<F.CommandDeclaration<"specimen.change">, "stations" | "effectClass"> & { readonly effectClass: "repository-local"; readonly stations: readonly [] };',
     invalid:
@@ -330,6 +336,9 @@ export const boundaries = [
   {
     id: "next-full-discovery",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup: "",
     invalid:
       'F.contractFor({ cli: "specimen", commands: [F.inspectFor("specimen.no-such-built-in")] });',
@@ -339,6 +348,9 @@ export const boundaries = [
   {
     id: "handoff-full-discovery",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup: "",
     invalid:
       'F.contractFor({ cli: "specimen", causes: F.exemplarCauses, commands: [F.reportFor("specimen.no-such-built-in")] });',
@@ -348,6 +360,9 @@ export const boundaries = [
   {
     id: "next-version",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup: "",
     invalid:
       'F.contractFor({ cli: "specimen", commands: [F.inspectFor("specimen.no-such-built-in")] });',
@@ -357,6 +372,9 @@ export const boundaries = [
   {
     id: "handoff-version",
     code: 2719,
+    ts6Code: 2322,
+    attribution:
+      "Native reports two unrelated types that share a declaration name; TS6 reports the plain assignment error now that command declarations carry an optional plain field. Both reject the same undeclared station target at line 4.",
     setup: "",
     invalid:
       'F.contractFor({ cli: "specimen", causes: F.exemplarCauses, commands: [F.reportFor("specimen.no-such-built-in")] });',

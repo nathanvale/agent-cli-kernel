@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+index d81c64f8..129eddb6 100644
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -239,8 +239,7 @@ function returnedLines(value: unknown): readonly string[] | undefined {
+   const lines: string[] = [];
+   for (let index = 0; index < value.length; index++) {
+     const line: unknown = value[index];
+-    if (typeof line !== "string") return undefined;
+-    lines.push(line);
++    lines.push(String(line));
+   }
+   return lines;
+ }

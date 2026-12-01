@@ -57,6 +57,30 @@ const statuses: Readonly<Record<string, unknown>> = {
   },
   "no-file": { ...availableStatus, file: null, sinkFailure: "setup" },
   "no-file-no-failure": { ...availableStatus, file: null, sinkFailure: null },
+  "no-file-dropped": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    droppedRecords: 1,
+  },
+  "no-file-unflushed": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    unflushedRecords: 1,
+  },
+  "no-file-truncated": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    truncatedRecords: 1,
+  },
+  "no-file-uncounted": {
+    ...availableStatus,
+    file: null,
+    sinkFailure: null,
+    countsComplete: false,
+  },
   "trusted-file": {
     status: "unavailable",
     reason: "status-invalid",
@@ -277,6 +301,54 @@ const plain = command({
     ),
 });
 
+const lines = command({
+  identity: "st.lines",
+  route: ["lines"],
+  summary: "Do fixture work with a plain renderer.",
+  input: { ...input, options: [flag("--refuse")] },
+  capabilities: { diagnostics: true },
+  plain: (envelope) => [`  ${envelope.result.causeCode}`],
+  stations: [
+    station(commonCauses, {
+      commandIdentity: "st.lines",
+      causeCode: "SUCCESS_UNCHANGED",
+      trigger: "The fixture lines finished.",
+      guidance: { next: { kind: "done" } },
+      repairAction: null,
+      retryDelayPolicy: { kind: "none" },
+      reachability: "required",
+      unreachableRationale: null,
+      independentObservable: "st.lines:done",
+    }),
+    station(stCauses, {
+      commandIdentity: "st.lines",
+      causeCode: "DOMAIN_ST_REPORT_REFUSED",
+      trigger: "The fixture lines refused.",
+      guidance: {
+        next: { kind: "instruction", text: "Inspect the fixture input." },
+      },
+      repairAction: "Correct the fixture input.",
+      retryDelayPolicy: { kind: "none" },
+      reachability: "required",
+      unreachableRationale: null,
+      independentObservable: "st.lines:refused",
+    }),
+  ],
+  run: (options, context) =>
+    options["--refuse"] === true
+      ? context.result(
+          {
+            commandIdentity: "st.lines",
+            causeCode: "DOMAIN_ST_REPORT_REFUSED",
+          },
+          { message: "The lines refused.", data: null, effects: empty },
+        )
+      : context.result(
+          { commandIdentity: "st.lines", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "The lines finished.", data: null, effects: empty },
+        ),
+});
+
 const guarded = command({
   identity: "st.guarded",
   route: ["guarded"],
@@ -387,7 +459,7 @@ const programs =
 
 const contract = contractFor({
   cli: "st",
-  commands: [report, plain, guarded],
+  commands: [report, plain, lines, guarded],
   causes: stOwnCauses,
   state: inertState("st"),
   installedAddons: ["diagnostics", "programs", "approval", "state"],

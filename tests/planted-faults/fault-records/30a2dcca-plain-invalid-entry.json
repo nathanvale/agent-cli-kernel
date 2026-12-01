@@ -1,0 +1,7 @@
+{
+  "id": "30a2dcca-plain-invalid-entry",
+  "patch": "tests/planted-faults/patches/30a2dcca-plain-invalid-entry.patch",
+  "testFile": "tests/kernel/writer/plain-lines.test.ts",
+  "title": "a renderer result of kind number gets today's rendering",
+  "source": "30a2dcca feat(kernel): print a success's plain renderer lines (#231)"
+}

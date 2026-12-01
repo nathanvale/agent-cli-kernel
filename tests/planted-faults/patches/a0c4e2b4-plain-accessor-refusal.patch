@@ -1,0 +1,15 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+index b07e15df..f46ec61b 100644
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -199,8 +199,8 @@ function plainOf(declaration: object, identity: unknown): unknown {
+   const plain: unknown = descriptor?.value;
+   if (
+     descriptor !== undefined &&
+-    (!Object.hasOwn(descriptor, "value") ||
+-      (plain !== undefined && typeof plain !== "function"))
++    plain !== undefined &&
++    typeof plain !== "function"
+   )
+     throw new Error(
+       `${String(identity)}: plain must be a function that returns plain lines, or be left undefined.`,

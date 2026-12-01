@@ -1,0 +1,7 @@
+{
+  "id": "a0c4e2b4-plain-line-limit",
+  "patch": "tests/planted-faults/patches/a0c4e2b4-plain-line-limit.patch",
+  "testFile": "tests/kernel/writer/plain-lines.test.ts",
+  "title": "1,000 lines print in full; 1,001 print 1,000",
+  "source": "a0c4e2b4 feat(kernel): bound plain lines and refuse a non-function plain (#231)"
+}

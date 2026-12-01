@@ -144,6 +144,7 @@
     "tests/kernel/verify-skill/sweep.test.ts": 33633,
     "tests/kernel/verify-skill/trust.test.ts": 19296,
     "tests/kernel/writer/human-text.test.ts": 155,
+    "tests/kernel/writer/plain-lines.test.ts": 411,
     "tests/kernel/writer/kernel-words.test.ts": 16,
     "tests/kernel/writer/writer.test.ts": 5307,
     "tests/kernel/xdg-base.test.ts": 18,
