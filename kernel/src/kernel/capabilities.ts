@@ -39,6 +39,8 @@ export type ProgramRequest = {
   // stdin and then closes it. A program given none has a closed stdin, and no
   // program ever inherits the CLI's own stdin.
   readonly input?: Uint8Array | undefined;
+  readonly environment?: Readonly<Record<string, string>> | undefined;
+  readonly workingFolder?: ParsedPath | undefined;
   readonly timeoutMilliseconds: number;
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;
