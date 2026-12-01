@@ -116,6 +116,15 @@ function stringList(value: unknown): readonly string[] | undefined {
   return Object.freeze(list);
 }
 
+function copyEnvironment(
+  environment: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  const copy: Record<string, string> = {};
+  Object.setPrototypeOf(copy, null);
+  for (const [key, value] of Object.entries(environment)) copy[key] = value;
+  return Object.freeze(copy);
+}
+
 type CheckedRequest = {
   readonly executable: string;
   readonly args: readonly string[];
@@ -123,6 +132,8 @@ type CheckedRequest = {
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;
   readonly stdin: Uint8Array | "ignore";
+  readonly environment: Readonly<Record<string, string>> | undefined;
+  readonly workingFolder: string | undefined;
 };
 
 // Interface: Reads each request field once into a frozen own copy, checks that
@@ -138,6 +149,8 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
   };
   const args = stringList(read.args);
   const input: unknown = request.input;
+  const environment = request.environment;
+  const workingFolder = request.workingFolder;
   const problem =
     (args === undefined ? commandProblem : undefined) ??
     requestProblem({ ...read, args: args ?? [] }) ??
@@ -147,6 +160,9 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
     ...read,
     args: args ?? [],
     stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",
+    environment:
+      environment === undefined ? undefined : copyEnvironment(environment),
+    workingFolder,
   });
 }
 
@@ -274,6 +290,12 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
       stdin: request.stdin,
       stdout: "pipe",
       stderr: "pipe",
+      ...(request.environment !== undefined
+        ? { env: request.environment }
+        : {}),
+      ...(request.workingFolder !== undefined
+        ? { cwd: request.workingFolder }
+        : {}),
     });
     const group = new OwnedGroup(
       child.pid,
