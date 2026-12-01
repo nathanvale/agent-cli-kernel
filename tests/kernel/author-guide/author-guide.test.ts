@@ -1094,6 +1094,27 @@ describe("kernel behaviour the author skill states in words", () => {
     }).toThrow("plain must be a function");
   });
 
+  test("testing.md: plain lines print only for a success the handler returned; a refusal, or a renderer that throws or returns no array, prints the default output", async () => {
+    const run = kernel.runInProcess(readContract());
+    const success = await run(["read"]);
+    const refusal = await run(["read", "--bogus"]);
+    if (success.kind !== "envelope" || refusal.kind !== "envelope")
+      throw new Error("Expected two envelopes.");
+    const lines = (): readonly string[] => ["one"];
+    expect(renderHuman("guide", refusal.envelope, lines)).toEqual(
+      renderHuman("guide", refusal.envelope),
+    );
+    for (const invalid of [
+      (): unknown => {
+        throw new Error("Renderer failed.");
+      },
+      (): unknown => "one",
+    ])
+      expect(renderHuman("guide", success.envelope, invalid)).toEqual(
+        renderHuman("guide", success.envelope),
+      );
+  });
+
   test("commands.md: the package exports emptyInput", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
     expect(Object.keys(kernel)).toContain("commonCauses");

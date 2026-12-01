@@ -99,6 +99,9 @@ test("list without --json prints the message, then one planet per line", () => {
 });
 ```
 
+The lines print only for a success the command's own handler returned. A
+refusal or failure, or an invalid renderer, prints the default output.
+
 - Bound each child below its test's timeout, so a hung child fails its
   test instead of outliving it. `setDefaultTimeout` raises the file's test
   timeout above the child's 20 second bound.
