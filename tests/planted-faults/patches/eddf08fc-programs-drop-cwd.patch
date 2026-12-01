@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index 62c02402..a6fcd98d 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -293,9 +293,6 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+       ...(request.environment !== undefined
+         ? { env: request.environment }
+         : {}),
+-      ...(request.workingFolder !== undefined
+-        ? { cwd: request.workingFolder }
+-        : {}),
+     });
+     const group = new OwnedGroup(
+       child.pid,

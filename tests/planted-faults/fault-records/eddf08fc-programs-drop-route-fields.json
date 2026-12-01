@@ -1,0 +1,7 @@
+{
+  "id": "eddf08fc-programs-drop-route-fields",
+  "patch": "tests/planted-faults/patches/eddf08fc-programs-drop-route-fields.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "supplied: exact environment prints only the named variables without PLANTED|supplied: workingFolder runs the program in that folder and leaves cwd unchanged",
+  "source": "eddf08fc feat(programs): pass exact environment and working folder on all routes (#234)"
+}

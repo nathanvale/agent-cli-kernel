@@ -1,0 +1,7 @@
+{
+  "id": "eddf08fc-programs-merge-startup-env",
+  "patch": "tests/planted-faults/patches/eddf08fc-programs-merge-startup-env.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "exact environment prints only the named variables without PLANTED|empty environment starts the program with no variables",
+  "source": "eddf08fc feat(programs): pass exact environment and working folder on all routes (#234)"
+}
