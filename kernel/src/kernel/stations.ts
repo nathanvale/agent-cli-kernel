@@ -40,7 +40,8 @@ export function reservedFallbackCause(causeCode: string): boolean {
 }
 export function freeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
-    for (const item of Object.values(value)) freeze(item);
+    for (const field of Object.values(Object.getOwnPropertyDescriptors(value)))
+      if (field.enumerable === true && "value" in field) freeze(field.value);
     Object.freeze(value);
   }
   return value;

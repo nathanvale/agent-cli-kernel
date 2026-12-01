@@ -663,3 +663,82 @@ test("a non-function plain is refused on every construction route, and plain: un
     admit({ ...host("specimen.read"), plain: undefined });
   }).not.toThrow();
 });
+
+test("a plain getter is refused on every route before it runs, even one that throws", () => {
+  const readSpec = {
+    identity: "specimen.read",
+    route: ["read"],
+    summary: "Read.",
+    input: empty,
+    capabilities: {},
+    run: () => Promise.reject(new Error("Never runs.")),
+  };
+  const state = inertState("specimen");
+  const changingSpec = {
+    identity: "specimen.apply",
+    route: ["apply"],
+    summary: "Apply a change.",
+    input: empty,
+    capabilities: {},
+    effectClass: "repository-local",
+    effects: ["specimen.write"],
+    ifNoResult: state.ifNoResult,
+    heldLockCause: "DOMAIN_SPECIMEN_HELD",
+    unresolvedCaseCause: "DOMAIN_SPECIMEN_UNRESOLVED",
+    stations: changingStations("specimen.apply"),
+    run: () => Promise.reject(new Error("Never runs.")),
+  };
+  const routes: readonly (readonly [
+    string,
+    string,
+    (target: object) => void,
+  ])[] = [
+    [
+      "command()",
+      "specimen.read",
+      (target) => {
+        Reflect.apply(command, undefined, [target]);
+      },
+    ],
+    [
+      "changing()",
+      "specimen.apply",
+      (target) => {
+        Reflect.apply(changing, undefined, [target]);
+      },
+    ],
+    [
+      "raw contractFor declaration",
+      "specimen.read",
+      (target) => {
+        Reflect.apply(contractFor, undefined, [
+          { cli: "specimen", commands: [target] },
+        ]);
+      },
+    ],
+  ];
+  const bases: Readonly<Record<string, object>> = {
+    "command()": readSpec,
+    "changing()": changingSpec,
+    "raw contractFor declaration": host("specimen.read"),
+  };
+  for (const throws of [false, true])
+    for (const [route, identity, build] of routes) {
+      let getterCalls = 0;
+      const target = Object.defineProperty({ ...bases[route] }, "plain", {
+        enumerable: true,
+        get: () => {
+          getterCalls += 1;
+          if (throws) throw new Error("The plain getter ran.");
+          return () => [];
+        },
+      });
+      expect(
+        () => {
+          build(target);
+        },
+        `${route} throws=${String(throws)}`,
+      ).toThrow(plainRefusal(identity));
+      expect(getterCalls, `${route} throws=${String(throws)}`).toBe(0);
+    }
+});
