@@ -223,6 +223,17 @@ function buildProbe(input: Readonly<Record<string, unknown>>): BuiltProbe {
   return { request: base, mutateAfter };
 }
 
+const standardErrorKeys = new Set([
+  "name",
+  "message",
+  "stack",
+  "line",
+  "column",
+  "sourceURL",
+  "originalLine",
+  "originalColumn",
+]);
+
 function errorSnapshot(error: unknown) {
   if (!(error instanceof Error)) {
     const extraProperties: string[] = [];
@@ -235,8 +246,9 @@ function errorSnapshot(error: unknown) {
   }
   const extra: Record<string, unknown> = {};
   for (const key of Reflect.ownKeys(error)) {
-    if (key === "name" || key === "message" || key === "stack") continue;
-    extra[String(key)] = Reflect.get(error, key);
+    const name = String(key);
+    if (standardErrorKeys.has(name)) continue;
+    extra[name] = Reflect.get(error, key);
   }
   return {
     refused: true,
@@ -478,29 +490,23 @@ const domainCommand = changing({
         facts: { probe: "one" },
       },
       async (transaction) => {
-        try {
-          const result = await transaction.record(
-            "program.run",
-            (recorded) => {
-              const handle = context.programs.domain(recorded);
-              const built = buildProbe(input);
-              const pendingStart: unknown = Reflect.apply(
-                handle.start,
-                handle,
-                [built.request],
-              );
-              if (built.mutateAfter !== undefined)
-                built.mutateAfter.A = "mutated";
-              return Promise.resolve(pendingStart).then((value) =>
-                payload(value),
-              );
-            },
-            () => Promise.resolve(true),
-          );
-          observed = result;
-        } catch (error) {
-          observed = errorSnapshot(error);
-        }
+        observed = await transaction.record(
+          "program.run",
+          (recorded) => {
+            const handle = context.programs.domain(recorded);
+            const built = buildProbe(input);
+            const pendingStart: unknown = Reflect.apply(handle.start, handle, [
+              built.request,
+            ]);
+            if (built.mutateAfter !== undefined)
+              built.mutateAfter.A = "mutated";
+            return Promise.resolve(pendingStart).then(
+              (value) => payload(value),
+              (error: unknown) => errorSnapshot(error),
+            );
+          },
+          () => Promise.resolve(true),
+        );
       },
     );
     if (outcome.kind !== "ran" || observed === undefined) {

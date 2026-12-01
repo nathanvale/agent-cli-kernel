@@ -424,12 +424,24 @@ function baseTrueRequest(
   };
 }
 
+const standardErrorKeys = new Set([
+  "name",
+  "message",
+  "stack",
+  "line",
+  "column",
+  "sourceURL",
+  "originalLine",
+  "originalColumn",
+]);
+
 function ownExtraErrorData(error: unknown): string {
   if (!(error instanceof Error)) return JSON.stringify(error);
   const extra: Record<string, unknown> = {};
   for (const key of Reflect.ownKeys(error)) {
-    if (key === "name" || key === "message" || key === "stack") continue;
-    extra[String(key)] = Reflect.get(error, key);
+    const name = String(key);
+    if (standardErrorKeys.has(name)) continue;
+    extra[name] = Reflect.get(error, key);
   }
   return JSON.stringify(extra);
 }
