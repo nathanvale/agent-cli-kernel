@@ -284,6 +284,10 @@ Keep the page write and the launch as two effects. If the page is not
 confirmed, the opener never runs and the result says `planet.record` is
 uncertain while `viewer.launch` is remaining.
 
+When a program receives a secret, pass both `environment` (exact variables,
+nothing inherited) and `workingFolder` (its absolute starting folder) on the
+request.
+
 ## Stops: what is left behind
 
 - Stopped before the transaction opens, by Ctrl-C or SIGTERM: the process
@@ -376,16 +380,14 @@ earlier run's outcome was unknown.
 
 ## Choosing the scope
 
-A scope is what one unresolved case blocks, and what the coordination lock
-holds while the work runs.
+A scope is what one unresolved case blocks and what the coordination lock holds
+while `work` runs.
 
-- Scope a destination's commands to that destination, never to the whole
-  tool. `visit` scopes to the planet: an interrupted visit to venus blocks
-  venus, and a visit to earth still runs.
-- Keep every resource the work writes inside the scope. Give each
-  destination its own page, as `visit` writes `visits/<planet>.txt`. A
-  record every destination shares belongs to every scope, and would widen
-  the scope to the whole tool.
+- Scope each command to its destination, not the whole tool (`visit` scopes to
+  the planet, so an interrupted visit to venus still lets earth run).
+- Keep every written resource inside the scope (`visit` writes
+  `visits/<planet>.txt`). A shared record belongs to every scope and widens the
+  lock to the whole tool.
 
 ## Testing
 
