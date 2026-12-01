@@ -742,3 +742,57 @@ test("a plain getter is refused on every route before it runs, even one that thr
       expect(getterCalls, `${route} throws=${String(throws)}`).toBe(0);
     }
 });
+
+test("getter-backed route, input, stations and capabilities are frozen at admission", async () => {
+  const newFlag = {
+    name: "--new",
+    aliases: [],
+    summary: "New choice.",
+    required: false,
+    repeatable: false,
+    value: null,
+  };
+  const options: (typeof newFlag)[] = [];
+  const stations: unknown[] = [];
+  const capabilities: Record<string, unknown> = {};
+  const held = {
+    route: ["read"],
+    input: { ...empty, options },
+    stations,
+    capabilities,
+  };
+  const declaration = { ...host("specimen.read") };
+  let getterCalls = 0;
+  for (const [key, value] of Object.entries(held))
+    Object.defineProperty(declaration, key, {
+      enumerable: true,
+      get: () => {
+        getterCalls += 1;
+        return value;
+      },
+    });
+  const contract = contractFor({ cli: "specimen", commands: [declaration] });
+  expect(getterCalls).toBeGreaterThan(0);
+  for (const value of Object.values(held))
+    expect(Object.isFrozen(value)).toBe(true);
+  expect(Object.isFrozen(held.input.options)).toBe(true);
+  expect(() => {
+    held.route[0] = "other";
+  }).toThrow(TypeError);
+  expect(() => {
+    held.input.options.push(newFlag);
+  }).toThrow(TypeError);
+  expect(() => {
+    held.stations.push({});
+  }).toThrow(TypeError);
+  expect(() => {
+    held.capabilities.approval = true;
+  }).toThrow(TypeError);
+  expect(await contract.resolve(["read"])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "specimen.read" },
+  });
+  expect(await contract.resolve(["read", "--new"])).toMatchObject({
+    ok: false,
+  });
+});

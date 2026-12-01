@@ -38,10 +38,15 @@ export type DeclaredStation = StationWords & {
 export function reservedFallbackCause(causeCode: string): boolean {
   return internalResultCode(causeCode) || causeCode === "INTERNAL_PREPARATION";
 }
+export const plainKey = "plain";
 export function freeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
-    for (const field of Object.values(Object.getOwnPropertyDescriptors(value)))
-      if (field.enumerable === true && "value" in field) freeze(field.value);
+    for (const key of Object.keys(value)) {
+      const field = Object.getOwnPropertyDescriptor(value, key);
+      if (key === plainKey && field !== undefined && !("value" in field))
+        continue;
+      freeze(Reflect.get(value, key));
+    }
     Object.freeze(value);
   }
   return value;

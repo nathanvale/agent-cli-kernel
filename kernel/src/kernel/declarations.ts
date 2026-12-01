@@ -28,7 +28,7 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
-import { freeze } from "./stations.ts";
+import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
 import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
@@ -195,7 +195,7 @@ function hasLookOnlyOption(input: unknown): boolean {
 }
 const plainRenderers = new WeakMap<CommandDeclaration, ValidatedPlain>();
 function plainOf(declaration: object, identity: unknown): unknown {
-  const descriptor = Object.getOwnPropertyDescriptor(declaration, "plain");
+  const descriptor = Object.getOwnPropertyDescriptor(declaration, plainKey);
   const plain: unknown = descriptor?.value;
   if (
     descriptor !== undefined &&
