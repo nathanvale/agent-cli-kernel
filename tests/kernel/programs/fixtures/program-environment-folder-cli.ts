@@ -1,3 +1,4 @@
+import { existsSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -35,6 +36,14 @@ const causes = {
   ...commonCauses,
   DOMAIN_PE_HELD: refusedHandoff,
   DOMAIN_PE_UNRESOLVED: refusedHandoff,
+  DOMAIN_PE_UNCONFIRMED: {
+    outcome: "failed",
+    transactionState: "unknown",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "handoff",
+  },
 } as const satisfies CauseTable;
 
 const state = stateAddon({
@@ -143,6 +152,20 @@ const probeInput = {
         kind: "string" as const,
         minLength: 1,
         maxLength: 128,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--snapshot-file",
+      aliases: [],
+      summary: "Path to write failure snapshot JSON.",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string" as const,
+        minLength: 1,
+        maxLength: 4096,
         choices: null,
         pattern: null,
       },
@@ -446,6 +469,23 @@ const domainCommand = changing({
       unreachableRationale: null,
       independentObservable: "pe.domain:unresolved",
     }),
+    station(causes, {
+      commandIdentity: "pe.domain",
+      causeCode: "DOMAIN_PE_UNCONFIRMED",
+      trigger: "The program did not start or confirm.",
+      guidance: {
+        handoff: {
+          owner: "operator",
+          reason: "The program did not start or confirm completion.",
+          inspect: [{ kind: "command", command: "pe.pending", args: [] }],
+        },
+      },
+      repairAction: "Run pending to inspect the unconfirmed run.",
+      retryDelayPolicy: { kind: "none" },
+      reachability: "required",
+      unreachableRationale: null,
+      independentObservable: "pe.domain:unconfirmed",
+    }),
   ],
   run: async (input, context) => {
     context.diagnostics.record(
@@ -454,9 +494,17 @@ const domainCommand = changing({
       "info",
     );
     let observed:
-      | ReturnType<typeof payload>
-      | ReturnType<typeof errorSnapshot>
+      | (ReturnType<typeof payload> & {
+          readonly admitted: boolean;
+          readonly folderExistedAtSpawn: boolean | null;
+        })
+      | (ReturnType<typeof errorSnapshot> & {
+          readonly admitted: boolean;
+          readonly folderExistedAtSpawn: boolean | null;
+        })
       | undefined;
+    let admitted = false;
+    let folderExistedAtSpawn: boolean | null = null;
     const outcome = await state.transaction(
       context.state,
       {
@@ -467,35 +515,65 @@ const domainCommand = changing({
       async (transaction) => {
         const folderMode = stringField(input, "--folder-mode");
         const folderPath = stringField(input, "--folder-path");
-        observed = await transaction.record(
-          "program.run",
-          (recorded) => {
-            const effect =
-              folderMode === "vanish" && folderPath !== undefined
-                ? {
-                    ...recorded,
-                    admitStart: <T>(
-                      runId: string,
-                      effectName: "program.run",
-                      start: () => Promise<T>,
-                    ) =>
-                      recorded.admitStart(runId, effectName, async () => {
-                        await rm(folderPath, { recursive: true, force: true });
-                        return start();
-                      }),
-                  }
-                : recorded;
-            const handle = context.programs.domain(effect);
-            return runStart(handle.start, handle, buildProbe(input));
-          },
-          () => Promise.resolve(true),
-        );
+        const built = buildProbe(input);
+        try {
+          const result: unknown = await transaction.record(
+            "program.run",
+            (recorded) => {
+              const effect = {
+                ...recorded,
+                admitStart: <T>(
+                  runId: string,
+                  effectName: "program.run",
+                  start: () => Promise<T>,
+                ) =>
+                  recorded.admitStart(runId, effectName, async () => {
+                    admitted = true;
+                    if (folderMode === "vanish" && folderPath !== undefined) {
+                      await rm(folderPath, { recursive: true, force: true });
+                      folderExistedAtSpawn = existsSync(folderPath);
+                    }
+                    return start();
+                  }),
+              };
+              const handle = context.programs.domain(effect);
+              const pending: unknown = Reflect.apply(handle.start, handle, [
+                built.request,
+              ]);
+              if (built.mutateAfter !== undefined)
+                built.mutateAfter.A = "mutated";
+              return Promise.resolve(pending);
+            },
+            () => Promise.resolve(true),
+          );
+          observed = { ...payload(result), admitted, folderExistedAtSpawn };
+        } catch (error) {
+          observed = {
+            ...errorSnapshot(error),
+            admitted,
+            folderExistedAtSpawn,
+          };
+          throw error;
+        }
       },
     );
     if (outcome.kind !== "ran" || observed === undefined) {
       return context.result(
         { commandIdentity: "pe.domain", causeCode: "DOMAIN_PE_HELD" },
         { message: "Probe did not run.", data: null, effects: unchanged },
+      );
+    }
+    if (outcome.proof.transactionState !== "completed") {
+      const snapshotFile = stringField(input, "--snapshot-file");
+      if (snapshotFile !== undefined)
+        writeFileSync(snapshotFile, JSON.stringify(observed), "utf8");
+      return context.result(
+        { commandIdentity: "pe.domain", causeCode: "DOMAIN_PE_UNCONFIRMED" },
+        {
+          message: "Domain probe did not complete.",
+          data: null,
+          transaction: outcome.proof,
+        },
       );
     }
     return context.result(

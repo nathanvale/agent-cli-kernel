@@ -572,9 +572,11 @@ async function runPlantedProbe(
     readonly secretKey?: string;
     readonly secretValue?: string;
     readonly diagRoot?: string;
+    readonly expectedCode?: number;
   },
 ): Promise<{
   readonly data: Record<string, unknown>;
+  readonly causeCode: string;
   readonly stateDir: string;
   readonly diagRoot: string;
   readonly cleanupRun: () => Promise<void>;
@@ -590,6 +592,10 @@ async function runPlantedProbe(
   if (options.secretValue !== undefined)
     argv.push("--secret-value", options.secretValue);
 
+  const snapshotDir = makeTempFolder();
+  const snapshotFile = join(snapshotDir, "snapshot.json");
+  argv.push("--snapshot-file", snapshotFile);
+
   const diagRoot = options.diagRoot ?? makeTempFolder();
   const observed = await exitWithin(
     await launch({
@@ -601,12 +607,21 @@ async function runPlantedProbe(
   );
   try {
     expect(observed.stderr.byteLength).toBe(0);
-    expect(observed.code).toBe(0);
+    expect(observed.code).toBe(options.expectedCode ?? 0);
     const result = resultOf(envelopeOf(observed.stdout));
-    const data = result.data;
-    if (!record(data)) throw new Error("Probe returned no data.");
+    const rawData: unknown =
+      result.data !== null
+        ? result.data
+        : existsSync(snapshotFile)
+          ? JSON.parse(readFileSync(snapshotFile, "utf8"))
+          : null;
+    if (!record(rawData)) throw new Error("Probe returned no data.");
+    const causeCode = result.causeCode;
+    if (typeof causeCode !== "string")
+      throw new Error("Probe returned no causeCode.");
     return {
-      data,
+      data: rawData,
+      causeCode,
       stateDir: join(observed.dir, "state"),
       diagRoot,
       cleanupRun: () => cleanup(observed),
@@ -770,11 +785,16 @@ describe("malformed environment and workingFolder refusals and bounds on every r
             ...opts,
             secretKey,
             secretValue,
+            expectedCode: route === "domain" ? 3 : 0,
           });
           try {
             expect(run.data.refused).toBe(true);
             expect(run.data.message).toBe(expected);
             expect(run.data.extraProperties).toEqual([]);
+            if (route === "domain") {
+              expect(run.causeCode).not.toBe("SUCCESS_COMPLETED");
+              expect(run.data.admitted).toBe(false);
+            }
             expect(String(run.data.message)).not.toContain(secretKey);
             expect(String(run.data.message)).not.toContain(secretValue);
             expect(String(run.data.serializedError)).not.toContain(secretKey);
@@ -945,9 +965,12 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         secretKey,
         secretValue,
         diagRoot,
+        expectedCode: 3,
       });
       try {
+        expect(refusalRun.causeCode).not.toBe("SUCCESS_COMPLETED");
         expect(refusalRun.data.refused).toBe(true);
+        expect(refusalRun.data.admitted).toBe(false);
         expect(refusalRun.data.message).toBe(environmentEntryRefusal);
         expect(refusalRun.data.extraProperties).toEqual([]);
         expectNoEnvironmentLeak(
@@ -987,9 +1010,16 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         secretKey,
         secretValue,
         diagRoot,
+        expectedCode: 3,
       });
       try {
+        expect(vanishRun.causeCode).not.toBe("SUCCESS_COMPLETED");
         expect(vanishRun.data.refused).toBe(true);
+        expect(vanishRun.data.admitted).toBe(true);
+        expect(vanishRun.data.folderExistedAtSpawn).toBe(false);
+        expect(existsSync(vanished)).toBe(false);
+        expect(vanishRun.data.message).not.toBe(workingFolderAccessRefusal);
+        expect(vanishRun.data.message).not.toBe(workingFolderPathRefusal);
         expectNoEnvironmentLeak(
           { data: vanishRun.data, stateDir: vanishRun.stateDir, diagRoot },
           secrets,
@@ -997,6 +1027,37 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
       } finally {
         await vanishRun.cleanupRun();
       }
+
+      const heldVanishFolder = makeTempFolder();
+      const heldVanishAdmission: Admission = {
+        admitted: 0,
+        release: () => undefined,
+      };
+      const pendingVanish = attachForRoute(
+        "domain",
+        heldVanishAdmission,
+      )(
+        baseTrueRequest({
+          environment: { [secretKey]: secretValue },
+          workingFolder: heldVanishFolder,
+        }),
+      );
+      expect(heldVanishAdmission.admitted).toBe(1);
+      await rm(heldVanishFolder, { recursive: true, force: true });
+      expect(existsSync(heldVanishFolder)).toBe(false);
+      heldVanishAdmission.release();
+      const heldVanishOutcome = await pendingVanish.then(
+        () => ({ started: true as const, error: undefined }),
+        (error: unknown) => ({ started: false as const, error }),
+      );
+      expect(heldVanishOutcome.started).toBe(false);
+      const heldVanishMessage =
+        heldVanishOutcome.error instanceof Error
+          ? heldVanishOutcome.error.message
+          : String(heldVanishOutcome.error);
+      expect(heldVanishMessage).not.toBe(workingFolderAccessRefusal);
+      expect(heldVanishMessage).not.toBe(workingFolderPathRefusal);
+      expectNoEnvironmentLeak({ error: heldVanishOutcome.error }, secrets);
 
       const inProcessRefusal = await expectRefused(
         "inspect",
