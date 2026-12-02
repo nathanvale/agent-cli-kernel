@@ -1,5 +1,6 @@
 {
   "name": "agent-cli-kernel",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.4",
