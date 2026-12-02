@@ -20,6 +20,7 @@ export function errorSnapshot(error: unknown) {
     };
   }
   const extra: Record<string, unknown> = {};
+  Object.setPrototypeOf(extra, null);
   for (const key of Reflect.ownKeys(error)) {
     const name = String(key);
     if (standardErrorKeys.has(name)) continue;

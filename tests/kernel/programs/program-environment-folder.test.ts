@@ -495,6 +495,57 @@ function everyFileText(root: string): {
   return { files, content };
 }
 
+type LeakScanSurface = {
+  readonly data?: Readonly<Record<string, unknown>>;
+  readonly error?: unknown;
+  readonly details?: unknown;
+  readonly stateDir?: string;
+  readonly diagRoot?: string;
+};
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value ?? null);
+}
+
+function expectNoEnvironmentLeak(
+  surface: LeakScanSurface,
+  secrets: readonly string[],
+): void {
+  const outputs: string[] = [];
+  if (surface.data !== undefined) {
+    outputs.push(
+      textOf(surface.data.details),
+      textOf(surface.data.rawDetails),
+      textOf(surface.data.message),
+      textOf(surface.data.serializedError),
+      textOf(surface.data.extraProperties),
+    );
+  }
+  if (surface.error !== undefined) {
+    const snapshot = errorSnapshot(surface.error);
+    outputs.push(
+      snapshot.message,
+      snapshot.serializedError,
+      JSON.stringify(snapshot.extraProperties),
+    );
+  }
+  if (surface.details !== undefined)
+    outputs.push(JSON.stringify(surface.details));
+  if (surface.stateDir !== undefined) {
+    const stateScan = everyFileText(surface.stateDir);
+    expect(stateScan.files.length).toBeGreaterThan(0);
+    outputs.push(stateScan.content);
+  }
+  if (surface.diagRoot !== undefined) {
+    const diagScan = everyFileText(surface.diagRoot);
+    expect(diagScan.files.length).toBeGreaterThan(0);
+    outputs.push(diagScan.content);
+  }
+  for (const text of outputs) {
+    for (const secret of secrets) expect(text).not.toContain(secret);
+  }
+}
+
 async function runPlantedProbe(
   route: Route,
   options: {
@@ -867,6 +918,7 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
     async () => {
       const secretKey = `LEAK_K_${crypto.randomUUID().replace(/-/g, "")}`;
       const secretValue = `LEAK_V_${crypto.randomUUID().replace(/-/g, "")}`;
+      const secrets = [secretKey, secretValue];
       const diagRoot = makeTempFolder();
 
       const successRun = await runPlantedProbe("domain", {
@@ -879,15 +931,9 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
       try {
         expect(successRun.data.refused).toBe(false);
         expect(successRun.data.exitCode).toBe(0);
-        const stateScan = everyFileText(successRun.stateDir);
-        expect(stateScan.files.length).toBeGreaterThan(0);
-        expect(stateScan.content).not.toContain(secretKey);
-        expect(stateScan.content).not.toContain(secretValue);
-        expect(JSON.stringify(successRun.data.details)).not.toContain(
-          secretKey,
-        );
-        expect(JSON.stringify(successRun.data.details)).not.toContain(
-          secretValue,
+        expectNoEnvironmentLeak(
+          { data: successRun.data, stateDir: successRun.stateDir, diagRoot },
+          secrets,
         );
       } finally {
         await successRun.cleanupRun();
@@ -904,18 +950,10 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         expect(refusalRun.data.refused).toBe(true);
         expect(refusalRun.data.message).toBe(environmentEntryRefusal);
         expect(refusalRun.data.extraProperties).toEqual([]);
-        expect(String(refusalRun.data.message)).not.toContain(secretKey);
-        expect(String(refusalRun.data.message)).not.toContain(secretValue);
-        expect(String(refusalRun.data.serializedError)).not.toContain(
-          secretKey,
+        expectNoEnvironmentLeak(
+          { data: refusalRun.data, stateDir: refusalRun.stateDir, diagRoot },
+          secrets,
         );
-        expect(String(refusalRun.data.serializedError)).not.toContain(
-          secretValue,
-        );
-        const stateScan = everyFileText(refusalRun.stateDir);
-        expect(stateScan.files.length).toBeGreaterThan(0);
-        expect(stateScan.content).not.toContain(secretKey);
-        expect(stateScan.content).not.toContain(secretValue);
       } finally {
         await refusalRun.cleanupRun();
       }
@@ -932,13 +970,10 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         const detailsObj = timeoutRun.data.details;
         expect(record(detailsObj)).toBe(true);
         if (record(detailsObj)) expect(detailsObj.timedOut).toBe(true);
-        const detailsJson = `${JSON.stringify(detailsObj)} ${String(timeoutRun.data.rawDetails)}`;
-        expect(detailsJson).not.toContain(secretKey);
-        expect(detailsJson).not.toContain(secretValue);
-        const stateScan = everyFileText(timeoutRun.stateDir);
-        expect(stateScan.files.length).toBeGreaterThan(0);
-        expect(stateScan.content).not.toContain(secretKey);
-        expect(stateScan.content).not.toContain(secretValue);
+        expectNoEnvironmentLeak(
+          { data: timeoutRun.data, stateDir: timeoutRun.stateDir, diagRoot },
+          secrets,
+        );
       } finally {
         await timeoutRun.cleanupRun();
       }
@@ -955,24 +990,13 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
       });
       try {
         expect(vanishRun.data.refused).toBe(true);
-        expect(String(vanishRun.data.message)).not.toContain(secretKey);
-        expect(String(vanishRun.data.message)).not.toContain(secretValue);
-        expect(String(vanishRun.data.serializedError)).not.toContain(secretKey);
-        expect(String(vanishRun.data.serializedError)).not.toContain(
-          secretValue,
+        expectNoEnvironmentLeak(
+          { data: vanishRun.data, stateDir: vanishRun.stateDir, diagRoot },
+          secrets,
         );
-        const vanishStateScan = everyFileText(vanishRun.stateDir);
-        expect(vanishStateScan.files.length).toBeGreaterThan(0);
-        expect(vanishStateScan.content).not.toContain(secretKey);
-        expect(vanishStateScan.content).not.toContain(secretValue);
       } finally {
         await vanishRun.cleanupRun();
       }
-
-      const diagScan = everyFileText(diagRoot);
-      expect(diagScan.files.length).toBeGreaterThan(0);
-      expect(diagScan.content).not.toContain(secretKey);
-      expect(diagScan.content).not.toContain(secretValue);
 
       const inProcessRefusal = await expectRefused(
         "inspect",
@@ -984,14 +1008,7 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
         }),
       );
       expect(inProcessRefusal.message).toBe(environmentEntryRefusal);
-      expect(inProcessRefusal.message).not.toContain(secretKey);
-      expect(inProcessRefusal.message).not.toContain(secretValue);
-      expect(ownExtraErrorData(inProcessRefusal.error)).not.toContain(
-        secretKey,
-      );
-      expect(ownExtraErrorData(inProcessRefusal.error)).not.toContain(
-        secretValue,
-      );
+      expectNoEnvironmentLeak({ error: inProcessRefusal.error }, secrets);
 
       const inProcessTimeout = await startRoute("inspect", {
         executable: "/bin/sleep",
@@ -1008,11 +1025,25 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
           : undefined;
       expect(record(details)).toBe(true);
       if (record(details)) expect(details.timedOut).toBe(true);
-      expect(JSON.stringify(details)).not.toContain(secretKey);
-      expect(JSON.stringify(details)).not.toContain(secretValue);
+      expectNoEnvironmentLeak({ details }, secrets);
     },
     timeout,
   );
+
+  test("errorSnapshot captures an own __proto__ property on an error as data", () => {
+    const secretKey = `PROTO_K_${crypto.randomUUID().replace(/-/g, "")}`;
+    const secretValue = `PROTO_V_${crypto.randomUUID().replace(/-/g, "")}`;
+    const error = new Error("fixed refusal");
+    Object.defineProperty(error, "__proto__", {
+      value: { [secretKey]: secretValue },
+      enumerable: true,
+      configurable: true,
+    });
+    const snapshot = errorSnapshot(error);
+    expect(snapshot.extraProperties).toContain("__proto__");
+    expect(snapshot.serializedError).toContain(secretKey);
+    expect(snapshot.serializedError).toContain(secretValue);
+  });
 });
 
 const generatedSeed = 0x2350_2026;

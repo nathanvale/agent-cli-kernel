@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..96e702f4 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -432,6 +432,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+         stderrTruncated: stderr.truncated,
+         attempts: Object.freeze([...group.attempts]),
+         groupEmpty,
++        ...(!timedOut ? { environment: request.environment } : {}),
+       }),
+     );
+     return result;
