@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..b23e8ef3 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -465,7 +465,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+             );
+           }
+           return effect.admitStart(run.runId, effect.effect, () =>
+-            launch(checked),
++            launch(checkedRequest(request)),
+           );
+         },
+       });

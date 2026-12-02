@@ -1,0 +1,7 @@
+{
+  "id": "8ef7a0bf-programs-utf16-size-bound",
+  "patch": "tests/planted-faults/patches/8ef7a0bf-programs-utf16-size-bound.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "enforces 131071-byte entry bound and 524288-byte UTF-8 total bound",
+  "source": "8ef7a0bf feat(programs): refuse malformed environment and working folder synchronously (#235)"
+}

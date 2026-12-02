@@ -1,3 +1,5 @@
+import { existsSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   changing,
@@ -10,8 +12,10 @@ import {
   type ProgramRequest,
   type ProgramResult,
 } from "../../../../kernel/src/kernel/index.ts";
+import { diagnosticsAddon } from "../../../../kernel/src/addons/diagnostics/index.ts";
 import {
   callerProgramDisclosure,
+  programDetails,
   programsAddon,
 } from "../../../../kernel/src/addons/programs/index.ts";
 import { stateAddon } from "../../../../kernel/src/addons/state/index.ts";
@@ -20,6 +24,7 @@ import {
   refusedHandoff,
   unchanged,
 } from "../../kernel-repair/shapes.ts";
+import { errorSnapshot } from "./error-snapshot.ts";
 
 const bounds = {
   timeoutMilliseconds: 5_000,
@@ -31,6 +36,14 @@ const causes = {
   ...commonCauses,
   DOMAIN_PE_HELD: refusedHandoff,
   DOMAIN_PE_UNRESOLVED: refusedHandoff,
+  DOMAIN_PE_UNCONFIRMED: {
+    outcome: "failed",
+    transactionState: "unknown",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "handoff",
+  },
 } as const satisfies CauseTable;
 
 const state = stateAddon({
@@ -51,7 +64,7 @@ const probeInput = {
         kind: "string" as const,
         minLength: 1,
         maxLength: 8,
-        choices: ["env", "pwd"] as const,
+        choices: ["env", "pwd", "true", "sleep"] as const,
         pattern: null,
       },
     },
@@ -71,6 +84,11 @@ const probeInput = {
           "exact",
           "null-proto",
           "empty",
+          "bad-key",
+          "getter",
+          "over-entry",
+          "secret",
+          "mutate-after",
         ] as const,
         pattern: null,
       },
@@ -85,7 +103,14 @@ const probeInput = {
         kind: "string" as const,
         minLength: 1,
         maxLength: 16,
-        choices: ["omitted", "undefined", "path"] as const,
+        choices: [
+          "omitted",
+          "undefined",
+          "path",
+          "relative",
+          "nul",
+          "vanish",
+        ] as const,
         pattern: null,
       },
     },
@@ -93,6 +118,48 @@ const probeInput = {
       name: "--folder-path",
       aliases: [],
       summary: "Working folder path.",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string" as const,
+        minLength: 1,
+        maxLength: 4096,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--secret-key",
+      aliases: [],
+      summary: "Environment key for leak checks.",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string" as const,
+        minLength: 1,
+        maxLength: 128,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--secret-value",
+      aliases: [],
+      summary: "Environment value for leak checks.",
+      required: false,
+      repeatable: false,
+      value: {
+        kind: "string" as const,
+        minLength: 1,
+        maxLength: 128,
+        choices: null,
+        pattern: null,
+      },
+    },
+    {
+      name: "--snapshot-file",
+      aliases: [],
+      summary: "Path to write failure snapshot JSON.",
       required: false,
       repeatable: false,
       value: {
@@ -123,45 +190,137 @@ function nullProtoExact(): Readonly<Record<string, string>> {
   return entries;
 }
 
-function buildRequest(
-  input: Readonly<Record<string, unknown>>,
-): ProgramRequest {
+type BuiltProbe = {
+  readonly request: Record<string, unknown>;
+  readonly mutateAfter: Record<string, string> | undefined;
+};
+
+function buildProbe(input: Readonly<Record<string, unknown>>): BuiltProbe {
   const probe = stringField(input, "--probe");
   const envMode = stringField(input, "--env-mode") ?? "omitted";
   const folderMode = stringField(input, "--folder-mode") ?? "omitted";
   const folderPath = stringField(input, "--folder-path");
-  const base: ProgramRequest = {
-    executable:
-      probe === "env"
-        ? cli.boundary.path("/usr/bin/env")
-        : cli.boundary.path("/bin/pwd"),
-    args: probe === "env" ? [] : ["-P"],
+  const secretKey = stringField(input, "--secret-key") ?? "PE_SECRET_KEY";
+  const secretValue = stringField(input, "--secret-value") ?? "PE_SECRET_VALUE";
+
+  const executable =
+    probe === "env"
+      ? cli.boundary.path("/usr/bin/env")
+      : probe === "pwd"
+        ? cli.boundary.path("/bin/pwd")
+        : probe === "true"
+          ? cli.boundary.path("/usr/bin/true")
+          : cli.boundary.path("/bin/sleep");
+  const args = probe === "pwd" ? ["-P"] : probe === "sleep" ? ["5"] : [];
+  const base: Record<string, unknown> = {
+    executable,
+    args,
     ...bounds,
+    ...(probe === "sleep" ? { timeoutMilliseconds: 50 } : {}),
   };
-  const withEnv: ProgramRequest =
-    envMode === "omitted"
-      ? base
-      : envMode === "undefined"
-        ? { ...base, environment: undefined }
-        : envMode === "exact"
-          ? { ...base, environment: { A: "1", B: "", C: "x=y" } }
-          : envMode === "null-proto"
-            ? { ...base, environment: nullProtoExact() }
-            : { ...base, environment: {} };
-  if (folderMode === "omitted") return withEnv;
-  if (folderMode === "undefined")
-    return { ...withEnv, workingFolder: undefined };
-  if (folderPath === undefined) throw new Error("Missing --folder-path.");
-  return { ...withEnv, workingFolder: cli.boundary.path(folderPath) };
+
+  let mutateAfter: Record<string, string> | undefined;
+  if (envMode === "undefined") base.environment = undefined;
+  else if (envMode === "exact") base.environment = { A: "1", B: "", C: "x=y" };
+  else if (envMode === "null-proto") base.environment = nullProtoExact();
+  else if (envMode === "empty") base.environment = {};
+  else if (envMode === "bad-key")
+    base.environment = {
+      [secretKey]: secretValue,
+      [`${secretKey}=`]: secretValue,
+    };
+  else if (envMode === "getter")
+    base.environment = {
+      get A() {
+        return "1";
+      },
+    };
+  else if (envMode === "over-entry")
+    base.environment = { A: "v".repeat(131_070) };
+  else if (envMode === "secret")
+    base.environment = { [secretKey]: secretValue };
+  else if (envMode === "mutate-after") {
+    mutateAfter = { A: "1" };
+    base.environment = mutateAfter;
+  }
+
+  if (folderMode === "undefined") base.workingFolder = undefined;
+  else if (folderMode === "relative") base.workingFolder = "relative/folder";
+  else if (folderMode === "nul") base.workingFolder = "/tmp/\0bad";
+  else if (folderMode === "path" || folderMode === "vanish") {
+    if (folderPath === undefined) throw new Error("Missing --folder-path.");
+    base.workingFolder = cli.boundary.path(folderPath);
+  }
+
+  return { request: base, mutateAfter };
 }
 
-function payload(result: ProgramResult) {
+function payload(result: unknown) {
+  if (typeof result !== "object" || result === null)
+    throw new Error("Unexpected program result shape.");
+  const stdout: unknown = Reflect.get(result, "stdout");
+  const stderr: unknown = Reflect.get(result, "stderr");
+  const exitCode: unknown = Reflect.get(result, "exitCode");
+  if (
+    typeof stdout !== "string" ||
+    typeof stderr !== "string" ||
+    !(typeof exitCode === "number" || exitCode === null)
+  )
+    throw new Error("Unexpected program result shape.");
+  const rawInfo: unknown = Reflect.apply(programDetails, undefined, [result]);
+  const info =
+    typeof rawInfo === "object" && rawInfo !== null ? rawInfo : undefined;
+  const pid: unknown = info ? Reflect.get(info, "pid") : undefined;
+  const timedOut: unknown = info ? Reflect.get(info, "timedOut") : undefined;
+  const signal: unknown = info ? Reflect.get(info, "signal") : undefined;
+  const stdoutTruncated: unknown = info
+    ? Reflect.get(info, "stdoutTruncated")
+    : undefined;
+  const stderrTruncated: unknown = info
+    ? Reflect.get(info, "stderrTruncated")
+    : undefined;
+  const groupEmpty: unknown = info
+    ? Reflect.get(info, "groupEmpty")
+    : undefined;
   return {
-    stdout: result.stdout,
-    stderr: result.stderr,
-    exitCode: result.exitCode,
+    refused: false,
+    stdout,
+    stderr,
+    exitCode,
     cliCwd: process.cwd(),
+    details:
+      info === undefined
+        ? null
+        : {
+            pid: typeof pid === "number" ? pid : null,
+            timedOut: typeof timedOut === "boolean" ? timedOut : null,
+            signal:
+              typeof signal === "string" || typeof signal === "number"
+                ? signal
+                : null,
+            stdoutTruncated:
+              typeof stdoutTruncated === "boolean" ? stdoutTruncated : null,
+            stderrTruncated:
+              typeof stderrTruncated === "boolean" ? stderrTruncated : null,
+            groupEmpty: typeof groupEmpty === "boolean" ? groupEmpty : null,
+          },
+    rawDetails: JSON.stringify(rawInfo ?? null),
   };
+}
+
+async function runStart(
+  starter: (request: ProgramRequest) => Promise<ProgramResult>,
+  receiver: unknown,
+  built: BuiltProbe,
+) {
+  const pending: unknown = Reflect.apply(starter, receiver, [built.request]);
+  if (built.mutateAfter !== undefined) built.mutateAfter.A = "mutated";
+  try {
+    const result: unknown = await Promise.resolve(pending);
+    return payload(result);
+  } catch (error) {
+    return errorSnapshot(error);
+  }
 }
 
 const pending = command({
@@ -202,14 +361,23 @@ const inspectCommand = command({
   route: ["inspect"],
   summary: "Start one probe through inspect.",
   input: probeInput,
-  capabilities: { programs: true },
+  capabilities: { programs: true, diagnostics: true },
   run: async (input, context) => {
-    const result = await context.programs.inspect(buildRequest(input));
+    context.diagnostics.record(
+      "probe",
+      { message: "Inspect probe.", annotations: { route: "inspect" } },
+      "info",
+    );
+    const data = await runStart(
+      context.programs.inspect,
+      context.programs,
+      buildProbe(input),
+    );
     return context.result(
       { commandIdentity: "pe.inspect", causeCode: "SUCCESS_UNCHANGED" },
       {
         message: "Inspect probe finished.",
-        data: payload(result),
+        data,
         effects: unchanged,
       },
     );
@@ -221,14 +389,23 @@ const suppliedCommand = command({
   route: ["supplied"],
   summary: `Start one probe through supplied. ${callerProgramDisclosure}`,
   input: probeInput,
-  capabilities: { programs: true },
+  capabilities: { programs: true, diagnostics: true },
   run: async (input, context) => {
-    const result = await context.programs.supplied(buildRequest(input));
+    context.diagnostics.record(
+      "probe",
+      { message: "Supplied probe.", annotations: { route: "supplied" } },
+      "info",
+    );
+    const data = await runStart(
+      context.programs.supplied,
+      context.programs,
+      buildProbe(input),
+    );
     return context.result(
       { commandIdentity: "pe.supplied", causeCode: "SUCCESS_UNCHANGED" },
       {
         message: "Supplied probe finished.",
-        data: payload(result),
+        data,
         effects: unchanged,
       },
     );
@@ -245,7 +422,7 @@ const domainCommand = changing({
   heldLockCause: "DOMAIN_PE_HELD",
   unresolvedCaseCause: "DOMAIN_PE_UNRESOLVED",
   input: probeInput,
-  capabilities: { programs: true },
+  capabilities: { programs: true, diagnostics: true },
   stations: [
     station(causes, {
       commandIdentity: "pe.domain",
@@ -292,9 +469,42 @@ const domainCommand = changing({
       unreachableRationale: null,
       independentObservable: "pe.domain:unresolved",
     }),
+    station(causes, {
+      commandIdentity: "pe.domain",
+      causeCode: "DOMAIN_PE_UNCONFIRMED",
+      trigger: "The program did not start or confirm.",
+      guidance: {
+        handoff: {
+          owner: "operator",
+          reason: "The program did not start or confirm completion.",
+          inspect: [{ kind: "command", command: "pe.pending", args: [] }],
+        },
+      },
+      repairAction: "Run pending to inspect the unconfirmed run.",
+      retryDelayPolicy: { kind: "none" },
+      reachability: "required",
+      unreachableRationale: null,
+      independentObservable: "pe.domain:unconfirmed",
+    }),
   ],
   run: async (input, context) => {
-    let observed: ProgramResult | undefined;
+    context.diagnostics.record(
+      "probe",
+      { message: "Domain probe.", annotations: { route: "domain" } },
+      "info",
+    );
+    let observed:
+      | (ReturnType<typeof payload> & {
+          readonly admitted: boolean;
+          readonly folderExistedAtSpawn: boolean | null;
+        })
+      | (ReturnType<typeof errorSnapshot> & {
+          readonly admitted: boolean;
+          readonly folderExistedAtSpawn: boolean | null;
+        })
+      | undefined;
+    let admitted = false;
+    let folderExistedAtSpawn: boolean | null = null;
     const outcome = await state.transaction(
       context.state,
       {
@@ -303,12 +513,48 @@ const domainCommand = changing({
         facts: { probe: "one" },
       },
       async (transaction) => {
-        observed = await transaction.record(
-          "program.run",
-          (recorded) =>
-            context.programs.domain(recorded).start(buildRequest(input)),
-          () => Promise.resolve(true),
-        );
+        const folderMode = stringField(input, "--folder-mode");
+        const folderPath = stringField(input, "--folder-path");
+        const built = buildProbe(input);
+        try {
+          const result: unknown = await transaction.record(
+            "program.run",
+            (recorded) => {
+              const effect = {
+                ...recorded,
+                admitStart: <T>(
+                  runId: string,
+                  effectName: "program.run",
+                  start: () => Promise<T>,
+                ) =>
+                  recorded.admitStart(runId, effectName, async () => {
+                    admitted = true;
+                    if (folderMode === "vanish" && folderPath !== undefined) {
+                      await rm(folderPath, { recursive: true, force: true });
+                      folderExistedAtSpawn = existsSync(folderPath);
+                    }
+                    return start();
+                  }),
+              };
+              const handle = context.programs.domain(effect);
+              const pending: unknown = Reflect.apply(handle.start, handle, [
+                built.request,
+              ]);
+              if (built.mutateAfter !== undefined)
+                built.mutateAfter.A = "mutated";
+              return Promise.resolve(pending);
+            },
+            () => Promise.resolve(true),
+          );
+          observed = { ...payload(result), admitted, folderExistedAtSpawn };
+        } catch (error) {
+          observed = {
+            ...errorSnapshot(error),
+            admitted,
+            folderExistedAtSpawn,
+          };
+          throw error;
+        }
       },
     );
     if (outcome.kind !== "ran" || observed === undefined) {
@@ -317,11 +563,24 @@ const domainCommand = changing({
         { message: "Probe did not run.", data: null, effects: unchanged },
       );
     }
+    if (outcome.proof.transactionState !== "completed") {
+      const snapshotFile = stringField(input, "--snapshot-file");
+      if (snapshotFile !== undefined)
+        writeFileSync(snapshotFile, JSON.stringify(observed), "utf8");
+      return context.result(
+        { commandIdentity: "pe.domain", causeCode: "DOMAIN_PE_UNCONFIRMED" },
+        {
+          message: "Domain probe did not complete.",
+          data: null,
+          transaction: outcome.proof,
+        },
+      );
+    }
     return context.result(
       { commandIdentity: "pe.domain", causeCode: "SUCCESS_COMPLETED" },
       {
         message: "Domain probe finished.",
-        data: payload(observed),
+        data: observed,
         transaction: outcome.proof,
       },
     );
@@ -333,10 +592,18 @@ const cli = contractFor({
   commands: [pending, inspectCommand, suppliedCommand, domainCommand],
   causes,
   state: state.descriptor,
-  installedAddons: ["programs", "state"],
+  installedAddons: ["programs", "state", "diagnostics"],
 });
 
+const argv = process.argv.slice(2);
 await runProcess(cli, {
-  addons: { programs: programsAddon() },
+  addons: {
+    programs: programsAddon(),
+    diagnostics: diagnosticsAddon({
+      cli: "pe",
+      environment: process.env,
+      argv,
+    }),
+  },
   emergencyRecord: state.emergencyRecord,
-})(process.argv.slice(2));
+})(argv);

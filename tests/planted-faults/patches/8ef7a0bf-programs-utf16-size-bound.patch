@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..f305af47 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -166,8 +166,7 @@ function checkedEnvironmentEntry(
+     value.includes("\0")
+   )
+     throw new Error(environmentEntryRefusal);
+-  const bytes =
+-    Buffer.byteLength(key, "utf8") + 1 + Buffer.byteLength(value, "utf8");
++  const bytes = key.length + 1 + value.length;
+   if (bytes > environmentEntryLimitBytes)
+     throw new Error(environmentEntryLimitRefusal);
+   return { key, value, bytes };

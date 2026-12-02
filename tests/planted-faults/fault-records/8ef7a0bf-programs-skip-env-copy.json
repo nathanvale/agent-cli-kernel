@@ -1,0 +1,7 @@
+{
+  "id": "8ef7a0bf-programs-skip-env-copy",
+  "patch": "tests/planted-faults/patches/8ef7a0bf-programs-skip-env-copy.patch",
+  "testFile": "tests/kernel/programs/program-environment-folder.test.ts",
+  "title": "domain: changing environment object or replacing request fields while admission is held changes nothing the program sees",
+  "source": "8ef7a0bf feat(programs): refuse malformed environment and working folder synchronously (#235)"
+}

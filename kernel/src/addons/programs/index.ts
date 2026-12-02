@@ -1,3 +1,4 @@
+import { accessSync, constants, statSync } from "node:fs";
 import type {
   AttachedAddon,
   ProgramRequest,
@@ -45,6 +46,20 @@ export function programDetails(
 // number with no contract source: room for a secret, a configuration document
 // or a prompt, and small enough to copy once when the program starts.
 const inputLimitBytes = 1_048_576;
+const environmentEntryLimitBytes = 131_071;
+const environmentTotalLimitBytes = 524_288;
+const environmentEntryOverheadBytes = 9;
+
+const environmentObjectRefusal =
+  "A program's environment must be a plain object with own enumerable string data properties; pass a plain record of string values.";
+const environmentEntryRefusal =
+  "A program's environment keys must be non-empty strings without '=' or NUL, and values must be strings without NUL; pass valid string entries.";
+const environmentEntryLimitRefusal = `A program's environment entry is at most ${String(environmentEntryLimitBytes)} UTF-8 bytes; shorten the entry.`;
+const environmentTotalLimitRefusal = `A program's environment is at most ${String(environmentTotalLimitBytes)} UTF-8 bytes in total; pass fewer or shorter entries.`;
+const workingFolderPathRefusal =
+  "A program's working folder must be an absolute path string without NUL; pass an absolute folder path.";
+const workingFolderAccessRefusal =
+  "A program's working folder must be an existing folder with execute permission; pass an enterable folder path.";
 
 const killObservationMilliseconds = 200;
 const pollMilliseconds = 10;
@@ -116,13 +131,102 @@ function stringList(value: unknown): readonly string[] | undefined {
   return Object.freeze(list);
 }
 
-function copyEnvironment(
-  environment: Readonly<Record<string, string>>,
-): Readonly<Record<string, string>> {
+function plainEnvironmentObject(value: unknown): object | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  try {
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function ownEnumerableData(
+  descriptor: PropertyDescriptor | undefined,
+): PropertyDescriptor | undefined {
+  return descriptor !== undefined &&
+    descriptor.enumerable === true &&
+    !Object.hasOwn(descriptor, "get") &&
+    !Object.hasOwn(descriptor, "set") &&
+    Object.hasOwn(descriptor, "value")
+    ? descriptor
+    : undefined;
+}
+
+function checkedEnvironmentEntry(
+  key: string,
+  descriptor: PropertyDescriptor | undefined,
+): { readonly key: string; readonly value: string; readonly bytes: number } {
+  const data = ownEnumerableData(descriptor);
+  if (data === undefined) throw new Error(environmentObjectRefusal);
+  const value: unknown = data.value;
+  if (
+    key.length === 0 ||
+    key.includes("=") ||
+    key.includes("\0") ||
+    typeof value !== "string" ||
+    value.includes("\0")
+  )
+    throw new Error(environmentEntryRefusal);
+  const bytes =
+    Buffer.byteLength(key, "utf8") + 1 + Buffer.byteLength(value, "utf8");
+  if (bytes > environmentEntryLimitBytes)
+    throw new Error(environmentEntryLimitRefusal);
+  return { key, value, bytes };
+}
+
+function environmentDescriptors(
+  source: object,
+): Record<PropertyKey, PropertyDescriptor> | undefined {
+  try {
+    const descriptors = Object.getOwnPropertyDescriptors(source);
+    return Object.getOwnPropertySymbols(descriptors).length === 0
+      ? descriptors
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function checkedEnvironment(
+  value: unknown,
+): Readonly<Record<string, string>> | undefined {
+  if (value === undefined) return undefined;
+  const source = plainEnvironmentObject(value);
+  if (source === undefined) throw new Error(environmentObjectRefusal);
+  const descriptors = environmentDescriptors(source);
+  if (descriptors === undefined) throw new Error(environmentObjectRefusal);
   const copy: Record<string, string> = {};
   Object.setPrototypeOf(copy, null);
-  for (const [key, value] of Object.entries(environment)) copy[key] = value;
+  let totalBytes = 0;
+  for (const key of Object.getOwnPropertyNames(descriptors)) {
+    const entry = checkedEnvironmentEntry(key, descriptors[key]);
+    totalBytes += entry.bytes + environmentEntryOverheadBytes;
+    if (totalBytes > environmentTotalLimitBytes)
+      throw new Error(environmentTotalLimitRefusal);
+    copy[entry.key] = entry.value;
+  }
   return Object.freeze(copy);
+}
+
+function checkedWorkingFolder(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.includes("\0")
+  )
+    throw new Error(workingFolderPathRefusal);
+  try {
+    if (!statSync(value).isDirectory())
+      throw new Error(workingFolderAccessRefusal);
+    accessSync(value, constants.X_OK);
+  } catch {
+    throw new Error(workingFolderAccessRefusal);
+  }
+  return value;
 }
 
 type CheckedRequest = {
@@ -149,20 +253,21 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
   };
   const args = stringList(read.args);
   const input: unknown = request.input;
-  const environment = request.environment;
-  const workingFolder = request.workingFolder;
+  const environment: unknown = request.environment;
+  const workingFolder: unknown = request.workingFolder;
   const problem =
     (args === undefined ? commandProblem : undefined) ??
     requestProblem({ ...read, args: args ?? [] }) ??
     inputProblem(input);
   if (problem) throw new Error(problem);
+  const checkedFolder = checkedWorkingFolder(workingFolder);
+  const checkedEnv = checkedEnvironment(environment);
   return Object.freeze({
     ...read,
     args: args ?? [],
     stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",
-    environment:
-      environment === undefined ? undefined : copyEnvironment(environment),
-    workingFolder,
+    environment: checkedEnv,
+    workingFolder: checkedFolder,
   });
 }
 

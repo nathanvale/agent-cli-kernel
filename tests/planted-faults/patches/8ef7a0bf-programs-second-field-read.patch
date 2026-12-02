@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..2e1405ce 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -239,6 +239,8 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
+   const input: unknown = request.input;
+   const environment: unknown = request.environment;
+   const workingFolder: unknown = request.workingFolder;
++  void request.environment;
++  void request.workingFolder;
+   const problem =
+     (args === undefined ? commandProblem : undefined) ??
+     requestProblem({ ...read, args: args ?? [] }) ??

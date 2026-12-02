@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..a480db72 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -192,7 +192,7 @@ function checkedEnvironment(
+       throw new Error(environmentTotalLimitRefusal);
+     copy[entry.key] = entry.value;
+   }
+-  return Object.freeze(copy);
++  return Object.assign(source, copy);
+ }
+ 
+ function checkedWorkingFolder(value: unknown): string | undefined {

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..2b34a46b 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -160,7 +160,6 @@ function checkedEnvironmentEntry(
+   const value: unknown = data.value;
+   if (
+     key.length === 0 ||
+-    key.includes("=") ||
+     key.includes("\0") ||
+     typeof value !== "string" ||
+     value.includes("\0")

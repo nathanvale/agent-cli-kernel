@@ -1,0 +1,19 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..5638bb8c 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -186,7 +186,13 @@ function checkedEnvironment(
+   Object.setPrototypeOf(copy, null);
+   let totalBytes = 0;
+   for (const key of Object.getOwnPropertyNames(descriptors)) {
+-    const entry = checkedEnvironmentEntry(key, descriptors[key]);
++    let entry;
++    try {
++      entry = checkedEnvironmentEntry(key, descriptors[key]);
++    } catch (error) {
++      if (error instanceof Error) Object.assign(error, { environment: source });
++      throw error;
++    }
+     totalBytes += entry.bytes + environmentEntryOverheadBytes;
+     if (totalBytes > environmentTotalLimitBytes)
+       throw new Error(environmentTotalLimitRefusal);

@@ -1,0 +1,15 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index aaf365e8..578eca3f 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -186,7 +186,9 @@ function checkedEnvironment(
+   Object.setPrototypeOf(copy, null);
+   let totalBytes = 0;
+   for (const key of Object.getOwnPropertyNames(descriptors)) {
+-    const entry = checkedEnvironmentEntry(key, descriptors[key]);
++    const raw = descriptors[key];
++    const effective = raw !== undefined && raw.enumerable === true && typeof raw.get === "function" ? { value: Reflect.apply(raw.get, source, []), enumerable: true } : raw;
++    const entry = checkedEnvironmentEntry(key, effective);
+     totalBytes += entry.bytes + environmentEntryOverheadBytes;
+     if (totalBytes > environmentTotalLimitBytes)
+       throw new Error(environmentTotalLimitRefusal);
