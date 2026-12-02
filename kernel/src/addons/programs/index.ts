@@ -133,10 +133,14 @@ function stringList(value: unknown): readonly string[] | undefined {
 
 function plainEnvironmentObject(value: unknown): object | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null
-    ? value
-    : undefined;
+  try {
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function ownEnumerableData(
@@ -173,15 +177,27 @@ function checkedEnvironmentEntry(
   return { key, value, bytes };
 }
 
+function environmentDescriptors(
+  source: object,
+): Record<PropertyKey, PropertyDescriptor> | undefined {
+  try {
+    const descriptors = Object.getOwnPropertyDescriptors(source);
+    return Object.getOwnPropertySymbols(descriptors).length === 0
+      ? descriptors
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function checkedEnvironment(
   value: unknown,
 ): Readonly<Record<string, string>> | undefined {
   if (value === undefined) return undefined;
   const source = plainEnvironmentObject(value);
   if (source === undefined) throw new Error(environmentObjectRefusal);
-  const descriptors = Object.getOwnPropertyDescriptors(source);
-  if (Object.getOwnPropertySymbols(descriptors).length > 0)
-    throw new Error(environmentObjectRefusal);
+  const descriptors = environmentDescriptors(source);
+  if (descriptors === undefined) throw new Error(environmentObjectRefusal);
   const copy: Record<string, string> = {};
   Object.setPrototypeOf(copy, null);
   let totalBytes = 0;

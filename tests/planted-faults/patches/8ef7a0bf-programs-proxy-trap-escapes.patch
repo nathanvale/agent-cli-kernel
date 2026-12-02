@@ -1,0 +1,23 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -180,14 +180,10 @@ function checkedEnvironmentEntry(
+ function environmentDescriptors(
+   source: object,
+ ): Record<PropertyKey, PropertyDescriptor> | undefined {
+-  try {
+-    const descriptors = Object.getOwnPropertyDescriptors(source);
+-    return Object.getOwnPropertySymbols(descriptors).length === 0
+-      ? descriptors
+-      : undefined;
+-  } catch {
+-    return undefined;
+-  }
++  const descriptors = Object.getOwnPropertyDescriptors(source);
++  return Object.getOwnPropertySymbols(descriptors).length === 0
++    ? descriptors
++    : undefined;
+ }
+ 
+ function checkedEnvironment(

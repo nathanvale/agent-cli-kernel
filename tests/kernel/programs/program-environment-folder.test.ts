@@ -707,6 +707,61 @@ describe("malformed environment and workingFolder refusals and bounds on every r
     );
 
     test(
+      `${route}: refuses revoked Proxy and throwing Proxy traps with fixed message, zero admissions and no secret leak`,
+      async () => {
+        const secretKey = `PROXY_K_${crypto.randomUUID().replace(/-/g, "")}`;
+        const secretValue = `PROXY_V_${crypto.randomUUID().replace(/-/g, "")}`;
+        const secrets = [secretKey, secretValue];
+        const revoked = Proxy.revocable({ [secretKey]: secretValue }, {});
+        revoked.revoke();
+        const throwingGetProto = new Proxy(
+          {},
+          {
+            getPrototypeOf() {
+              throw new Error(`leak ${secretKey}=${secretValue}`);
+            },
+          },
+        );
+        const throwingOwnKeys = new Proxy(
+          {},
+          {
+            ownKeys() {
+              throw new Error(`leak ${secretKey}=${secretValue}`);
+            },
+          },
+        );
+        const throwingDescriptor = new Proxy(
+          { A: "1" },
+          {
+            getOwnPropertyDescriptor() {
+              throw new Error(`leak ${secretKey}=${secretValue}`);
+            },
+          },
+        );
+        const cases: readonly unknown[] = [
+          revoked.proxy,
+          throwingGetProto,
+          throwingOwnKeys,
+          throwingDescriptor,
+        ];
+        for (const environment of cases) {
+          const outcome = await expectRefused(
+            route,
+            baseTrueRequest({ environment }),
+          );
+          expect(outcome.message).toBe(environmentObjectRefusal);
+          expect(outcome.admitted).toBe(0);
+          expect(
+            outcome.error instanceof Error &&
+              Object.hasOwn(outcome.error, "cause"),
+          ).toBe(false);
+          expectNoEnvironmentLeak({ error: outcome.error }, secrets);
+        }
+      },
+      timeout,
+    );
+
+    test(
       `${route}: refuses empty key, key with '=', NUL in key or value, and non-string value`,
       async () => {
         const cases: readonly Record<string, unknown>[] = [
