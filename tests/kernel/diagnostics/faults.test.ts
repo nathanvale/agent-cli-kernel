@@ -133,6 +133,7 @@ describe("D10 sink faults and the stuck flush", () => {
         commandIdentity: "dxs.read",
         summary: "Late completion.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("first", { index: 0 });
       attached.capability.record("second", { index: 1 });

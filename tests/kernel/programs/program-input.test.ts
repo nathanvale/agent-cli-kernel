@@ -44,6 +44,7 @@ function programs() {
     commandIdentity: "rc.input",
     summary: `Component test of program input. ${callerProgramDisclosure}`,
     signal: new AbortController().signal,
+    now: () => performance.now(),
   });
   attachedNow.push(attached);
   return attached.capability;
@@ -267,6 +268,7 @@ function domainRoute(admission: Admission) {
     commandIdentity: "rc.input",
     summary: "Component test of program input.",
     signal: new AbortController().signal,
+    now: () => performance.now(),
   });
   attachedNow.push(attached);
   const effect = {

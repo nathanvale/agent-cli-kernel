@@ -301,6 +301,7 @@ describe("a started program's exact environment and working folder in-process", 
       commandIdentity: "rc.env-folder",
       summary: `In-process test of program environment and folder. ${callerProgramDisclosure}`,
       signal: new AbortController().signal,
+      now: () => performance.now(),
     });
     attachedNow.push(attached);
     return attached.capability;
@@ -374,6 +375,7 @@ function attachForRoute(route: Route, admission: Admission) {
     commandIdentity: "rc.env-refusal",
     summary: `Refusal test of program environment and folder. ${callerProgramDisclosure}`,
     signal: new AbortController().signal,
+    now: () => performance.now(),
   });
   attachedNow.push(attached);
   if (route !== "domain") {

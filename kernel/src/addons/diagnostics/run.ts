@@ -85,7 +85,7 @@ function session(
   io: DiagnosticsIo,
   run: RunControl,
 ): DiagnosticsAttached {
-  const started = performance.now();
+  const started = run.now();
   let sequence = 0;
   let handed = 0;
   let arrived = 0;
@@ -182,7 +182,7 @@ function session(
       state = "failed";
       return;
     }
-    const result = await allocate(place, run.runId, io, () => frozen);
+    const result = await allocate(place, run.runId, io, () => frozen, run.now);
     if (typeof result === "string") {
       if (result !== "abandoned") fail(result);
       state = "failed";
@@ -252,7 +252,7 @@ function session(
       event,
       facts,
       seq: sequence,
-      elapsedMilliseconds: Math.round(performance.now() - started),
+      elapsedMilliseconds: Math.round(run.now() - started),
     });
   }
 

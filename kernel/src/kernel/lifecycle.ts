@@ -439,6 +439,7 @@ function control(run: Run, command: CommandDeclaration): RunControl {
     commandIdentity: command.commandIdentity,
     summary: command.summary,
     signal: run.controller.signal,
+    now: run.host.now,
     ...(run.terminal === undefined ? {} : { terminal: run.terminal }),
   };
 }

@@ -556,6 +556,7 @@ function stateHolding(
         commandIdentity: "rc.change",
         summary: "Reuse a run identity.",
         signal,
+        now: () => performance.now(),
       }).capability;
       return contract.execute("rc.change", [], runId, { programs, signal });
     },

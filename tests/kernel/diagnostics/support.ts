@@ -7,7 +7,10 @@ import type { Launch, Run, Tree } from "./harness.ts";
 export const machine = ["--json"] as const;
 export const fixtureChildBound = 20_000;
 
-export function attachedIn(where: Tree) {
+export function attachedIn(
+  where: Tree,
+  now: () => number = () => performance.now(),
+) {
   const runId = crypto.randomUUID();
   const attached = createDiagnostics(
     { cli: "dxs", environment: { XDG_STATE_HOME: where.state } },
@@ -17,6 +20,7 @@ export function attachedIn(where: Tree) {
     commandIdentity: "dxs.read",
     summary: "In-process run.",
     signal: new AbortController().signal,
+    now,
   });
   return { runId, attached };
 }

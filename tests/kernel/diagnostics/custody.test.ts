@@ -587,8 +587,12 @@ async function waitForLock(
     const outcome: {
       settled?: { readonly allocation: Allocation; readonly elapsed: number };
     } = {};
-    void allocate(place, "lock-wait", nodeIo, () =>
-      abandonedAfter(performance.now() - began),
+    void allocate(
+      place,
+      "lock-wait",
+      nodeIo,
+      () => abandonedAfter(performance.now() - began),
+      () => performance.now(),
     ).then((allocation) => {
       outcome.settled = { allocation, elapsed: performance.now() - began };
     });
@@ -610,6 +614,21 @@ async function waitForLock(
     jest.useRealTimers();
   }
 }
+
+test("the allocation lock wait ends by the run clock, not the process clock", async () => {
+  let reads = 0;
+  const allocation = await allocate(
+    heldLock(),
+    "run-clock",
+    nodeIo,
+    () => false,
+    () => (reads++ === 0 ? 0 : lockWaitOracle),
+  );
+  expect({ allocation, read: reads > 1 }).toEqual({
+    allocation: "capacity",
+    read: true,
+  });
+});
 
 test("the allocation lock wait ends at its limit by the clock when every retry wakes late", async () => {
   const { allocation, elapsed } = await waitForLock(heldLock(), () => lateBy);
@@ -730,6 +749,7 @@ test("removeIfPresent rethrows non-ENOENT cleanup errors so allocation reports s
     "residue-error",
     nodeIo,
     () => false,
+    () => performance.now(),
   );
   if (typeof allocation === "object") closeSync(allocation.descriptor);
   expect(allocation).toBe("setup");
