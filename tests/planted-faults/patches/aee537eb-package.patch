@@ -1,0 +1,13 @@
+diff --git a/package.json b/package.json
+index 4af69759..6b0bb1ef 100644
+--- a/package.json
++++ b/package.json
+@@ -43,7 +43,7 @@
+   },
+   "peerDependencies": {
+     "@eslint/js": "10.0.1",
+-    "typescript-eslint": ">=8.73.0 <9"
++    "typescript-eslint": "8.73.0"
+   },
+   "peerDependenciesMeta": {
+     "@eslint/js": {

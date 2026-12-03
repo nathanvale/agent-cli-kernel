@@ -1,0 +1,7 @@
+{
+  "id": "aee537eb-package",
+  "patch": "tests/planted-faults/patches/aee537eb-package.patch",
+  "testFile": "tests/kernel/kernel-package.test.ts",
+  "title": "^the kernel package's typescript-eslint peer dependency admits 8\\.73\\.0 and 8\\.74\\.0$",
+  "source": "aee537eb fix(package): accept a typescript-eslint range in the optional peer dependency"
+}
