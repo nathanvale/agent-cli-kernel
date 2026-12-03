@@ -24,12 +24,19 @@ const minors = Array.from({ length: 40 }, (_, index) => 73 + index * 7);
 const patches = [0, 1, 19];
 const laterMajors = [9, 10, 11, 20];
 const laterMinors = [0, 1, 73];
+const earlierMinors = Array.from({ length: 73 }, (_, minor) => minor);
+const earlierPatches = [0, 1, 19, 99];
+const earlierMajors = [0, 1, 7];
 
 describe("the kernel package's typescript-eslint peer dependency", () => {
   const range = declared("peerDependencies");
 
   test("admits 8.73.0 and 8.74.0", () => {
     expect(admitted(range, ["8.73.0", "8.74.0"])).toEqual(["8.73.0", "8.74.0"]);
+  });
+
+  test("refuses 8.72.0 and 8.72.99", () => {
+    expect(admitted(range, ["8.72.0", "8.72.99"])).toEqual([]);
   });
 
   test("refuses 9.0.0", () => {
@@ -42,6 +49,24 @@ describe("the kernel package's typescript-eslint peer dependency", () => {
     );
     expect(releases).toHaveLength(120);
     expect(admitted(range, releases)).toEqual(releases);
+  });
+
+  test("refuses every generated 8.x release before 8.73.0", () => {
+    const releases = earlierMinors.flatMap((minor) =>
+      earlierPatches.map((patch) => `8.${minor}.${patch}`),
+    );
+    expect(releases).toHaveLength(292);
+    expect(admitted(range, releases)).toEqual([]);
+  });
+
+  test("refuses every generated release of an earlier major version", () => {
+    const releases = earlierMajors.flatMap((major) =>
+      laterMinors.flatMap((minor) =>
+        patches.map((patch) => `${major}.${minor}.${patch}`),
+      ),
+    );
+    expect(releases).toHaveLength(27);
+    expect(admitted(range, releases)).toEqual([]);
   });
 
   test("refuses every generated release of a later major version", () => {
