@@ -54,6 +54,7 @@ afterEach(() => {
 
 type Holding = {
   readonly controls?: RunControl[];
+  readonly clockReads?: number[];
   readonly kills?: string[];
   readonly onKill?: () => void;
   readonly programs?: ProgramsCapability[];
@@ -68,6 +69,7 @@ function watched(options: Holding): RunAddon<ProgramsCapability> {
   return {
     attach(run) {
       options.controls?.push(run);
+      options.clockReads?.push(run.now());
       const innerAttached = inner.attach(run);
       const attached = {
         ...innerAttached,
@@ -556,6 +558,7 @@ function stateHolding(
         commandIdentity: "rc.change",
         summary: "Reuse a run identity.",
         signal,
+        now: () => performance.now(),
       }).capability;
       return contract.execute("rc.change", [], runId, { programs, signal });
     },
@@ -1741,6 +1744,38 @@ describe("IP10 a stop request waits for every run's handler inside the stop boun
         jest.useRealTimers();
         one.gate.returned.resolve();
       }
+    },
+    timeout,
+  );
+});
+
+const hostClockStart = 1_000_000_000_000;
+
+describe("IP11 an add-on reads the host's clock through its run control", () => {
+  test(
+    "IP11.host-clock-reaches-add-on the time an add-on reads at attach is a time the host's clock gave",
+    async () => {
+      const recorder = recordingHost();
+      const given: number[] = [];
+      const host: ProcessHost = {
+        ...recorder.host,
+        now() {
+          const time = hostClockStart + given.length;
+          given.push(time);
+          return time;
+        },
+      };
+      const clockReads: number[] = [];
+      const subject = holding(recorder, { clockReads, host });
+      const one = subject.start();
+      await one.gate.entered.promise;
+      one.gate.returned.resolve();
+      await one.done;
+      expect(clockReads).toHaveLength(1);
+      expect(clockReads).toEqual(
+        given.filter((time) => clockReads.includes(time)),
+      );
+      expect(recorder.exits).toEqual([]);
     },
     timeout,
   );

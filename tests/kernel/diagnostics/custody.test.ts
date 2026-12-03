@@ -587,8 +587,12 @@ async function waitForLock(
     const outcome: {
       settled?: { readonly allocation: Allocation; readonly elapsed: number };
     } = {};
-    void allocate(place, "lock-wait", nodeIo, () =>
-      abandonedAfter(performance.now() - began),
+    void allocate(
+      place,
+      "lock-wait",
+      nodeIo,
+      () => abandonedAfter(performance.now() - began),
+      () => performance.now(),
     ).then((allocation) => {
       outcome.settled = { allocation, elapsed: performance.now() - began };
     });
@@ -610,6 +614,39 @@ async function waitForLock(
     jest.useRealTimers();
   }
 }
+
+test("the allocation lock wait ends by the run clock, not the process clock", async () => {
+  jest.useFakeTimers();
+  try {
+    let runClock = 0;
+    const began = performance.now();
+    const outcome: {
+      settled?: { readonly allocation: Allocation; readonly elapsed: number };
+    } = {};
+    void allocate(
+      heldLock(),
+      "run-clock",
+      nodeIo,
+      () => false,
+      () => runClock,
+    ).then((allocation) => {
+      outcome.settled = { allocation, elapsed: performance.now() - began };
+    });
+    runClock = lockWaitOracle;
+    for (let turn = 0; !outcome.settled && turn < turnBound; turn += 1) {
+      await turns(1);
+      if (jest.getTimerCount() > 0) jest.advanceTimersToNextTimer();
+    }
+    expect({
+      allocation: outcome.settled?.allocation,
+      endedBeforeProcessLimit:
+        outcome.settled !== undefined &&
+        outcome.settled.elapsed < lockWaitOracle,
+    }).toEqual({ allocation: "capacity", endedBeforeProcessLimit: true });
+  } finally {
+    jest.useRealTimers();
+  }
+});
 
 test("the allocation lock wait ends at its limit by the clock when every retry wakes late", async () => {
   const { allocation, elapsed } = await waitForLock(heldLock(), () => lateBy);
@@ -730,6 +767,7 @@ test("removeIfPresent rethrows non-ENOENT cleanup errors so allocation reports s
     "residue-error",
     nodeIo,
     () => false,
+    () => performance.now(),
   );
   if (typeof allocation === "object") closeSync(allocation.descriptor);
   expect(allocation).toBe("setup");

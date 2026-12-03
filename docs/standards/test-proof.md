@@ -28,7 +28,11 @@ is in the [test harness guide](test-harness.md).
   not-JSON message and left out repairs; the fix takes the parser's words
   from `JSON.parse`; Sol 6.1 review).
 - Name only behaviour a caller can observe. Witnessed: [911189b] (a test
-  asserted `readTimings`' map order, which nothing reads; Fable review).
+  asserted `readTimings`' map order, which nothing reads; Fable review),
+  [fe7c16b] (a lock wait case named for the run clock asserted a stub read
+  count, since a wait on `performance.now()` also settled as `capacity`; the
+  fix freezes the process clock and asserts the wait settles before it
+  reaches the limit; Opus review).
 - Assert the route's response when a test says a command remains available.
   Exit zero with empty output can pass without a response. Witnessed:
   [#90-routes].
@@ -142,3 +146,4 @@ is in the [test harness guide](test-harness.md).
 [0669e10]: https://github.com/nathanvale/agent-cli-kernel/commit/0669e10e32c420aa077e8491818f1d1417f1a1c9
 [77251da]: https://github.com/nathanvale/agent-cli-kernel/commit/77251da5e767409e3dd634a13fa836d45d4fc138
 [aa593d7]: https://github.com/nathanvale/agent-cli-kernel/commit/aa593d77828f2f3a6270990ef9cadd38d9ed33cd
+[fe7c16b]: https://github.com/nathanvale/agent-cli-kernel/commit/fe7c16bc8ef03e7f487e950eccb0e4df4bf3056c

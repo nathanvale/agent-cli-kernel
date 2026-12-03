@@ -28,13 +28,15 @@ export type ProcessHost = {
 };
 
 // Interface: What an add-on learns about the run it serves. `signal` aborts at the first
-// stop request or at the deadline: no new work may start after that. `terminal` is
-// present only in an interactive run.
+// stop request or at the deadline: no new work may start after that. `now` is the
+// run's monotonic clock in milliseconds, the same one the kernel reads for its own
+// deadlines. `terminal` is present only in an interactive run.
 export type RunControl = {
   readonly runId: string;
   readonly commandIdentity: string;
   readonly summary: string;
   readonly signal: AbortSignal;
+  readonly now: () => number;
   readonly terminal?: TerminalAdapter;
 };
 

@@ -249,6 +249,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
         commandIdentity: "doorway.menu",
         summary: "Show a menu.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
         terminal: terminal.adapter,
       });
       let caught = "";
@@ -355,6 +356,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: directController.signal,
+      now: () => performance.now(),
       terminal: directAdapter,
     });
     const directShow = directAttached.capability.show({
@@ -396,6 +398,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: controller.signal,
+      now: () => performance.now(),
       terminal: waiting.adapter,
     });
     const first = attached.capability.show({
@@ -436,6 +439,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: controller.signal,
+      now: () => performance.now(),
       terminal: afterAbort.adapter,
     });
     let abortedError = "";
@@ -454,6 +458,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: new AbortController().signal,
+      now: () => performance.now(),
     });
     let missingTerminalError = "";
     try {
@@ -500,6 +505,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: controller.signal,
+      now: () => performance.now(),
       terminal: hangingAdapter,
     });
     void attached.capability.show({
@@ -601,6 +607,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: new AbortController().signal,
+      now: () => performance.now(),
       terminal: settleTty.adapter,
     });
     const settleShow = settleAttached.capability.show({
@@ -622,6 +629,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: new AbortController().signal,
+      now: () => performance.now(),
       terminal: killTty.adapter,
     });
     const killShow = killAttached.capability.show({
@@ -643,6 +651,7 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
       commandIdentity: "doorway.menu",
       summary: "Show a menu.",
       signal: new AbortController().signal,
+      now: () => performance.now(),
       terminal: redrawFailTty.adapter,
     });
     const redrawShow = redrawAttached.capability.show({

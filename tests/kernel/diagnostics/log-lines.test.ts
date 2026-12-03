@@ -261,6 +261,26 @@ describe("a host logger's lines sent through diagnostics.record", () => {
   );
 
   test(
+    "in process: each record's elapsed time is read from the run clock",
+    async () => {
+      const where = tree();
+      let clock = 1_000;
+      const { attached } = attachedIn(where, () => clock);
+      clock = 1_250;
+      attached.capability.record("log", { line: "first" });
+      clock = 1_400;
+      attached.capability.record("log", { line: "second" });
+      await attached.freeze(500);
+      const [log] = observe(where.dir).files;
+      if (!log) throw new Error("The session wrote no diagnostics file.");
+      expect(column(lines(log.path), "elapsedMilliseconds")).toEqual([
+        250, 400,
+      ]);
+    },
+    timeout,
+  );
+
+  test(
     "in process: a session whose only record has a level outside the six opens no file",
     async () => {
       for (const unlisted of unlistedLevels) {

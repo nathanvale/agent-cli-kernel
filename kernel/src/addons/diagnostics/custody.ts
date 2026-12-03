@@ -285,18 +285,19 @@ function tryLock(directory: string): (() => void) | undefined {
 async function acquire(
   directory: string,
   abandoned: () => boolean,
+  now: () => number,
 ): Promise<(() => void) | undefined> {
-  const deadline = performance.now() + limits.lockWaitMilliseconds;
+  const deadline = now() + limits.lockWaitMilliseconds;
   do {
     if (abandoned()) return undefined;
     const release = tryLock(directory);
     if (release) return release;
-    const remaining = deadline - performance.now();
+    const remaining = deadline - now();
     if (remaining > 0)
       await new Promise((resolve) =>
         setTimeout(resolve, Math.min(limits.lockRetryMilliseconds, remaining)),
       );
-  } while (performance.now() < deadline);
+  } while (now() < deadline);
   return undefined;
 }
 
@@ -450,11 +451,12 @@ export async function allocate(
   runId: string,
   io: DiagnosticsIo,
   abandoned: () => boolean,
+  now: () => number,
 ): Promise<Allocation> {
   if (!segment.test(runId)) return "setup";
   let release: (() => void) | undefined;
   try {
-    release = await acquire(place.directory, abandoned);
+    release = await acquire(place.directory, abandoned, now);
   } catch {
     return "setup";
   }

@@ -154,6 +154,7 @@ describe("S10, S11, N4 diagnostics close on freeze/kill and traversal budget", (
         commandIdentity: "dxs.read",
         summary: "Flush timeout close.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("first", { index: 0 });
       attached.capability.record("second", { index: 1 });
@@ -191,6 +192,7 @@ describe("S10, S11, N4 diagnostics close on freeze/kill and traversal budget", (
         commandIdentity: "dxs.read",
         summary: "Kill after held write.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("first", { index: 0 });
       await waitWithin(held.writeEntered, "first write entry");
@@ -228,6 +230,7 @@ describe("S10, S11, N4 diagnostics close on freeze/kill and traversal budget", (
         commandIdentity: "dxs.read",
         summary: "Kill without finish.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("only", { index: 0 });
       await waitWithin(tracked.writeSettled, "first write settle");
@@ -264,6 +267,7 @@ describe("S10, S11, N4 diagnostics close on freeze/kill and traversal budget", (
         commandIdentity: "dxs.read",
         summary: "Kill after finished close.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("only", { index: 0 });
       const frozen = await attached.freeze(500);
@@ -434,6 +438,7 @@ describe("S10, S11, N4 diagnostics close on freeze/kill and traversal budget", (
         commandIdentity: "dxs.read",
         summary: "Own proto key.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       const payload: Record<string, JsonValue> = { a: 1 };
       Object.defineProperty(payload, "__proto__", {

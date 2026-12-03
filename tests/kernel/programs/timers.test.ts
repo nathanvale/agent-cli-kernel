@@ -32,6 +32,7 @@ function control() {
     commandIdentity: "rc.t05",
     summary: "Component test of the programs add-on.",
     signal: new AbortController().signal,
+    now: () => performance.now(),
   };
 }
 

@@ -155,6 +155,7 @@ describe("D17 finalisation freeze", () => {
         commandIdentity: "dxs.read",
         summary: "Freeze.",
         signal: new AbortController().signal,
+        now: () => performance.now(),
       });
       attached.capability.record("before", { index: 0 });
       const frozen = await attached.freeze(500);
@@ -279,6 +280,7 @@ test(
       commandIdentity: "dxs.read",
       summary: "Finish loop.",
       signal: new AbortController().signal,
+      now: () => performance.now(),
     });
     attached.capability.record("first", { index: 0 });
     await waitForLog(where.dir);
