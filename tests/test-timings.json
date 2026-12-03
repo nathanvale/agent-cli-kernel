@@ -43,6 +43,7 @@
     "tests/kernel/kernel-followup/decision-5.test.ts": 30913,
     "tests/kernel/kernel-followup/no-echo.test.ts": 60355,
     "tests/kernel/kernel-followup/program-stop.test.ts": 15569,
+    "tests/kernel/kernel-package.test.ts": 7,
     "tests/kernel/kernel-repair/admission.test.ts": 54,
     "tests/kernel/kernel-repair/budget.test.ts": 555,
     "tests/kernel/kernel-repair/cases.test.ts": 2,
