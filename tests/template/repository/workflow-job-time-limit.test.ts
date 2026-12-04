@@ -31,16 +31,12 @@ function jobTimeLimitViolations(workflows: WorkflowJobs): string[] {
       const limit: unknown = job["timeout-minutes"];
       if (!isValidTimeLimit(limit)) {
         violations.push(
-          `${file} job "${jobId}": timeout-minutes is ${formatLimit(limit)} (expected an integer from ${minTimeLimitMinutes} to ${maxTimeLimitMinutes}). Repair: set timeout-minutes to an integer from ${minTimeLimitMinutes} to ${maxTimeLimitMinutes} on job "${jobId}" in .github/workflows/${file}.`,
+          `${file} job "${jobId}": timeout-minutes is ${formatLimit(limit)} (expected an integer from ${minTimeLimitMinutes} to ${maxTimeLimitMinutes}). Repair: set timeout-minutes to an integer from ${minTimeLimitMinutes} to ${maxTimeLimitMinutes} on job "${jobId}" in .github/workflows/${file}, then rerun bun test tests/template/repository/workflow-job-time-limit.test.ts.`,
         );
       }
     }
   }
   return violations;
-}
-
-function jobWithLimit(limit: unknown): JobWithTimeLimit {
-  return { "timeout-minutes": limit };
 }
 
 describe("workflow job time limits", () => {
@@ -63,7 +59,7 @@ describe("workflow job time limits", () => {
       minutes <= maxTimeLimitMinutes;
       minutes += 1
     ) {
-      jobs[`job-${minutes}`] = jobWithLimit(minutes);
+      jobs[`job-${minutes}`] = { "timeout-minutes": minutes };
     }
 
     expect(jobTimeLimitViolations({ "generated.yml": jobs })).toEqual([]);
@@ -89,13 +85,13 @@ describe("workflow job time limits", () => {
     (_label, limit, expectedLimit) => {
       const violations = jobTimeLimitViolations({
         "sample.yml": {
-          "good-job": jobWithLimit(15),
-          "bad-job": jobWithLimit(limit),
+          "good-job": { "timeout-minutes": 15 },
+          "bad-job": { "timeout-minutes": limit },
         },
       });
 
       expect(violations).toEqual([
-        `sample.yml job "bad-job": timeout-minutes is ${expectedLimit} (expected an integer from 1 to 60). Repair: set timeout-minutes to an integer from 1 to 60 on job "bad-job" in .github/workflows/sample.yml.`,
+        `sample.yml job "bad-job": timeout-minutes is ${expectedLimit} (expected an integer from 1 to 60). Repair: set timeout-minutes to an integer from 1 to 60 on job "bad-job" in .github/workflows/sample.yml, then rerun bun test tests/template/repository/workflow-job-time-limit.test.ts.`,
       ]);
     },
   );
