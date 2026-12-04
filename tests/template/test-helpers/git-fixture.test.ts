@@ -129,6 +129,12 @@ test(
     underEnvironment({ GIT_CEILING_DIRECTORIES: archiveParent }, () => {
       expect(() => ownCheckout(copy)).toThrow(expectedCopy);
     });
+    expect(nonCheckoutRepair).toStartWith("Repair:");
+    expect(nonCheckoutRepair).not.toContain("\n");
+    expect(nonCheckoutRepair).toMatch(/full\b.*\bclone/i);
+    expect(nonCheckoutRepair).toMatch(/history/i);
+    expect(nonCheckoutRepair).not.toMatch(/\bgit\s+init\b/i);
+    expect(nonCheckoutRepair).not.toMatch(/\bgit\s+add\b/i);
   },
   processWatchdog(2),
 );

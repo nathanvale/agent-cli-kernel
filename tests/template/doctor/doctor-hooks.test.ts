@@ -38,7 +38,7 @@ test("hooks warns with the checkout repair for a .githooks folder outside any gi
     status: "WARN",
     check: "hooks",
     detail:
-      'not a git checkout, so git hooks do not apply and tests that read git will fail. Repair: run the tests in a git checkout (clone the repository, or in an exported copy run git init && git add --all && git commit -m "init").',
+      "not a git checkout, so git hooks do not apply and tests that read git will fail. Repair: run the tests in a full git clone of the repository with its commit history.",
   });
 });
 

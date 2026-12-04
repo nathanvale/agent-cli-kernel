@@ -249,7 +249,7 @@ function gitRead(root: string, args: readonly string[]): GitRead {
 }
 
 export const nonCheckoutRepair =
-  'Repair: run the tests in a git checkout (clone the repository, or in an exported copy run git init && git add --all && git commit -m "init").';
+  "Repair: run the tests in a full git clone of the repository with its commit history.";
 
 function hooksUnread(why: string): Finding {
   return {
