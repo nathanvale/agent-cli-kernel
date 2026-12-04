@@ -575,7 +575,9 @@ function changedQualifiedFiles(
   const result = runGit(
     checkoutRoot,
     ["diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--"],
-    bound,
+    bound.diffMilliseconds === undefined
+      ? bound
+      : { ...bound, milliseconds: bound.diffMilliseconds },
   );
   if (result.signalCode !== null && result.signalCode !== undefined)
     throw new Error(`git diff failed: signal ${String(result.signalCode)}`);
@@ -809,6 +811,7 @@ const gitMilliseconds = 4_000;
 export type GitBound = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly milliseconds?: number;
+  readonly diffMilliseconds?: number;
 };
 
 function runGit(

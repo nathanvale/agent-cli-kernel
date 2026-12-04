@@ -956,7 +956,7 @@ test("Q03.a bounds its stale-file git diff below a test's own timeout", () => {
         ...process.env,
         PATH: `${bin}:${process.env.PATH ?? ""}`,
       },
-      milliseconds: 300,
+      diffMilliseconds: 300,
     }),
   ).toThrow("git diff did not finish within 300 ms");
   expect(performance.now() - started).toBeLessThan(1_500);
