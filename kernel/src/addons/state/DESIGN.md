@@ -314,7 +314,7 @@ route per platform, behind one interface (`coordination.ts`):
     through the C library's `system()`, which inherits every descriptor
     without it. Without the flag that observation was seen failing on Bun
     1.4.0 (macOS) and 1.4.2 (Linux) and passing on Bun 1.4.4, which sets
-    the flag itself; the supported runtime is the pinned Bun 1.4.4.
+    the flag itself; the supported runtime is the pinned Bun (1.4.5).
 - Qualified where (observed, never implied beyond it):
   - Darwin: lock probe, 16 November 2026, macOS 26.6, APFS local volume,
     Bun 1.4.4.
