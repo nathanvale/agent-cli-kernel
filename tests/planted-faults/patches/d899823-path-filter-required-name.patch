@@ -2,11 +2,11 @@ diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-night
 index da9e6bb..0d30370 100644
 --- a/.github/workflows/linux-nightly.yml
 +++ b/.github/workflows/linux-nightly.yml
-@@ -21,6 +21,7 @@ permissions:
- 
- jobs:
+@@ -78,6 +78,7 @@ jobs:
+             echo "replay=true" >> "$GITHUB_OUTPUT"
+           fi
    fault-replay-all:
 +    name: fault-replay
+     needs: nightly-gate
+     if: ${{ !cancelled() && needs.nightly-gate.outputs.replay != 'false' }}
      runs-on: ubuntu-latest
-     timeout-minutes: 10
-     strategy:
