@@ -2,7 +2,7 @@ diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kerne
 index c1f1be4..a99458f 100644
 --- a/tests/kernel/state/capability-qualification-record.ts
 +++ b/tests/kernel/state/capability-qualification-record.ts
-@@ -823,7 +823,6 @@ function runGit(
+@@ -825,7 +825,6 @@ function runGit(
      },
      stdout: "pipe",
      stderr: "pipe",

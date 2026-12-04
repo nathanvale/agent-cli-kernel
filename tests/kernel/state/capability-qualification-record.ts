@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import { withoutRepositoryLocation } from "../../../scripts/process-runner.ts";
-import { ownCheckout } from "../../support/git-fixture.ts";
+import { gitEnv, ownCheckout } from "../../support/git-fixture.ts";
 import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
 
@@ -277,11 +277,8 @@ function isQualifiedSourceFile(relativePath: string): boolean {
   });
 }
 
-function isQualifiedRepoPath(
-  repoPath: string,
-  sourceFolder: string = kernelSourceFolder,
-): boolean {
-  const prefix = `${sourceFolder}/`;
+function isQualifiedRepoPath(repoPath: string): boolean {
+  const prefix = `${kernelSourceFolder}/`;
   return (
     repoPath.startsWith(prefix) &&
     isQualifiedSourceFile(repoPath.slice(prefix.length))
@@ -582,7 +579,13 @@ function changedQualifiedFiles(
   );
   if (result.signalCode !== null && result.signalCode !== undefined)
     throw new Error(`git diff failed: signal ${String(result.signalCode)}`);
-  if (result.exitCode !== 0) return { status: "commit-missing" };
+  if (result.exitCode !== 0) {
+    const stderr = result.stderr.toString("utf8").replace(/\s+/g, " ").trim();
+    if (/bad object|unknown revision/i.test(stderr))
+      return { status: "commit-missing" };
+    const detail = stderr !== "" ? stderr : `exit ${String(result.exitCode)}`;
+    throw new Error(`git diff failed: ${detail}`);
+  }
   const paths = result.stdout
     .toString("utf8")
     .split("\0")
@@ -818,8 +821,7 @@ function runGit(
   const result = Bun.spawnSync(["git", "-C", checkoutRoot, ...args], {
     env: {
       ...withoutRepositoryLocation(bound.environment ?? process.env),
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
+      ...gitEnv,
     },
     stdout: "pipe",
     stderr: "pipe",

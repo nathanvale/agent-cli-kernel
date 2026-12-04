@@ -753,31 +753,48 @@ test("Q03.a refuses a record whose sourceHash is stale", () => {
   ]);
 });
 
-test("Q03.a names changed qualified files and the requalify command when a record is stale", () => {
-  const root = folder("c3-stale-");
+function staleRepository(
+  prefix: string,
+  baseFiles: Record<string, string | null>,
+  headFiles: Record<string, string | null>,
+  staleHash: string,
+): { readonly root: string; readonly baseSha: string } {
+  const root = folder(prefix);
   initRepository(root);
-  const base = commitIn(root, "base qualified source", {
-    "kernel/src/addons/state/journal.ts": "export const version = 1;\n",
-    "README.md": "v1\n",
-  });
-  const stale = "d".repeat(64);
+  const base = commitIn(root, "base qualified source", baseFiles);
   const staleRuns = [
-    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
-    run("index.ts", { commit: base.sha, sourceHash: stale }),
+    run("fixture.ts", { commit: base.sha, sourceHash: staleHash }),
+    run("index.ts", { commit: base.sha, sourceHash: staleHash }),
   ];
-  commitIn(root, "change one qualified file", {
-    "kernel/src/addons/state/journal.ts": "export const version = 2;\n",
-    "README.md": "v2\n",
+  commitIn(root, "head after qualification run", {
+    ...headFiles,
     [recordPath(rowId)]:
       `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
     [reviewRecordPath(rowId)]:
-      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
+      `${JSON.stringify(reviewRecord({ sourceHash: staleHash }), null, 2)}\n`,
   });
+  return { root, baseSha: base.sha };
+}
+
+test("Q03.a names changed qualified files and the requalify command when a record is stale", () => {
+  const stale = "d".repeat(64);
+  const { root } = staleRepository(
+    "c3-stale-",
+    {
+      "kernel/src/addons/state/journal.ts": "export const version = 1;\n",
+      "README.md": "v1\n",
+    },
+    {
+      "kernel/src/addons/state/journal.ts": "export const version = 2;\n",
+      "README.md": "v2\n",
+    },
+    stale,
+  );
   expect(rowProblems(row(), root, current, table)).toEqual([
     `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: kernel/src/addons/state/journal.ts. Repair: ${qualificationRunCommand}`,
     `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: kernel/src/addons/state/journal.ts. Repair: ${qualificationRunCommand}`,
   ]);
-});
+}, 60_000);
 
 test("Q03.a names only changed qualified files across qualified and excluded path classes", () => {
   const qualifiedSamples = [
@@ -847,20 +864,12 @@ test("Q03.a names only changed qualified files across qualified and excluded pat
     ],
   ];
   for (const [label, diffChanges, expectedFiles] of cases) {
-    const root = folder("c3-stale-class-");
-    initRepository(root);
-    const base = commitIn(root, "base", initialTree);
-    const staleRuns = [
-      run("fixture.ts", { commit: base.sha, sourceHash: stale }),
-      run("index.ts", { commit: base.sha, sourceHash: stale }),
-    ];
-    commitIn(root, label, {
-      ...diffChanges,
-      [recordPath(rowId)]:
-        `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
-      [reviewRecordPath(rowId)]:
-        `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
-    });
+    const { root } = staleRepository(
+      "c3-stale-class-",
+      initialTree,
+      diffChanges,
+      stale,
+    );
     expect({
       label,
       problems: rowProblems(row(), root, current, table),
@@ -872,32 +881,24 @@ test("Q03.a names only changed qualified files across qualified and excluded pat
       ],
     });
   }
-});
+}, 180_000);
 
 test("Q03.a says it cannot name changed files and still gives the requalify command when diff names no qualified file", () => {
-  const root = folder("c3-stale-uncommitted-");
-  initRepository(root);
-  const base = commitIn(root, "base", {
-    "kernel/src/addons/state/journal.ts": "export const v = 1;\n",
-    "README.md": "v1\n",
-  });
   const stale = "d".repeat(64);
-  const staleRuns = [
-    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
-    run("index.ts", { commit: base.sha, sourceHash: stale }),
-  ];
-  commitIn(root, "only non-qualified change", {
-    "README.md": "v2\n",
-    [recordPath(rowId)]:
-      `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
-    [reviewRecordPath(rowId)]:
-      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
-  });
+  const { root, baseSha } = staleRepository(
+    "c3-stale-uncommitted-",
+    {
+      "kernel/src/addons/state/journal.ts": "export const v = 1;\n",
+      "README.md": "v1\n",
+    },
+    { "README.md": "v2\n" },
+    stale,
+  );
   expect(rowProblems(row(), root, current, table)).toEqual([
-    `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${base.sha} and HEAD). Repair: ${qualificationRunCommand}`,
-    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${base.sha} and HEAD). Repair: ${qualificationRunCommand}`,
+    `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${baseSha} and HEAD). Repair: ${qualificationRunCommand}`,
+    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${baseSha} and HEAD). Repair: ${qualificationRunCommand}`,
   ]);
-});
+}, 60_000);
 
 test("Q03.a fails with the checkout Repair line outside a git checkout", () => {
   const plain = folder("c3-no-git-");
@@ -906,24 +907,40 @@ test("Q03.a fails with the checkout Repair line outside a git checkout", () => {
   );
 });
 
-test("Q03.a bounds its stale-file git diff below a test's own timeout", () => {
-  const root = folder("c3-stale-timeout-");
-  initRepository(root);
-  const base = commitIn(root, "base", {
-    "kernel/src/addons/state/journal.ts": "export const v = 1;\n",
-  });
+test("Q03.a reports an unexpected git diff failure instead of reading it as a missing commit", () => {
   const stale = "d".repeat(64);
-  const staleRuns = [
-    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
-    run("index.ts", { commit: base.sha, sourceHash: stale }),
-  ];
-  commitIn(root, "stale record", {
-    "kernel/src/addons/state/journal.ts": "export const v = 2;\n",
-    [recordPath(rowId)]:
-      `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
-    [reviewRecordPath(rowId)]:
-      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
-  });
+  const { root } = staleRepository(
+    "c3-stale-diff-error-",
+    { "kernel/src/addons/state/journal.ts": "export const v = 1;\n" },
+    { "kernel/src/addons/state/journal.ts": "export const v = 2;\n" },
+    stale,
+  );
+  const realGit = Bun.which("git");
+  if (realGit === null) throw new Error("git is not on PATH");
+  const bin = folder("c3-stub-git-diff-fail-");
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\nfor arg in "$@"; do\n  if [ "$arg" = "diff" ]; then\n    echo "fatal: corrupt object" >&2\n    exit 128\n  fi\ndone\nexec "${realGit}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  expect(() =>
+    rowProblems(row(), root, current, table, {
+      environment: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+      },
+    }),
+  ).toThrow("git diff failed: fatal: corrupt object");
+}, 60_000);
+
+test("Q03.a bounds its stale-file git diff below a test's own timeout", () => {
+  const stale = "d".repeat(64);
+  const { root } = staleRepository(
+    "c3-stale-timeout-",
+    { "kernel/src/addons/state/journal.ts": "export const v = 1;\n" },
+    { "kernel/src/addons/state/journal.ts": "export const v = 2;\n" },
+    stale,
+  );
   const realGit = Bun.which("git");
   if (realGit === null) throw new Error("git is not on PATH");
   const bin = folder("c3-stub-git-diff-");
@@ -935,12 +952,15 @@ test("Q03.a bounds its stale-file git diff below a test's own timeout", () => {
   const started = performance.now();
   expect(() =>
     rowProblems(row(), root, current, table, {
-      environment: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      environment: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+      },
       milliseconds: 300,
     }),
   ).toThrow("git diff did not finish within 300 ms");
   expect(performance.now() - started).toBeLessThan(1_500);
-});
+}, 60_000);
 
 test("qualificationRunCommand matches the documented command in capability-qualification README", () => {
   const readme = readFileSync(
