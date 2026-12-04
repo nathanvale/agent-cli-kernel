@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "ignoreBinaries": ["getconf"],
+  "ignoreBinaries": ["getconf", "sysctl"],
   "typeAware": {
     "enabled": true,
     "require": "best-effort"
