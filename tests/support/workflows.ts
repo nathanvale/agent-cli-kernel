@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export type Step = {
+  readonly id?: string;
   readonly name?: string;
   readonly if?: string;
   readonly uses?: string;
