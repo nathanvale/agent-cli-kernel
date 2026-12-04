@@ -17,8 +17,14 @@ import {
 } from "./planted-fault-patch.ts";
 import { recordFiles, type RecordEntry } from "./planted-fault-folders.ts";
 import {
+  formatSelection,
+  runSelector,
+  selectFaults,
+} from "./fault-replay-selector.ts";
+import {
   extractUpdateTimings,
   faultsInShard,
+  shardOf,
   updateTimingsOption,
   writeTiming,
 } from "./planted-fault-shards.ts";
@@ -293,23 +299,29 @@ export function report(
   }
 }
 
-export function faultsTouchedSince(root: string, base: string): string[] {
+export function faultsTouchedSince(
+  root: string,
+  base: string,
+  givenChanged?: ReadonlySet<string>,
+): string[] {
   if (!git(root, ["rev-parse", "--verify", "--quiet", `${base}^{commit}`]).ok)
     throw new Error(
       `${base} is not a commit in this repository. Repair: pass a commit or branch, such as origin/main.`,
     );
-  const changed = new Set(
-    gitOrThrow(root, [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "-z",
-      base,
-      "HEAD",
-    ])
-      .split("\0")
-      .filter((path) => path !== ""),
-  );
+  const changed =
+    givenChanged ??
+    new Set(
+      gitOrThrow(root, [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        base,
+        "HEAD",
+      ])
+        .split("\0")
+        .filter((path) => path !== ""),
+    );
   const recordChanged = (fault: Fault): boolean =>
     changed.has(recordFile(fault.id));
   const atBase = sourceAt(root, base);
@@ -562,14 +574,38 @@ async function main(
     const options: ReplayOptions = { updateTimings, timingsFolder };
     if (args[0] === "--changed-since")
       return replayChangedSince(root, args, options);
-    if (args[0] === "--shard")
+    if (args[0] === "--shard") {
+      const { toolingBase, ...shard } = shardOf(args);
+      if (toolingBase !== undefined) {
+        const selection = selectFaults(root, {
+          base: toolingBase,
+          shard,
+          records: readRecords,
+          touchedSince: faultsTouchedSince,
+        });
+        print(formatSelection(selection));
+        return replayAll(root, selection.ids, process.env, options);
+      }
       return replayAll(
         root,
         faultsInShard(root, args, readRecords, faultsTouchedSince),
         process.env,
         options,
       );
+    }
     return replayAll(root, args, process.env, options);
+  }
+  if (command === "select") {
+    const result = runSelector(root, rest, {
+      records: readRecords,
+      touchedSince: faultsTouchedSince,
+    });
+    if (!result.ok) {
+      process.stderr.write(result.stderr);
+      return result.code;
+    }
+    process.stdout.write(result.stdout);
+    return 0;
   }
   if (command === "add") return add(root, rest);
   process.stderr.write(

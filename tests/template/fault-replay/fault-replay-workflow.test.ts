@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { processWatchdog, spawnBounded } from "../../support/process.ts";
-import { type Job, jobOf } from "../../support/workflows.ts";
+import { type Job, jobOf, workflowFiles } from "../../support/workflows.ts";
 
+const repository = join(import.meta.dir, "../../..");
+const workflowsFolder = join(repository, ".github/workflows");
 const job = (name: string): Job => jobOf("ci.yml", name);
 
 describe("the fault-replay gate in Hosted check", () => {
@@ -41,6 +45,25 @@ describe("the fault-replay gate in Hosted check", () => {
       name: "fault-timings-${{ matrix.shard }}",
       path: "${{ runner.temp }}/fault-timings/",
     });
+  });
+
+  test("no workflow reads pull_request.base.sha, and fault-replay-shard passes HEAD^1", () => {
+    const files = workflowFiles();
+    expect(files).toContain("ci.yml");
+
+    const readers = files.filter((file) =>
+      readFileSync(join(workflowsFolder, file), "utf8").includes(
+        "pull_request.base.sha",
+      ),
+    );
+    expect(readers).toEqual([]);
+
+    const shard = job("fault-replay-shard");
+    const replayStep = shard.steps.find((step) =>
+      step.run?.includes("fault-replay"),
+    );
+    expect(replayStep?.env).toEqual({ BASE: "HEAD^1" });
+    expect(replayStep?.run).toContain('--tooling-changed-since "$BASE"');
   });
 
   test(

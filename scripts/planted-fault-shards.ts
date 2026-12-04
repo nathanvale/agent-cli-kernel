@@ -11,7 +11,7 @@ export const timingsPath = "tests/planted-faults/fault-timings";
 const timingExtension = ".json";
 export const unlistedSeconds = 1.7;
 const minimumRecordedSeconds = 0.1;
-const toolingTests = "tests/template/";
+export const toolingTests = "tests/template/";
 const toolingOption = "--tooling-changed-since";
 export const updateTimingsOption = "--update-timings";
 const updateTimingsPrefix = `${updateTimingsOption}=`;

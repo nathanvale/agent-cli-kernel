@@ -180,7 +180,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: HEAD^1
         run: bun run fault-replay --shard ${{ matrix.shard }}/4 --tooling-changed-since "$BASE" --update-timings="$RUNNER_TEMP/fault-timings"
       - name: Upload shard timings
         if: always()

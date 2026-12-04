@@ -293,6 +293,10 @@ export function createPlantedFaultFixture() {
         join(repository, "scripts/planted-faults.ts"),
         "utf8",
       ),
+      "scripts/fault-replay-selector.ts": readFileSync(
+        join(repository, "scripts/fault-replay-selector.ts"),
+        "utf8",
+      ),
       "scripts/planted-fault-patch.ts": readFileSync(
         join(repository, "scripts/planted-fault-patch.ts"),
         "utf8",
