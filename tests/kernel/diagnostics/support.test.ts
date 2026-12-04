@@ -73,7 +73,8 @@ test(
       },
       fixtureChildBound,
     );
-    expect(() => expectSuccess(failed)).toThrow(
+    const message = failureMessageOf(() => expectSuccess(failed));
+    expect(message).toMatch(
       /\+\s+"exit": 1,\n\s+"signal": null,[\s\S]*\+\s+"stderr": "boom",/,
     );
   },
@@ -109,15 +110,19 @@ test("expectSuccess keeps checking outcome, commandIdentity and causeCode", () =
     expectSuccess(makeRun({}, { commandIdentity: "dxs.spawn" }), "dxs.spawn"),
   ).not.toThrow();
 
-  expect(() => expectSuccess(makeRun({}, { outcome: "failure" }))).toThrow(
-    /Expected: "success"[\s\S]*Received: "failure"/,
-  );
+  expect(
+    failureMessageOf(() => expectSuccess(makeRun({}, { outcome: "failure" }))),
+  ).toMatch(/Expected: "success"[\s\S]*Received: "failure"/);
 
-  expect(() =>
-    expectSuccess(makeRun({}, { commandIdentity: "dxs.other" })),
-  ).toThrow(/Expected: "dxs\.read"[\s\S]*Received: "dxs\.other"/);
+  expect(
+    failureMessageOf(() =>
+      expectSuccess(makeRun({}, { commandIdentity: "dxs.other" })),
+    ),
+  ).toMatch(/Expected: "dxs\.read"[\s\S]*Received: "dxs\.other"/);
 
-  expect(() => expectSuccess(makeRun({}, { causeCode: "UNEXPECTED" }))).toThrow(
-    /Expected: "SUCCESS_UNCHANGED"[\s\S]*Received: "UNEXPECTED"/,
-  );
+  expect(
+    failureMessageOf(() =>
+      expectSuccess(makeRun({}, { causeCode: "UNEXPECTED" })),
+    ),
+  ).toMatch(/Expected: "SUCCESS_UNCHANGED"[\s\S]*Received: "UNEXPECTED"/);
 });
