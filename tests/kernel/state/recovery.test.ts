@@ -717,7 +717,7 @@ caseTest(
     const operations = JSON.stringify(world.operations());
     const refused = await world.run(
       closeArgs(id, await world.revision(id)),
-      under(candidate({ os: "no-such-os" }), {}),
+      under(otherOsCandidate(), {}),
     );
     expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
     expect(str(refused.envelope.message)).toContain(
@@ -889,13 +889,33 @@ function candidate(fields: Readonly<Record<string, string | number>> = {}) {
   };
 }
 function under(
-  row: ReturnType<typeof candidate>,
+  row: Readonly<Record<string, string | number>>,
   overrides: Readonly<Record<string, unknown>>,
 ): Record<string, string> {
   return {
     SX_CANDIDATE_ROW: JSON.stringify(row),
     SX_FACT_OVERRIDES: JSON.stringify(overrides),
   };
+}
+function otherOsCandidate() {
+  return process.platform === "darwin"
+    ? {
+        os: "linux",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "btrfs",
+        filesystemType: btrfs,
+        primitive,
+        bootIdentitySource: bootIdentityFile,
+      }
+    : {
+        os: "darwin",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "apfs",
+        primitive,
+        bootIdentitySource: bootIdentityFile,
+      };
 }
 function outsideCoordination(world: World, prefix = ""): string {
   return world
@@ -1120,18 +1140,26 @@ supportingTest(
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
-    for (const [fields, differs] of [
-      [{ os: "aix" }, "os"],
-      [{ bootIdentitySource: "/proc/sys/kernel/random/uuid" }, "boot identity"],
-    ] as const) {
-      const message = await refusedUnqualified(
-        world,
-        id,
-        under(candidate(fields), readable),
-      );
-      expect(message).toContain(`(observed os ${process.platform}, `);
-      expect(message).toEndWith(`): differs in ${differs}).`);
-    }
+    const osMessage = await refusedUnqualified(
+      world,
+      id,
+      under(otherOsCandidate(), {
+        ...readable,
+        filesystem: { name: "apfs", type: btrfs },
+      }),
+    );
+    expect(osMessage).toContain(`(observed os ${process.platform}, `);
+    expect(osMessage).toEndWith("): differs in os).");
+    const bootMessage = await refusedUnqualified(
+      world,
+      id,
+      under(
+        candidate({ bootIdentitySource: "/proc/sys/kernel/random/uuid" }),
+        readable,
+      ),
+    );
+    expect(bootMessage).toContain(`(observed os ${process.platform}, `);
+    expect(bootMessage).toEndWith("): differs in boot identity).");
     await closesUnder(world, id, under(candidate(), readable));
   }),
 );

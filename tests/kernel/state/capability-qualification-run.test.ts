@@ -15,8 +15,12 @@ import {
 import { homedir, release, type } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { movedStateRoot } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
-import { bootIdentitySource } from "../../../kernel/src/addons/state/qualification.ts";
+import {
+  bootIdentitySourceFor,
+  machineBootIdentity,
+} from "../../../kernel/src/addons/state/qualification.ts";
 import {
   commitIn,
   git,
@@ -64,9 +68,9 @@ import {
   worldEnvironment,
 } from "./capability-qualification-run.ts";
 import type {
-  CandidateRow,
   CaseRequest,
   CaseRun,
+  LinuxCandidateRow,
   ObservedFacts,
   RunContext,
 } from "./capability-qualification-run.ts";
@@ -88,7 +92,7 @@ const refusalBound = 20_000;
 const caseRunBound = 50_000;
 const caseRunTimeout = 120_000;
 
-const candidate: CandidateRow = {
+const candidate: LinuxCandidateRow = {
   id: "linux-7-btrfs",
   os: "linux",
   majorRelease: "7",
@@ -133,11 +137,16 @@ function ran(report: string, exitCode = 0): CaseRun {
 }
 
 function bootIdentityReadable(): boolean {
-  try {
-    return readFileSync(bootIdentitySource, "utf8").trim() !== "";
-  } catch {
-    return false;
+  const source = bootIdentitySourceFor(process.platform);
+  if (source === undefined) return false;
+  if (process.platform === "linux") {
+    try {
+      return readFileSync(source, "utf8").trim() !== "";
+    } catch {
+      return false;
+    }
   }
+  return machineBootIdentity() !== undefined;
 }
 
 function callerEnvironment(): Record<string, string | undefined> {
@@ -329,7 +338,7 @@ for (const argv of usages)
 
 const rowRepair =
   "Repair: give a JSON file with the row's id, os, majorRelease, observedRelease, filesystem, primitive and bootIdentitySource, then rerun.";
-const unreadableRows: readonly (readonly [string, CandidateRow, string])[] = [
+const unreadableRows: readonly (readonly [string, unknown, string])[] = [
   [
     "an id that is not a file name",
     { ...candidate, id: "../linux_7" },
@@ -458,7 +467,7 @@ test(
       route.available ? route.route : "no coordination route",
     );
     expect(record.bootIdentitySource).toEqual({
-      source: bootIdentitySource,
+      source: bootIdentitySourceFor(process.platform) ?? "none",
       readable: bootIdentityReadable(),
     });
     expect(record.runs.length).toBe(1);
@@ -499,8 +508,8 @@ function expectNoIdentity(
     (path) => path.length > 1,
   );
   for (const path of paths) expect(text).not.toContain(path);
-  if (bootIdentityReadable())
-    expect(text).not.toContain(readFileSync(bootIdentitySource, "utf8").trim());
+  const boot = machineBootIdentity();
+  if (boot !== undefined) expect(text).not.toContain(boot);
   const { platform } = parseRecord(text);
   expect(platform.release).toBe(release());
   expect(platform.distribution).toBe(distributionOf(osRelease(), type()));
@@ -864,15 +873,31 @@ test(
       [recordPath(candidate.id)]: readFileSync(world.recordFile, "utf8"),
       [reviewRecordPath(candidate.id)]: `${JSON.stringify(review, null, 2)}\n`,
     });
-    const judged = {
-      ...tableRow,
-      os: first.platform.os,
-      majorRelease: first.platform.majorRelease,
-      observedRelease: first.platform.release,
-      filesystem: { name: "observed", type: first.filesystem.type },
-      primitive: first.primitive,
-      bootIdentitySource,
-    };
+    const judged: CapabilityQualificationRow =
+      first.platform.os === "darwin"
+        ? {
+            ...tableRow,
+            os: "darwin",
+            majorRelease: first.platform.majorRelease,
+            observedRelease: first.platform.release,
+            filesystem: { name: first.filesystem.name ?? "apfs" },
+            primitive: first.primitive,
+            bootIdentitySource:
+              bootIdentitySourceFor(first.platform.os) ?? "none",
+          }
+        : {
+            ...tableRow,
+            os: "linux",
+            majorRelease: first.platform.majorRelease,
+            observedRelease: first.platform.release,
+            filesystem: {
+              name: "observed",
+              type: first.filesystem.type ?? 0,
+            },
+            primitive: first.primitive,
+            bootIdentitySource:
+              bootIdentitySourceFor(first.platform.os) ?? "none",
+          };
     expect(
       rowProblems(
         judged,

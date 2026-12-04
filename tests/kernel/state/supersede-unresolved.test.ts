@@ -921,23 +921,33 @@ function testCandidateRow(
   filesystemType = 0x9123683e,
 ): CapabilityQualificationRow {
   const route = resolveCoordination();
-  return {
+  const base = {
     id: "su-candidate",
-    os: process.platform,
     majorRelease: "7",
     observedRelease: "7.0.0",
-    filesystem: { name: "test-local", type: filesystemType },
     primitive: route.available ? route.route : "unavailable",
-    bootIdentitySource: "/proc/sys/kernel/random/boot_id",
     processIdentity: "boot identity only",
     namespace: "test",
     delegatedWriters: "same-boot refuses",
-    failureCases: [movedStateRoot],
+    failureCases: [movedStateRoot] as const,
     evidence: {
       record: "none",
       review: { session: "none", date: "none", record: "none" },
     },
   };
+  return process.platform === "darwin"
+    ? {
+        ...base,
+        os: "darwin",
+        filesystem: { name: "apfs" },
+        bootIdentitySource: "sysctl kern.bootsessionuuid",
+      }
+    : {
+        ...base,
+        os: "linux",
+        filesystem: { name: "test-local", type: filesystemType },
+        bootIdentitySource: "/proc/sys/kernel/random/boot_id",
+      };
 }
 
 async function runCrashChild(

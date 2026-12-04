@@ -10,12 +10,22 @@ import {
 } from "./rooted-store.ts";
 import type { RootedStoreResult, StorePath } from "./rooted-store.ts";
 
-// Interface: the capability qualification run command uses these two, so a
+// Interface: the capability qualification run command uses these, so a
 // capability qualification record carries the add-on's own values: the boot
-// identity source a row's `bootIdentitySource` must equal, and the rule that
-// turns an os.release() string into the major release a row's
-// `majorRelease` must equal (decision J, Nathan, 19 November 2026, 13:46).
-export const bootIdentitySource = "/proc/sys/kernel/random/boot_id";
+// identity source a row's `bootIdentitySource` must equal for its operating
+// system, and the rule that turns an os.release() string into the major
+// release a row's `majorRelease` must equal (decision J, Nathan, 19 November
+// 2026, 13:46).
+export const bootIdentitySources = Object.freeze({
+  linux: "/proc/sys/kernel/random/boot_id",
+  darwin: "sysctl kern.bootsessionuuid",
+} as const);
+
+export function bootIdentitySourceFor(os: string): string | undefined {
+  if (os === "linux") return bootIdentitySources.linux;
+  if (os === "darwin") return bootIdentitySources.darwin;
+  return undefined;
+}
 
 export function majorReleaseOf(release: string): string {
   return release.split(".")[0] ?? release;
@@ -30,6 +40,12 @@ export const deviceFolders = [
 ] as const;
 export type DeviceFolder = (typeof deviceFolders)[number];
 
+export type FilesystemOverride =
+  | number
+  | string
+  | { readonly name: string; readonly type: number }
+  | null;
+
 // Interface: test-entry stand-ins for what closure reads from the machine
 // (journal version 2 design part 3 section 4; a device stands in for the
 // state root's filesystem facts Q02.f needs, part 2 section 3). `null`
@@ -37,10 +53,15 @@ export type DeviceFolder = (typeof deviceFolders)[number];
 export type FactOverrides = {
   readonly os?: string;
   readonly release?: string;
-  readonly filesystem?: number | null;
+  readonly filesystem?: FilesystemOverride;
   readonly bootIdentity?: string | null;
   readonly devices?: Readonly<Partial<Record<DeviceFolder, number | null>>>;
 };
+
+type ObservedFilesystem =
+  | { readonly kind: "type"; readonly type: number }
+  | { readonly kind: "name"; readonly name: string }
+  | { readonly kind: "named"; readonly type: number; readonly name: string };
 
 type Fact<T> =
   | { readonly read: true; readonly value: T }
@@ -50,7 +71,7 @@ type EnvironmentFacts = {
   readonly os: string;
   readonly release: string;
   readonly majorRelease: string;
-  readonly filesystem: Fact<number>;
+  readonly filesystem: Fact<ObservedFilesystem>;
   readonly primitive: Fact<string>;
   readonly bootIdentity: Fact<string>;
   readonly devices: Readonly<Record<DeviceFolder, Fact<number>>>;
@@ -118,21 +139,28 @@ function nonEmpty(fact: Fact<string>): Fact<string> {
   return fact.read && fact.value === "" ? { read: false, why: "empty" } : fact;
 }
 
-function readBootIdentity(overrides: FactOverrides): Fact<string> {
+function readHostBootIdentityFor(os: string): Fact<string> {
+  if (os === "linux")
+    return attempt(() => readHostBootIdentity(bootIdentitySources.linux));
+  return { read: false, why: "no boot identity source" };
+}
+
+function readBootIdentity(os: string, overrides: FactOverrides): Fact<string> {
   return nonEmpty(
-    overridden(overrides.bootIdentity, () =>
-      attempt(() => readHostBootIdentity(bootIdentitySource)),
-    ),
+    overridden(overrides.bootIdentity, () => readHostBootIdentityFor(os)),
   );
 }
 
-function bootIdentityOf(overrides: FactOverrides): string | undefined {
-  const fact = readBootIdentity(overrides);
+function bootIdentityOf(
+  os: string,
+  overrides: FactOverrides,
+): string | undefined {
+  const fact = readBootIdentity(os, overrides);
   return fact.read ? fact.value : undefined;
 }
 
 export function machineBootIdentity(): string | undefined {
-  return bootIdentityOf({});
+  return bootIdentityOf(process.platform, {});
 }
 
 type OpenedStoreForFacts =
@@ -193,11 +221,14 @@ function readDevices(
   };
 }
 
-function readAncestorFilesystem(root: string): Fact<number> {
+function readAncestorFilesystem(root: string): Fact<ObservedFilesystem> {
   let current = root;
   for (;;) {
     try {
-      return { read: true, value: readHostFilesystemType(current) };
+      return {
+        read: true,
+        value: { kind: "type", type: readHostFilesystemType(current) },
+      };
     } catch (error) {
       const code = errorCode(error);
       if (code !== "ENOENT" && code !== "ENOTDIR")
@@ -213,18 +244,38 @@ function readRootFilesystem(
   opened: OpenedStoreForFacts,
   root: string,
   allowMissingRoot: boolean,
-): Fact<number> {
+): Fact<ObservedFilesystem> {
   if (opened.kind === "missing" && allowMissingRoot)
     return readAncestorFilesystem(root);
   if (opened.kind !== "opened") return unopenedFact(opened);
   try {
     const type = opened.store.filesystemType();
     return type.kind === "ok"
-      ? { read: true, value: type.type }
+      ? { read: true, value: { kind: "type", type: type.type } }
       : { read: false, why: type.reason };
   } catch (error) {
     return { read: false, why: errorCode(error) ?? "UNKNOWN" };
   }
+}
+
+function filesystemOverride(
+  override: FilesystemOverride | undefined,
+  read: () => Fact<ObservedFilesystem>,
+): Fact<ObservedFilesystem> {
+  if (override === undefined) return read();
+  if (override === null) return { read: false, why: "unreadable" };
+  if (typeof override === "number")
+    return { read: true, value: { kind: "type", type: override } };
+  if (typeof override === "string")
+    return override === ""
+      ? { read: false, why: "empty" }
+      : { read: true, value: { kind: "name", name: override } };
+  return override.name === ""
+    ? { read: false, why: "empty" }
+    : {
+        read: true,
+        value: { kind: "named", name: override.name, type: override.type },
+      };
 }
 
 function readFacts(
@@ -233,20 +284,21 @@ function readFacts(
   overrides: FactOverrides,
   allowMissingRoot = false,
 ): EnvironmentFacts {
+  const os = overrides.os ?? process.platform;
   const observed = overrides.release ?? release();
   const opened = openStoreForFacts(root);
   return {
-    os: overrides.os ?? process.platform,
+    os,
     release: observed,
     majorRelease: majorReleaseOf(observed),
-    filesystem: overridden(overrides.filesystem, () =>
+    filesystem: filesystemOverride(overrides.filesystem, () =>
       readRootFilesystem(opened, root, allowMissingRoot),
     ),
     primitive:
       primitive === undefined
         ? { read: false, why: "no coordination route" }
         : { read: true, value: primitive },
-    bootIdentity: readBootIdentity(overrides),
+    bootIdentity: readBootIdentity(os, overrides),
     devices: readDevices(opened, overrides),
   };
 }
@@ -263,21 +315,64 @@ function equals<T>(fact: Fact<T>, expected: T): boolean {
   return fact.read && fact.value === expected;
 }
 
+function showFilesystem(filesystem: ObservedFilesystem): string {
+  switch (filesystem.kind) {
+    case "type":
+      return hex(filesystem.type);
+    case "name":
+      return filesystem.name;
+    case "named":
+      return `${filesystem.name} ${hex(filesystem.type)}`;
+  }
+}
+
+function filesystemMatches(
+  row: CapabilityQualificationRow,
+  fact: Fact<ObservedFilesystem>,
+): boolean {
+  if (!fact.read) return false;
+  switch (row.os) {
+    case "linux":
+      return (
+        fact.value.kind !== "name" && fact.value.type === row.filesystem.type
+      );
+    case "darwin":
+      return (
+        fact.value.kind !== "type" && fact.value.name === row.filesystem.name
+      );
+  }
+}
+
+function rowFilesystemText(row: CapabilityQualificationRow): string {
+  switch (row.os) {
+    case "linux":
+      return `${row.filesystem.name} ${hex(row.filesystem.type)}`;
+    case "darwin":
+      return row.filesystem.name;
+  }
+}
+
 const rowChecks: readonly (readonly [
   string,
   (row: CapabilityQualificationRow, facts: EnvironmentFacts) => boolean,
 ])[] = [
   ["os", (row, facts) => row.os === facts.os],
   ["major release", (row, facts) => row.majorRelease === facts.majorRelease],
-  ["filesystem", (row, facts) => equals(facts.filesystem, row.filesystem.type)],
+  ["filesystem", (row, facts) => filesystemMatches(row, facts.filesystem)],
   [
     "coordination route",
     (row, facts) => equals(facts.primitive, row.primitive),
   ],
   [
     "boot identity",
-    (row, facts) =>
-      facts.bootIdentity.read && row.bootIdentitySource === bootIdentitySource,
+    (row, facts) => {
+      const source = bootIdentitySourceFor(facts.os);
+      return (
+        facts.bootIdentity.read &&
+        source !== undefined &&
+        row.bootIdentitySource === source
+      );
+    },
   ],
 ];
 
@@ -319,12 +414,13 @@ function observedText(facts: EnvironmentFacts): string {
   const devices = deviceFolders
     .map((folder) => `${folder} ${shown(facts.devices[folder], String)}`)
     .join(", ");
+  const source = bootIdentitySourceFor(facts.os) ?? "no boot identity source";
   return [
     `os ${facts.os}`,
     `release ${facts.release} (major ${facts.majorRelease})`,
-    `filesystem ${shown(facts.filesystem, hex)}`,
+    `filesystem ${shown(facts.filesystem, showFilesystem)}`,
     `coordination route ${shown(facts.primitive, String)}`,
-    `boot identity ${shown(facts.bootIdentity, () => "readable")} from ${bootIdentitySource}`,
+    `boot identity ${shown(facts.bootIdentity, () => "readable")} from ${source}`,
     `devices ${devices}`,
   ].join(", ");
 }
@@ -334,7 +430,7 @@ function rowText(
   facts: EnvironmentFacts,
 ): string {
   const differs = differences(row, facts);
-  return `${row.id} (os ${row.os}, major ${row.majorRelease}, filesystem ${row.filesystem.name} ${hex(row.filesystem.type)}, coordination route ${row.primitive}, boot identity from ${row.bootIdentitySource}): ${differs.length === 0 ? "every row field matches" : `differs in ${differs.join(", ")}`}`;
+  return `${row.id} (os ${row.os}, major ${row.majorRelease}, filesystem ${rowFilesystemText(row)}, coordination route ${row.primitive}, boot identity from ${row.bootIdentitySource}): ${differs.length === 0 ? "every row field matches" : `differs in ${differs.join(", ")}`}`;
 }
 
 function matchFacts(
@@ -427,11 +523,14 @@ function checkLocalFilesystem(
       detail: `os ${facts.os}, filesystem unreadable (${facts.filesystem.why})`,
       repairAction: unsupportedFilesystemRepairAction,
     };
-  if (localFilesystemAllowed(facts.os, facts.filesystem.value, allowOverlay))
+  if (
+    facts.filesystem.value.kind !== "name" &&
+    localFilesystemAllowed(facts.os, facts.filesystem.value.type, allowOverlay)
+  )
     return { allowed: true };
   return {
     allowed: false,
-    detail: `os ${facts.os}, filesystem ${hex(facts.filesystem.value)} is not a supported local filesystem for coordination locks`,
+    detail: `os ${facts.os}, filesystem ${showFilesystem(facts.filesystem.value)} is not a supported local filesystem for coordination locks`,
     repairAction: unsupportedFilesystemRepairAction,
   };
 }
@@ -446,7 +545,8 @@ function qualificationOver(
     source,
     match: (root: string, primitive: string | undefined) =>
       matchFacts(rows, readFacts(root, primitive, overrides), label),
-    bootIdentity: () => bootIdentityOf(overrides),
+    bootIdentity: () =>
+      bootIdentityOf(overrides.os ?? process.platform, overrides),
     localFilesystem: (
       root: string,
       primitive: string | undefined,
@@ -478,10 +578,16 @@ export function candidateQualification(
   candidate: CapabilityQualificationRow,
   overrides: FactOverrides,
 ): Qualification {
-  const row = Object.freeze({
-    ...candidate,
-    filesystem: Object.freeze({ ...candidate.filesystem }),
-  });
+  const row: CapabilityQualificationRow =
+    candidate.os === "linux"
+      ? Object.freeze({
+          ...candidate,
+          filesystem: Object.freeze({ ...candidate.filesystem }),
+        })
+      : Object.freeze({
+          ...candidate,
+          filesystem: Object.freeze({ ...candidate.filesystem }),
+        });
   return qualificationOver(
     "fixture",
     Object.freeze([row]),

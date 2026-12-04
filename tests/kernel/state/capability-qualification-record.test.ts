@@ -8,7 +8,10 @@ import {
   capabilityQualificationTable,
   movedStateRoot,
 } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
-import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type {
+  CapabilityQualificationRow,
+  LinuxQualificationRow,
+} from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
 import {
@@ -269,8 +272,8 @@ function changed(
 }
 
 function row(
-  changes: Partial<CapabilityQualificationRow> = {},
-): CapabilityQualificationRow {
+  changes: Partial<LinuxQualificationRow> = {},
+): LinuxQualificationRow {
   return {
     id: rowId,
     os: "linux",

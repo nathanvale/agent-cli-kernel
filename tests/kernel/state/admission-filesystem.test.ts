@@ -74,22 +74,23 @@ function keyScope(key: string): ScopeDeclaration {
   return { resources: [{ resource: "note", key }] };
 }
 
-function candidateRow(os: string): CapabilityQualificationRow {
+function candidateRow(os: "linux" | "darwin"): CapabilityQualificationRow {
   const route = resolveCoordination();
-  return {
-    id: "test-local-btrfs",
-    os,
+  const base = {
+    id: os === "linux" ? "test-local-btrfs" : "test-local-apfs",
     majorRelease: "7",
     observedRelease: "7.0.0",
-    filesystem: { name: "btrfs", type: 0x9123683e },
     primitive: route.available ? route.route : "unavailable",
     processIdentity: "open-file-description-lock",
-    bootIdentitySource: "/proc/sys/kernel/random/boot_id",
+    bootIdentitySource:
+      os === "linux"
+        ? "/proc/sys/kernel/random/boot_id"
+        : "sysctl kern.bootsessionuuid",
     namespace: "host",
     delegatedWriters: "boot-identity",
     failureCases: [
       "A state root moved to another machine: no machine identity is recorded (decision P, Nathan, 19 November 2026).",
-    ],
+    ] as const,
     evidence: {
       record: "tests/kernel/state/capability-qualification/linux-7-btrfs.json",
       review: {
@@ -100,6 +101,9 @@ function candidateRow(os: string): CapabilityQualificationRow {
       },
     },
   };
+  return os === "linux"
+    ? { ...base, os: "linux", filesystem: { name: "btrfs", type: 0x9123683e } }
+    : { ...base, os: "darwin", filesystem: { name: "apfs" } };
 }
 
 function buildStations<Id extends string>(identity: Id) {
@@ -146,7 +150,7 @@ function buildStations<Id extends string>(identity: Id) {
 async function runAdmission(options: {
   readonly root: string;
   readonly factOverrides: FactOverrides;
-  readonly os?: string;
+  readonly os?: "linux" | "darwin";
   readonly phase?: (name: Phase) => Promise<void>;
   readonly leaveUnresolved?: boolean;
 }) {
@@ -161,7 +165,9 @@ async function runAdmission(options: {
     },
     {
       fixtureLabel: "af-test",
-      candidateRow: candidateRow(options.os ?? process.platform),
+      candidateRow: candidateRow(
+        options.os ?? (process.platform === "darwin" ? "darwin" : "linux"),
+      ),
       factOverrides: options.factOverrides,
       phase: async (name) => {
         phases.push(name);
@@ -265,7 +271,7 @@ async function runClose(options: {
   readonly operationId: string;
   readonly revision: string;
   readonly factOverrides: FactOverrides;
-  readonly os?: string;
+  readonly os?: "linux" | "darwin";
 }): Promise<CloseResult<Effects>> {
   const state = stateAddonWithTestSeams(
     {
@@ -277,7 +283,9 @@ async function runClose(options: {
     },
     {
       fixtureLabel: "af-close",
-      candidateRow: candidateRow(options.os ?? process.platform),
+      candidateRow: candidateRow(
+        options.os ?? (process.platform === "darwin" ? "darwin" : "linux"),
+      ),
       factOverrides: options.factOverrides,
     },
   );
@@ -424,7 +432,7 @@ supportingTest(
     expect(unsupportedFilesystemRepairAction).toBe(expectedRepairAction);
     const cases: readonly {
       readonly label: string;
-      readonly os: string;
+      readonly os: "linux" | "darwin";
       readonly overrides: FactOverrides;
       readonly expectedFact: string;
     }[] = [

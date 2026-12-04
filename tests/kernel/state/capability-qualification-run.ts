@@ -19,9 +19,14 @@ import {
 import { constants, release, type } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { capabilityQualificationTable } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
-import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type {
+  CapabilityQualificationRow,
+  DarwinQualificationRow,
+  LinuxQualificationRow,
+} from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import {
-  bootIdentitySource,
+  bootIdentitySourceFor,
+  machineBootIdentity,
   majorReleaseOf,
 } from "../../../kernel/src/addons/state/qualification.ts";
 import type { FactOverrides } from "../../../kernel/src/addons/state/qualification.ts";
@@ -63,8 +68,8 @@ const usage =
 const caseRunMilliseconds = 60 * 60_000;
 const gitMilliseconds = 10_000;
 
-export type CandidateRow = Pick<
-  CapabilityQualificationRow,
+export type LinuxCandidateRow = Pick<
+  LinuxQualificationRow,
   | "id"
   | "os"
   | "majorRelease"
@@ -73,6 +78,19 @@ export type CandidateRow = Pick<
   | "primitive"
   | "bootIdentitySource"
 >;
+
+export type DarwinCandidateRow = Pick<
+  DarwinQualificationRow,
+  | "id"
+  | "os"
+  | "majorRelease"
+  | "observedRelease"
+  | "filesystem"
+  | "primitive"
+  | "bootIdentitySource"
+>;
+
+export type CandidateRow = LinuxCandidateRow | DarwinCandidateRow;
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -118,19 +136,35 @@ function candidateRow(source: unknown): CandidateRow {
   const id = text(source, "id");
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
     throw new Error(`id ${id} is not lower-case words joined by hyphens`);
+  const os = text(source, "os");
   const filesystem = own(source, "filesystem");
-  const fileType = own(filesystem, "type");
-  if (typeof fileType !== "number" || !Number.isInteger(fileType))
-    throw new Error("filesystem.type is not a whole number");
-  return {
+  const base = {
     id,
-    os: text(source, "os"),
     majorRelease: text(source, "majorRelease"),
     observedRelease: text(source, "observedRelease"),
-    filesystem: { name: text(filesystem, "name"), type: fileType },
     primitive: text(source, "primitive"),
     bootIdentitySource: text(source, "bootIdentitySource"),
   };
+  if (os === "linux") {
+    const fileType = own(filesystem, "type");
+    if (typeof fileType !== "number" || !Number.isInteger(fileType))
+      throw new Error("filesystem.type is not a whole number");
+    return {
+      ...base,
+      os: "linux",
+      filesystem: { name: text(filesystem, "name"), type: fileType },
+    };
+  }
+  if (os === "darwin") {
+    if (own(filesystem, "type") !== undefined)
+      throw new Error("darwin filesystem must not carry type");
+    return {
+      ...base,
+      os: "darwin",
+      filesystem: { name: text(filesystem, "name") },
+    };
+  }
+  throw new Error(`os ${os} is not supported`);
 }
 
 export function runVariableValue(
@@ -168,15 +202,26 @@ export function worldEnvironment(
   if (entry === "index.ts") return { SX_ENTRY: "production" };
   if (qualification !== "fixture") return {};
   return {
-    SX_CANDIDATE_ROW: JSON.stringify({
-      os: candidate.os,
-      majorRelease: candidate.majorRelease,
-      observedRelease: candidate.observedRelease,
-      filesystemName: candidate.filesystem.name,
-      filesystemType: candidate.filesystem.type,
-      primitive: candidate.primitive,
-      bootIdentitySource: candidate.bootIdentitySource,
-    }),
+    SX_CANDIDATE_ROW: JSON.stringify(
+      candidate.os === "linux"
+        ? {
+            os: candidate.os,
+            majorRelease: candidate.majorRelease,
+            observedRelease: candidate.observedRelease,
+            filesystemName: candidate.filesystem.name,
+            filesystemType: candidate.filesystem.type,
+            primitive: candidate.primitive,
+            bootIdentitySource: candidate.bootIdentitySource,
+          }
+        : {
+            os: candidate.os,
+            majorRelease: candidate.majorRelease,
+            observedRelease: candidate.observedRelease,
+            filesystemName: candidate.filesystem.name,
+            primitive: candidate.primitive,
+            bootIdentitySource: candidate.bootIdentitySource,
+          },
+    ),
   };
 }
 
@@ -355,6 +400,25 @@ function differing(
     .map(([name]) => name);
 }
 
+function rowFilesystemKey(
+  row: CapabilityQualificationRow | CandidateRow,
+): string {
+  switch (row.os) {
+    case "linux":
+      return `type:${String(row.filesystem.type)}`;
+    case "darwin":
+      return `name:${row.filesystem.name}`;
+  }
+}
+
+function recordFilesystemKey(
+  filesystem: CapabilityQualificationRecord["filesystem"],
+): string {
+  return filesystem.type !== undefined
+    ? `type:${String(filesystem.type)}`
+    : `name:${filesystem.name}`;
+}
+
 export function secondRunProblem(
   table: readonly CapabilityQualificationRow[],
   candidate: CandidateRow,
@@ -368,7 +432,7 @@ export function secondRunProblem(
     ["os", row.os, candidate.os],
     ["majorRelease", row.majorRelease, candidate.majorRelease],
     ["observedRelease", row.observedRelease, candidate.observedRelease],
-    ["filesystem", row.filesystem.type, candidate.filesystem.type],
+    ["filesystem", rowFilesystemKey(row), rowFilesystemKey(candidate)],
     ["primitive", row.primitive, candidate.primitive],
     [
       "bootIdentitySource",
@@ -392,7 +456,11 @@ export function secondRunProblem(
       existing.platform.majorRelease,
       observed.platform.majorRelease,
     ],
-    ["filesystem", existing.filesystem.type, observed.filesystem.type],
+    [
+      "filesystem",
+      recordFilesystemKey(existing.filesystem),
+      recordFilesystemKey(observed.filesystem),
+    ],
     ["primitive", existing.primitive, observed.primitive],
     [
       "bootIdentitySource",
@@ -468,13 +536,18 @@ function observedPlatform(): PlatformFacts {
 
 function observedFacts(parent: string): ObservedFacts {
   const route = resolveCoordination();
+  const bootSource = bootIdentitySourceFor(process.platform);
   return {
     platform: observedPlatform(),
     filesystem: { type: statfsSync(parent).type },
     primitive: route.available ? route.route : "no coordination route",
     bootIdentitySource: {
-      source: bootIdentitySource,
-      readable: bootIdentityReadableAt(bootIdentitySource),
+      source: bootSource ?? "none",
+      readable:
+        bootSource !== undefined &&
+        (process.platform === "linux"
+          ? bootIdentityReadableAt(bootSource)
+          : machineBootIdentity() !== undefined),
     },
   };
 }

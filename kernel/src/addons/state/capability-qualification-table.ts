@@ -1,12 +1,21 @@
 export const movedStateRoot =
   "A state root moved to another machine: no machine identity is recorded (decision P, Nathan, 19 November 2026).";
 
-export type CapabilityQualificationRow = {
+export type LinuxFilesystem = {
+  readonly name: string;
+  readonly type: number;
+};
+
+export type DarwinFilesystem = {
+  readonly name: string;
+};
+
+export type LinuxQualificationRow = {
   readonly id: string;
-  readonly os: string;
+  readonly os: "linux";
   readonly majorRelease: string;
   readonly observedRelease: string;
-  readonly filesystem: { readonly name: string; readonly type: number };
+  readonly filesystem: LinuxFilesystem;
   readonly primitive: string;
   readonly bootIdentitySource: string;
   readonly processIdentity: string;
@@ -22,6 +31,18 @@ export type CapabilityQualificationRow = {
     };
   };
 };
+
+export type DarwinQualificationRow = Omit<
+  LinuxQualificationRow,
+  "os" | "filesystem"
+> & {
+  readonly os: "darwin";
+  readonly filesystem: DarwinFilesystem;
+};
+
+export type CapabilityQualificationRow =
+  | LinuxQualificationRow
+  | DarwinQualificationRow;
 
 export const capabilityQualificationTable: readonly CapabilityQualificationRow[] =
   Object.freeze([
