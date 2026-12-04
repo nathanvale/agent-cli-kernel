@@ -2,6 +2,7 @@ import { release } from "node:os";
 import { dirname } from "node:path";
 import { capabilityQualificationTable } from "./capability-qualification-table.ts";
 import type { CapabilityQualificationRow } from "./capability-qualification-table.ts";
+import { readDarwinBootIdentity } from "./darwin-system.ts";
 import { errorCode } from "../../shared/error-code.ts";
 import {
   openRootedStore,
@@ -142,6 +143,12 @@ function nonEmpty(fact: Fact<string>): Fact<string> {
 function readHostBootIdentityFor(os: string): Fact<string> {
   if (os === "linux")
     return attempt(() => readHostBootIdentity(bootIdentitySources.linux));
+  if (os === "darwin") {
+    const value = readDarwinBootIdentity();
+    return value === undefined
+      ? { read: false, why: "unreadable" }
+      : { read: true, value };
+  }
   return { read: false, why: "no boot identity source" };
 }
 
@@ -249,10 +256,14 @@ function readRootFilesystem(
     return readAncestorFilesystem(root);
   if (opened.kind !== "opened") return unopenedFact(opened);
   try {
-    const type = opened.store.filesystemType();
-    return type.kind === "ok"
-      ? { read: true, value: { kind: "type", type: type.type } }
-      : { read: false, why: type.reason };
+    const result = opened.store.filesystemType();
+    if (result.kind !== "ok") return { read: false, why: result.reason };
+    return result.name !== undefined
+      ? {
+          read: true,
+          value: { kind: "named", type: result.type, name: result.name },
+        }
+      : { read: true, value: { kind: "type", type: result.type } };
   } catch (error) {
     return { read: false, why: errorCode(error) ?? "UNKNOWN" };
   }
