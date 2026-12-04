@@ -365,11 +365,19 @@ describe("bun run fault-replay", () => {
           2,
         )}\n`,
       });
+      const headSha = gitOutput(root, "rev-parse", "HEAD").trim();
+      const shortSha = headSha.slice(0, 8);
+      const rerun = `rerun: bun run fault-replay --shard 1/1 --tooling-changed-since ${headSha}`;
       const untouched = await faultReplay(root, [
         "--shard",
         "1/1",
         "--tooling-changed-since",
         "HEAD",
+      ]);
+      expect(untouched.lines.slice(0, 3)).toEqual([
+        "selected: 1 faults",
+        `reason: no changed files since ${shortSha}`,
+        rerun,
       ]);
       expect(verdicts(untouched.lines)).toEqual([`KILLED ${id}`]);
       expect(untouched.exit).toBe(0);
@@ -381,6 +389,11 @@ describe("bun run fault-replay", () => {
         "1/1",
         "--tooling-changed-since",
         "HEAD~1",
+      ]);
+      expect(touched.lines.slice(0, 3)).toEqual([
+        "selected: 2 faults",
+        `reason: changed files since ${shortSha} (1 changed)`,
+        rerun,
       ]);
       expect(verdicts(touched.lines)).toEqual([
         `KILLED ${id}`,

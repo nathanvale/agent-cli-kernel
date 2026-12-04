@@ -5,7 +5,6 @@ import {
   type Recorded,
   type Shard,
   shardIds,
-  shardOf,
   toolingTests,
 } from "./planted-fault-shards.ts";
 import { withoutRepositoryLocation } from "./process-runner.ts";
@@ -396,62 +395,4 @@ export function formatSelection(selection: FaultSelection): string {
     `reason: ${selection.reason}`,
     `rerun: ${selection.rerun}`,
   ].join("\n");
-}
-
-export type SelectorCliResult =
-  | {
-      readonly ok: true;
-      readonly stdout: string;
-      readonly selection: FaultSelection;
-    }
-  | { readonly ok: false; readonly stderr: string; readonly code: number };
-
-type ParsedSelectorArgs =
-  | { readonly ok: true; readonly base: string; readonly shard?: Shard }
-  | { readonly ok: false; readonly stderr: string };
-
-function parseShardArgs(argv: readonly string[]): ParsedSelectorArgs {
-  try {
-    const { toolingBase, part, parts } = shardOf(argv);
-    return { ok: true, base: toolingBase ?? "HEAD^1", shard: { part, parts } };
-  } catch (error) {
-    return {
-      ok: false,
-      stderr: `${error instanceof Error ? error.message : String(error)}\n`,
-    };
-  }
-}
-
-function parseSelectorArgs(argv: readonly string[]): ParsedSelectorArgs {
-  if (argv.length === 0) return { ok: true, base: "HEAD^1" };
-  if (argv[0] === "--shard") return parseShardArgs(argv);
-  const baseArg = argv[1];
-  if (
-    argv[0] === "--base" &&
-    argv.length === 2 &&
-    baseArg !== undefined &&
-    baseArg !== ""
-  )
-    return { ok: true, base: baseArg };
-  return {
-    ok: false,
-    stderr:
-      "Usage: bun run scripts/fault-replay-selector.ts [--base <rev>] | [--shard <part>/<parts> --tooling-changed-since <base>]\n",
-  };
-}
-
-export function runSelector(
-  root: string,
-  argv: readonly string[],
-  deps: Pick<SelectFaultsOptions, "records" | "touchedSince">,
-): SelectorCliResult {
-  const parsed = parseSelectorArgs(argv);
-  if (!parsed.ok) return { ok: false, stderr: parsed.stderr, code: 2 };
-  const selection = selectFaults(root, {
-    base: parsed.base,
-    shard: parsed.shard,
-    records: deps.records,
-    touchedSince: deps.touchedSince,
-  });
-  return { ok: true, stdout: `${formatSelection(selection)}\n`, selection };
 }

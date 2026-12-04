@@ -16,11 +16,7 @@ import {
   type Source,
 } from "./planted-fault-patch.ts";
 import { recordFiles, type RecordEntry } from "./planted-fault-folders.ts";
-import {
-  formatSelection,
-  runSelector,
-  selectFaults,
-} from "./fault-replay-selector.ts";
+import { formatSelection, selectFaults } from "./fault-replay-selector.ts";
 import {
   extractUpdateTimings,
   faultsInShard,
@@ -594,18 +590,6 @@ async function main(
       );
     }
     return replayAll(root, args, process.env, options);
-  }
-  if (command === "select") {
-    const result = runSelector(root, rest, {
-      records: readRecords,
-      touchedSince: faultsTouchedSince,
-    });
-    if (!result.ok) {
-      process.stderr.write(result.stderr);
-      return result.code;
-    }
-    process.stdout.write(result.stdout);
-    return 0;
   }
   if (command === "add") return add(root, rest);
   process.stderr.write(

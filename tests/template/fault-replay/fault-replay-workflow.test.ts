@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { processWatchdog, spawnBounded } from "../../support/process.ts";
-import { type Job, jobOf, workflowFiles } from "../../support/workflows.ts";
+import {
+  type Job,
+  jobOf,
+  workflowFiles,
+  workflowText,
+} from "../../support/workflows.ts";
 
-const repository = join(import.meta.dir, "../../..");
-const workflowsFolder = join(repository, ".github/workflows");
 const job = (name: string): Job => jobOf("ci.yml", name);
 
 describe("the fault-replay gate in Hosted check", () => {
@@ -52,9 +53,7 @@ describe("the fault-replay gate in Hosted check", () => {
     expect(files).toContain("ci.yml");
 
     const readers = files.filter((file) =>
-      readFileSync(join(workflowsFolder, file), "utf8").includes(
-        "pull_request.base.sha",
-      ),
+      workflowText(file).includes("pull_request.base.sha"),
     );
     expect(readers).toEqual([]);
 

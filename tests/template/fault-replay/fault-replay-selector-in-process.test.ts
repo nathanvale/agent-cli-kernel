@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   formatSelection,
   isFullSha,
-  runSelector,
   selectEverythingFiles,
   selectEverythingPrefixes,
   selectFaults,
@@ -18,6 +17,7 @@ import {
   createPlantedFaultFixture,
   headOf,
   recorded,
+  rejection,
 } from "../../support/planted-fault-in-process-fixture.ts";
 
 const { isolated, planted } = createPlantedFaultFixture();
@@ -123,7 +123,9 @@ describe("fault-replay selector", () => {
     expect(result.decision.kind).toBe("narrowed");
     expect(result.ids.toSorted()).toEqual([kernelId, toolingA.id].toSorted());
 
-    const touched = faultsTouchedSince(root, "HEAD^1");
+    const { result: touched } = await isolated(() =>
+      faultsTouchedSince(root, "HEAD^1"),
+    );
     expect(touched).toEqual([toolingA.id]);
     for (const id of touched) expect(result.ids).toContain(id);
 
@@ -160,6 +162,13 @@ describe("fault-replay selector", () => {
   });
 
   test("selects everything when a changed file is in the select-everything files or prefixes", async () => {
+    const validContent = (path: string): string => {
+      if (path.endsWith(".json")) return "{}\n";
+      if (path.endsWith(".yml") || path.endsWith(".yaml"))
+        return "key: value\n";
+      if (path.endsWith(".toml")) return "key = 1\n";
+      return "export const x = 1;\n";
+    };
     const samplePaths = [
       ...[...selectEverythingFiles],
       ...selectEverythingPrefixes.map((prefix) => `${prefix}sample.ts`),
@@ -167,7 +176,7 @@ describe("fault-replay selector", () => {
 
     for (const path of samplePaths) {
       const { root, allIds, base } = mixedFixture();
-      commit(root, `touch ${path}`, { [path]: "export const x = 1;\n" });
+      commit(root, `touch ${path}`, { [path]: validContent(path) });
 
       const { result } = await isolated(() =>
         selectFaults(root, {
@@ -179,7 +188,7 @@ describe("fault-replay selector", () => {
 
       expect(result.decision.kind).toBe("all");
       expect(result.ids.toSorted()).toEqual(allIds);
-      expect(result.reason).toContain(path);
+      expect(result.reason).toBe(`changed shared configuration (${path})`);
     }
   });
 
@@ -266,7 +275,9 @@ describe("fault-replay selector", () => {
           touchedSince: faultsTouchedSince,
         }),
       );
-      const expectedTouched = faultsTouchedSince(root, base);
+      const { result: expectedTouched } = await isolated(() =>
+        faultsTouchedSince(root, base),
+      );
       for (const id of expectedTouched) expect(result.ids).toContain(id);
       expect(result.ids).toContain(kernelId);
 
@@ -280,52 +291,19 @@ describe("fault-replay selector", () => {
     }
   });
 
-  test("runSelector formats stdout for valid arguments and refuses unknown options", async () => {
-    const { root, base } = mixedFixture();
-    commit(root, "touch alpha", {
-      "src/alpha.ts": "export const alpha = 9;\n",
-    });
-
-    const ok = (
-      await isolated(() =>
-        runSelector(root, ["--shard", "1/1", "--tooling-changed-since", base], {
-          records: readRecords,
-          touchedSince: faultsTouchedSince,
-        }),
-      )
-    ).result;
-    expect(ok.ok).toBe(true);
-    if (ok.ok) {
-      expect(ok.stdout).toBe(
-        `selected: 2 faults\nreason: changed files since ${base.slice(0, 8)} (1 changed)\nrerun: bun run fault-replay --shard 1/1 --tooling-changed-since ${base}\n`,
-      );
-    }
-
-    const bad = (
-      await isolated(() =>
-        runSelector(root, ["--unknown"], {
-          records: readRecords,
-          touchedSince: faultsTouchedSince,
-        }),
-      )
-    ).result;
-    expect(bad).toEqual({
-      ok: false,
-      stderr:
-        "Usage: bun run scripts/fault-replay-selector.ts [--base <rev>] | [--shard <part>/<parts> --tooling-changed-since <base>]\n",
-      code: 2,
-    });
-  });
-
-  test("refuses a base commit git cannot resolve, naming it and a repair", () => {
+  test("refuses a base commit git cannot resolve, naming it and a repair", async () => {
     const { root } = mixedFixture();
-    expect(() =>
-      selectFaults(root, {
-        base: "no-such-commit",
-        records: readRecords,
-        touchedSince: faultsTouchedSince,
-      }),
-    ).toThrow(
+    expect(
+      await rejection(
+        isolated(() =>
+          selectFaults(root, {
+            base: "no-such-commit",
+            records: readRecords,
+            touchedSince: faultsTouchedSince,
+          }),
+        ),
+      ),
+    ).toBe(
       "no-such-commit is not a commit in this repository. Repair: pass a commit or branch, such as HEAD^1 or origin/main.",
     );
   });

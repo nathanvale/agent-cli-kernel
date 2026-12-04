@@ -34,10 +34,12 @@ export function workflowFiles(): string[] {
   return readdirSync(workflows).filter((file) => /\.ya?ml$/.test(file));
 }
 
+export function workflowText(file: string): string {
+  return readFileSync(join(workflows, file), "utf8");
+}
+
 export function workflowOf(file: string): Workflow {
-  return Bun.YAML.parse(
-    readFileSync(join(workflows, file), "utf8"),
-  ) as Workflow;
+  return Bun.YAML.parse(workflowText(file)) as Workflow;
 }
 
 export function jobOf(file: string, name: string): Job {
