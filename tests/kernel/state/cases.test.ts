@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { stateCases } from "./cases.ts";
 import { caseRegistrations } from "./capability-qualification-record.ts";
-import { caseTest, machineBootIdentityRead } from "./harness.ts";
+import {
+  caseTest,
+  machineBootIdentityRead,
+  readMachineBootIdentity,
+} from "./harness.ts";
 
 const briefFamilies = [
   ...["J01", "J02", "J03", "J04", "J05", "J06", "J07"],
@@ -86,14 +90,48 @@ test("the frozen T3 case table keeps its admitted identities and counts", () => 
   }
 });
 
-test("a case that needs a boot identity runs its body on Linux and is unproved on macOS", () => {
+test("a case that needs a boot identity runs its body on Linux and macOS and is unproved elsewhere", () => {
   const needing = stateCases
     .filter((row) => row.status === "executable" && row.bootIdentity === true)
     .map((row) => row.id);
   const unproved = machineBootIdentityRead() === undefined ? needing : [];
   expect(unproved).toEqual(
-    process.platform === "linux" ? [] : ["K11.a-delegate-same-boot-refused"],
+    process.platform === "linux" || process.platform === "darwin"
+      ? []
+      : ["K11.a-delegate-same-boot-refused"],
   );
+  expect(
+    readMachineBootIdentity("linux", {
+      readLinux: () => "linux-boot-id\n",
+      readDarwin: () => "darwin-boot-id\n",
+    }),
+  ).toBe("linux-boot-id");
+  expect(
+    readMachineBootIdentity("darwin", {
+      readLinux: () => "linux-boot-id\n",
+      readDarwin: () => "303E89EC-977D-4632-814E-0D9DB079618F\n",
+    }),
+  ).toBe("303E89EC-977D-4632-814E-0D9DB079618F");
+  for (const empty of ["", "   \n", undefined]) {
+    expect(
+      readMachineBootIdentity("linux", {
+        readLinux: () => empty,
+        readDarwin: () => "darwin-boot-id",
+      }),
+    ).toBeUndefined();
+    expect(
+      readMachineBootIdentity("darwin", {
+        readLinux: () => "linux-boot-id",
+        readDarwin: () => empty,
+      }),
+    ).toBeUndefined();
+  }
+  expect(
+    readMachineBootIdentity("freebsd", {
+      readLinux: () => "linux-boot-id",
+      readDarwin: () => "darwin-boot-id",
+    }),
+  ).toBeUndefined();
 });
 
 const transitionDesigns = ["DESIGN.md", "DESIGN-V2-TRANSITIONS.md"];

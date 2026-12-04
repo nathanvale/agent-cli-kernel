@@ -12,9 +12,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { readDarwinBootIdentity } from "../../../kernel/src/addons/state/darwin-system.ts";
 import { openRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import type { RootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import {
+  bootIdentitySourceFor,
   deviceFolders,
   resolveQualification,
 } from "../../../kernel/src/addons/state/qualification.ts";
@@ -89,7 +91,7 @@ function casePlan(
     };
   if (row.bootIdentity === true && machineBootIdentityRead() === undefined)
     return {
-      title: `${id} UNPROVED on ${process.platform}: no boot identity to observe at ${bootIdentityFile}; its refusals run as a fail-closed control, and its fact-override supporting test runs the rest`,
+      title: `${id} UNPROVED on ${process.platform}: no boot identity to observe at ${bootIdentitySourceFor(process.platform) ?? "this platform"}; its refusals run as a fail-closed control, and its fact-override supporting test runs the rest`,
       run: body,
     };
   return { title: id, run: body };
@@ -392,13 +394,36 @@ export function writeSyntheticOperation(
 
 export const bootIdentityFile = "/proc/sys/kernel/random/boot_id";
 
-export function machineBootIdentityRead(): string | undefined {
+export type BootIdentityReaders = {
+  readonly readLinux: () => string | undefined;
+  readonly readDarwin: () => string | undefined;
+};
+
+export function readMachineBootIdentity(
+  platform: string,
+  readers: BootIdentityReaders,
+): string | undefined {
+  let raw: string | undefined;
+  if (platform === "linux") raw = readers.readLinux();
+  else if (platform === "darwin") raw = readers.readDarwin();
+  else return undefined;
+  const read = raw?.trim();
+  return read === undefined || read === "" ? undefined : read;
+}
+
+function readLinuxBootIdentityFromFile(): string | undefined {
   try {
-    const read = readFileSync(bootIdentityFile, "utf8").trim();
-    return read === "" ? undefined : read;
+    return readFileSync(bootIdentityFile, "utf8");
   } catch {
     return undefined;
   }
+}
+
+export function machineBootIdentityRead(): string | undefined {
+  return readMachineBootIdentity(process.platform, {
+    readLinux: readLinuxBootIdentityFromFile,
+    readDarwin: () => readDarwinBootIdentity(),
+  });
 }
 
 export function flipLastPayloadByte(path: string): void {

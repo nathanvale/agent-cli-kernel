@@ -1292,6 +1292,8 @@ supportingTest(
 );
 
 function bootIdentityObserved(): string {
+  if (platformOs === "darwin")
+    return machineBootIdentityRead() === undefined ? "unreadable" : "readable";
   try {
     return readFileSync(bootIdentityFile, "utf8").trim() === ""
       ? "empty"
@@ -1306,11 +1308,20 @@ function bootIdentityObserved(): string {
 }
 
 supportingTest(
-  "X27 supporting: without an override the boot identity is read from the machine (refuses where it is unreadable, as on macOS; closes where it is readable, as on Linux)",
+  "X27 supporting: without an override the boot identity is read from the machine (closes where it is readable, as on Linux and macOS; refuses when unreadable)",
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
-    const facts = { release: pilotRelease, filesystem: btrfs };
+    const facts = { release: pilotRelease, filesystem: platformFilesystem };
+    const unreadableMessage = await refusedUnqualified(
+      world,
+      id,
+      under(candidate(), { ...facts, bootIdentity: null }),
+    );
+    expect(unreadableMessage).toContain(
+      ", boot identity unreadable (unreadable) from ",
+    );
+    expect(unreadableMessage).toEndWith("): differs in boot identity).");
     const observed = bootIdentityObserved();
     if (observed === "readable") {
       await closesUnder(world, id, under(candidate(), facts));
@@ -1531,7 +1542,7 @@ caseTest(
 );
 
 supportingTest(
-  "X28 supporting: the production entry writes the machine's boot identity into delegate-admitted where it can be read (Linux), and no boot where it cannot (macOS)",
+  "X28 supporting: the production entry writes the machine's boot identity into delegate-admitted where it can be read (Linux and macOS), and no boot where it cannot",
   plain(async (world) => {
     await world.killAt(apply("a"), "intent", {
       ...production,
@@ -2112,7 +2123,7 @@ supportingTest(
   }),
 );
 
-test("K11.a registered as run on Linux, and as UNPROVED where no boot identity can be read", () => {
+test("K11.a registered as run on Linux and macOS, and as UNPROVED where no boot identity can be read", () => {
   const registered = registeredCases.filter(
     (entry) => entry.id === "K11.a-delegate-same-boot-refused",
   );
@@ -2122,6 +2133,8 @@ test("K11.a registered as run on Linux, and as UNPROVED where no boot identity c
       .filter((entry) => entry.title.startsWith(`${entry.id} UNPROVED`))
       .map((entry) => entry.id),
   ).toEqual(
-    process.platform === "linux" ? [] : ["K11.a-delegate-same-boot-refused"],
+    process.platform === "linux" || process.platform === "darwin"
+      ? []
+      : ["K11.a-delegate-same-boot-refused"],
   );
 });

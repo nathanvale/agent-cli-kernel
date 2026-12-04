@@ -866,13 +866,16 @@ const machineArm =
     : `the machine's (${process.platform})`;
 
 test(`X28 supporting: in process, the boot identity honours a test entry's override, reads as undefined when unreadable or empty, and reads ${machineArm} otherwise`, () => {
-  const boot = (bootIdentity: string | null) =>
+  const boot = (bootIdentity: string | null, os?: "linux" | "darwin") =>
     candidateQualification("x28", candidateRow, {
+      ...(os === undefined ? {} : { os }),
       bootIdentity,
     }).bootIdentity();
-  expect(boot("boot-one")).toBe("boot-one");
-  expect(boot(null)).toBeUndefined();
-  expect(boot("")).toBeUndefined();
+  for (const os of [undefined, "linux", "darwin"] as const) {
+    expect(boot("boot-one", os)).toBe("boot-one");
+    expect(boot(null, os)).toBeUndefined();
+    expect(boot("", os)).toBeUndefined();
+  }
   const machine = machineBootIdentityRead();
   expect(resolveQualification().bootIdentity()).toBe(machine);
   expect(machineBootIdentity()).toBe(machine);
