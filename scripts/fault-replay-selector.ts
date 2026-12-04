@@ -60,7 +60,7 @@ export const selectEverythingPrefixes: readonly string[] = [
   ".github/workflows/",
 ];
 
-const gitMilliseconds = 4_000;
+export const selectorGitMilliseconds = 4_000;
 const fullShaPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const scriptExtensions = [".ts", ".mts", ".js", ".mjs", "/index.ts"] as const;
 
@@ -88,12 +88,12 @@ function git(
     stdout: "pipe",
     stderr: "pipe",
     detached: true,
-    timeout: gitMilliseconds,
+    timeout: selectorGitMilliseconds,
     killSignal: "SIGKILL",
   });
   if (result.exitedDueToTimeout)
     throw new Error(
-      `git ${args.join(" ")} did not finish within ${gitMilliseconds / 1000} s. Repair: run it by hand in ${root} to see where it waits, then run this command again.`,
+      `git ${args.join(" ")} did not finish within ${selectorGitMilliseconds / 1000} s. Repair: run it by hand in ${root} to see where it waits, then run this command again.`,
     );
   return {
     ok: result.exitCode === 0,
