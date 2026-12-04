@@ -24,6 +24,7 @@ import type {
   DarwinQualificationRow,
   LinuxQualificationRow,
 } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import { readDarwinStatfs } from "../../../kernel/src/addons/state/darwin-system.ts";
 import {
   bootIdentitySourceFor,
   machineBootIdentity,
@@ -57,6 +58,7 @@ import type {
   CapabilityQualificationRun,
   CaseResult,
   PlatformFacts,
+  RecordFilesystem,
   RunEntry,
 } from "./capability-qualification-record.ts";
 import type { StateCase } from "./cases.ts";
@@ -534,12 +536,20 @@ function observedPlatform(): PlatformFacts {
   };
 }
 
+function observedFilesystem(parent: string): RecordFilesystem {
+  if (process.platform === "darwin") {
+    const darwin = readDarwinStatfs(parent);
+    return { name: darwin?.name ?? "unreadable" };
+  }
+  return { type: statfsSync(parent).type };
+}
+
 function observedFacts(parent: string): ObservedFacts {
   const route = resolveCoordination();
   const bootSource = bootIdentitySourceFor(process.platform);
   return {
     platform: observedPlatform(),
-    filesystem: { type: statfsSync(parent).type },
+    filesystem: observedFilesystem(parent),
     primitive: route.available ? route.route : "no coordination route",
     bootIdentitySource: {
       source: bootSource ?? "none",
