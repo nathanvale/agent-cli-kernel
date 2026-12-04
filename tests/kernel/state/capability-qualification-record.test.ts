@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -9,6 +15,7 @@ import {
   movedStateRoot,
 } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import { nonCheckoutRepair } from "../../../scripts/doctor.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
 import {
@@ -16,6 +23,7 @@ import {
   closureCoverageProblems,
   closureReviewParts,
   parseReviewRecord,
+  qualificationRunCommand,
   qualifiedDirectImports,
   qualifiedSourceFiles,
   recordPath,
@@ -740,9 +748,206 @@ test("Q03.a refuses a record whose sourceHash is stale", () => {
   expect(
     problemsFor(row(), record({ runs: [run("fixture.ts"), old] })),
   ).toEqual([
-    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}`,
+    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (commit ${old.commit} is not in this checkout). Repair: ${qualificationRunCommand}`,
     `${rowId}: the review record names sourceHash ${current}, not the index.ts run's ${stale}`,
   ]);
+});
+
+test("Q03.a names changed qualified files and the requalify command when a record is stale", () => {
+  const root = folder("c3-stale-");
+  initRepository(root);
+  const base = commitIn(root, "base qualified source", {
+    "kernel/src/addons/state/journal.ts": "export const version = 1;\n",
+    "README.md": "v1\n",
+  });
+  const stale = "d".repeat(64);
+  const staleRuns = [
+    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
+    run("index.ts", { commit: base.sha, sourceHash: stale }),
+  ];
+  commitIn(root, "change one qualified file", {
+    "kernel/src/addons/state/journal.ts": "export const version = 2;\n",
+    "README.md": "v2\n",
+    [recordPath(rowId)]:
+      `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
+    [reviewRecordPath(rowId)]:
+      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
+  });
+  expect(rowProblems(row(), root, current, table)).toEqual([
+    `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: kernel/src/addons/state/journal.ts. Repair: ${qualificationRunCommand}`,
+    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: kernel/src/addons/state/journal.ts. Repair: ${qualificationRunCommand}`,
+  ]);
+});
+
+test("Q03.a names only changed qualified files across qualified and excluded path classes", () => {
+  const qualifiedSamples = [
+    "kernel/src/addons/state/journal.ts",
+    "kernel/src/addons/programs/run.ts",
+    "kernel/src/kernel/state-seam.ts",
+    "kernel/src/shared/error-code.ts",
+    "kernel/src/shared/rooted-ancestors.ts",
+    ...qualifiedDirectImports.map((path) => `kernel/src/${path}`),
+  ];
+  const nonQualifiedSamples = [
+    "kernel/src/addons/state/capability-qualification-table.ts",
+    "kernel/src/addons/state/types.d.ts",
+    "kernel/src/addons/state/nested/inner.ts",
+    "kernel/src/addons/state/GLOSSARY.md",
+    "kernel/src/addons/menu/index.ts",
+    "README.md",
+  ];
+  const initialTree: Record<string, string> = Object.fromEntries([
+    ...qualifiedSamples.map((path): readonly [string, string] => [
+      path,
+      "export const v = 1;\n",
+    ]),
+    ...nonQualifiedSamples.map((path): readonly [string, string] => [
+      path,
+      "v1\n",
+    ]),
+  ]);
+  const stale = "d".repeat(64);
+  const cases: readonly (readonly [
+    string,
+    Record<string, string | null>,
+    readonly string[],
+  ])[] = [
+    ...qualifiedSamples.map(
+      (
+        path,
+      ): readonly [
+        string,
+        Record<string, string | null>,
+        readonly string[],
+      ] => [
+        `single qualified ${path}`,
+        {
+          [path]: "export const v = 2;\n",
+          "kernel/src/addons/state/capability-qualification-table.ts": "v2\n",
+          "README.md": "v2\n",
+        },
+        [path],
+      ],
+    ),
+    [
+      "multiple qualified files sorted and non-qualified ignored",
+      {
+        "kernel/src/shared/error-code.ts": "export const v = 2;\n",
+        "kernel/src/addons/programs/run.ts": "export const v = 2;\n",
+        "kernel/src/addons/state/journal.ts": null,
+        "kernel/src/addons/state/types.d.ts": "v2\n",
+        "kernel/src/addons/state/nested/inner.ts": "v2\n",
+        "kernel/src/addons/menu/index.ts": "v2\n",
+      },
+      [
+        "kernel/src/addons/programs/run.ts",
+        "kernel/src/addons/state/journal.ts",
+        "kernel/src/shared/error-code.ts",
+      ],
+    ],
+  ];
+  for (const [label, diffChanges, expectedFiles] of cases) {
+    const root = folder("c3-stale-class-");
+    initRepository(root);
+    const base = commitIn(root, "base", initialTree);
+    const staleRuns = [
+      run("fixture.ts", { commit: base.sha, sourceHash: stale }),
+      run("index.ts", { commit: base.sha, sourceHash: stale }),
+    ];
+    commitIn(root, label, {
+      ...diffChanges,
+      [recordPath(rowId)]:
+        `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
+      [reviewRecordPath(rowId)]:
+        `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
+    });
+    expect({
+      label,
+      problems: rowProblems(row(), root, current, table),
+    }).toEqual({
+      label,
+      problems: [
+        `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: ${expectedFiles.join(", ")}. Repair: ${qualificationRunCommand}`,
+        `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; changed qualified files: ${expectedFiles.join(", ")}. Repair: ${qualificationRunCommand}`,
+      ],
+    });
+  }
+});
+
+test("Q03.a says it cannot name changed files and still gives the requalify command when diff names no qualified file", () => {
+  const root = folder("c3-stale-uncommitted-");
+  initRepository(root);
+  const base = commitIn(root, "base", {
+    "kernel/src/addons/state/journal.ts": "export const v = 1;\n",
+    "README.md": "v1\n",
+  });
+  const stale = "d".repeat(64);
+  const staleRuns = [
+    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
+    run("index.ts", { commit: base.sha, sourceHash: stale }),
+  ];
+  commitIn(root, "only non-qualified change", {
+    "README.md": "v2\n",
+    [recordPath(rowId)]:
+      `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
+    [reviewRecordPath(rowId)]:
+      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
+  });
+  expect(rowProblems(row(), root, current, table)).toEqual([
+    `${rowId}: the fixture.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${base.sha} and HEAD). Repair: ${qualificationRunCommand}`,
+    `${rowId}: the index.ts run's sourceHash ${stale} is not the qualified source's ${current}; cannot name changed qualified files (no qualified file changed between ${base.sha} and HEAD). Repair: ${qualificationRunCommand}`,
+  ]);
+});
+
+test("Q03.a fails with the checkout Repair line outside a git checkout", () => {
+  const plain = folder("c3-no-git-");
+  expect(() => rowProblems(row(), plain, current, table)).toThrow(
+    `${plain} is not a git checkout, so this test cannot read tracked files or history. ${nonCheckoutRepair}`,
+  );
+});
+
+test("Q03.a bounds its stale-file git diff below a test's own timeout", () => {
+  const root = folder("c3-stale-timeout-");
+  initRepository(root);
+  const base = commitIn(root, "base", {
+    "kernel/src/addons/state/journal.ts": "export const v = 1;\n",
+  });
+  const stale = "d".repeat(64);
+  const staleRuns = [
+    run("fixture.ts", { commit: base.sha, sourceHash: stale }),
+    run("index.ts", { commit: base.sha, sourceHash: stale }),
+  ];
+  commitIn(root, "stale record", {
+    "kernel/src/addons/state/journal.ts": "export const v = 2;\n",
+    [recordPath(rowId)]:
+      `${JSON.stringify(record({ runs: staleRuns }), null, 2)}\n`,
+    [reviewRecordPath(rowId)]:
+      `${JSON.stringify(reviewRecord({ sourceHash: stale }), null, 2)}\n`,
+  });
+  const realGit = Bun.which("git");
+  if (realGit === null) throw new Error("git is not on PATH");
+  const bin = folder("c3-stub-git-diff-");
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\nfor arg in "$@"; do\n  if [ "$arg" = "diff" ]; then\n    exec sleep 5\n  fi\ndone\nexec "${realGit}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  const started = performance.now();
+  expect(() =>
+    rowProblems(row(), root, current, table, {
+      environment: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      milliseconds: 300,
+    }),
+  ).toThrow("git diff did not finish within 300 ms");
+  expect(performance.now() - started).toBeLessThan(1_500);
+});
+
+test("qualificationRunCommand matches the documented command in capability-qualification README", () => {
+  const readme = readFileSync(
+    join(repository, "tests/kernel/state/capability-qualification/README.md"),
+    "utf8",
+  );
+  expect(readme).toContain(qualificationRunCommand);
 });
 
 const review = row().evidence.review;
