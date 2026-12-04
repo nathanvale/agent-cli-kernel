@@ -874,9 +874,22 @@ const pilotRelease = "7.2.12-orbstack-00394-gbecdd6130068";
 const btrfs = 0x9123683e;
 const platformOs: "linux" | "darwin" =
   process.platform === "darwin" ? "darwin" : "linux";
-const platformFilesystem = platformOs === "darwin" ? "apfs" : btrfs;
-const platformFilesystemText =
-  platformOs === "darwin" ? "apfs" : "btrfs 0x9123683E";
+const platformFixtures = {
+  linux: {
+    filesystem: btrfs,
+    mismatchFilesystem: 0x6969,
+    rowFilesystemText: "btrfs 0x9123683E",
+    bootIdentitySource: bootIdentitySources.linux,
+  },
+  darwin: {
+    filesystem: "apfs",
+    mismatchFilesystem: "nfs",
+    rowFilesystemText: "apfs",
+    bootIdentitySource: bootIdentitySources.darwin,
+  },
+} as const;
+const platformFilesystem = platformFixtures[platformOs].filesystem;
+const platformFilesystemText = platformFixtures[platformOs].rowFilesystemText;
 const readable = {
   release: pilotRelease,
   filesystem: platformFilesystem,
@@ -1035,6 +1048,8 @@ caseTest(
       const observed = readDarwinStatfs(world.root);
       if (observed === undefined)
         throw new Error("Expected Darwin statfs for state root.");
+      const observedType = statfsSync(world.root).type;
+      expect(observed.type).toBe(observedType);
       expect(observed.name).not.toBe("nfs");
       const message = await refusedUnqualified(
         world,
@@ -1042,7 +1057,7 @@ caseTest(
         under(candidate({ filesystemName: "nfs" }), facts),
       );
       expect(message).toContain(
-        `, filesystem ${observed.name} 0x${observed.type.toString(16).toUpperCase()}, `,
+        `, filesystem ${observed.name} 0x${observedType.toString(16).toUpperCase()}, `,
       );
       expect(message).toContain(", filesystem nfs, ");
       expect(message).toEndWith("): differs in filesystem).");
@@ -1211,14 +1226,14 @@ supportingTest(
         await world.killAt(apply("a"), "effect");
         const id = only(world);
         const row = candidateFor(os);
+        const fixtureFacts = platformFixtures[os];
         const matchingFacts = {
           os,
           release: pilotRelease,
-          filesystem: os === "darwin" ? "apfs" : btrfs,
+          filesystem: fixtureFacts.filesystem,
           bootIdentity: "boot-one",
         };
-        const expectedRowFilesystem =
-          os === "darwin" ? "apfs" : "btrfs 0x9123683E";
+        const expectedRowFilesystem = fixtureFacts.rowFilesystemText;
         const mismatches: readonly (readonly [
           Readonly<Record<string, string | number>>,
           Readonly<Record<string, unknown>>,
@@ -1234,7 +1249,7 @@ supportingTest(
             row,
             {
               ...matchingFacts,
-              filesystem: os === "darwin" ? "nfs" : 0x6969,
+              filesystem: fixtureFacts.mismatchFilesystem,
             },
             "filesystem",
           ],

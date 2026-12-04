@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
-import { readDarwinBootIdentity } from "../../../kernel/src/addons/state/darwin-system.ts";
 import { openRootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import type { RootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import {
@@ -21,6 +20,7 @@ import {
   resolveQualification,
 } from "../../../kernel/src/addons/state/qualification.ts";
 import type { Match } from "../../../kernel/src/addons/state/qualification.ts";
+import { readDarwinSysctl } from "../../support/process.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { turns } from "../lifecycle/recording-host.ts";
 import {
@@ -422,7 +422,7 @@ function readLinuxBootIdentityFromFile(): string | undefined {
 export function machineBootIdentityRead(): string | undefined {
   return readMachineBootIdentity(process.platform, {
     readLinux: readLinuxBootIdentityFromFile,
-    readDarwin: () => readDarwinBootIdentity(),
+    readDarwin: () => readDarwinSysctl("kern.bootsessionuuid"),
   });
 }
 
