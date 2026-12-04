@@ -1,0 +1,7 @@
+{
+  "id": "8f67eddc-expect-success-one-object",
+  "patch": "tests/planted-faults/patches/8f67eddc-expect-success-one-object.patch",
+  "testFile": "tests/kernel/diagnostics/support.test.ts",
+  "title": "expectSuccess shows exit, signal and stderr together when a child fails",
+  "source": "8f67eddc test(diagnostics): assert exit, signal and stderr together in expectSuccess"
+}
