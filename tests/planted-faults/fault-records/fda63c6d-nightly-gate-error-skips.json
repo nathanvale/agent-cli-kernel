@@ -1,0 +1,7 @@
+{
+  "id": "fda63c6d-nightly-gate-error-skips",
+  "patch": "tests/planted-faults/patches/fda63c6d-nightly-gate-error-skips.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "a scheduled run replays when gh returns an API error",
+  "source": "fda63c6d feat(workflow): gate Linux nightly replay on unchanged main"
+}
