@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gitEnv, inherited } from "../../support/git-fixture.ts";
+import { gitEnv, inherited, ownCheckout } from "../../support/git-fixture.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { exampleFiles } from "../author-guide/example-files.ts";
@@ -18,6 +18,7 @@ afterAll(() => {
 });
 
 async function installedRepository(): Promise<string> {
+  ownCheckout(repository);
   const head = await spawnBounded(["git", "rev-parse", "HEAD"], {
     cwd: repository,
     env: { ...inherited(), ...gitEnv },

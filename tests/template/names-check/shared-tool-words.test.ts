@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ownCheckout } from "../../support/git-fixture.ts";
 import { mappedGlossaryFiles } from "../../../scripts/glossary-map.ts";
 import {
   entryNames,
@@ -65,6 +66,7 @@ test("the shared tool words are 32 entries", () => {
 });
 
 test("the export and glossary-ownership.json are not read as uses of a term", () => {
+  ownCheckout(root);
   const texts = trackedTexts(root);
   expect(texts).not.toContain(read(sharedExportFile));
   expect(texts).not.toContain(read(ownershipFile));

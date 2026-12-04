@@ -1,8 +1,23 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { nonCheckoutRepair } from "../../scripts/doctor.ts";
 import { withoutRepositoryLocation } from "../../scripts/process-runner.ts";
 import { write } from "./fixture-files.ts";
 
 export const fixtureGitMilliseconds = 4_000;
+
+export const ownCheckoutTestFiles: readonly string[] = [
+  "tests/kernel/author-guide/author-guide.test.ts",
+  "tests/kernel/pinned-commit.test.ts",
+  "tests/kernel/state/capability-qualification-run.test.ts",
+  "tests/kernel/verify-skill/install.test.ts",
+  "tests/template/lint/lint-rules.test.ts",
+  "tests/template/names-check/glossary-files.test.ts",
+  "tests/template/names-check/names-check-test-placement.test.ts",
+  "tests/template/names-check/names.test.ts",
+  "tests/template/names-check/shared-tool-words.test.ts",
+  "tests/template/standards/standards-witnesses.test.ts",
+];
 
 export const gitEnv = {
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -24,20 +39,39 @@ export function inherited(): Record<string, string | undefined> {
   return withoutRepositoryLocation(process.env);
 }
 
+type SpawnGitResult =
+  | {
+      readonly launched: true;
+      readonly result: Bun.SyncSubprocess<"pipe", "pipe">;
+    }
+  | { readonly launched: false; readonly error: unknown };
+
+function spawnGit(root: string, args: readonly string[]): SpawnGitResult {
+  try {
+    return {
+      launched: true,
+      result: Bun.spawnSync(["git", ...args], {
+        cwd: root,
+        env: { ...inherited(), ...gitEnv },
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: fixtureGitMilliseconds,
+        killSignal: "SIGKILL",
+      }),
+    };
+  } catch (error) {
+    return { launched: false, error };
+  }
+}
+
 export function gitResult(root: string, ...args: string[]) {
-  const result = Bun.spawnSync(["git", ...args], {
-    cwd: root,
-    env: { ...inherited(), ...gitEnv },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: fixtureGitMilliseconds,
-    killSignal: "SIGKILL",
-  });
-  if (result.exitedDueToTimeout)
+  const ran = spawnGit(root, args);
+  if (!ran.launched) throw ran.error;
+  if (ran.result.exitedDueToTimeout)
     throw new Error(
       `git ${args.join(" ")} did not exit within ${fixtureGitMilliseconds} ms.`,
     );
-  return result;
+  return ran.result;
 }
 
 export function gitOutput(root: string, ...args: string[]): string {
@@ -90,4 +124,57 @@ export function worktreeLines(root: string): string[] {
 
 export function worktrees(root: string): string[] {
   return worktreeLines(root).map((line) => line.slice("worktree ".length));
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+export function ownCheckout(root: string): string {
+  const ran = spawnGit(root, ["rev-parse", "--show-toplevel"]);
+  if (!ran.launched) {
+    const reason = oneLine(
+      ran.error instanceof Error ? ran.error.message : String(ran.error),
+    );
+    throw new Error(
+      `git rev-parse --show-toplevel could not start: ${reason}`,
+      {
+        cause: ran.error,
+      },
+    );
+  }
+  const { result } = ran;
+  if (result.exitedDueToTimeout)
+    throw new Error(
+      `git rev-parse --show-toplevel did not exit within ${fixtureGitMilliseconds} ms.`,
+    );
+  if (result.signalCode !== null && result.signalCode !== undefined)
+    throw new Error(
+      `git rev-parse --show-toplevel failed: signal ${String(result.signalCode)}`,
+    );
+  const stderr = oneLine(result.stderr.toString());
+  if (result.exitCode !== 0) {
+    if (/not a git repository/i.test(stderr))
+      throw new Error(
+        `${root} is not a git checkout, so this test cannot read tracked files or history. ${nonCheckoutRepair}`,
+      );
+    const detail = stderr !== "" ? stderr : `exit ${String(result.exitCode)}`;
+    throw new Error(`git rev-parse --show-toplevel failed: ${detail}`);
+  }
+  const toplevel = result.stdout.toString().trim();
+  if (realpathSync(toplevel) !== realpathSync(root))
+    throw new Error(
+      `${root} is not a git checkout, so this test cannot read tracked files or history. ${nonCheckoutRepair}`,
+    );
+  return toplevel;
+}
+
+export function filesMissingOwnCheckout(
+  root: string,
+  files: readonly string[] = ownCheckoutTestFiles,
+): string[] {
+  return files.filter((path) => {
+    const source = readFileSync(join(root, path), "utf8");
+    return !/\bownCheckout\s*\(/.test(source);
+  });
 }

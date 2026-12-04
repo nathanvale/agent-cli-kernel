@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { runNamesCheck } from "../../../scripts/check-names.ts";
-import { git } from "../../support/git-fixture.ts";
+import { git, ownCheckout } from "../../support/git-fixture.ts";
 import { processWatchdog } from "../../support/process.ts";
 import { check, namesCheckFixture, put } from "./names-check-fixture.ts";
 
@@ -244,6 +244,7 @@ test(
   "every tracked file Bun runs as a test is a .test.ts file in a folder repository.json gives test files",
   async () => {
     const root = join(import.meta.dir, "../../..");
+    ownCheckout(root);
     const independentBunTestOracle =
       /[._](?:test|spec)\.(?:[jt]sx?|[cm][jt]s)$/i;
     const tracked = git(root, "ls-files", "-z")

@@ -1,24 +1,24 @@
 diff --git a/tests/support/git-fixture.ts b/tests/support/git-fixture.ts
+index 24c1710e..b9273cc5 100644
 --- a/tests/support/git-fixture.ts
 +++ b/tests/support/git-fixture.ts
-@@ -25,19 +25,12 @@ export function inherited(): Record<string, string | undefined> {
- }
- 
+@@ -55,8 +55,6 @@ function spawnGit(root: string, args: readonly string[]): SpawnGitResult {
+         env: { ...inherited(), ...gitEnv },
+         stdout: "pipe",
+         stderr: "pipe",
+-        timeout: fixtureGitMilliseconds,
+-        killSignal: "SIGKILL",
+       }),
+     };
+   } catch (error) {
+@@ -67,10 +65,6 @@ function spawnGit(root: string, args: readonly string[]): SpawnGitResult {
  export function gitResult(root: string, ...args: string[]) {
--  const result = Bun.spawnSync(["git", ...args], {
-+  return Bun.spawnSync(["git", ...args], {
-     cwd: root,
-     env: { ...inherited(), ...gitEnv },
-     stdout: "pipe",
-     stderr: "pipe",
--    timeout: fixtureGitMilliseconds,
--    killSignal: "SIGKILL",
-   });
--  if (result.exitedDueToTimeout)
+   const ran = spawnGit(root, args);
+   if (!ran.launched) throw ran.error;
+-  if (ran.result.exitedDueToTimeout)
 -    throw new Error(
 -      `git ${args.join(" ")} did not exit within ${fixtureGitMilliseconds} ms.`,
 -    );
--  return result;
+   return ran.result;
  }
  
- export function gitOutput(root: string, ...args: string[]): string {

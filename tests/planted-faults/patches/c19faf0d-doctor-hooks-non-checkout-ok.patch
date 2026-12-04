@@ -1,0 +1,16 @@
+diff --git a/scripts/doctor.ts b/scripts/doctor.ts
+index 70e1c657..2e39eaea 100644
+--- a/scripts/doctor.ts
++++ b/scripts/doctor.ts
+@@ -273,9 +273,9 @@ export function hooks(root: string): Finding {
+     return hooksUnread(`git did not answer within ${gitMilliseconds} ms`);
+   if (checkout.exitCode !== 0 && /not a git repository/.test(checkout.reason))
+     return {
+-      status: "WARN",
++      status: "ok",
+       check: "hooks",
+-      detail: `not a git checkout, so git hooks do not apply and tests that read git will fail. ${nonCheckoutRepair}`,
++      detail: "not a git checkout, so no git hooks apply.",
+     };
+   if (checkout.exitCode !== 0)
+     return hooksUnread(

@@ -248,6 +248,9 @@ function gitRead(root: string, args: readonly string[]): GitRead {
   };
 }
 
+export const nonCheckoutRepair =
+  "Repair: run the tests in a full git clone of the repository with its commit history.";
+
 function hooksUnread(why: string): Finding {
   return {
     status: "WARN",
@@ -270,9 +273,9 @@ export function hooks(root: string): Finding {
     return hooksUnread(`git did not answer within ${gitMilliseconds} ms`);
   if (checkout.exitCode !== 0 && /not a git repository/.test(checkout.reason))
     return {
-      status: "ok",
+      status: "WARN",
       check: "hooks",
-      detail: "not a git checkout, so no git hooks apply.",
+      detail: `not a git checkout, so git hooks do not apply and tests that read git will fail. ${nonCheckoutRepair}`,
     };
   if (checkout.exitCode !== 0)
     return hooksUnread(
