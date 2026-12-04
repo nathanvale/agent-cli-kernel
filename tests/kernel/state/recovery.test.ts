@@ -40,6 +40,8 @@ import { processGroup } from "../lifecycle/harness.ts";
 import { signalGroupIfPresent } from "../../support/signal.ts";
 import { coordinationExpected, lockFree } from "./holder.ts";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { readDarwinStatfs } from "../../../kernel/src/addons/state/darwin-system.ts";
+import { bootIdentitySources } from "../../../kernel/src/addons/state/qualification.ts";
 
 const apply = (name: string, content = "v1") => [
   "apply",
@@ -870,23 +872,44 @@ const primitive = coordinationRoute.available
   : "no coordination route";
 const pilotRelease = "7.2.12-orbstack-00394-gbecdd6130068";
 const btrfs = 0x9123683e;
+const platformOs: "linux" | "darwin" =
+  process.platform === "darwin" ? "darwin" : "linux";
+const platformFilesystem = platformOs === "darwin" ? "apfs" : btrfs;
+const platformFilesystemText =
+  platformOs === "darwin" ? "apfs" : "btrfs 0x9123683E";
 const readable = {
   release: pilotRelease,
-  filesystem: btrfs,
+  filesystem: platformFilesystem,
   bootIdentity: "boot-one",
 };
 
+function candidateFor(
+  os: "linux" | "darwin",
+  fields: Readonly<Record<string, string | number>> = {},
+): Readonly<Record<string, string | number>> {
+  return os === "darwin"
+    ? {
+        os: "darwin",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "apfs",
+        primitive,
+        bootIdentitySource: bootIdentitySources.darwin,
+        ...fields,
+      }
+    : {
+        os: "linux",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "btrfs",
+        filesystemType: btrfs,
+        primitive,
+        bootIdentitySource: bootIdentitySources.linux,
+        ...fields,
+      };
+}
 function candidate(fields: Readonly<Record<string, string | number>> = {}) {
-  return {
-    os: process.platform,
-    majorRelease: "7",
-    observedRelease: pilotRelease,
-    filesystemName: "btrfs",
-    filesystemType: btrfs,
-    primitive,
-    bootIdentitySource: bootIdentityFile,
-    ...fields,
-  };
+  return candidateFor(platformOs, fields);
 }
 function under(
   row: Readonly<Record<string, string | number>>,
@@ -897,25 +920,17 @@ function under(
     SX_FACT_OVERRIDES: JSON.stringify(overrides),
   };
 }
+function otherOsCandidateFor(os: "linux" | "darwin") {
+  return os === "darwin"
+    ? candidateFor("linux", {
+        bootIdentitySource: bootIdentitySources.darwin,
+      })
+    : candidateFor("darwin", {
+        bootIdentitySource: bootIdentitySources.linux,
+      });
+}
 function otherOsCandidate() {
-  return process.platform === "darwin"
-    ? {
-        os: "linux",
-        majorRelease: "7",
-        observedRelease: pilotRelease,
-        filesystemName: "btrfs",
-        filesystemType: btrfs,
-        primitive,
-        bootIdentitySource: bootIdentityFile,
-      }
-    : {
-        os: "darwin",
-        majorRelease: "7",
-        observedRelease: pilotRelease,
-        filesystemName: "apfs",
-        primitive,
-        bootIdentitySource: bootIdentityFile,
-      };
+  return otherOsCandidateFor(platformOs);
 }
 function outsideCoordination(world: World, prefix = ""): string {
   return world
@@ -985,7 +1000,9 @@ caseTest(
       );
       expect(message).toContain(`, release ${release} (major ${major}), `);
       expect(message).toContain("; qualified: candidate (os ");
-      expect(message).toContain(", major 7, filesystem btrfs 0x9123683E, ");
+      expect(message).toContain(
+        `, major 7, filesystem ${platformFilesystemText}, `,
+      );
       expect(message).toEndWith("): differs in major release).");
     }
     const refusedReport = await capabilitiesUnder(
@@ -1013,10 +1030,32 @@ caseTest(
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
+    const facts = { release: pilotRelease, bootIdentity: "boot-one" };
+    if (platformOs === "darwin") {
+      const observed = readDarwinStatfs(world.root);
+      if (observed === undefined)
+        throw new Error("Expected Darwin statfs for state root.");
+      expect(observed.name).not.toBe("nfs");
+      const message = await refusedUnqualified(
+        world,
+        id,
+        under(candidate({ filesystemName: "nfs" }), facts),
+      );
+      expect(message).toContain(
+        `, filesystem ${observed.name} 0x${observed.type.toString(16).toUpperCase()}, `,
+      );
+      expect(message).toContain(", filesystem nfs, ");
+      expect(message).toEndWith("): differs in filesystem).");
+      await closesUnder(
+        world,
+        id,
+        under(candidate({ filesystemName: observed.name }), facts),
+      );
+      return;
+    }
     const observed = statfsSync(world.root).type;
     const nfs = 0x6969;
     expect(observed).not.toBe(nfs);
-    const facts = { release: pilotRelease, bootIdentity: "boot-one" };
     const message = await refusedUnqualified(
       world,
       id,
@@ -1162,6 +1201,94 @@ supportingTest(
     expect(bootMessage).toEndWith("): differs in boot identity).");
     await closesUnder(world, id, under(candidate(), readable));
   }),
+);
+
+supportingTest(
+  "X27 supporting: candidate rows and single-field mismatches hold for both linux and darwin through specimen.ts",
+  async () => {
+    for (const os of ["linux", "darwin"] as const) {
+      await within({}, async (world) => {
+        await world.killAt(apply("a"), "effect");
+        const id = only(world);
+        const row = candidateFor(os);
+        const matchingFacts = {
+          os,
+          release: pilotRelease,
+          filesystem: os === "darwin" ? "apfs" : btrfs,
+          bootIdentity: "boot-one",
+        };
+        const expectedRowFilesystem =
+          os === "darwin" ? "apfs" : "btrfs 0x9123683E";
+        const mismatches: readonly (readonly [
+          Readonly<Record<string, string | number>>,
+          Readonly<Record<string, unknown>>,
+          string,
+        ])[] = [
+          [
+            otherOsCandidateFor(os),
+            { ...matchingFacts, filesystem: { name: "apfs", type: btrfs } },
+            "os",
+          ],
+          [row, { ...matchingFacts, release: "8.0.0" }, "major release"],
+          [
+            row,
+            {
+              ...matchingFacts,
+              filesystem: os === "darwin" ? "nfs" : 0x6969,
+            },
+            "filesystem",
+          ],
+          ...(os === "darwin"
+            ? ([
+                [row, { ...matchingFacts, filesystem: btrfs }, "filesystem"],
+              ] as const)
+            : []),
+          [row, { ...matchingFacts, filesystem: null }, "filesystem"],
+          [
+            candidateFor(os, { primitive: "another coordination route" }),
+            matchingFacts,
+            "coordination route",
+          ],
+          [
+            candidateFor(os, {
+              bootIdentitySource: "/proc/sys/kernel/random/uuid",
+            }),
+            matchingFacts,
+            "boot identity",
+          ],
+          [row, { ...matchingFacts, bootIdentity: null }, "boot identity"],
+          [row, { ...matchingFacts, bootIdentity: "" }, "boot identity"],
+        ];
+        for (const [candidateRow, facts, differs] of mismatches) {
+          const message = await refusedUnqualified(
+            world,
+            id,
+            under(candidateRow, facts),
+          );
+          expect(message).toContain(`(observed os ${os}, `);
+          if (differs === "major release")
+            expect(message).toContain(
+              `, major 7, filesystem ${expectedRowFilesystem}, `,
+            );
+          expect(message).toEndWith(`): differs in ${differs}).`);
+        }
+        if (os === "darwin") {
+          const malformed = await world.run(
+            closeArgs(id, await world.revision(id)),
+            under(
+              candidateFor("darwin", { filesystemType: btrfs }),
+              matchingFacts,
+            ),
+          );
+          expect(malformed.exit).toBe(1);
+          expect(malformed.stderr).toContain(
+            "Darwin rows do not take filesystemType.",
+          );
+        }
+        await closesUnder(world, id, under(row, matchingFacts));
+      });
+    }
+  },
 );
 
 function bootIdentityObserved(): string {

@@ -919,6 +919,7 @@ supportingTest(
 
 function testCandidateRow(
   filesystemType = 0x9123683e,
+  os: "linux" | "darwin" = process.platform === "darwin" ? "darwin" : "linux",
 ): CapabilityQualificationRow {
   const route = resolveCoordination();
   const base = {
@@ -935,7 +936,7 @@ function testCandidateRow(
       review: { session: "none", date: "none", record: "none" },
     },
   };
-  return process.platform === "darwin"
+  return os === "darwin"
     ? {
         ...base,
         os: "darwin",
@@ -1066,122 +1067,127 @@ supportingTest(
     const read = readCase(openTestStore(root), oldId);
     if (typeof read === "string") throw new Error("Expected case.");
     const fsType = read.intent.operationId.length > 0 ? 0x9123683e : 0;
-    const closerState = stateAddonWithTestSeams(
-      {
-        root,
-        report: "su.pending",
-        observers: {
-          "doc.write": () => Promise.resolve("present"),
-          "editor.launch": () => Promise.resolve("present"),
+    for (const os of ["linux", "darwin"] as const) {
+      const closerState = stateAddonWithTestSeams(
+        {
+          root,
+          report: "su.pending",
+          observers: {
+            "doc.write": () => Promise.resolve("present"),
+            "editor.launch": () => Promise.resolve("present"),
+          },
         },
-      },
-      {
-        fixtureLabel: "su-close",
-        candidateRow: testCandidateRow(fsType),
-        factOverrides: {
-          release: "7.0.0",
-          filesystem: fsType,
-          bootIdentity: "boot-current",
+        {
+          fixtureLabel: "su-close",
+          candidateRow: testCandidateRow(fsType, os),
+          factOverrides: {
+            os,
+            release: "7.0.0",
+            filesystem: os === "darwin" ? "apfs" : fsType,
+            bootIdentity: "boot-current",
+          },
         },
-      },
-    );
-    let closeOutcome:
-      | Awaited<ReturnType<typeof closerState.close<"case.close">>>
-      | undefined;
-    const pending = command({
-      identity: "su.pending",
-      route: ["pending"],
-      summary: "Pending.",
-      input: emptyInput,
-      capabilities: {},
-      stations: [
-        station(allCauses, {
-          ...stationWords,
-          commandIdentity: "su.pending",
-          causeCode: "SUCCESS_UNCHANGED",
-          trigger: "Read.",
-          repairAction: null,
-          guidance: { next: { kind: "instruction", text: "Inspect." } },
-          independentObservable: "su.pending:read",
-        }),
-      ],
-      run: (_input, context) =>
-        context.result(
-          { commandIdentity: "su.pending", causeCode: "SUCCESS_UNCHANGED" },
-          { message: "Read.", data: null, effects: unchanged },
-        ),
-    });
-    const closer = changing({
-      identity: "su.close",
-      route: ["close"],
-      summary: "Close.",
-      input: emptyInput,
-      capabilities: {},
-      effectClass: "repository-local",
-      effects: ["case.close"],
-      ifNoResult: closerState.descriptor.ifNoResult,
-      heldLockCause: "DOMAIN_SU_LOCK_HELD",
-      unresolvedCaseCause: "DOMAIN_SU_UNRESOLVED",
-      stations: [
-        station(allCauses, {
-          ...stationWords,
-          commandIdentity: "su.close",
-          causeCode: "DOMAIN_SU_LOCK_HELD",
-          trigger: "Held.",
-          repairAction: "Wait.",
-          guidance: handoff,
-          independentObservable: "su.close:held",
-        }),
-        station(allCauses, {
-          ...stationWords,
-          commandIdentity: "su.close",
-          causeCode: "DOMAIN_SU_UNRESOLVED",
-          trigger: "Unresolved.",
-          repairAction: "Inspect.",
-          guidance: handoff,
-          independentObservable: "su.close:unresolved",
-        }),
-        station(allCauses, {
-          ...stationWords,
-          commandIdentity: "su.close",
-          causeCode: "DOMAIN_SU_UNAVAILABLE",
-          trigger: "Unavailable.",
-          repairAction: "Inspect.",
-          guidance: handoff,
-          independentObservable: "su.close:unavailable",
-        }),
-      ],
-      run: async (_input, context) => {
-        closeOutcome = await closerState.close(context.state, {
-          command: "su.close",
-          effect: "case.close" as const,
-          operationId: oldId,
-          closureId: "close-same-boot",
-          disposition: "completed",
-          revision: read.revision,
-          reason: "attempt same-boot close",
-        });
-        return context.result(
-          { commandIdentity: "su.close", causeCode: "DOMAIN_SU_UNAVAILABLE" },
-          { message: closeOutcome.kind, data: null, effects: unchanged },
-        );
-      },
-    });
-    const contract = contractFor({
-      cli: "su",
-      commands: [pending, closer],
-      causes: allCauses,
-      state: closerState.descriptor,
-      installedAddons: ["state"],
-    });
-    await runInProcess(contract, {
-      emergencyRecord: closerState.emergencyRecord,
-    })(["close"]);
-    expect(closeOutcome).toMatchObject({
-      kind: "unavailable",
-      reason: "delegate-recorded",
-    });
-    expect(existsSync(join(root, "operations", oldId, "closure"))).toBe(false);
+      );
+      let closeOutcome:
+        | Awaited<ReturnType<typeof closerState.close<"case.close">>>
+        | undefined;
+      const pending = command({
+        identity: "su.pending",
+        route: ["pending"],
+        summary: "Pending.",
+        input: emptyInput,
+        capabilities: {},
+        stations: [
+          station(allCauses, {
+            ...stationWords,
+            commandIdentity: "su.pending",
+            causeCode: "SUCCESS_UNCHANGED",
+            trigger: "Read.",
+            repairAction: null,
+            guidance: { next: { kind: "instruction", text: "Inspect." } },
+            independentObservable: "su.pending:read",
+          }),
+        ],
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "su.pending", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Read.", data: null, effects: unchanged },
+          ),
+      });
+      const closer = changing({
+        identity: "su.close",
+        route: ["close"],
+        summary: "Close.",
+        input: emptyInput,
+        capabilities: {},
+        effectClass: "repository-local",
+        effects: ["case.close"],
+        ifNoResult: closerState.descriptor.ifNoResult,
+        heldLockCause: "DOMAIN_SU_LOCK_HELD",
+        unresolvedCaseCause: "DOMAIN_SU_UNRESOLVED",
+        stations: [
+          station(allCauses, {
+            ...stationWords,
+            commandIdentity: "su.close",
+            causeCode: "DOMAIN_SU_LOCK_HELD",
+            trigger: "Held.",
+            repairAction: "Wait.",
+            guidance: handoff,
+            independentObservable: "su.close:held",
+          }),
+          station(allCauses, {
+            ...stationWords,
+            commandIdentity: "su.close",
+            causeCode: "DOMAIN_SU_UNRESOLVED",
+            trigger: "Unresolved.",
+            repairAction: "Inspect.",
+            guidance: handoff,
+            independentObservable: "su.close:unresolved",
+          }),
+          station(allCauses, {
+            ...stationWords,
+            commandIdentity: "su.close",
+            causeCode: "DOMAIN_SU_UNAVAILABLE",
+            trigger: "Unavailable.",
+            repairAction: "Inspect.",
+            guidance: handoff,
+            independentObservable: "su.close:unavailable",
+          }),
+        ],
+        run: async (_input, context) => {
+          closeOutcome = await closerState.close(context.state, {
+            command: "su.close",
+            effect: "case.close" as const,
+            operationId: oldId,
+            closureId: "close-same-boot",
+            disposition: "completed",
+            revision: read.revision,
+            reason: "attempt same-boot close",
+          });
+          return context.result(
+            { commandIdentity: "su.close", causeCode: "DOMAIN_SU_UNAVAILABLE" },
+            { message: closeOutcome.kind, data: null, effects: unchanged },
+          );
+        },
+      });
+      const contract = contractFor({
+        cli: "su",
+        commands: [pending, closer],
+        causes: allCauses,
+        state: closerState.descriptor,
+        installedAddons: ["state"],
+      });
+      await runInProcess(contract, {
+        emergencyRecord: closerState.emergencyRecord,
+      })(["close"]);
+      expect(closeOutcome).toMatchObject({
+        kind: "unavailable",
+        reason: "delegate-recorded",
+      });
+      expect(existsSync(join(root, "operations", oldId, "closure"))).toBe(
+        false,
+      );
+    }
   },
 );
 
