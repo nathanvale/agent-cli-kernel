@@ -59,6 +59,10 @@ function print(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
+export function plantedFaultGitMilliseconds(): number {
+  return gitMilliseconds;
+}
+
 function git(
   root: string,
   args: readonly string[],

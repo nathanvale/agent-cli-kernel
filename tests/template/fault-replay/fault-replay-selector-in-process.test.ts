@@ -10,6 +10,7 @@ import {
 import {
   type Fault,
   faultsTouchedSince,
+  plantedFaultGitMilliseconds,
   readRecords,
 } from "../../../scripts/planted-faults.ts";
 import { write } from "../../support/fixture-files.ts";
@@ -27,15 +28,19 @@ import {
 
 const { isolated, planted } = createPlantedFaultFixture();
 const mixedFixtureGitCalls = 28;
+const touchedSinceGivenChangedCalls = 10;
+const touchedSinceDirectCalls = 11;
 const timeoutHeadroom = 5_000;
 
 function sequentialTimeout(
   fixtureCalls: number,
   selectorCalls: number,
+  plantedFaultCalls = 0,
 ): number {
   return (
     fixtureCalls * fixtureGitMilliseconds +
     selectorCalls * selectorGitMilliseconds +
+    plantedFaultCalls * plantedFaultGitMilliseconds() +
     timeoutHeadroom
   );
 }
@@ -186,7 +191,11 @@ describe("fault-replay selector", () => {
         `rerun: bun run fault-replay --shard 1/1 --tooling-changed-since ${firstParent}`,
       ]);
     },
-    sequentialTimeout(mixedFixtureGitCalls + 12, 12),
+    sequentialTimeout(
+      mixedFixtureGitCalls + 12,
+      3,
+      touchedSinceGivenChangedCalls + touchedSinceDirectCalls,
+    ),
   );
 
   test(
@@ -288,7 +297,11 @@ describe("fault-replay selector", () => {
       expect(broadened.ids.toSorted()).toEqual(allIds);
       expect(broadened.reason).toContain("scripts/shared-helper.ts");
     },
-    sequentialTimeout(mixedFixtureGitCalls + 9, 10),
+    sequentialTimeout(
+      mixedFixtureGitCalls + 9,
+      6,
+      touchedSinceGivenChangedCalls,
+    ),
   );
 
   test(
@@ -347,7 +360,9 @@ describe("fault-replay selector", () => {
     },
     sequentialTimeout(
       mixedFixtureGitCalls + generatedCaseFixtureCalls,
-      generatedCases.length * 12,
+      generatedCases.length * 3,
+      generatedCases.length *
+        (touchedSinceGivenChangedCalls + touchedSinceDirectCalls),
     ),
   );
 
