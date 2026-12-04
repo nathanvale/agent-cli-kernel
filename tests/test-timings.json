@@ -28,6 +28,7 @@
     "tests/kernel/diagnostics/log-lines.test.ts": 887,
     "tests/kernel/diagnostics/repair.test.ts": 4150,
     "tests/kernel/diagnostics/secrets.test.ts": 658,
+    "tests/kernel/diagnostics/support.test.ts": 45,
     "tests/kernel/diagnostics/type-names.test.ts": 3544,
     "tests/kernel/discover-all.test.ts": 90,
     "tests/kernel/error-code.test.ts": 20,

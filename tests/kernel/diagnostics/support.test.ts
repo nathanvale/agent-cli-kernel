@@ -1,28 +1,39 @@
 import { afterAll, expect, test } from "bun:test";
-import { cleanTrees, run, tree } from "./harness.ts";
+import { cleanTrees, runCrash, tree } from "./harness.ts";
 import type { Run } from "./harness.ts";
-import { expectSuccess } from "./support.ts";
+import { expectSuccess, fixtureChildBound } from "./support.ts";
 
 afterAll(cleanTrees);
 
-function validEnvelope(commandIdentity = "dxs.read"): Record<string, unknown> {
+type EnvelopeFields = {
+  readonly outcome?: string;
+  readonly commandIdentity?: string;
+  readonly causeCode?: string;
+};
+
+function validEnvelope(
+  overrides: EnvelopeFields = {},
+): Record<string, unknown> {
   return {
     result: {
-      outcome: "success",
-      commandIdentity,
-      causeCode: "SUCCESS_UNCHANGED",
+      outcome: overrides.outcome ?? "success",
+      commandIdentity: overrides.commandIdentity ?? "dxs.read",
+      causeCode: overrides.causeCode ?? "SUCCESS_UNCHANGED",
     },
   };
 }
 
-function makeRun(overrides: Partial<Run>, commandIdentity = "dxs.read"): Run {
+function makeRun(
+  overrides: Partial<Run>,
+  envelopeOverrides: EnvelopeFields = {},
+): Run {
   return {
     stdout: "",
     stderr: "",
     exit: 0,
     signal: null,
     elapsedMilliseconds: 0,
-    envelope: validEnvelope(commandIdentity),
+    envelope: validEnvelope(envelopeOverrides),
     ...overrides,
   };
 }
@@ -38,23 +49,38 @@ function failureMessageOf(action: () => void): string {
   throw new Error("Expected expectSuccess to fail.");
 }
 
-test("expectSuccess shows exit, signal and stderr together when a child fails", async () => {
-  const failed = await run({
-    argv: [],
-    tree: tree(),
-    shell: "printf '%s' 'boom' >&2; exit 1",
-  });
-  expect(() => expectSuccess(failed)).toThrow(/boom/);
-  const message = failureMessageOf(() => expectSuccess(failed));
-  expect(message).toContain("boom");
-  expect(message).toContain("exit");
-  expect(message).toContain("1");
-  expect(message).toContain("signal");
-  expect(message).toContain("null");
-  expect(message).toContain("stderr");
-});
+function assertDifferingFieldsShown(sample: Run): void {
+  const message = failureMessageOf(() => expectSuccess(sample));
+  if (sample.exit !== 0) {
+    expect(message).toContain(`"exit": ${String(sample.exit)}`);
+  }
+  if (sample.signal !== null) {
+    expect(message).toContain(`"signal": ${JSON.stringify(sample.signal)}`);
+  }
+  if (sample.stderr !== "") {
+    expect(message).toContain(`"stderr": ${JSON.stringify(sample.stderr)}`);
+  }
+}
 
-test("expectSuccess reports exit, signal and stderr together for every failing process outcome", () => {
+test(
+  "expectSuccess shows exit, signal and stderr together when a child fails",
+  async () => {
+    const failed = await runCrash(
+      {
+        argv: [],
+        tree: tree(),
+        shell: "printf '%s' 'boom' >&2; exit 1",
+      },
+      fixtureChildBound,
+    );
+    expect(() => expectSuccess(failed)).toThrow(
+      /\+\s+"exit": 1,\n\s+"signal": null,[\s\S]*\+\s+"stderr": "boom",/,
+    );
+  },
+  fixtureChildBound + 10_000,
+);
+
+test("expectSuccess reports every differing field among exit, signal and stderr together", () => {
   const exits: readonly (number | null)[] = [0, 1, 2, null];
   const signals: readonly (NodeJS.Signals | null)[] = [
     null,
@@ -69,20 +95,8 @@ test("expectSuccess reports exit, signal and stderr together for every failing p
         const sample = makeRun({ exit, signal, stderr });
         if (exit === 0 && signal === null && stderr === "") {
           expect(() => expectSuccess(sample)).not.toThrow();
-          continue;
-        }
-        const message = failureMessageOf(() => expectSuccess(sample));
-        if (exit !== 0) {
-          expect(message).toContain("exit");
-          expect(message).toContain(String(exit));
-        }
-        if (signal !== null) {
-          expect(message).toContain("signal");
-          expect(message).toContain(String(signal));
-        }
-        if (stderr !== "") {
-          expect(message).toContain("stderr");
-          expect(message).toContain(stderr);
+        } else {
+          assertDifferingFieldsShown(sample);
         }
       }
     }
@@ -92,48 +106,18 @@ test("expectSuccess reports exit, signal and stderr together for every failing p
 test("expectSuccess keeps checking outcome, commandIdentity and causeCode", () => {
   expect(() => expectSuccess(makeRun({}))).not.toThrow();
   expect(() =>
-    expectSuccess(makeRun({}, "dxs.spawn"), "dxs.spawn"),
+    expectSuccess(makeRun({}, { commandIdentity: "dxs.spawn" }), "dxs.spawn"),
   ).not.toThrow();
 
-  expect(() =>
-    expectSuccess(
-      makeRun({
-        envelope: {
-          result: {
-            outcome: "failure",
-            commandIdentity: "dxs.read",
-            causeCode: "SUCCESS_UNCHANGED",
-          },
-        },
-      }),
-    ),
-  ).toThrow("success");
+  expect(() => expectSuccess(makeRun({}, { outcome: "failure" }))).toThrow(
+    /Expected: "success"[\s\S]*Received: "failure"/,
+  );
 
   expect(() =>
-    expectSuccess(
-      makeRun({
-        envelope: {
-          result: {
-            outcome: "success",
-            commandIdentity: "dxs.other",
-            causeCode: "SUCCESS_UNCHANGED",
-          },
-        },
-      }),
-    ),
-  ).toThrow("dxs.read");
+    expectSuccess(makeRun({}, { commandIdentity: "dxs.other" })),
+  ).toThrow(/Expected: "dxs\.read"[\s\S]*Received: "dxs\.other"/);
 
-  expect(() =>
-    expectSuccess(
-      makeRun({
-        envelope: {
-          result: {
-            outcome: "success",
-            commandIdentity: "dxs.read",
-            causeCode: "UNEXPECTED",
-          },
-        },
-      }),
-    ),
-  ).toThrow("SUCCESS_UNCHANGED");
+  expect(() => expectSuccess(makeRun({}, { causeCode: "UNEXPECTED" }))).toThrow(
+    /Expected: "SUCCESS_UNCHANGED"[\s\S]*Received: "UNEXPECTED"/,
+  );
 });
