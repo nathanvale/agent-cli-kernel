@@ -34,7 +34,10 @@ November 2026 to stop countersigning rows.
   under each file's path relative to the kernel source root, so moving the
   kernel source root without changing those bytes keeps the same hash.
 - A record from the hosted runner is not evidence (decision T, Nathan,
-  19 November 2026). There is no macOS row.
+  19 November 2026). Two Darwin APFS rows are planned: `darwin-27-apfs`
+  (laptop, macOS 27 / Darwin 27) and `darwin-25-apfs` (Mini, macOS 26.6 /
+  Darwin 25), replacing decision I (Nathan, 4 December 2026: "the kernal need
+  darwin support for this too").
 
 Command line, from the repository root on the platform under test:
 
@@ -43,8 +46,13 @@ SX_QUALIFICATION_SESSION=<session-id> bun run capability-qualification-run <cand
 ```
 
 The candidate row file is JSON with the row's `id`, `os`, `majorRelease`,
-`observedRelease`, `filesystem` (`name` and `type`), `primitive` and
-`bootIdentitySource`, kept outside the checkout. The state root parent is a
-folder on the filesystem under test; each case makes its state root inside it.
-Give both as absolute paths: `bun run` starts the command at the repository
-root.
+`observedRelease`, `filesystem`, `primitive` and `bootIdentitySource`, kept
+outside the checkout. For a Linux row, `filesystem` carries `name` and numeric
+`type` (for example `{ "name": "btrfs", "type": 2435016766 }`) and
+`bootIdentitySource` is `"/proc/sys/kernel/random/boot_id"`. For a Darwin row,
+`os` is `"darwin"`, `filesystem` carries `name` only (`{ "name": "apfs" }`,
+matching `statfs.f_fstypename`, with no `type`), `primitive` is
+`"darwin O_EXLOCK at open"`, and `bootIdentitySource` is
+`"sysctl kern.bootsessionuuid"`. The state root parent is a folder on the
+filesystem under test; each case makes its state root inside it. Give both as
+absolute paths: `bun run` starts the command at the repository root.

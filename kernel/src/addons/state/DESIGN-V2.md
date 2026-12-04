@@ -257,12 +257,20 @@ sections 2 and 3 follow both. The rest, at 12:08 and 12:15:
   needs (REC-4, DISC-14) are deferred. `settledAt` is kept in settling
   records now, so a later version has an age to read.
 - F: At most 64 moves per hold of the admission lock, as the default.
-- I: No macOS row for now.
+- I: Replaced (Nathan, 4 December 2026, 17:30: "the kernal need darwin
+  support for this too"). Originally "No macOS row for now." Replaced by
+  macOS APFS capability qualification rows (`darwin-27-apfs` on the laptop,
+  Darwin 27, and `darwin-25-apfs` on the Mini, Darwin 25), matching APFS by
+  `f_fstypename` (`apfs`) and reading boot identity from
+  `sysctl kern.bootsessionuuid`.
 - K: Closure after `delegate-admitted` only after the container machine
   restarts. No same-boot proof in version 2.
 - N: The first row is `linux-7-btrfs`, for the pilot `agents-pilot` (an
   OrbStack container on a Mac, a btrfs volume). Its capability qualification
-  run happens on the pilot through a worker session.
+  run happens on the pilot through a worker session. Later requalification of
+  `linux-7-btrfs` runs in a throwaway OrbStack container on the Mini with the
+  state root on a new Docker btrfs volume, leaving `agents-pilot` untouched
+  (Nathan, 4 December 2026, 17:35: "Yes, throwaway container").
 - O: No row for a container's own writable layer.
 - Q: The store upgrade is automatic, on the first changing command, with no
   opt-in. Its rollback cost stays stated (section 3).
