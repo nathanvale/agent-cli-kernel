@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/darwin-system.ts b/kernel/src/addons/state/darwin-system.ts
+--- a/kernel/src/addons/state/darwin-system.ts
++++ b/kernel/src/addons/state/darwin-system.ts
+@@ -75,7 +75,7 @@ export function checkedDarwinSystem(
+     readStatfs(path) {
+       if (path === "" || path.includes("\0")) return undefined;
+       const buffer = new Uint8Array(darwinStatfsBytes);
+-      if (calls.statfs(cString(path), buffer) !== 0) return undefined;
++      calls.statfs(cString(path), buffer);
+       const view = new DataView(
+         buffer.buffer,
+         buffer.byteOffset,

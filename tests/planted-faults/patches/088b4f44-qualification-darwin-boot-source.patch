@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/qualification.ts b/kernel/src/addons/state/qualification.ts
+--- a/kernel/src/addons/state/qualification.ts
++++ b/kernel/src/addons/state/qualification.ts
+@@ -347,12 +347,10 @@ const rowChecks: readonly (readonly [
+   [
+     "boot identity",
+     (row, facts) => {
+-      const source = bootIdentitySourceFor(facts.os);
+       return (
+         facts.bootIdentity.read &&
+-        source !== undefined &&
+-        row.bootIdentitySource === source
++        row.bootIdentitySource === bootIdentitySources.linux
+       );
+     },
+   ],
+ ];

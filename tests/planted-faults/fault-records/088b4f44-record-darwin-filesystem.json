@@ -1,0 +1,7 @@
+{
+  "id": "088b4f44-record-darwin-filesystem",
+  "patch": "tests/planted-faults/patches/088b4f44-record-darwin-filesystem.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^Q03\\.a refuses a Darwin record whose filesystem name does not match the row",
+  "source": "088b4f44 feat(state): discriminate qualification rows and facts by operating system"
+}

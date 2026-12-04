@@ -1,0 +1,7 @@
+{
+  "id": "088b4f44-run-darwin-candidate-type",
+  "patch": "tests/planted-faults/patches/088b4f44-run-darwin-candidate-type.patch",
+  "testFile": "tests/kernel/state/capability-qualification-run.test.ts",
+  "title": "^the capability qualification run refuses a candidate row with a darwin filesystem that carries type",
+  "source": "088b4f44 feat(state): discriminate qualification rows and facts by operating system"
+}

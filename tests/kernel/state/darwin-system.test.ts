@@ -148,7 +148,10 @@ test("checkedDarwinSystem decodes arm64 struct statfs f_type at byte 60 and f_fs
 
   const failed = checkedDarwinSystem("fake", {
     sysctlbyname: () => -1,
-    statfs: () => -1,
+    statfs: (_path, buffer) => {
+      writeStatfsStruct(buffer, 24, "apfs");
+      return -1;
+    },
   });
   if (failed.ok) expect(failed.readStatfs("/")).toBeUndefined();
 });

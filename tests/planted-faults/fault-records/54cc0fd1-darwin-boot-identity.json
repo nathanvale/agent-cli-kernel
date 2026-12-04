@@ -1,0 +1,7 @@
+{
+  "id": "54cc0fd1-darwin-boot-identity",
+  "patch": "tests/planted-faults/patches/54cc0fd1-darwin-boot-identity.patch",
+  "testFile": "tests/kernel/state/darwin-system.test.ts",
+  "title": "^checkedDarwinSystem decodes kern\\.bootsessionuuid",
+  "source": "54cc0fd1 feat(state): add Darwin sysctlbyname and statfs FFI readers"
+}

@@ -1,13 +1,12 @@
 diff --git a/tests/kernel/state/capability-qualification-run.ts b/tests/kernel/state/capability-qualification-run.ts
-index 4ae3f2f..77aa1b9 100644
 --- a/tests/kernel/state/capability-qualification-run.ts
 +++ b/tests/kernel/state/capability-qualification-run.ts
-@@ -399,7 +399,7 @@ function observedFacts(parent: string): ObservedFacts {
-     filesystem: { type: statfsSync(parent).type },
+@@ -520,7 +520,7 @@ function observedFacts(parent: string): ObservedFacts {
+     filesystem: observedFilesystem(parent),
      primitive: route.available ? route.route : "no coordination route",
      bootIdentitySource: {
--      source: bootIdentitySource,
+-      source: bootSource ?? "none",
 +      source: "/proc/self/candidate-boot-identity",
-       readable: readable(bootIdentitySource),
-     },
-   };
+       readable:
+         bootSource !== undefined &&
+         (process.platform === "linux"

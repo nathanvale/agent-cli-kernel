@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/qualification.ts b/kernel/src/addons/state/qualification.ts
+--- a/kernel/src/addons/state/qualification.ts
++++ b/kernel/src/addons/state/qualification.ts
+@@ -321,8 +321,7 @@ function filesystemMatches(
+       return (
+         fact.value.kind !== "name" && fact.value.type === row.filesystem.type
+       );
+     case "darwin":
+-      return (
+-        fact.value.kind !== "type" && fact.value.name === row.filesystem.name
+-      );
++      return true;
+   }
+ }
