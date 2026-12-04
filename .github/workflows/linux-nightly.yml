@@ -79,7 +79,7 @@ jobs:
           fi
   fault-replay-all:
     needs: nightly-gate
-    if: needs.nightly-gate.outputs.replay != 'false'
+    if: ${{ !cancelled() && needs.nightly-gate.outputs.replay != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

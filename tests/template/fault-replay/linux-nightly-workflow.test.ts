@@ -127,7 +127,15 @@ describe("the nightly gate in Linux nightly", () => {
     const replay = job("fault-replay-all");
 
     expect(replay.needs).toBe("nightly-gate");
-    expect(replay.if).toBe("needs.nightly-gate.outputs.replay != 'false'");
+    expect(replay.if).toContain("needs.nightly-gate.outputs.replay != 'false'");
+  });
+
+  test("fault-replay-all runs even when nightly-gate failed or timed out, unless the run was cancelled", () => {
+    const replay = job("fault-replay-all");
+
+    expect(replay.if).toBe(
+      "${{ !cancelled() && needs.nightly-gate.outputs.replay != 'false' }}",
+    );
   });
 
   test("nightly-gate passes event, head sha, repository and token to its gate step", () => {

@@ -8,5 +8,5 @@ index da9e6bb..0d30370 100644
    fault-replay-all:
 +    name: fault-replay
      needs: nightly-gate
-     if: needs.nightly-gate.outputs.replay != 'false'
+     if: ${{ !cancelled() && needs.nightly-gate.outputs.replay != 'false' }}
      runs-on: ubuntu-latest
