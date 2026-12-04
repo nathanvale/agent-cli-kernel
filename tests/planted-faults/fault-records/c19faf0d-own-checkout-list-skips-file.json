@@ -1,0 +1,7 @@
+{
+  "id": "c19faf0d-own-checkout-list-skips-file",
+  "patch": "tests/planted-faults/patches/c19faf0d-own-checkout-list-skips-file.patch",
+  "testFile": "tests/template/test-helpers/git-fixture.test.ts",
+  "title": "^every checkout-dependent test file calls ownCheckout, and dropping any one fails$",
+  "source": "c19faf0d fix(tests): name the checkout repair outside a git repository"
+}

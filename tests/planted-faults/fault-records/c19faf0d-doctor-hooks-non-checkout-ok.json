@@ -1,0 +1,7 @@
+{
+  "id": "c19faf0d-doctor-hooks-non-checkout-ok",
+  "patch": "tests/planted-faults/patches/c19faf0d-doctor-hooks-non-checkout-ok.patch",
+  "testFile": "tests/template/doctor/doctor-hooks.test.ts",
+  "title": "^hooks warns with the checkout repair for a \\.githooks folder outside any git checkout$",
+  "source": "c19faf0d fix(tests): name the checkout repair outside a git repository"
+}
