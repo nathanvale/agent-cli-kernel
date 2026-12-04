@@ -1,0 +1,7 @@
+{
+  "id": "a853b410-q03a-names-changed-file",
+  "patch": "tests/planted-faults/patches/a853b410-q03a-names-changed-file.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "^Q03\\.a names changed qualified files and the requalify command when a record is stale$",
+  "source": "a853b410 feat(state): name changed qualified files on stale Q03.a failures"
+}
