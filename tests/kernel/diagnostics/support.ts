@@ -102,9 +102,11 @@ export function expectUnavailable(
 }
 
 export function expectSuccess(result: Run, commandIdentity = "dxs.read"): void {
-  expect(result.signal).toBeNull();
-  expect(result.exit).toBe(0);
-  expect(result.stderr).toBe("");
+  expect({
+    exit: result.exit,
+    signal: result.signal,
+    stderr: result.stderr,
+  }).toEqual({ exit: 0, signal: null, stderr: "" });
   expect(get(result.envelope, "result", "outcome")).toBe("success");
   expect(get(result.envelope, "result", "commandIdentity")).toBe(
     commandIdentity,
