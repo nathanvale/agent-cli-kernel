@@ -203,26 +203,19 @@ export function worldEnvironment(
   const { entry, candidate } = run;
   if (entry === "index.ts") return { SX_ENTRY: "production" };
   if (qualification !== "fixture") return {};
+  const shared = {
+    os: candidate.os,
+    majorRelease: candidate.majorRelease,
+    observedRelease: candidate.observedRelease,
+    filesystemName: candidate.filesystem.name,
+    primitive: candidate.primitive,
+    bootIdentitySource: candidate.bootIdentitySource,
+  };
   return {
     SX_CANDIDATE_ROW: JSON.stringify(
       candidate.os === "linux"
-        ? {
-            os: candidate.os,
-            majorRelease: candidate.majorRelease,
-            observedRelease: candidate.observedRelease,
-            filesystemName: candidate.filesystem.name,
-            filesystemType: candidate.filesystem.type,
-            primitive: candidate.primitive,
-            bootIdentitySource: candidate.bootIdentitySource,
-          }
-        : {
-            os: candidate.os,
-            majorRelease: candidate.majorRelease,
-            observedRelease: candidate.observedRelease,
-            filesystemName: candidate.filesystem.name,
-            primitive: candidate.primitive,
-            bootIdentitySource: candidate.bootIdentitySource,
-          },
+        ? { ...shared, filesystemType: candidate.filesystem.type }
+        : shared,
     ),
   };
 }

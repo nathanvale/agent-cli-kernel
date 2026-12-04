@@ -3,6 +3,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { movedStateRoot } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import { stoppedOwnerProblem } from "../../../kernel/src/addons/state/install.ts";
+import type { Operation } from "../../../kernel/src/addons/state/store.ts";
 import {
   bootIdentitySourceFor,
   bootIdentitySources,
@@ -127,9 +129,14 @@ function assertGridCell(
     bootIdentity: expected.matched ? "boot-one" : undefined,
   });
   if (result.matched) return;
-  if (!expected.osMatch) expect(result.detail).toContain("os");
-  if (!expected.bootMatch) expect(result.detail).toContain("boot identity");
-  if (!expected.fsMatch) expect(result.detail).toContain("filesystem");
+  const expectedDiffers = [
+    ...(expected.osMatch ? [] : ["os"]),
+    ...(expected.fsMatch ? [] : ["filesystem"]),
+    ...(expected.bootMatch ? [] : ["boot identity"]),
+  ];
+  expect(result.detail).toEndWith(
+    `): differs in ${expectedDiffers.join(", ")}`,
+  );
 }
 
 test("generated grid: a row matches only on its own operating system's boot identity source and filesystem rule", () => {
@@ -188,4 +195,62 @@ test("generated grid: a row matches only on its own operating system's boot iden
             matchesLinuxFs,
             matchesDarwinFs,
           );
+});
+
+test("Darwin boot identity refuses same-boot delegate-admitted and permits earlier-boot closure", () => {
+  const root = makeStateRoot();
+  const matched = candidateQualification("darwin-delegate", darwinRow, {
+    os: "darwin",
+    release: "27.2.0",
+    filesystem: "apfs",
+    bootIdentity: "darwin-boot-current",
+  }).match(root, "test route");
+  expect(matched).toEqual({
+    matched: true,
+    label: "fixture:darwin-delegate",
+    bootIdentity: "darwin-boot-current",
+  });
+  const boot = matched.matched ? matched.bootIdentity : undefined;
+  const operationWith = (startedBoot: string | undefined): Operation => ({
+    revision: "rev-1",
+    intent: {
+      operationId: "op-darwin",
+      commandIdentity: "sx.apply",
+      runId: "run-1",
+      effects: ["e"],
+      scope: { resources: [], invariants: [], unknown: false, keys: [] },
+      revisions: {},
+      facts: null,
+      approval: null,
+      closes: null,
+      owner: { lease: "owner.lease", pid: 1, startedAt: 1 },
+      coordination: [],
+    },
+    intentBytes: new Uint8Array(),
+    eventBytes: new Uint8Array(),
+    events: [
+      {
+        kind: "delegate-admitted",
+        effect: "e",
+        payload:
+          startedBoot === undefined
+            ? { effect: "e" }
+            : { effect: "e", boot: startedBoot },
+      },
+    ],
+    tornTail: false,
+    recordHiddenInTornTail: false,
+    closure: undefined,
+    closureDamaged: false,
+    status: "unresolved",
+  });
+  expect(stoppedOwnerProblem(operationWith("darwin-boot-current"), boot)).toBe(
+    "delegate-recorded",
+  );
+  expect(
+    stoppedOwnerProblem(operationWith("darwin-boot-earlier"), boot),
+  ).toBeUndefined();
+  expect(
+    stoppedOwnerProblem(operationWith("darwin-boot-earlier"), undefined),
+  ).toBe("delegate-recorded");
 });

@@ -584,21 +584,26 @@ export function resolveQualification(): Qualification {
   );
 }
 
+function freezeRow(
+  candidate: CapabilityQualificationRow,
+): CapabilityQualificationRow {
+  return candidate.os === "linux"
+    ? Object.freeze({
+        ...candidate,
+        filesystem: Object.freeze({ ...candidate.filesystem }),
+      })
+    : Object.freeze({
+        ...candidate,
+        filesystem: Object.freeze({ ...candidate.filesystem }),
+      });
+}
+
 export function candidateQualification(
   fixtureLabel: string,
   candidate: CapabilityQualificationRow,
   overrides: FactOverrides,
 ): Qualification {
-  const row: CapabilityQualificationRow =
-    candidate.os === "linux"
-      ? Object.freeze({
-          ...candidate,
-          filesystem: Object.freeze({ ...candidate.filesystem }),
-        })
-      : Object.freeze({
-          ...candidate,
-          filesystem: Object.freeze({ ...candidate.filesystem }),
-        });
+  const row = freezeRow(candidate);
   return qualificationOver(
     "fixture",
     Object.freeze([row]),

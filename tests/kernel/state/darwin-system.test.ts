@@ -11,6 +11,8 @@ import {
   readDarwinBootIdentity,
   readDarwinStatfs,
 } from "../../../kernel/src/addons/state/darwin-system.ts";
+import { stoppedOwnerProblem } from "../../../kernel/src/addons/state/install.ts";
+import type { Operation } from "../../../kernel/src/addons/state/store.ts";
 import { machineBootIdentity } from "../../../kernel/src/addons/state/qualification.ts";
 
 function decodeCString(bytes: Uint8Array): string {
@@ -168,12 +170,48 @@ test("loadDarwinSystem reports a load failure without throwing for a missing lib
 describe.if(process.platform === "darwin")(
   "Darwin real machine readers",
   () => {
-    test("readDarwinBootIdentity returns a non-empty boot session UUID matching machineBootIdentity", () => {
+    test("readDarwinBootIdentity returns a non-empty boot session UUID matching machineBootIdentity and gates delegate-admitted", () => {
       const boot = readDarwinBootIdentity();
       expect(boot).toBeDefined();
       expect(boot?.length ?? 0).toBeGreaterThan(0);
       expect(boot).not.toBe("planted-earlier-boot");
       expect(machineBootIdentity()).toBe(boot);
+      const operationWith = (startedBoot: string): Operation => ({
+        revision: "rev-1",
+        intent: {
+          operationId: "op-darwin-live",
+          commandIdentity: "sx.apply",
+          runId: "run-1",
+          effects: ["e"],
+          scope: { resources: [], invariants: [], unknown: false, keys: [] },
+          revisions: {},
+          facts: null,
+          approval: null,
+          closes: null,
+          owner: { lease: "owner.lease", pid: 1, startedAt: 1 },
+          coordination: [],
+        },
+        intentBytes: new Uint8Array(),
+        eventBytes: new Uint8Array(),
+        events: [
+          {
+            kind: "delegate-admitted",
+            effect: "e",
+            payload: { effect: "e", boot: startedBoot },
+          },
+        ],
+        tornTail: false,
+        recordHiddenInTornTail: false,
+        closure: undefined,
+        closureDamaged: false,
+        status: "unresolved",
+      });
+      expect(stoppedOwnerProblem(operationWith(boot ?? ""), boot)).toBe(
+        "delegate-recorded",
+      );
+      expect(
+        stoppedOwnerProblem(operationWith("planted-earlier-boot"), boot),
+      ).toBeUndefined();
     });
 
     test("readDarwinStatfs returns apfs and matches statfsSync f_type for root volume", () => {
