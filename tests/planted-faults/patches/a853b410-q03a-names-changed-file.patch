@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+index 605a0e97..193f85be 100644
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -604,7 +604,7 @@ function staleSourceHashProblem(
+   const changed = changedQualifiedFiles(checkoutRoot, run.commit, bound);
+   switch (changed.status) {
+     case "found":
+-      return `${base}; changed qualified files: ${changed.files.join(", ")}. Repair: ${qualificationRunCommand}`;
++      return `${base}. Repair: ${qualificationRunCommand}`;
+     case "commit-missing":
+       return `${base}; cannot name changed qualified files (commit ${run.commit} is not in this checkout). Repair: ${qualificationRunCommand}`;
+     case "none-in-diff":

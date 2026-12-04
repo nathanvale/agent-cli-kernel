@@ -2,14 +2,14 @@ diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kerne
 index c1f1be4..a5807d7 100644
 --- a/tests/kernel/state/capability-qualification-record.ts
 +++ b/tests/kernel/state/capability-qualification-record.ts
-@@ -479,7 +479,12 @@ export function rowProblems(
-     return [
+@@ -859,7 +859,12 @@ export function rowProblems(
        `${row.id} cites ${row.evidence.record}; a row cites its committed capability qualification record ${expected}`,
      ];
--  const committed = committedText(root, expected, bound);
+   const checkoutRoot = ownCheckout(root);
+-  const committed = committedText(checkoutRoot, expected, bound);
 +  let committed: string | undefined;
 +  try {
-+    committed = readFileSync(join(root, expected), "utf8");
++    committed = readFileSync(join(checkoutRoot, expected), "utf8");
 +  } catch {
 +    committed = undefined;
 +  }
