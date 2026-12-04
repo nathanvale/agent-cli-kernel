@@ -3,7 +3,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "exports": {
     ".": "./kernel/src/kernel/index.ts",
     "./addons/approval": "./kernel/src/addons/approval/index.ts",
@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "tiktoken": "1.0.22",
     "fallow": "3.43.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
