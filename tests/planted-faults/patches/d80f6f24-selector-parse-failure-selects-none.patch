@@ -1,0 +1,16 @@
+diff --git a/scripts/fault-replay-selector.ts b/scripts/fault-replay-selector.ts
+--- a/scripts/fault-replay-selector.ts
++++ b/scripts/fault-replay-selector.ts
+@@ -299,7 +299,11 @@ function decideSelection(
+ 
+   const unparsed = firstParseFailure(root, changedFiles);
+   if (unparsed !== undefined)
+-    return { kind: "all", reason: `parse failure in ${unparsed}` };
++    return {
++      kind: "narrowed",
++      touched: new Set(),
++      reason: `parse failure in ${unparsed}`,
++    };
+ 
+   const changedScripts = changedFiles.filter((path) =>
+     path.startsWith("scripts/"),

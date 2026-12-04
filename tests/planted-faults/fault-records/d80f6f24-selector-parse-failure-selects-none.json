@@ -1,0 +1,7 @@
+{
+  "id": "d80f6f24-selector-parse-failure-selects-none",
+  "patch": "tests/planted-faults/patches/d80f6f24-selector-parse-failure-selects-none.patch",
+  "testFile": "tests/template/fault-replay/fault-replay-selector-in-process.test.ts",
+  "title": "selects everything when a changed file cannot be parsed",
+  "source": "d80f6f24 feat(fault-replay): select changed faults from HEAD^1 and print rerun command"
+}
