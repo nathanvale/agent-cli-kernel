@@ -31,13 +31,14 @@ test("hooks passes a folder with no .githooks", () => {
   });
 });
 
-test("hooks passes a .githooks folder outside any git checkout", () => {
+test("hooks warns with the checkout repair for a .githooks folder outside any git checkout", () => {
   const root = folder("doctor-hooks-");
   mkdirSync(join(root, ".githooks"));
   expect(hooksOf(root)).toEqual({
-    status: "ok",
+    status: "WARN",
     check: "hooks",
-    detail: "not a git checkout, so no git hooks apply.",
+    detail:
+      'not a git checkout, so git hooks do not apply and tests that read git will fail. Repair: run the tests in a git checkout (clone the repository, or in an exported copy run git init && git add --all && git commit -m "init").',
   });
 });
 

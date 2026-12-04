@@ -29,7 +29,7 @@ import {
   supersededQualification,
 } from "../../../kernel/src/addons/state/index.ts";
 import { write } from "../../support/fixture-files.ts";
-import { gitEnv, inherited } from "../../support/git-fixture.ts";
+import { gitEnv, inherited, ownCheckout } from "../../support/git-fixture.ts";
 import { treeFiles } from "../../support/lint-rule-folder.ts";
 import { signalGroupIfPresent } from "../../support/signal.ts";
 import { testFolder } from "../../support/test-folder.ts";
@@ -745,6 +745,7 @@ describe("the kernel package, installed by git ref", () => {
   test(
     `a git-ref install of this checkout's HEAD carries the skill at node_modules/${packageName}/skills/${packageName}/: every file there at HEAD, unchanged, and every file its documents link`,
     async () => {
+      ownCheckout(repository);
       const git = (...args: string[]) =>
         spawnBounded(["git", ...args], {
           cwd: repository,

@@ -379,11 +379,6 @@
       "count": 2
     }
   },
-  "tests/template/lint/lint-rules.test.ts": {
-    "repository/tests-use-bounded-runner": {
-      "count": 1
-    }
-  },
   "tests/template/names-check/names-check-in-process.test.ts": {
     "repository/tests-use-bounded-runner": {
       "count": 1

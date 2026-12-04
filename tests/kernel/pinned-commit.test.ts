@@ -17,6 +17,7 @@ import {
   gitOutput,
   inherited,
   initRepository,
+  ownCheckout,
 } from "../support/git-fixture.ts";
 import { testFolder } from "../support/test-folder.ts";
 import { spawnBounded } from "./kernel-repair/swarm-process.ts";
@@ -482,6 +483,7 @@ function writeConsumerLint(consumer: string): void {
 }
 
 beforeAll(async () => {
+  ownCheckout(repository);
   world.base = testFolder("pinned-commit-");
   world.kernel = join(world.base, "kernel");
   world.consumer = join(world.base, "consumer");

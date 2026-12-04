@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownedFolders, write } from "../../support/fixture-files.ts";
+import { ownCheckout } from "../../support/git-fixture.ts";
 import {
   mapProblems,
   mappedGlossaryFiles,
@@ -27,6 +28,7 @@ test("every path GLOSSARY-MAP.md points to exists", () => {
 });
 
 test("every GLOSSARY.md term is used in a tracked file outside the glossary files, apart from its recorded unused terms", () => {
+  ownCheckout(root);
   expect(
     termUseProblems(
       readRepositoryGlossary(root),
@@ -37,6 +39,7 @@ test("every GLOSSARY.md term is used in a tracked file outside the glossary file
 });
 
 test("the glossary files and the recorded unused terms are not read as uses of a term", () => {
+  ownCheckout(root);
   const texts = trackedTexts(root);
   for (const path of mappedGlossaryFiles(read("GLOSSARY-MAP.md")))
     expect(texts).not.toContain(read(path));

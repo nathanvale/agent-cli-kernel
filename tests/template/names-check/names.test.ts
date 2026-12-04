@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ownCheckout } from "../../support/git-fixture.ts";
 import {
   nameProblems,
   newNameProblems,
@@ -27,6 +28,7 @@ _Qualify_: host, proof
 `);
 
 test("every tracked name uses glossary words, apart from its recorded hits", () => {
+  ownCheckout(root);
   const glossary = readRepositoryGlossary(root);
   const recorded = readRecordedHits(
     readFileSync(join(root, recordedHitsFile), "utf8"),
@@ -35,6 +37,7 @@ test("every tracked name uses glossary words, apart from its recorded hits", () 
 });
 
 test("a folder and the files under it are each judged by their own name", () => {
+  ownCheckout(root);
   const names = trackedNames(root);
   expect(
     [
