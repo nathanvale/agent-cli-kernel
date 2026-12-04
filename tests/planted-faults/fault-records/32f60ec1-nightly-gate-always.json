@@ -1,0 +1,7 @@
+{
+  "id": "32f60ec1-nightly-gate-always",
+  "patch": "tests/planted-faults/patches/32f60ec1-nightly-gate-always.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "fault-replay-all runs even when nightly-gate failed or timed out, unless the run was cancelled",
+  "source": "32f60ec1 fix(workflow): run Linux nightly replay when nightly-gate fails"
+}
