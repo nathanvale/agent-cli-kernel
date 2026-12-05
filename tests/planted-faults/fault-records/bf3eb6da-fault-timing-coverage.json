@@ -1,0 +1,7 @@
+{
+  "id": "bf3eb6da-fault-timing-coverage",
+  "patch": "tests/planted-faults/patches/bf3eb6da-fault-timing-coverage.patch",
+  "testFile": "tests/template/fault-replay/planted-fault-shards-in-process.test.ts",
+  "title": "^missingFaultTimings refuses a planted untimed slow fault counted at the 1\\.7 s default, naming its id and repair command$",
+  "source": "bf3eb6da feat(fault-replay): require a fault timing for every fault record"
+}
