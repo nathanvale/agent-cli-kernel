@@ -50,6 +50,18 @@ export function faultSeconds(
   return timings.get(id) ?? unlistedSeconds;
 }
 
+export function missingFaultTimings(
+  faults: readonly { readonly id: string }[],
+  timings: ReadonlyMap<string, number>,
+): string[] {
+  return faults
+    .filter(({ id }) => !timings.has(id))
+    .map(
+      ({ id }) =>
+        `${timingFile(id)} is missing for fault record ${id}. Repair: run bun run fault-replay ${updateTimingsOption} ${id} to record its fault timing.`,
+    );
+}
+
 export function writeTiming(
   root: string,
   id: string,

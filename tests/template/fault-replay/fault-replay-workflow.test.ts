@@ -94,3 +94,15 @@ describe("the fault-replay gate in Hosted check", () => {
     processWatchdog(8),
   );
 });
+
+describe("fault-replay-all in Linux nightly", () => {
+  test("sets timeout-minutes to at least fault-replay-shard", () => {
+    const shardLimit = job("fault-replay-shard")["timeout-minutes"];
+    const nightlyLimit = jobOf("linux-nightly.yml", "fault-replay-all")[
+      "timeout-minutes"
+    ];
+
+    expect(shardLimit).toBeDefined();
+    expect(nightlyLimit).toBeGreaterThanOrEqual(shardLimit ?? 0);
+  });
+});
