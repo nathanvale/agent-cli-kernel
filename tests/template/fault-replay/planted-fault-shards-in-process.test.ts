@@ -325,10 +325,13 @@ describe("readTimings", () => {
 });
 
 describe("missingFaultTimings", () => {
+  const expectedMissing = (id: string): string =>
+    `${timingFile(id)} is missing for fault record ${id}. Repair: run bun run fault-replay ${updateTimingsOption} ${id} to record its fault timing.`;
+
   test("every fault record in this repository has a fault timing file", () => {
-    expect(
-      missingFaultTimings(readRecords(repository), readTimings(repository)),
-    ).toEqual([]);
+    const records = readRecords(repository);
+    expect(records.length).toBeGreaterThan(0);
+    expect(missingFaultTimings(records, readTimings(repository))).toEqual([]);
   });
 
   test("refuses a planted untimed slow fault counted at the 1.7 s default, naming its id and repair command", () => {
@@ -338,7 +341,7 @@ describe("missingFaultTimings", () => {
 
     expect(faultSeconds(slowId, timings)).toBe(unlistedSeconds);
     expect(missingFaultTimings(faults, timings)).toEqual([
-      `${timingFile(slowId)} is missing for fault record ${slowId}. Repair: run bun run fault-replay ${updateTimingsOption} ${slowId} to record its fault timing.`,
+      expectedMissing(slowId),
     ]);
   });
 
@@ -372,9 +375,7 @@ describe("missingFaultTimings", () => {
 
         expect(problems.length).toBe(expectedUntimed.length);
         for (const [index, id] of expectedUntimed.entries()) {
-          expect(problems[index]).toBe(
-            `${timingFile(id)} is missing for fault record ${id}. Repair: run bun run fault-replay ${updateTimingsOption} ${id} to record its fault timing.`,
-          );
+          expect(problems[index]).toBe(expectedMissing(id));
         }
       }
     }
