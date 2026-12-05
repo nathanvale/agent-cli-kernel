@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+index 32dab04f..30ac8682 100644
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -81,7 +81,7 @@ jobs:
+     needs: nightly-gate
+     if: ${{ !cancelled() && needs.nightly-gate.outputs.replay != 'false' }}
+     runs-on: ubuntu-latest
+-    timeout-minutes: 20
++    timeout-minutes: 10
+     strategy:
+       fail-fast: false
+       matrix:
