@@ -30,6 +30,16 @@ describe("the fault-replay gate in Hosted check", () => {
     );
   });
 
+  test("Linux nightly fault-replay-all sets timeout-minutes to at least fault-replay-shard", () => {
+    const shardLimit = job("fault-replay-shard")["timeout-minutes"];
+    const nightlyLimit = jobOf("linux-nightly.yml", "fault-replay-all")[
+      "timeout-minutes"
+    ];
+
+    expect(shardLimit).toBeDefined();
+    expect(nightlyLimit).toBeGreaterThanOrEqual(shardLimit ?? 0);
+  });
+
   test("fault-replay-shard refreshes fault timings into a separate folder and uploads only that folder", () => {
     const shard = job("fault-replay-shard");
     const replayStep = shard.steps.find((step) =>
