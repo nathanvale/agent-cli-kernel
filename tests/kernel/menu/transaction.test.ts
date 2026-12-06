@@ -449,7 +449,7 @@ describe("menu refusal while a state transaction is open", () => {
       envelope: {
         result: {
           commandIdentity: "doorway.misuse",
-          causeCode: "INTERNAL_UNHANDLED",
+          causeCode: "INTERNAL_RESULT_UNCHANGED",
           transactionState: "unchanged",
         },
       },
@@ -466,7 +466,7 @@ describe("menu refusal while a state transaction is open", () => {
     });
   });
 
-  test("enforces menu refusal across transaction phases, menu shapes, settlement paths, and concurrent runs", async () => {
+  test("enforces menu refusal across transaction phases, menu shapes, finish paths, and concurrent runs", async () => {
     const phases = [
       { phase: "before-transaction", expectAllowed: true },
       { phase: "inside-sync", expectAllowed: false },
