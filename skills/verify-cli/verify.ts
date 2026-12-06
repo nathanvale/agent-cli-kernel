@@ -126,9 +126,15 @@ export async function kernelImport(
     : [
         fail(
           "kernel-import",
-          `importing agent-cli-kernel from ${skillFolder} exited ${String(ran.exitCode)}: ${firstLine(ran.stderr)}`,
+          `importing agent-cli-kernel from ${skillFolder} ${ended(ran)}: ${firstLine(ran.stderr)}`,
         ),
       ];
+}
+
+export function ended(ran: Ran): string {
+  return ran.signal === null
+    ? `exited ${String(ran.exitCode)}`
+    : `was stopped by ${ran.signal}`;
 }
 
 export function envelopeFailures(
@@ -142,7 +148,7 @@ export function envelopeFailures(
       failures: [
         fail(
           "helper-no-envelope",
-          `${what} exited ${String(ran.exitCode)} without exactly one envelope on stdout. stderr: ${firstLine(ran.stderr)}`,
+          `${what} ${ended(ran)} without exactly one envelope on stdout. stderr: ${firstLine(ran.stderr)}`,
         ),
       ],
       envelope,
@@ -152,7 +158,7 @@ export function envelopeFailures(
       failures: [
         fail(
           "helper-exit-mismatch",
-          `${what}'s envelope says exit ${String(said)}, but its process exited ${String(ran.exitCode)}.`,
+          `${what}'s envelope says exit ${String(said)}, but its process ${ended(ran)}.`,
         ),
       ],
       envelope,

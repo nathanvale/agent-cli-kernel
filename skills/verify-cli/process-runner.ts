@@ -43,6 +43,19 @@ export type ProcessRunner = {
   readonly stopped: () => StopSignal | undefined;
 };
 
+function wholeCharacters(bytes: Buffer): Buffer {
+  let lead = bytes.length - 1;
+  while (
+    lead > 0 &&
+    bytes.length - lead < 4 &&
+    ((bytes[lead] ?? 0) & 0xc0) === 0x80
+  )
+    lead -= 1;
+  const first = bytes[lead] ?? 0;
+  const width = first >= 0xf0 ? 4 : first >= 0xe0 ? 3 : first >= 0xc0 ? 2 : 1;
+  return lead + width > bytes.length ? bytes.subarray(0, lead) : bytes;
+}
+
 async function capped(
   stream: ReadableStream<Uint8Array>,
   limit: number,
@@ -59,9 +72,11 @@ async function capped(
     if (room > 0) kept.push(next.value.slice(0, room));
     size += next.value.byteLength;
   }
+  const truncated = size > limit;
+  const bytes = Buffer.concat(kept);
   return {
-    text: new TextDecoder().decode(Buffer.concat(kept)),
-    truncated: size > limit,
+    text: new TextDecoder().decode(truncated ? wholeCharacters(bytes) : bytes),
+    truncated,
   };
 }
 
@@ -121,6 +136,10 @@ export function processRunner(
     });
     void kill.passed.then(() => {
       signalGroup(child, "SIGKILL");
+    });
+    void child.exited.then(() => {
+      term.cancel();
+      kill.cancel();
     });
     const drain = child.exited.then(() => afterDelay(grace));
     const drained = drain.then((delay) => delay.passed);

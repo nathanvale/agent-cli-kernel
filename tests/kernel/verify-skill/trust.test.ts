@@ -1038,6 +1038,30 @@ describe("the check's own steps, in process", () => {
         detail: "x exited 0 without exactly one envelope on stdout. stderr: ",
       },
     ]);
+    expect(
+      envelopeFailures(
+        { ...ok, exitCode: null, signal: "SIGKILL", stdout: "" },
+        "x",
+      ).failures,
+    ).toEqual([
+      {
+        id: "helper-no-envelope",
+        detail:
+          "x was stopped by SIGKILL without exactly one envelope on stdout. stderr: ",
+      },
+    ]);
+    expect(
+      envelopeFailures(
+        { ...ok, exitCode: null, signal: "SIGTERM", stdout: envelope(0) },
+        "x",
+      ).failures,
+    ).toEqual([
+      {
+        id: "helper-exit-mismatch",
+        detail:
+          "x's envelope says exit 0, but its process was stopped by SIGTERM.",
+      },
+    ]);
   });
 
   test("each path argument of a known command is made absolute, and other words are kept", () => {

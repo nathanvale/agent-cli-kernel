@@ -59,15 +59,18 @@ describe("the check's own bounds", () => {
   );
 
   test(
-    "a child's output is kept up to the check's output limit, and output past it is flagged truncated",
+    "a child's output is kept up to the check's output limit, cut on a whole character, and output past it is flagged truncated",
     async () => {
       const spawn = processRunner(process.env, {
         ...defaultLimits,
         outputBytes: 10,
       }).spawn;
-      const seen = async (bytes: number) => {
+      const seen = async (bytes: number, tail = "") => {
         const ran = await spawn(
-          ["-e", `process.stdout.write('x'.repeat(${String(bytes)}))`],
+          [
+            "-e",
+            `process.stdout.write('x'.repeat(${String(bytes)}) + ${JSON.stringify(tail)})`,
+          ],
           fixtures,
           helperBound,
         );
@@ -86,6 +89,16 @@ describe("the check's own bounds", () => {
         exitCode: 0,
         stdout: "x".repeat(10),
         truncated: true,
+      });
+      expect(await seen(8, "\u20ac")).toEqual({
+        exitCode: 0,
+        stdout: "x".repeat(8),
+        truncated: true,
+      });
+      expect(await seen(7, "\u20ac")).toEqual({
+        exitCode: 0,
+        stdout: `${"x".repeat(7)}\u20ac`,
+        truncated: false,
       });
     },
     watchdog(1),
@@ -111,6 +124,27 @@ describe("the check's own bounds", () => {
           timedOut: false,
         });
         expect(performance.now() - started).toBeLessThan(10_000);
+      } finally {
+        process.kill(ledgeredPid(ledger), "SIGKILL");
+      }
+    },
+    watchdog(1),
+  );
+
+  test(
+    "a child that ends before its limit is not timed out while a grandchild still holds its pipe",
+    async () => {
+      const at = world();
+      const ledger = join(at.folder, "holder-ledger");
+      try {
+        const ran = await processRunner(at.env, {
+          ...defaultLimits,
+          graceMilliseconds: 5_000,
+        }).spawn([join(fixtures, "holder-cli.ts"), ledger], fixtures, 2_000);
+        expect({ exitCode: ran.exitCode, timedOut: ran.timedOut }).toEqual({
+          exitCode: 0,
+          timedOut: false,
+        });
       } finally {
         process.kill(ledgeredPid(ledger), "SIGKILL");
       }
