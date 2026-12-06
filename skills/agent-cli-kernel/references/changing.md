@@ -129,10 +129,10 @@ state folder) and `state.history(operationId)` to name each planet:
 
 **Look and ask first, change last.** Do every look-up and question before the
 transaction opens, because it holds a coordination lock until `work` returns.
-A reviewer refuses look-ups inside `work`; the menu add-on refuses
-`context.menu.show` while a state transaction holds its coordination lock
-(`"No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says."`),
-while look-ups still have no runtime check.
+A reviewer refuses look-ups and prompts inside `work`. The menu add-on refusal
+on `context.menu.show` (`"No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says."`)
+is the one prompt the kernel checks itself; look-ups and other prompts still
+have no runtime check.
 
 If the command sets `deadlineSupported: true` and `--deadline-ms` expires
 before `state.transaction` opens, the kernel closes the state capability so
