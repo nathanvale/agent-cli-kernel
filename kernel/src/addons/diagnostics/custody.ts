@@ -305,6 +305,7 @@ type Entry = {
   readonly path: string;
   readonly info: Stats;
   readonly marker: string | undefined;
+  readonly staleUnmatched: boolean;
   readonly charge: number;
 };
 
@@ -368,6 +369,17 @@ function ownPrivateLog(info: Stats): boolean {
   );
 }
 
+function samePrivateLog(current: Stats | undefined, expected: Stats): boolean {
+  return (
+    current !== undefined &&
+    ownPrivateLog(current) &&
+    current.dev === expected.dev &&
+    current.ino === expected.ino &&
+    current.size === expected.size &&
+    current.mtimeMs === expected.mtimeMs
+  );
+}
+
 function classify(
   directory: string,
   name: string,
@@ -377,18 +389,20 @@ function classify(
   const path = join(directory, name);
   const info = lookup(path);
   if (!info) return undefined;
-  const marker = ownPrivateLog(info)
+  const privateLog = ownPrivateLog(info);
+  const marker = privateLog
     ? matchingMarker(info, markers.get(name))
     : undefined;
   const confirmed = marker !== undefined;
   const staleUnmatched =
     !confirmed &&
-    info.isFile() &&
+    privateLog &&
     now - info.mtimeMs > limits.pruneAgeMilliseconds;
   return {
     path,
     info,
     marker,
+    staleUnmatched,
     charge:
       confirmed || staleUnmatched
         ? info.size
@@ -439,6 +453,16 @@ function prune(directory: string, now: number): boolean {
       continue;
     unlinkSync(entry.path);
     rmdirSync(entry.marker);
+    bytes -= entry.charge;
+    files -= 1;
+  }
+  const stale = entries
+    .filter((entry) => entry.staleUnmatched)
+    .sort((a, b) => a.info.mtimeMs - b.info.mtimeMs);
+  for (const entry of stale) {
+    if (room()) break;
+    if (!samePrivateLog(lookup(entry.path), entry.info)) continue;
+    unlinkSync(entry.path);
     bytes -= entry.charge;
     files -= 1;
   }

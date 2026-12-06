@@ -1065,4 +1065,112 @@ describe("AC-02 unmatched logs older than pruneAgeMilliseconds", () => {
       for (const name of planted) expect(kept).toContain(name);
     }
   });
+
+  test(
+    "AC-02.file-cap: 50 unmatched logs older than the prune age are pruned oldest-first to admit a new run",
+    async () => {
+      const capTree = tree();
+      privateParents(capTree);
+      mkdirSync(capTree.dir, { mode: 0o700 });
+      chmodSync(capTree.dir, 0o700);
+      for (let index = 0; index < 50; index += 1) {
+        const name = `unmatched-${String(index).padStart(2, "0")}.jsonl`;
+        const filePath = join(capTree.dir, name);
+        writeFileSync(
+          filePath,
+          `${JSON.stringify({ event: "old", index })}\n`,
+          {
+            mode: 0o600,
+          },
+        );
+        chmodSync(filePath, 0o600);
+        const when = new Date(
+          Date.now() - (8 * dayMilliseconds + (50 - index) * 1_000),
+        );
+        utimesSync(filePath, when, when);
+      }
+
+      const admitted = await run({ argv: read, tree: capTree });
+      expectSuccess(admitted);
+      const status = statusOf(admitted);
+      expectAvailable(status);
+      expect(get(status, "sinkFailure")).toBeNull();
+      expect(typeof get(status, "file")).toBe("string");
+
+      const logNames = observe(capTree.dir)
+        .files.filter((entry) => entry.name.endsWith(".jsonl"))
+        .map((entry) => entry.name);
+      expect(logNames).not.toContain("unmatched-00.jsonl");
+      expect(logNames).toContain("unmatched-01.jsonl");
+      expect(logNames).toContain("unmatched-49.jsonl");
+      expect(logNames).toHaveLength(50);
+    },
+    timeout,
+  );
+
+  test("AC-02.prune-safety: stale unmatched pruning refuses non-0600, hard-linked, and under-prune-age logs at the 50-file cap", async () => {
+    const oldWhen = new Date(Date.now() - 8 * dayMilliseconds);
+
+    const widePlace = freePlace();
+    for (let index = 0; index < 50; index += 1) {
+      const filePath = join(
+        widePlace.directory,
+        `wide-${String(index).padStart(2, "0")}.jsonl`,
+      );
+      writeFileSync(filePath, "{}\n", { mode: 0o644 });
+      chmodSync(filePath, 0o644);
+      utimesSync(filePath, oldWhen, oldWhen);
+    }
+    const wideResult = await allocate(
+      widePlace,
+      "cap-wide",
+      nodeIo,
+      () => false,
+      () => performance.now(),
+    );
+    if (typeof wideResult === "object") closeSync(wideResult.descriptor);
+    expect(wideResult).toBe("capacity");
+    expect(observe(widePlace.directory).files).toHaveLength(50);
+
+    const linkedPlace = freePlace();
+    for (let index = 0; index < 25; index += 1) {
+      const filePath = join(
+        linkedPlace.directory,
+        `linked-${String(index).padStart(2, "0")}.jsonl`,
+      );
+      writeFileSync(filePath, "{}\n", { mode: 0o600 });
+      chmodSync(filePath, 0o600);
+      utimesSync(filePath, oldWhen, oldWhen);
+      linkSync(
+        filePath,
+        join(
+          linkedPlace.directory,
+          `alias-${String(index).padStart(2, "0")}.jsonl`,
+        ),
+      );
+    }
+    const linkedResult = await allocate(
+      linkedPlace,
+      "cap-linked",
+      nodeIo,
+      () => false,
+      () => performance.now(),
+    );
+    if (typeof linkedResult === "object") closeSync(linkedResult.descriptor);
+    expect(linkedResult).toBe("capacity");
+    expect(observe(linkedPlace.directory).files).toHaveLength(50);
+
+    const youngPlace = freePlace();
+    writeUnmatchedLogs(youngPlace.directory, 50, 6 * dayMilliseconds);
+    const youngResult = await allocate(
+      youngPlace,
+      "cap-young",
+      nodeIo,
+      () => false,
+      () => performance.now(),
+    );
+    if (typeof youngResult === "object") closeSync(youngResult.descriptor);
+    expect(youngResult).toBe("capacity");
+    expect(observe(youngPlace.directory).files).toHaveLength(50);
+  });
 });
