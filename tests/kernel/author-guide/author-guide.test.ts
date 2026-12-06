@@ -1427,37 +1427,61 @@ describe("the author skill's documents, shipped in the kernel package", () => {
 
   test("the author skill and example import emptyInput, unchangedEffects and stationDefaults instead of declaring noInput, nothingChanged or stationWords", () => {
     const retiredTerms = ["noInput", "nothingChanged", "stationWords"] as const;
-    const guideFiles = skillDocuments();
-    expect(guideFiles.map((path) => relative(skillFolder, path))).toContain(
-      "references/commands.md",
-    );
-    for (const filePath of guideFiles) {
+    const importedExports = [
+      "emptyInput",
+      "stationDefaults",
+      "unchangedEffects",
+    ] as const;
+    const guideText = new Map<string, string>();
+    for (const filePath of skillDocuments()) {
       const normalized = readFileSync(filePath, "utf8").replaceAll(/\s+/g, " ");
+      guideText.set(relative(skillFolder, filePath), normalized);
       expect(normalized.toLowerCase()).not.toContain("exports no empty input");
       for (const term of retiredTerms)
         expect(normalized).not.toMatch(new RegExp(`\\b${term}\\b`));
     }
+    expect(guideText.has("references/commands.md")).toBe(true);
+
     expect(example.size).toBeGreaterThan(0);
     for (const text of example.values()) {
       for (const term of retiredTerms)
         expect(text).not.toMatch(new RegExp(`\\b${term}\\b`));
     }
 
-    const readNormalized = (path: string) =>
-      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
-    const commandsText = readNormalized("references/commands.md");
-    const stationsText = readNormalized("references/stations.md");
-    const changingText = readNormalized("references/changing.md");
-    const exampleText = readNormalized("references/example.md");
+    const exampleCommands = example.get("src/commands.ts") ?? "";
+    const sourceFile = ts.createSourceFile(
+      "src/commands.ts",
+      exampleCommands,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const kernelImports = new Set<string>();
+    for (const statement of sourceFile.statements) {
+      if (
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === packageName &&
+        statement.importClause?.namedBindings &&
+        ts.isNamedImports(statement.importClause.namedBindings) &&
+        !statement.importClause.isTypeOnly
+      ) {
+        for (const element of statement.importClause.namedBindings.elements)
+          kernelImports.add(element.name.text);
+      }
+    }
+    for (const name of importedExports)
+      expect(kernelImports.has(name)).toBe(true);
+
+    const commandsText = guideText.get("references/commands.md") ?? "";
+    const stationsText = guideText.get("references/stations.md") ?? "";
+    const changingText = guideText.get("references/changing.md") ?? "";
+    const exampleText = guideText.get("references/example.md") ?? "";
 
     expect(commandsText).toContain("emptyInput");
     expect(commandsText).toContain("unchangedEffects");
-    expect(commandsText).not.toContain("The kernel exports no empty input");
     expect(stationsText).toContain("stationDefaults");
     expect(changingText).toContain("unchangedEffects");
-    expect(exampleText).toContain("emptyInput");
-    expect(exampleText).toContain("stationDefaults");
-    expect(exampleText).toContain("unchangedEffects");
+    for (const name of importedExports) expect(exampleText).toContain(name);
   });
 });
 
@@ -1587,7 +1611,7 @@ describe("kernel behaviour the author skill states in words", () => {
       );
   });
 
-  test("commands.md: the package exports emptyInput, unchangedEffects and stationDefaults", () => {
+  test("commands.md, stations.md: the package exports emptyInput, unchangedEffects and stationDefaults", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
     expect(Object.keys(kernel)).toContain("unchangedEffects");
     expect(Object.keys(kernel)).toContain("stationDefaults");
