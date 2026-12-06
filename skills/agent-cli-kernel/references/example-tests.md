@@ -152,10 +152,12 @@ test("a relative opener still lets list and show run while visit refuses before 
   expect(await run(["list"])).toMatchObject({
     exitCode: 0,
     causeCode: "SUCCESS_UNCHANGED",
+    data: { planets: ["venus", "earth", "mars"] },
   });
   expect(await run(["show", "earth"])).toMatchObject({
     exitCode: 0,
     causeCode: "SUCCESS_UNCHANGED",
+    data: { planet: "earth", moons: 1 },
   });
   expect(await run(["visit", "earth"])).toMatchObject({
     exitCode: 3,

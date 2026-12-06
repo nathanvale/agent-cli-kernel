@@ -805,12 +805,12 @@ describe("the author skill's example, laid out as a repository that depends on t
       expect(parsedResult(pending.stdout)).toMatchObject({
         data: { unfinished: [] },
       });
-      const visited = await runWith(
-        "/usr/bin/true",
-        "visit",
-        "earth",
-        "--json",
+      const okOpener = await writeStub(
+        home,
+        "ok-opener.sh",
+        "#!/bin/sh\nexit 0\n",
       );
+      const visited = await runWith(okOpener, "visit", "earth", "--json");
       expect(visited.exit).toBe(0);
       expect(parsedResult(visited.stdout)).toMatchObject({
         causeCode: "SUCCESS_COMPLETED",
