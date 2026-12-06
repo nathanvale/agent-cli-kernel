@@ -28,7 +28,7 @@ const kernelFaultExit = 70;
 const targetFaultExit = 3;
 const helperEntry = join(import.meta.dir, "helper", "cli.ts");
 const undeclaredCommand = "verify-cli-undeclared-command";
-export const helperFlags = ["--no-install", "--no-env-file"];
+const helperFlags = ["--no-install", "--no-env-file"];
 
 export type FailureId =
   | "kernel-import"
@@ -137,7 +137,7 @@ export async function kernelImport(
       ];
 }
 
-export function ended(ran: Ran): string {
+function ended(ran: Ran): string {
   return ran.signal === null
     ? `exited ${String(ran.exitCode)}`
     : `was stopped by ${ran.signal}`;
@@ -172,7 +172,7 @@ export function envelopeFailures(
   return { failures: [], envelope };
 }
 
-export function truncationFailure(ran: Ran, what: string): Failure[] {
+function truncationFailure(ran: Ran, what: string): Failure[] {
   return ran.truncated
     ? [
         fail(
