@@ -10,6 +10,10 @@ import { join } from "node:path";
 import {
   absoluteArgv,
   bound,
+  runCommands,
+  targetCommands,
+} from "../../../skills/verify-cli/helper/place.ts";
+import {
   bunSpawn,
   compared,
   defaultLimits,
@@ -45,6 +49,7 @@ import {
   field,
   fixtures,
   helper,
+  helperAlone,
   checkEntry,
   helperBound,
   installedCopy,
@@ -971,6 +976,25 @@ describe("the check's own steps, in process", () => {
     );
     expect(stopExit()).toBeUndefined();
   });
+
+  test(
+    "the check binds exactly the commands the helper declares, each as a target or a run command",
+    async () => {
+      const at = world();
+      const discovered = await helperAlone(at, ["--discover"]);
+      const commands = field(discovered.result, "data", "commands");
+      const own = (Array.isArray(commands) ? commands : [])
+        .map((entry: unknown) => field(entry, "route"))
+        .flatMap((route) =>
+          Array.isArray(route) && route.length === 1 ? [String(route[0])] : [],
+        )
+        .filter((word) => !word.startsWith("-"))
+        .sort();
+      expect(own.length).toBeGreaterThan(0);
+      expect([...targetCommands, ...runCommands].sort()).toEqual(own);
+    },
+    watchdog(1),
+  );
 
   test(
     "the repository root and target come from the target, or from the run's index",

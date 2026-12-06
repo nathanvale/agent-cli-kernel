@@ -8,14 +8,13 @@ import { cleanupCommand } from "./cleanup.ts";
 import { driveCommand } from "./drive.ts";
 import { launchCommand } from "./launch.ts";
 import { pendingCommand } from "./pending.ts";
-import { verificationRun } from "./place.ts";
+import { runCommands, verificationRun } from "./place.ts";
 import { probeCommand, readyCommand } from "./ready.ts";
 import { reportCommand } from "./report.ts";
 import { findingsCommand, sweepCommand } from "./sweep.ts";
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
-const runCommands = ["launch", "drive", "report", "cleanup", "pending"];
 const unboundState = "verify-cli-names-no-run";
 
 export function stateRoot(argv: readonly string[]): string {

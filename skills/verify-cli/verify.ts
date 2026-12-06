@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import type { Subprocess } from "bun";
 import {
   at,
@@ -10,14 +9,15 @@ import {
 } from "./helper/json.ts";
 import { runForensics } from "./forensics.ts";
 import {
+  absoluteArgv,
+  bound,
   cli,
   probeResult,
   probeArgvs,
   readIndex,
-  repositoryRoot,
-  verificationRun,
   sha256,
   targetArgs,
+  targetCommands,
   targetLimits,
 } from "./helper/place.ts";
 import type { ProbeResult, VerificationRun } from "./helper/place.ts";
@@ -100,64 +100,6 @@ export function untrustedExit(failures: readonly Failure[]): number {
   return failures.every((failure) => failure.id === "target-not-repeatable")
     ? targetFaultExit
     : kernelFaultExit;
-}
-
-const targetCommands = ["ready", "probe", "sweep", "findings"];
-const runCommands = ["launch", "drive", "report", "cleanup", "pending"];
-
-export function absoluteArgv(
-  argv: readonly string[],
-  cwd: string,
-): readonly string[] {
-  const name = argv[0] ?? "";
-  if (!targetCommands.includes(name) && !runCommands.includes(name))
-    return argv;
-  return argv.map((word, index) =>
-    index === 0 || word.startsWith("-") ? word : resolve(cwd, word),
-  );
-}
-
-function positional(argv: readonly string[], index: number) {
-  return argv.filter((word) => !word.startsWith("-"))[index];
-}
-
-export type Bound = {
-  readonly root: string | undefined;
-  readonly target: string | undefined;
-  readonly run: VerificationRun | undefined;
-};
-
-const emptyBound: Bound = {
-  root: undefined,
-  target: undefined,
-  run: undefined,
-};
-
-export function bound(argv: readonly string[]): Bound {
-  const name = argv[0] ?? "";
-  const first = positional(argv, 1);
-  if (targetCommands.includes(name) && first !== undefined)
-    return { root: repositoryRoot(first), target: first, run: undefined };
-  if (name === "launch") {
-    const target = positional(argv, 2);
-    return {
-      root: target === undefined ? undefined : repositoryRoot(target),
-      target,
-      run: undefined,
-    };
-  }
-  if (!runCommands.includes(name) || first === undefined) return emptyBound;
-  const place = verificationRun(first);
-  const read = readIndex(place);
-  if (read.kind !== "read")
-    return { ...emptyBound, run: existsSync(place.index) ? place : undefined };
-  return {
-    root: existsSync(read.run.repository) ? read.run.repository : undefined,
-    target: ["drive", "report"].includes(name)
-      ? join(read.run.repository, read.run.target)
-      : undefined,
-    run: place,
-  };
 }
 
 function firstLine(text: string) {
