@@ -39,6 +39,8 @@ to one commit. This skill ships inside that package, at
 - Testing a command: read [testing](references/testing.md).
 - Showing a list of rows for a person to choose from in an interactive run:
   read [menu](references/menu.md).
+- Recording diagnostics or keeping declared secrets out of public output and
+  logs (public redaction): read [diagnostics](references/diagnostics.md).
 - Starting a CLI, or wanting whole source files to copy: read
   [example](references/example.md).
 - Reading the example's whole test files: read

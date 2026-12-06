@@ -1107,6 +1107,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "SKILL.md",
       "references/changing.md",
       "references/commands.md",
+      "references/diagnostics.md",
       "references/example-tests.md",
       "references/example.md",
       "references/lint.md",
@@ -1535,6 +1536,98 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     expect(resultSection).toContain("unchangedEffects");
     for (const field of effectsFields)
       expect(resultSection).toContain(`\`${field}\``);
+  });
+
+  test("SKILL.md routes to references/diagnostics.md, references/diagnostics.md covers publicRedaction, SecretSources, limits, loss reporting and the Diagnostics line with no code blocks, and references/commands.md holds the redaction sentence", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+
+    const skillText = normalize("SKILL.md");
+    expect(skillText).toContain("[diagnostics](references/diagnostics.md)");
+
+    const diagnosticsPath = join(skillFolder, "references/diagnostics.md");
+    expect(existsSync(diagnosticsPath)).toBe(true);
+    expect(codeBlocks(diagnosticsPath)).toEqual([]);
+
+    const diagnosticsText = normalize("references/diagnostics.md");
+    const requiredDiagnosticsTerms = [
+      "diagnosticsAddon",
+      "context.diagnostics.record",
+      "publicRedaction",
+      "SecretSources",
+      "Diagnostics:",
+      "droppedRecords",
+      "unflushedRecords",
+      "truncatedRecords",
+      "countsComplete",
+      "sinkFailure",
+      "closed",
+    ] as const;
+    for (const term of requiredDiagnosticsTerms)
+      expect(diagnosticsText).toContain(term);
+
+    const diagnosticsLevels = [
+      "trace",
+      "debug",
+      "info",
+      "warning",
+      "error",
+      "fatal",
+    ] as const;
+    for (const level of diagnosticsLevels)
+      expect(diagnosticsText).toContain(`\`"${level}"\``);
+
+    const sinkFailures = [
+      "capacity",
+      "setup",
+      "write",
+      "flush-timeout",
+      "close",
+    ] as const;
+    for (const failure of sinkFailures)
+      expect(diagnosticsText).toContain(`\`"${failure}"\``);
+
+    const secretSourceKeys = ["options", "fileOptions", "environment"] as const;
+    for (const key of secretSourceKeys)
+      expect(diagnosticsText).toContain(`\`${key}\``);
+
+    const documentedLimits = [
+      "64,000",
+      "16,000",
+      "1,000,000",
+      "10,000,000",
+      "256",
+      "50",
+      "500",
+      "65,536",
+    ] as const;
+    for (const limit of documentedLimits)
+      expect(diagnosticsText).toContain(limit);
+
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection = (
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(resultSection).toContain(
+      "The kernel redacts the secrets your run setup declares",
+    );
+    expect(resultSection).toContain(
+      "It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
+    );
+    for (const field of [
+      "publicRedaction",
+      "message",
+      "data",
+      "bindings",
+      "idempotencyKey",
+      "repairAction",
+      "next",
+      "handoff",
+    ] as const)
+      expect(resultSection).toContain(field);
   });
 });
 

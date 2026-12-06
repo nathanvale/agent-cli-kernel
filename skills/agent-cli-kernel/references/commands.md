@@ -184,6 +184,16 @@ before the handler runs.
     command could have made (`true`; `false` only on an `unknown` transaction
     state when the inventory is incomplete).
 
+The kernel redacts the secrets your run setup declares (`publicRedaction`)
+from `message`, `data` (strings and object keys), `bindings`,
+`idempotencyKey`, rendered guidance (`repairAction`, `next` and `handoff`) and
+usage refusals, replacing each with `[REDACTED]` before validation and plain
+rendering. It cannot find a secret you did not declare, and it does not redact
+transaction facts or scope keys. Built-in navigation envelopes (`--help`,
+`--version`, `--discover*`) are not redacted. See
+[diagnostics](diagnostics.md) for configuring `publicRedaction` and passing
+one `SecretSources` to both public output and diagnostics.
+
 ## Plain output
 
 Without `--json`, a person reads plain output. A success prints its
