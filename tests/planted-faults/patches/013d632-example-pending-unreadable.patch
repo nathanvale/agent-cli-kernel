@@ -16,7 +16,7 @@ index 98ce108..fbb3629 100644
 -          {
 -            message: `The visits' state is ${report.reason}.`,
 -            data: null,
--            effects: nothingChanged,
+-            effects: unchangedEffects,
 -          },
 -        );
        const unfinished = report.ok

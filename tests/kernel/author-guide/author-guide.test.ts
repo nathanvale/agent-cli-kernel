@@ -1109,6 +1109,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "references/commands.md",
       "references/example-tests.md",
       "references/example.md",
+      "references/lint.md",
       "references/menu.md",
       "references/source-layout.md",
       "references/stations.md",
@@ -1424,6 +1425,117 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "<identity> runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
     );
   });
+
+  function namedValueImportsFrom(
+    sourceText: string,
+    moduleName: string,
+  ): Set<string> {
+    const sourceFile = ts.createSourceFile(
+      "src/commands.ts",
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const names = new Set<string>();
+    for (const statement of sourceFile.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== moduleName
+      )
+        continue;
+      const clause = statement.importClause;
+      if (
+        clause === undefined ||
+        clause.isTypeOnly ||
+        clause.namedBindings === undefined ||
+        !ts.isNamedImports(clause.namedBindings)
+      )
+        continue;
+      for (const element of clause.namedBindings.elements)
+        names.add(element.name.text);
+    }
+    return names;
+  }
+
+  test("the author skill and example import emptyInput, unchangedEffects and stationDefaults instead of declaring noInput, nothingChanged or stationWords", () => {
+    const retiredTerms = ["noInput", "nothingChanged", "stationWords"] as const;
+    const importedExports = [
+      "emptyInput",
+      "stationDefaults",
+      "unchangedEffects",
+    ] as const;
+    const guideText = new Map<string, string>();
+    for (const filePath of skillDocuments()) {
+      const normalized = readFileSync(filePath, "utf8").replaceAll(/\s+/g, " ");
+      guideText.set(relative(skillFolder, filePath), normalized);
+      expect(normalized.toLowerCase()).not.toContain("exports no empty input");
+      for (const term of retiredTerms)
+        expect(normalized).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+    expect(guideText.has("references/commands.md")).toBe(true);
+
+    expect(example.size).toBeGreaterThan(0);
+    for (const text of example.values()) {
+      for (const term of retiredTerms)
+        expect(text).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+
+    const kernelImports = namedValueImportsFrom(
+      example.get("src/commands.ts") ?? "",
+      packageName,
+    );
+    for (const name of importedExports)
+      expect(kernelImports.has(name)).toBe(true);
+
+    const commandsText = guideText.get("references/commands.md") ?? "";
+    const stationsText = guideText.get("references/stations.md") ?? "";
+    const changingText = guideText.get("references/changing.md") ?? "";
+    const exampleText = guideText.get("references/example.md") ?? "";
+
+    expect(commandsText).toContain("emptyInput");
+    expect(commandsText).toContain("unchangedEffects");
+    expect(stationsText).toContain("stationDefaults");
+    expect(changingText).toContain("unchangedEffects");
+    for (const name of importedExports) expect(exampleText).toContain(name);
+  });
+
+  test("references/commands.md names all six input keys beside emptyInput", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const inputSection =
+      commandsRaw.split("\n## Input\n")[1]?.split("\n## ")[0] ?? "";
+    const inputKeys = [
+      "arguments",
+      "options",
+      "constraints",
+      "deadlineSupported",
+      "additionalArguments",
+      "additionalOptions",
+    ] as const;
+    expect(inputSection).toContain("emptyInput");
+    for (const key of inputKeys) expect(inputSection).toContain(`\`${key}\``);
+  });
+
+  test("references/commands.md names all four effects fields beside unchangedEffects", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection =
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? "";
+    const effectsFields = [
+      "completed",
+      "remaining",
+      "uncertain",
+      "inventoryComplete",
+    ] as const;
+    expect(resultSection).toContain("unchangedEffects");
+    for (const field of effectsFields)
+      expect(resultSection).toContain(`\`${field}\``);
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {
@@ -1552,8 +1664,10 @@ describe("kernel behaviour the author skill states in words", () => {
       );
   });
 
-  test("commands.md: the package exports emptyInput", () => {
+  test("commands.md, stations.md: the package exports emptyInput, unchangedEffects and stationDefaults", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
+    expect(Object.keys(kernel)).toContain("unchangedEffects");
+    expect(Object.keys(kernel)).toContain("stationDefaults");
     expect(Object.keys(kernel)).toContain("commonCauses");
   });
 

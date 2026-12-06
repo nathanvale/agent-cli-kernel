@@ -2,7 +2,7 @@ diff --git a/tests/kernel/author-guide/example/src/commands.ts.txt b/tests/kerne
 index a74a5aa1..8767c5fd 100644
 --- a/tests/kernel/author-guide/example/src/commands.ts.txt
 +++ b/tests/kernel/author-guide/example/src/commands.ts.txt
-@@ -1,14 +1,13 @@
+@@ -1,17 +1,16 @@
  import { mkdir, readFile, writeFile } from "node:fs/promises";
  import { join } from "node:path";
  import {
@@ -11,7 +11,10 @@ index a74a5aa1..8767c5fd 100644
    command,
    commonCauses,
    contractFor,
+   emptyInput,
    station,
+   stationDefaults,
+   unchangedEffects,
  } from "agent-cli-kernel";
 -import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 +import type { CauseTable } from "agent-cli-kernel";
@@ -38,7 +41,7 @@ index a74a5aa1..8767c5fd 100644
          independentObservable: "moons.visit:shown",
        }),
 -      station(causes, {
--        ...stationWords,
+-        ...stationDefaults,
 -        commandIdentity: "moons.visit",
 -        causeCode: "DOMAIN_MOONS_OPENER_INVALID",
 -        trigger: "The opener setting is not a valid absolute path.",
@@ -52,7 +55,7 @@ index a74a5aa1..8767c5fd 100644
 -        independentObservable: "moons.visit:opener-invalid",
 -      }),
        station(causes, {
-         ...stationWords,
+         ...stationDefaults,
          commandIdentity: "moons.visit",
 @@ -374,22 +351,6 @@ export function moonsCli(home: string, opener: string) {
        }),
@@ -70,7 +73,7 @@ index a74a5aa1..8767c5fd 100644
 -          {
 -            message: "The opener must be a valid absolute path.",
 -            data: null,
--            effects: nothingChanged,
+-            effects: unchangedEffects,
 -          },
 -        );
 -      }

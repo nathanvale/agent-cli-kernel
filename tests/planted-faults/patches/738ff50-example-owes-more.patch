@@ -8,7 +8,7 @@ index d64f3f6..8b8294a 100644
    capabilities: {},
 +  stations: [
 +    station(causes, {
-+      ...stationWords,
++      ...stationDefaults,
 +      commandIdentity: "moons.list",
 +      causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
 +      trigger: "The planets were listed.",
@@ -17,7 +17,7 @@ index d64f3f6..8b8294a 100644
 +      independentObservable: "moons.list:listed",
 +    }),
 +    station(causes, {
-+      ...stationWords,
++      ...stationDefaults,
 +      commandIdentity: "moons.list",
 +      causeCode: "DOMAIN_MOONS_UNKNOWN_PLANET",
 +      trigger: "No planet has that many moons.",
