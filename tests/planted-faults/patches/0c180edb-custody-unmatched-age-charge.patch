@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/diagnostics/custody.ts b/kernel/src/addons/diagnostics/custody.ts
+--- a/kernel/src/addons/diagnostics/custody.ts
++++ b/kernel/src/addons/diagnostics/custody.ts
+@@ -390,7 +390,7 @@ function classify(
+     info,
+     marker,
+     charge:
+-      confirmed || staleUnmatched
++      confirmed
+         ? info.size
+         : Math.max(info.size, limits.runBytes),
+   };

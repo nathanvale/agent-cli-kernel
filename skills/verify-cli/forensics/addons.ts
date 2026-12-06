@@ -64,6 +64,7 @@ export type DiagnosticsForensicsReport = {
   };
   readonly residue: readonly DiagnosticsResidue[];
   readonly orphanMarkers: readonly string[];
+  readonly mismatchedMarkers: readonly string[];
   readonly files: readonly DiagnosticsFileReport[];
   readonly truncated: boolean;
   readonly problems: readonly string[];
@@ -254,12 +255,14 @@ function summarizeDiagnosticsFile(
   markers: readonly string[],
 ): {
   readonly report: DiagnosticsFileReport | undefined;
+  readonly mismatchedMarkers: readonly string[];
   readonly problems: readonly string[];
 } {
   const read = readBytesNoFollow(join(folder, name));
   if (read.kind !== "read")
     return {
       report: undefined,
+      mismatchedMarkers: [],
       problems: [
         `${name}: ${read.kind === "missing" ? "missing" : read.reason}`,
       ],
@@ -271,13 +274,15 @@ function summarizeDiagnosticsFile(
       : markers.length > 0
         ? "mismatched"
         : "absent";
+  const mismatchedMarkers = markers.filter(
+    (marker) => marker !== expected || !isOwnPrivateMarker(folder, marker),
+  );
   const scanned = scanDiagnosticsLines(read.bytes);
   const problems = [
-    ...(closedMarker === "mismatched"
-      ? [
-          `${name}: closed marker does not match current dev/ino/size or is not an owned 0o0700 directory`,
-        ]
-      : []),
+    ...mismatchedMarkers.map(
+      (marker) =>
+        `${name}: closed marker ${marker} does not match current dev/ino/size or is not an owned 0o0700 directory`,
+    ),
     ...(scanned.invalidJsonLines > 0
       ? [`${name}: ${String(scanned.invalidJsonLines)} invalid JSON line(s)`]
       : []),
@@ -289,6 +294,7 @@ function summarizeDiagnosticsFile(
       ...scanned,
       closedMarker,
     },
+    mismatchedMarkers,
     problems,
   };
 }
@@ -327,6 +333,7 @@ export function inspectDiagnosticsFolder(
   const files = summaries.flatMap((item) =>
     item.report === undefined ? [] : [item.report],
   );
+  const mismatchedMarkers = summaries.flatMap((item) => item.mismatchedMarkers);
   const unclosed = files.filter(
     (item) => item.closedMarker !== "matched",
   ).length;
@@ -365,6 +372,7 @@ export function inspectDiagnosticsFolder(
       lock: lockInfo.lock,
       residue: parts.residue,
       orphanMarkers: parts.orphanMarkers,
+      mismatchedMarkers,
       files,
       truncated,
       problems,

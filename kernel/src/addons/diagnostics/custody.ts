@@ -305,27 +305,108 @@ type Entry = {
   readonly path: string;
   readonly info: Stats;
   readonly marker: string | undefined;
+  readonly staleUnmatched: boolean;
   readonly charge: number;
+};
+
+type MarkerEntry = {
+  readonly path: string;
+  readonly dev: string;
+  readonly ino: string;
+  readonly size: string;
 };
 
 function markerFor(file: string, info: Stats): string {
   return `${file}.closed-${info.dev}-${info.ino}-${info.size}`;
 }
 
-function classify(directory: string, name: string): Entry | undefined {
-  const path = join(directory, name);
-  const info = lookup(path);
-  if (!info) return undefined;
-  const confirmed =
+function markersByFile(
+  directory: string,
+  names: readonly string[],
+): ReadonlyMap<string, readonly MarkerEntry[]> {
+  const index = new Map<string, MarkerEntry[]>();
+  for (const name of names) {
+    const match = markerPattern.exec(name);
+    if (!match?.[1] || !match[2] || !match[3] || !match[4]) continue;
+    const path = join(directory, name);
+    if (!ownPrivate(lookup(path))) continue;
+    const item: MarkerEntry = {
+      path,
+      dev: match[2],
+      ino: match[3],
+      size: match[4],
+    };
+    const existing = index.get(match[1]);
+    if (existing) existing.push(item);
+    else index.set(match[1], [item]);
+  }
+  return index;
+}
+
+function matchingMarker(
+  info: Stats,
+  candidates: readonly MarkerEntry[] | undefined,
+): string | undefined {
+  if (!candidates) return undefined;
+  const ino = String(info.ino);
+  const size = String(info.size);
+  const dev = String(info.dev);
+  let fallback: string | undefined;
+  for (const candidate of candidates) {
+    if (candidate.ino !== ino || candidate.size !== size) continue;
+    if (candidate.dev === dev) return candidate.path;
+    fallback ??= candidate.path;
+  }
+  return fallback;
+}
+
+function ownPrivateLog(info: Stats): boolean {
+  return (
     info.isFile() &&
     info.nlink === 1 &&
     info.uid === uid &&
-    ownPrivate(lookup(markerFor(path, info)));
+    (info.mode & 0o7777) === 0o600
+  );
+}
+
+function samePrivateLog(current: Stats | undefined, expected: Stats): boolean {
+  return (
+    current !== undefined &&
+    ownPrivateLog(current) &&
+    current.dev === expected.dev &&
+    current.ino === expected.ino &&
+    current.size === expected.size &&
+    current.mtimeMs === expected.mtimeMs
+  );
+}
+
+function classify(
+  directory: string,
+  name: string,
+  markers: ReadonlyMap<string, readonly MarkerEntry[]>,
+  now: number,
+): Entry | undefined {
+  const path = join(directory, name);
+  const info = lookup(path);
+  if (!info) return undefined;
+  const privateLog = ownPrivateLog(info);
+  const marker = privateLog
+    ? matchingMarker(info, markers.get(name))
+    : undefined;
+  const confirmed = marker !== undefined;
+  const staleUnmatched =
+    !confirmed &&
+    privateLog &&
+    now - info.mtimeMs > limits.pruneAgeMilliseconds;
   return {
     path,
     info,
-    marker: confirmed ? markerFor(path, info) : undefined,
-    charge: confirmed ? info.size : Math.max(info.size, limits.runBytes),
+    marker,
+    staleUnmatched,
+    charge:
+      confirmed || staleUnmatched
+        ? info.size
+        : Math.max(info.size, limits.runBytes),
   };
 }
 
@@ -344,9 +425,11 @@ function bookkeeping(directory: string, name: string): boolean {
 }
 
 function prune(directory: string, now: number): boolean {
-  const entries = readdirSync(directory)
+  const names = readdirSync(directory);
+  const markers = markersByFile(directory, names);
+  const entries = names
     .filter((name) => !bookkeeping(directory, name))
-    .map((name) => classify(directory, name))
+    .map((name) => classify(directory, name, markers, now))
     .filter((entry) => entry !== undefined);
   let bytes = entries.reduce((sum, entry) => sum + entry.charge, 0);
   let files = entries.length;
@@ -370,6 +453,16 @@ function prune(directory: string, now: number): boolean {
       continue;
     unlinkSync(entry.path);
     rmdirSync(entry.marker);
+    bytes -= entry.charge;
+    files -= 1;
+  }
+  const stale = entries
+    .filter((entry) => entry.staleUnmatched)
+    .sort((a, b) => a.info.mtimeMs - b.info.mtimeMs);
+  for (const entry of stale) {
+    if (room()) break;
+    if (!samePrivateLog(lookup(entry.path), entry.info)) continue;
+    unlinkSync(entry.path);
     bytes -= entry.charge;
     files -= 1;
   }

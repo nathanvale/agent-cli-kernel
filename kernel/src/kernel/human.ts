@@ -148,6 +148,9 @@ export type HumanWrite = {
   readonly text: string;
 };
 
+const capacityWords =
+  "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
+
 function diagnosticsWords(status: Diagnostics): string {
   if (status.status === "unavailable") {
     const file = status.trusted.file;
@@ -155,10 +158,11 @@ function diagnosticsWords(status: Diagnostics): string {
       ? `unavailable (${status.reason}); log file ${file}`
       : `unavailable (${status.reason})`;
   }
-  if (status.file === null)
-    return status.sinkFailure === null
-      ? "no log file"
-      : `no log file (${status.sinkFailure})`;
+  if (status.file === null) {
+    if (status.sinkFailure === null) return "no log file";
+    if (status.sinkFailure === "capacity") return capacityWords;
+    return `no log file (${status.sinkFailure})`;
+  }
   return status.sinkFailure === null
     ? status.file
     : `${status.file} (incomplete: ${status.sinkFailure})`;

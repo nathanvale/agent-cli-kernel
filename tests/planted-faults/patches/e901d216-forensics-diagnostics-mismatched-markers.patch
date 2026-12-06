@@ -1,0 +1,19 @@
+diff --git a/skills/verify-cli/forensics/addons.ts b/skills/verify-cli/forensics/addons.ts
+--- a/skills/verify-cli/forensics/addons.ts
++++ b/skills/verify-cli/forensics/addons.ts
+@@ -270,13 +270,9 @@ function summarizeDiagnosticsFile(
+   const expected = `${name}.closed-${String(read.stats.dev)}-${String(read.stats.ino)}-${String(read.stats.size)}`;
+   const closedMarker: DiagnosticsFileReport["closedMarker"] =
+-    markers.includes(expected) && isOwnPrivateMarker(folder, expected)
+-      ? "matched"
+-      : markers.length > 0
+-        ? "mismatched"
+-        : "absent";
+-  const mismatchedMarkers = markers.filter(
+-    (marker) => marker !== expected || !isOwnPrivateMarker(folder, marker),
+-  );
++    markers.length > 0 ? "matched" : "absent";
++  const mismatchedMarkers: string[] = [];
+   const scanned = scanDiagnosticsLines(read.bytes);
+   const problems = [
+     ...mismatchedMarkers.map(

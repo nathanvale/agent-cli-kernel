@@ -1,0 +1,70 @@
+diff --git a/kernel/src/addons/diagnostics/custody.ts b/kernel/src/addons/diagnostics/custody.ts
+index 568b94f5..bc097aa7 100644
+--- a/kernel/src/addons/diagnostics/custody.ts
++++ b/kernel/src/addons/diagnostics/custody.ts
+@@ -305,7 +305,6 @@ type Entry = {
+   readonly path: string;
+   readonly info: Stats;
+   readonly marker: string | undefined;
+-  readonly staleUnmatched: boolean;
+   readonly charge: number;
+ };
+ 
+@@ -369,17 +368,6 @@ function ownPrivateLog(info: Stats): boolean {
+   );
+ }
+ 
+-function samePrivateLog(current: Stats | undefined, expected: Stats): boolean {
+-  return (
+-    current !== undefined &&
+-    ownPrivateLog(current) &&
+-    current.dev === expected.dev &&
+-    current.ino === expected.ino &&
+-    current.size === expected.size &&
+-    current.mtimeMs === expected.mtimeMs
+-  );
+-}
+-
+ function classify(
+   directory: string,
+   name: string,
+@@ -389,20 +377,18 @@ function classify(
+   const path = join(directory, name);
+   const info = lookup(path);
+   if (!info) return undefined;
+-  const privateLog = ownPrivateLog(info);
+-  const marker = privateLog
++  const marker = ownPrivateLog(info)
+     ? matchingMarker(info, markers.get(name))
+     : undefined;
+   const confirmed = marker !== undefined;
+   const staleUnmatched =
+     !confirmed &&
+-    privateLog &&
++    info.isFile() &&
+     now - info.mtimeMs > limits.pruneAgeMilliseconds;
+   return {
+     path,
+     info,
+     marker,
+-    staleUnmatched,
+     charge:
+       confirmed || staleUnmatched
+         ? info.size
+@@ -456,16 +442,6 @@ function prune(directory: string, now: number): boolean {
+     bytes -= entry.charge;
+     files -= 1;
+   }
+-  const stale = entries
+-    .filter((entry) => entry.staleUnmatched)
+-    .sort((a, b) => a.info.mtimeMs - b.info.mtimeMs);
+-  for (const entry of stale) {
+-    if (room()) break;
+-    if (!samePrivateLog(lookup(entry.path), entry.info)) continue;
+-    unlinkSync(entry.path);
+-    bytes -= entry.charge;
+-    files -= 1;
+-  }
+   return room();
+ }
+ 
