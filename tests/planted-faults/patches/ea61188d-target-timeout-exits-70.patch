@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index f6349ce7..f82b55af 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -64,7 +64,7 @@ const repairs: Readonly<Record<FailureId, string>> = {
+ 
+ function targetFault(failure: Failure): boolean {
+   return (
+-    failure.id === "target-not-repeatable" || failure.id === "target-timeout"
++    failure.id === "target-not-repeatable"
+   );
+ }
+ 

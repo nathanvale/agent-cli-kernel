@@ -1,0 +1,7 @@
+{
+  "id": "ea61188d-raw-probe-ten-second-grace",
+  "patch": "tests/planted-faults/patches/ea61188d-raw-probe-ten-second-grace.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "the raw runs take the helper's own limits",
+  "source": "ea61188d fix(verify-cli): a raw probe gets the target's grace, and its timeout is the target's fault"
+}
