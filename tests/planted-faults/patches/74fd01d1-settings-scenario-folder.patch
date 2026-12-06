@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..322c289f 100644
+index 28e438c9..36097bdc 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -90,9 +90,7 @@ function scenarioNames(folder: string): readonly string[] {
+@@ -96,9 +96,7 @@ function scenarioNames(folder: string): readonly string[] {
    try {
      names = readdirSync(folder);
    } catch (error) {
@@ -11,5 +11,5 @@ index 7ee2f63a..322c289f 100644
 -    );
 +    names = [String(error).slice(0, 0)].filter(Boolean);
    }
-   return names
+   const scenarios = names
      .filter((name) => name.endsWith(".json"))

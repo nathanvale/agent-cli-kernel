@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-stop-before-command",
+  "patch": "tests/planted-faults/patches/f58c3514-stop-before-command.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios starts no helper command when it is stopped before the first",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

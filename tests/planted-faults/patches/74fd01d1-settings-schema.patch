@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..272a9339 100644
+index 28e438c9..625c5d73 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -70,7 +70,7 @@ function entryOf(name: string, value: unknown): Entry {
+@@ -76,7 +76,7 @@ function entryOf(name: string, value: unknown): Entry {
  
  function entriesOf(value: unknown): ReadonlyMap<string, Entry> {
    const given = record(value) ?? refuse("The settings are not a JSON object.");

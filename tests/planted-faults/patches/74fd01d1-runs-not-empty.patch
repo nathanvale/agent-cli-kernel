@@ -1,13 +1,21 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index 4aeead69..0c982831 100644
+index be2d705c..ada61700 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -275,7 +275,7 @@ function runsFolderProblem(folder: string): string | undefined {
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+@@ -383,7 +382,7 @@ function runsFolderProblem(folder: string): string | undefined {
      if (at(error, "code") === "ENOENT") return undefined;
-     return `${folder} cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+     return `${folder} cannot be read: ${errorText(error)}`;
    }
 -  return entries.length > 0 ? `${folder} is not empty.` : undefined;
 +  return entries.length > 1 ? `${folder} is not empty.` : undefined;
  }
  
- function usage(self: string): string {
+ function madeFolder(folder: string): string | undefined {

@@ -1,0 +1,21 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..8f40b10f 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+@@ -380,7 +379,7 @@ function runsFolderProblem(folder: string): string | undefined {
+     if (!lstatSync(folder).isDirectory()) return `${folder} is not a folder.`;
+     entries = readdirSync(folder);
+   } catch (error) {
+-    if (at(error, "code") === "ENOENT") return undefined;
++    if (at(error, "code") !== "EACCES") return undefined;
+     return `${folder} cannot be read: ${errorText(error)}`;
+   }
+   return entries.length > 0 ? `${folder} is not empty.` : undefined;

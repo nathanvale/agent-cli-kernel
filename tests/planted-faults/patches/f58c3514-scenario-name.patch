@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 28e438c9..3757d665 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -105,7 +105,7 @@ function scenarioNames(folder: string): readonly string[] {
+     .map((name) => basename(name, ".json"))
+     .toSorted();
+   const odd = scenarios.find(
+-    (name) => !scenarioName.test(name) || name === "summary.json",
++    (name) => name === "summary.json",
+   );
+   if (odd !== undefined)
+     refuse(

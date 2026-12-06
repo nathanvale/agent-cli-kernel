@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-stations-by-target",
+  "patch": "tests/planted-faults/patches/f58c3514-stations-by-target.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios keeps stations of each target apart and leaves out untrusted runs",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

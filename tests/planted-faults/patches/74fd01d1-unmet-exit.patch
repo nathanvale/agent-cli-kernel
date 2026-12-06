@@ -1,13 +1,21 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index 4aeead69..22bc68cc 100644
+index be2d705c..e1088299 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -375,7 +375,7 @@ function ended(
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+@@ -472,7 +471,7 @@ function ended(
+   hooks: Hooks,
+ ): Ending {
    const outcomes = summary.scenarios;
-   const failures = outcomes.flatMap((outcome) => outcome.failures);
+-  const failed = summary.unmet + summary.refused > 0;
++  const failed = summary.unmet + summary.refused > 1;
    const exit =
--    failures.length > 0 ? untrustedExit(failures) : summary.unmet > 0 ? 3 : 0;
-+    failures.length > 0 ? untrustedExit(failures) : summary.unmet > 1 ? 3 : 0;
+     failures.length > 0 ? hooks.untrustedExit(failures) : failed ? 3 : 0;
    const causeCode =
-     failures.length > 0
-       ? "UNTRUSTED"

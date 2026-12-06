@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-variable-name",
+  "patch": "tests/planted-faults/patches/f58c3514-variable-name.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios refuses an environment variable that is not a variable name",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

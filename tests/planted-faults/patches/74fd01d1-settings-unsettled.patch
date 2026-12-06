@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..211756dc 100644
+index 28e438c9..e0bc9f1a 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -113,7 +113,7 @@ function matched(
+@@ -127,7 +127,7 @@ function matched(
  ): readonly ScenarioEntry[] {
    const names = scenarioNames(folder);
    const unsettled = names.filter((name) => !entries.has(name));

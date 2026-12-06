@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..775d3f0b 100644
+index 28e438c9..8ad39768 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -73,7 +73,7 @@ function entriesOf(value: unknown): ReadonlyMap<string, Entry> {
+@@ -79,7 +79,7 @@ function entriesOf(value: unknown): ReadonlyMap<string, Entry> {
    if (given.get("schema") !== settingsSchema)
      refuse(`The settings' schema is not ${settingsSchema}.`);
    const unknown = [...given.keys()].find(

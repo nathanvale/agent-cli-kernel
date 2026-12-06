@@ -1,0 +1,21 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..67e0009f 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+@@ -391,7 +390,7 @@ function madeFolder(folder: string): string | undefined {
+     mkdirSync(folder, { recursive: true });
+     return undefined;
+   } catch (error) {
+-    return `${folder} cannot be made: ${errorText(error)}`;
++    return errorText(error) === "" ? "" : undefined;
+   }
+ }
+ 

@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..d1b5cfcb 100644
+index 28e438c9..04a6cbee 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -118,7 +118,7 @@ function matched(
+@@ -132,7 +132,7 @@ function matched(
        `These scenarios have no settings: ${unsettled.join(", ")}. Add each to the settings' scenarios with its target.`,
      );
    const orphaned = [...entries.keys()].filter((name) => !names.includes(name));

@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..fc2c511e 100644
+index 28e438c9..49249c83 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -135,7 +135,7 @@ export function scenarioSettings(path: string, cwd: string): SettingsRead {
+@@ -149,7 +149,7 @@ export function scenarioSettings(path: string, cwd: string): SettingsRead {
    try {
      const text = settingsText(file);
      const value = parsedJson(text);

@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
-index 7ee2f63a..551ee56a 100644
+index 28e438c9..a1ba6e40 100644
 --- a/skills/verify-cli/scenario-settings.ts
 +++ b/skills/verify-cli/scenario-settings.ts
-@@ -103,7 +103,7 @@ function scenarioNames(folder: string): readonly string[] {
+@@ -117,7 +117,7 @@ function scenarioNames(folder: string): readonly string[] {
  function settingsText(path: string): string {
    const file = readRegularFileNoFollow(path, settingsBytesLimit);
    if (file.kind === "read") return file.bytes.toString("utf8");

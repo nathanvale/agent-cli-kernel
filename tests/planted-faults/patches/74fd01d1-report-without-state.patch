@@ -1,13 +1,21 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index 4aeead69..5157255a 100644
+index be2d705c..7c3e65b7 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -188,7 +188,7 @@ async function driveOne(
-       failures,
-     };
-   const drive = await step("drive", [runFolder, entry.file], stateEnvironment);
--  const report = await step("report", [runFolder], stateEnvironment);
-+  const report = await step("report", [runFolder], entry.environment);
-   const cleanup = await step("cleanup", [runFolder], stateEnvironment);
-   const met = drive?.exitCode === 0;
-   return {
+@@ -196,7 +196,7 @@ async function runSteps(
+   ])[] = [
+     ["launch", [runFolder, entry.target], launchEnvironment],
+     ["drive", [runFolder, entry.file], stateEnvironment],
+-    ["report", [runFolder], stateEnvironment],
++    ["report", [runFolder], launchEnvironment],
+     ["cleanup", [runFolder], stateEnvironment],
+   ];
+   const ran: Partial<Record<HelperCommand, Ran>> = {};
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;

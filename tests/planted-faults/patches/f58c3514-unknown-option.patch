@@ -1,0 +1,21 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..2f235ed3 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+@@ -514,7 +513,7 @@ export async function driveScenarios(
+   hooks: Hooks,
+ ): Promise<Ending> {
+   const given = arguments_(args);
+-  if (given.option !== undefined || given.positionals.length !== 2)
++  if (given.positionals.filter((word) => !word.startsWith("-")).length !== 2)
+     return refusal(given.json, 2, "USAGE", usage(self));
+   const [settingsPath = "", runsPath = ""] = given.positionals;
+   const settings = scenarioSettings(settingsPath, cwd);

@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-summary-write",
+  "patch": "tests/planted-faults/patches/f58c3514-summary-write.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios ends untrusted when its summary cannot be written",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

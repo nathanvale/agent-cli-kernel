@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 28e438c9..627105e4 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -42,7 +42,7 @@ function environmentOf(
+     record(value) ?? refuse(`${where}.environment is not an object.`);
+   const variables: [string, string][] = [];
+   for (const [name, text] of given) {
+-    if (!variableName.test(name))
++    if (variableName.test(name) && name === "")
+       refuse(
+         `${where}.environment names ${JSON.stringify(name)}, which is not a variable name.`,
+       );

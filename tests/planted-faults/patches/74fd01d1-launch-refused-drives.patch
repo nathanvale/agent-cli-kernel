@@ -1,13 +1,20 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index 4aeead69..0992b310 100644
+index be2d705c..0308b965 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -180,7 +180,7 @@ async function driveOne(
-     [runFolder, entry.target],
-     entry.environment,
-   );
--  if (launch?.exitCode !== 0)
-+  if (launch === undefined)
-     return {
-       ...outcome,
-       verdict: launch === undefined ? "untrusted" : "unmet",
+@@ -204,14 +204,13 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
+       continue;
+     }
+     ran[command] = checked.helper;
+-    if (command === "launch" && checked.helper.exitCode !== 0) break;
++    if (command === "launch" && checked.helper.exitCode === null) break;
+   }
+   return { ran, failures, stopped: false };
+ }

@@ -1,8 +1,8 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index 4aeead69..859c92ed 100644
+index be2d705c..bb42ea2c 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -123,7 +123,7 @@ function firstUnmet(runFolder: string): FirstUnmet | null {
+@@ -149,7 +149,7 @@ function firstUnmet(runFolder: string): FirstUnmet | null {
    const place = verificationRun(runFolder);
    const read = readIndex(place);
    if (read.kind !== "read") return null;
@@ -11,3 +11,11 @@ index 4aeead69..859c92ed 100644
    if (row === undefined) return null;
    const file = readStepEvidence(place, row);
    const unmet =
+@@ -204,7 +204,6 @@ async function runSteps(
+   for (const [command, argv, environment] of plan) {
+     if (hooks.stopped()) return { ran, failures, stopped: true };
+     const checked = await hooks.check([command, ...argv], environment);
+-    if (hooks.stopped()) return { ran, failures, stopped: true };
+     if (checked.kind === "untrusted") {
+       failures.push(...named(entry.name, command, checked.failures));
+       if (command === "launch") break;
