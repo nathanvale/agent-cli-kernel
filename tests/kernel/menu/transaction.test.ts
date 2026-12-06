@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   changing,
@@ -18,7 +18,12 @@ import {
   unchanged,
 } from "../kernel-repair/shapes.ts";
 import { deferred } from "../lifecycle/recording-host.ts";
-import { settledWithin } from "../kernel-repair/swarm-process.ts";
+import {
+  processWatchdog,
+  settledWithin,
+  spawnBounded,
+  spawnPtyBounded,
+} from "../kernel-repair/swarm-process.ts";
 import {
   allCauses,
   baseStations,
@@ -28,6 +33,8 @@ import {
 
 const menuInTransactionMessage =
   "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.";
+const transactionCli = join(import.meta.dir, "fixtures/transaction-cli.ts");
+const processRunBoundMilliseconds = 20_000;
 const holderReadyBoundMilliseconds = 2_000;
 const holderCompletionBoundMilliseconds = 2_000;
 
@@ -812,4 +819,77 @@ describe("menu refusal while a state transaction is open", () => {
     expect(holderError).toBe(menuInTransactionMessage);
     expect(holderTerminal.events).toEqual([]);
   }, 10_000);
+
+  test(
+    "refuses context.menu.show inside state.transaction in a real child process without drawing, recording an effect, or leaving an unfinished case",
+    async () => {
+      const work = testFolder("menu-transaction-process-");
+      const stateRoot = join(work, "state");
+      const effectFile = join(work, "effect-recorded.txt");
+      const env = {
+        ...process.env,
+        MENU_TRANSACTION_STATE_ROOT: stateRoot,
+        MENU_TRANSACTION_EFFECT_FILE: effectFile,
+      };
+      let menuPromptSeen = false;
+      try {
+        const ran = await spawnPtyBounded(
+          [process.execPath, transactionCli, "apply"],
+          {
+            cwd: work,
+            env,
+            boundMilliseconds: processRunBoundMilliseconds,
+            onOutput(output, terminal) {
+              if (
+                !menuPromptSeen &&
+                output.includes("Choose inside transaction:")
+              ) {
+                menuPromptSeen = true;
+                terminal.write("\r");
+              }
+            },
+          },
+        );
+
+        expect(ran.exitCode).toBe(3);
+        expect(menuPromptSeen).toBe(false);
+        expect(ran.output).not.toContain("Choose inside transaction:");
+        expect(ran.output).not.toContain("\x1b[?25l");
+        expect(ran.output).toContain(
+          "doorway: No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says. [DOMAIN_DOORWAY_FAILED]",
+        );
+        expect(existsSync(effectFile)).toBe(false);
+
+        const reported = await spawnBounded(
+          [process.execPath, transactionCli, "pending", "--json"],
+          {
+            cwd: work,
+            env,
+            boundMilliseconds: processRunBoundMilliseconds,
+            processGroup: true,
+          },
+        );
+        expect(reported.exit).toBe(0);
+        expect(reported.stderr).toBe("");
+        const envelope: unknown = JSON.parse(reported.stdout);
+        expect(envelope).toMatchObject({
+          result: {
+            commandIdentity: "doorway.pending",
+            causeCode: "SUCCESS_UNCHANGED",
+            data: { unfinished: [] },
+          },
+        });
+
+        const directReport = stateAddon({
+          root: stateRoot,
+          report: "doorway.pending",
+        }).report();
+        expect(directReport.ok).toBe(true);
+        if (directReport.ok) expect(directReport.unfinished).toEqual([]);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+    processWatchdog(2),
+  );
 });
