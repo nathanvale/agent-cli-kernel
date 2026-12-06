@@ -1027,10 +1027,15 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     expect(testingText).not.toContain(
       "Read `JSON.parse` output into a variable typed `unknown`",
     );
-    expect(testingText).toContain("held-open stdin");
-    expect(testingText).toContain('`kind: "stopped"`');
-    expect(testingText).toContain('`kind: "no-envelope"`');
-    expect(testingText).toContain("`onCrash`");
+    expect(testingText).toContain(
+      "Test a command with held-open stdin through the real process",
+    );
+    expect(testingText).toContain(
+      '`runInProcess` returns `kind: "stopped"` after a stop signal, and `kind: "no-envelope"` when even the run\'s fallback failed to give a valid envelope.',
+    );
+    expect(testingText).toContain(
+      "`setup` also takes `onCrash` for crash-path tests.",
+    );
 
     for (const documentText of [testingText, stationsText]) {
       for (const sentence of reachabilitySentences)
