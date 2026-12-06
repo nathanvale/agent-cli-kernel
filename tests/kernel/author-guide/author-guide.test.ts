@@ -751,6 +751,126 @@ describe("the author skill's example, laid out as a repository that depends on t
     },
     processWatchdog(1),
   );
+
+  test(
+    "the example's --help, list and show succeed with an invalid opener while visit refuses with DOMAIN_MOONS_OPENER_INVALID before opening a transaction, and an absolute opener visits as before",
+    async () => {
+      const tree = await exampleTree();
+      const home = ownedFolder("kernel-author-guide-invalid-opener-");
+      const runWith = (opener: string, ...argv: string[]) =>
+        spawnBounded([process.execPath, "src/cli.ts", ...argv], {
+          cwd: tree,
+          env: { ...process.env, MOONS_HOME: home, MOONS_OPENER: opener },
+        });
+      const help = await runWith("relative/opener", "--help", "--json");
+      expect(help.exit).toBe(0);
+      expect(JSON.parse(help.stdout)).toMatchObject({
+        contractVersion: "3.0.0",
+        result: { causeCode: "SUCCESS_UNCHANGED" },
+      });
+      const listed = await runWith("relative/opener", "list", "--json");
+      expect(listed.exit).toBe(0);
+      expect(parsedResult(listed.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { planets: ["venus", "earth", "mars"] },
+      });
+      const shown = await runWith("relative/opener", "show", "earth", "--json");
+      expect(shown.exit).toBe(0);
+      expect(parsedResult(shown.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { planet: "earth", moons: 1 },
+      });
+      const refused = await runWith(
+        "relative/opener",
+        "visit",
+        "earth",
+        "--json",
+      );
+      expect(refused.exit).toBe(3);
+      expect(parsedResult(refused.stdout)).toMatchObject({
+        outcome: "refused",
+        transactionState: "unchanged",
+        causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+        data: null,
+        effects: {
+          completed: [],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+      });
+      expect(existsSync(join(home, "visits", "earth.txt"))).toBe(false);
+      const pending = await runWith("relative/opener", "pending", "--json");
+      expect(pending.exit).toBe(0);
+      expect(parsedResult(pending.stdout)).toMatchObject({
+        data: { unfinished: [] },
+      });
+      const visited = await runWith(
+        "/usr/bin/true",
+        "visit",
+        "earth",
+        "--json",
+      );
+      expect(visited.exit).toBe(0);
+      expect(parsedResult(visited.stdout)).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+        transactionState: "completed",
+        effects: {
+          completed: ["planet.record", "viewer.launch"],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+      });
+      expect(readFileSync(join(home, "visits", "earth.txt"), "utf8")).toBe(
+        "earth has 1 moons.\n",
+      );
+    },
+    processWatchdog(6),
+  );
+
+  test(
+    "the example refuses every invalid opener class in visit while keeping --help working",
+    async () => {
+      const tree = await exampleTree();
+      const home = ownedFolder("kernel-author-guide-opener-classes-");
+      const invalidOpeners = [
+        "",
+        "   ",
+        "relative/opener",
+        "./opener",
+        "../opener",
+        "opener",
+        "/usr/bin/open\n",
+        "/usr/bin/open\t",
+        "/usr/bin/open\x1b",
+        "/usr/bin/\u200bopen",
+        "/usr/bin/\u2028open",
+        "/usr/bin/\u2029open",
+      ];
+      for (const opener of invalidOpeners) {
+        const env = { ...process.env, MOONS_HOME: home, MOONS_OPENER: opener };
+        const help = await spawnBounded(
+          [process.execPath, "src/cli.ts", "--help", "--json"],
+          { cwd: tree, env },
+        );
+        expect(help.exit).toBe(0);
+        const refused = await spawnBounded(
+          [process.execPath, "src/cli.ts", "visit", "venus", "--json"],
+          { cwd: tree, env },
+        );
+        expect(refused.exit).toBe(3);
+        expect(parsedResult(refused.stdout)).toMatchObject({
+          outcome: "refused",
+          transactionState: "unchanged",
+          causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+          data: null,
+        });
+      }
+      expect(existsSync(join(home, "visits", "venus.txt"))).toBe(false);
+    },
+    processWatchdog(24),
+  );
 });
 
 describe("the kernel package, installed by git ref", () => {
@@ -4890,6 +5010,21 @@ describe("kernel behaviour changing.md states in words", () => {
     expect(testingSection).toContain(
       "(a second scope in the `0o555` folder fails too)",
     );
+  });
+
+  test("changing.md: describes checking the opener inside visit's handler with boundary.path and no start-up check", () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain("boundary.path");
+    expect(readBackSection).toContain("DOMAIN_MOONS_OPENER_INVALID");
+    expect(readBackSection).toContain("inside its handler");
+    expect(readBackSection).not.toContain("contract.boundary.path(opener)");
+    expect(readBackSection).not.toContain("when the CLI starts");
   });
 
   test("stations.md: reachability required is not a start-up check", async () => {

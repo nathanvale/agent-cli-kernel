@@ -9,13 +9,14 @@ One import brings everything a command needs:
 
 ```ts
 import {
+  boundary,
   changing,
   command,
   commonCauses,
   contractFor,
   station,
 } from "agent-cli-kernel";
-import type { CauseTable } from "agent-cli-kernel";
+import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 ```
 
 - `command({...})` declares a read-only command, and `changing({...})` a

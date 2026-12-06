@@ -135,6 +135,29 @@ test("an unconfirmed page skips the opener, leaves a case pending names by plane
   });
 });
 
+test("a relative opener still lets list and show run while visit refuses before opening a transaction", async () => {
+  const home = newHome();
+  const run = moonsIn(home, "relative/opener");
+  expect(await run(["list"])).toMatchObject({
+    exitCode: 0,
+    causeCode: "SUCCESS_UNCHANGED",
+  });
+  expect(await run(["show", "earth"])).toMatchObject({
+    exitCode: 0,
+    causeCode: "SUCCESS_UNCHANGED",
+  });
+  expect(await run(["visit", "earth"])).toMatchObject({
+    exitCode: 3,
+    outcome: "refused",
+    transactionState: "unchanged",
+    causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+    data: null,
+  });
+  expect(await run(["pending"])).toMatchObject({
+    data: { unfinished: [] },
+  });
+});
+
 test("a state declaration may set supersedeUnresolved for a command safe to run again", () => {
   const declaration: Declaration = {
     command: "moons.visit",
