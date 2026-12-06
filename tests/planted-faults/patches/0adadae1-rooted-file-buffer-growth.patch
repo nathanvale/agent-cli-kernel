@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -282,12 +282,6 @@ function readBounded(
+   let length = 0;
+   for (;;) {
+-    if (length === buffer.length) {
+-      const nextCapacity = Math.min(buffer.length * 2, maxCapacity);
+-      const grown = new Uint8Array(nextCapacity);
+-      grown.set(buffer);
+-      buffer = grown;
+-    }
+     const bytesRead = readSync(
+       fd,
+       buffer,
