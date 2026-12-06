@@ -363,6 +363,7 @@ function classify(
   directory: string,
   name: string,
   markers: ReadonlyMap<string, readonly MarkerEntry[]>,
+  now: number,
 ): Entry | undefined {
   const path = join(directory, name);
   const info = lookup(path);
@@ -375,11 +376,18 @@ function classify(
       ? matchingMarker(info, markers.get(name))
       : undefined;
   const confirmed = marker !== undefined;
+  const staleUnmatched =
+    !confirmed &&
+    info.isFile() &&
+    now - info.mtimeMs > limits.pruneAgeMilliseconds;
   return {
     path,
     info,
     marker,
-    charge: confirmed ? info.size : Math.max(info.size, limits.runBytes),
+    charge:
+      confirmed || staleUnmatched
+        ? info.size
+        : Math.max(info.size, limits.runBytes),
   };
 }
 
@@ -402,7 +410,7 @@ function prune(directory: string, now: number): boolean {
   const markers = markersByFile(directory, names);
   const entries = names
     .filter((name) => !bookkeeping(directory, name))
-    .map((name) => classify(directory, name, markers))
+    .map((name) => classify(directory, name, markers, now))
     .filter((entry) => entry !== undefined);
   let bytes = entries.reduce((sum, entry) => sum + entry.charge, 0);
   let files = entries.length;

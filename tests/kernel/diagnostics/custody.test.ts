@@ -947,3 +947,120 @@ describe("AC-01 closed markers across device number changes", () => {
     expect(linkedAllocation).toBe("capacity");
   });
 });
+
+function writeUnmatchedLogs(
+  dir: string,
+  count: number,
+  ageMilliseconds: number,
+): readonly string[] {
+  const when = new Date(Date.now() - ageMilliseconds);
+  const names: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const name = `unmatched-${String(index).padStart(2, "0")}.jsonl`;
+    const filePath = join(dir, name);
+    writeFileSync(filePath, `${JSON.stringify({ event: "open", index })}\n`, {
+      mode: 0o600,
+    });
+    chmodSync(filePath, 0o600);
+    utimesSync(filePath, when, when);
+    names.push(name);
+  }
+  return names;
+}
+
+describe("AC-02 unmatched logs older than pruneAgeMilliseconds", () => {
+  test(
+    "AC-02: an unmatched log older than the prune age stops blocking allocation while a younger unmatched log still counts",
+    async () => {
+      const oldTree = tree();
+      privateParents(oldTree);
+      mkdirSync(oldTree.dir, { mode: 0o700 });
+      chmodSync(oldTree.dir, 0o700);
+      const oldNames = writeUnmatchedLogs(oldTree.dir, 10, 8 * dayMilliseconds);
+      const admitted = await run({ argv: read, tree: oldTree });
+      expectSuccess(admitted);
+      const admittedStatus = statusOf(admitted);
+      expectAvailable(admittedStatus);
+      expect(get(admittedStatus, "sinkFailure")).toBeNull();
+      expect(typeof get(admittedStatus, "file")).toBe("string");
+      const survivingOld = observe(oldTree.dir).files.map(
+        (entry) => entry.name,
+      );
+      for (const name of oldNames) expect(survivingOld).toContain(name);
+
+      const youngTree = tree();
+      privateParents(youngTree);
+      mkdirSync(youngTree.dir, { mode: 0o700 });
+      chmodSync(youngTree.dir, 0o700);
+      const youngNames = writeUnmatchedLogs(
+        youngTree.dir,
+        10,
+        6 * dayMilliseconds,
+      );
+      const blocked = await run({ argv: read, tree: youngTree });
+      expectSuccess(blocked);
+      const blockedStatus = statusOf(blocked);
+      expectAvailable(blockedStatus);
+      expect(get(blockedStatus, "sinkFailure")).toBe("capacity");
+      expect(get(blockedStatus, "file")).toBeNull();
+      expect(observe(youngTree.dir).files.map((entry) => entry.name)).toEqual([
+        ...youngNames,
+      ]);
+    },
+    timeout,
+  );
+
+  test("AC-02.class: unmatched log charge flips strictly above pruneAgeMilliseconds", async () => {
+    const pruneAgeOracle = 7 * dayMilliseconds;
+    const cases: readonly {
+      readonly label: string;
+      readonly ageMilliseconds: number;
+      readonly expected: "admitted" | "capacity";
+    }[] = [
+      { label: "fresh", ageMilliseconds: 0, expected: "capacity" },
+      {
+        label: "one-day",
+        ageMilliseconds: dayMilliseconds,
+        expected: "capacity",
+      },
+      {
+        label: "just-under-prune-age",
+        ageMilliseconds: pruneAgeOracle - 60_000,
+        expected: "capacity",
+      },
+      {
+        label: "just-over-prune-age",
+        ageMilliseconds: pruneAgeOracle + 60_000,
+        expected: "admitted",
+      },
+      {
+        label: "fourteen-days",
+        ageMilliseconds: 14 * dayMilliseconds,
+        expected: "admitted",
+      },
+    ];
+    for (const item of cases) {
+      const place = freePlace();
+      const planted = writeUnmatchedLogs(
+        place.directory,
+        10,
+        item.ageMilliseconds,
+      );
+      const allocation = await allocate(
+        place,
+        `age-${item.label}`,
+        nodeIo,
+        () => false,
+        () => performance.now(),
+      );
+      if (typeof allocation === "object") closeSync(allocation.descriptor);
+      const actual = typeof allocation === "object" ? "admitted" : allocation;
+      expect({ case: item.label, actual }).toEqual({
+        case: item.label,
+        actual: item.expected,
+      });
+      const kept = observe(place.directory).files.map((entry) => entry.name);
+      for (const name of planted) expect(kept).toContain(name);
+    }
+  });
+});
