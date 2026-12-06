@@ -66,6 +66,11 @@ process. Start the real entry file and check what a caller sees:
 the exit code, stdout and stderr.
 
 ```ts
+const { contract } = moonsCli(
+  join(tmpdir(), "moons-contract"),
+  "/usr/bin/true",
+);
+
 const cli = join(import.meta.dir, "../src/cli.ts");
 
 setDefaultTimeout(30_000);

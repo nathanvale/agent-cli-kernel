@@ -1071,6 +1071,124 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     }
   });
 
+  test("references/testing.md declares contract before passing it to readProcessResult", () => {
+    const collectBindingNames = (
+      name: ts.BindingName,
+      target: Set<string>,
+    ): void => {
+      if (ts.isIdentifier(name)) {
+        target.add(name.text);
+        return;
+      }
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element))
+          collectBindingNames(element.name, target);
+      }
+    };
+    const undeclaredReaderContracts = (
+      blocks: readonly Block[],
+    ): { readonly calls: number; readonly undeclared: string[] } => {
+      const topLevelDeclared = new Set<string>();
+      const undeclared: string[] = [];
+      let calls = 0;
+      for (const block of blocks) {
+        if (block.language !== "ts") continue;
+        const source = ts.createSourceFile(
+          block.document,
+          block.lines.join("\n"),
+          ts.ScriptTarget.Latest,
+          true,
+        );
+        const visit = (node: ts.Node, scoped: ReadonlySet<string>): void => {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === "readProcessResult"
+          ) {
+            calls += 1;
+            const first = node.arguments[0];
+            if (
+              first &&
+              ts.isIdentifier(first) &&
+              !topLevelDeclared.has(first.text) &&
+              !scoped.has(first.text)
+            )
+              undeclared.push(
+                `${block.document}:${String(block.line)}: ${first.text}`,
+              );
+          }
+          if (ts.isBlock(node)) {
+            const inner = new Set(scoped);
+            for (const statement of node.statements) {
+              if (ts.isVariableStatement(statement)) {
+                for (const declaration of statement.declarationList
+                  .declarations) {
+                  if (declaration.initializer)
+                    visit(declaration.initializer, inner);
+                  collectBindingNames(declaration.name, inner);
+                }
+                continue;
+              }
+              visit(statement, inner);
+            }
+            return;
+          }
+          ts.forEachChild(node, (child) => visit(child, scoped));
+        };
+        for (const statement of source.statements) {
+          if (ts.isVariableStatement(statement)) {
+            for (const declaration of statement.declarationList.declarations) {
+              if (declaration.initializer)
+                visit(declaration.initializer, topLevelDeclared);
+              collectBindingNames(declaration.name, topLevelDeclared);
+            }
+            continue;
+          }
+          if (ts.isFunctionDeclaration(statement) && statement.name)
+            topLevelDeclared.add(statement.name.text);
+          visit(statement, topLevelDeclared);
+        }
+      }
+      return { calls, undeclared };
+    };
+
+    const missingContract: Block[] = [
+      {
+        document: "references/testing.md",
+        line: 1,
+        language: "ts",
+        lines: [
+          "function moonsIn(home: string) {",
+          "  const cli = moonsCli(home);",
+          "  return cli.contract;",
+          "}",
+        ],
+      },
+      {
+        document: "references/testing.md",
+        line: 10,
+        language: "ts",
+        lines: [
+          'test("show --json", async () => {',
+          '  const ran = invoke("show", "mars", "--json");',
+          "  await readProcessResult(contract, ran);",
+          "});",
+        ],
+      },
+    ];
+    expect(undeclaredReaderContracts(missingContract)).toEqual({
+      calls: 1,
+      undeclared: ["references/testing.md:10: contract"],
+    });
+
+    const testingBlocks = codeBlocks(
+      join(skillFolder, "references/testing.md"),
+    );
+    const checked = undeclaredReaderContracts(testingBlocks);
+    expect(checked.calls).toBeGreaterThanOrEqual(1);
+    expect(checked.undeclared).toEqual([]);
+  });
+
   test("references/testing.md and references/stations.md hold the reader, reachability, held-open stdin and runInProcess sentences, and name verify-cli in backticks with no broken link", () => {
     const normalize = (path: string) =>
       readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
