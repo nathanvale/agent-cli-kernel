@@ -152,6 +152,8 @@ const noInput = {
   `{ kind: "exclusive", members }`.
 - `deadlineSupported: true` makes the command accept `--deadline-ms <n>`.
   Its handler then stops starting work once `context.signal` aborts.
+- A stop request aborts `context.signal` even when the command sets no
+  deadline; start no new work after it aborts.
 
 The handler only ever sees input that fits the declaration. For anything
 else the kernel refuses with `USAGE_INVALID_INVOCATION` and exit code 2
@@ -270,6 +272,16 @@ await runProcess(contract, setup)(process.argv.slice(2));
 A CLI of read-only commands needs neither: it exports
 `contractFor({ cli, commands, causes })` and runs `runProcess(contract)`.
 
+- Build declarations without reading settings or opening providers. Check a
+  setting, a path or a provider inside the handler that needs it, so a bad
+  setting never breaks `--help` or another command.
+- An error thrown while the module loads, before `runProcess` runs, prints a
+  native error and no envelope. Keep module load free of checks that can fail.
+- `defaultCommand` on `contractFor` names a command that runs when the CLI's
+  name is typed alone in an interactive terminal; its summary must include
+  `defaultCommandDisclosure`. A non-interactive or `--json` run with no words
+  still refuses with `USAGE_INVALID_INVOCATION`.
+
 ## Choose add-ons
 
 `installedAddons` on `contractFor` is the one place a CLI chooses add-ons.
@@ -282,6 +294,26 @@ it out and the CLI uses none.
 - State is a required add-on of approval. List `"state"` with `"approval"`;
   without it the CLI throws at start-up. See
   [stations](stations.md#start-up-throws).
+
+## Programs
+
+To run an external program from a command, list `"programs"` in
+`installedAddons`, set `capabilities: { programs: true }` on the command, and
+pass `addons: { programs: programsAddon() }` (from
+`agent-cli-kernel/addons/programs`) in `setup`.
+
+- Use `context.programs.inspect(request)` for a read-only tool.
+- Use `context.programs.supplied(request)` for a program the caller names. The
+  command's `summary` must include `callerProgramDisclosure` (from
+  `agent-cli-kernel/addons/programs`), or `supplied` rejects before starting the
+  program.
+- A read-only `command()` with `capabilities: { programs: true }` and
+  `deadlineSupported: true` must declare `programStopCause` pointing to a
+  `failed`, `unchanged` station with `guidance: { handoff }` (or start-up
+  throws; see [stations](stations.md#start-up-throws)). `changing()` takes no
+  `programStopCause`.
+- Check `exitCode`, `terminationConfirmed` and `outputTruncated` on the
+  returned `ProgramResult` before trusting a program's output.
 
 ## What the kernel adds
 
