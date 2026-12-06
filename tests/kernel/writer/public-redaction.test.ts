@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { runInProcess } from "../../../kernel/src/kernel/index.ts";
 import type { JsonValue } from "../../../kernel/src/kernel/index.ts";
 import { record } from "../../../kernel/src/kernel/validation/primitives.ts";
-import { processWatchdog, spawnBounded } from "../../support/process.ts";
+import {
+  processWatchdog,
+  spawnBounded,
+} from "../kernel-repair/swarm-process.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import {
   publicRedactionContract,
@@ -353,14 +356,12 @@ describe("AC-07: audit prototypes", () => {
           });
           const status = checked.value.diagnostics;
           expect(status?.status).toBe("available");
-          if (
-            status?.status === "available" &&
-            typeof status.file === "string"
-          ) {
-            const logText = readFileSync(status.file, "utf8");
-            expect(logText).toContain("[REDACTED]");
-            expect(logText).not.toContain(secret);
-          }
+          if (status?.status !== "available") continue;
+          expect(typeof status.file).toBe("string");
+          if (typeof status.file !== "string") continue;
+          const logText = readFileSync(status.file, "utf8");
+          expect(logText).toContain("[REDACTED]");
+          expect(logText).not.toContain(secret);
         }
       } finally {
         rmSync(folder, { recursive: true, force: true });

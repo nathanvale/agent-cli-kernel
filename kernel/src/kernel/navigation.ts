@@ -41,6 +41,15 @@ const navigationBuiltins = [
 
 export type NavigationBuiltinName = (typeof navigationBuiltins)[number]["name"];
 
+export function isNavigationIdentity(
+  cli: string,
+  commandIdentity: string,
+): boolean {
+  return navigationBuiltins.some(
+    (item) => commandIdentity === `${cli}.${item.name}`,
+  );
+}
+
 export function builtins(cli: string): readonly CommandDeclaration[] {
   return [
     ...navigationBuiltins,

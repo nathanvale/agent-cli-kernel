@@ -878,14 +878,57 @@ function stringTokens(argv: unknown): readonly string[] | undefined {
   return tokens;
 }
 
+function copyStringList(items: readonly string[] | undefined): string[] {
+  if (!Array.isArray(items)) return [];
+  const copied: string[] = [];
+  for (let index = 0; index < items.length; index += 1) {
+    if (!Object.hasOwn(items, index)) continue;
+    const item: unknown = items[index];
+    if (typeof item === "string") copied.push(item);
+  }
+  return copied;
+}
+
+function snapshotEnvironment(
+  environment: Readonly<Record<string, string | undefined>> | undefined,
+  names: readonly string[],
+): Record<string, string | undefined> {
+  const snapshot: Record<string, string | undefined> = {};
+  if (environment === undefined) return snapshot;
+  for (const name of names) {
+    if (!Object.hasOwn(environment, name)) continue;
+    const value = environment[name];
+    if (typeof value === "string") snapshot[name] = value;
+  }
+  return snapshot;
+}
+
+function ownField<T extends object, K extends keyof T>(
+  value: T,
+  key: K,
+): T[K] | undefined {
+  return Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
 function redactionFor(run: Run, argv: unknown) {
-  const redaction = run.setup.publicRedaction;
+  const redaction = ownField(run.setup, "publicRedaction");
   if (!redaction) return undefined;
+  const secrets = ownField(redaction, "secrets");
+  const environmentNames = secrets
+    ? copyStringList(ownField(secrets, "environment"))
+    : [];
+  const options = secrets ? copyStringList(ownField(secrets, "options")) : [];
+  const fileOptions = secrets
+    ? copyStringList(ownField(secrets, "fileOptions"))
+    : [];
   const tokens = stringTokens(argv);
   return {
-    environment: redaction.environment,
+    environment: snapshotEnvironment(
+      ownField(redaction, "environment"),
+      environmentNames,
+    ),
     ...(tokens === undefined ? {} : { argv: tokens }),
-    secrets: redaction.secrets,
+    secrets: { options, fileOptions, environment: environmentNames },
   };
 }
 
@@ -894,6 +937,7 @@ async function deliver(
   argv: unknown,
   output: Output,
 ): Promise<number | undefined> {
+  const publicRedaction = redactionFor(run, argv);
   const interactive = run.terminal !== undefined && !asksMachineOutput(argv);
   if (!interactive) run.terminal = undefined;
   const resolution = await run.runtime.resolve(argv, { interactive });
@@ -903,7 +947,7 @@ async function deliver(
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
     stopping: () => run.stopped !== undefined,
-    publicRedaction: redactionFor(run, argv),
+    publicRedaction,
   });
   const delivery = await route(run, resolution);
   if (!delivery) return 1;

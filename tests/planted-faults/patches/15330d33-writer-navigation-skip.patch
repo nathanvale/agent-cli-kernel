@@ -1,11 +1,14 @@
 diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
 --- a/kernel/src/kernel/writer.ts
 +++ b/kernel/src/kernel/writer.ts
-@@ -115,8 +115,7 @@ export function createWriter(options: {
+@@ -106,11 +106,7 @@ export function createWriter(options: {
      value: unknown,
      trusted: TrustedRun,
    ): RedactionResult {
--    if (!publicRedaction || isNavigation(runtime.cli, trusted.commandIdentity))
+-    if (
+-      !publicRedaction ||
+-      isNavigationIdentity(runtime.cli, trusted.commandIdentity)
+-    )
 -      return { ok: true, value };
 +    if (!publicRedaction) return { ok: true, value };
      const values = secretValues(publicRedaction);

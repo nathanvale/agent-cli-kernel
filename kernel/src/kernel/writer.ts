@@ -5,6 +5,7 @@ import type { TrustedRun } from "./fallback.ts";
 import type { ValidatedPlain } from "./declarations.ts";
 import { renderHuman } from "./human.ts";
 import type { HumanWrite } from "./human.ts";
+import { isNavigationIdentity } from "./navigation.ts";
 import type { ProcessHost } from "./process-types.ts";
 import type { ContractRuntime } from "./runtime.ts";
 import type { Diagnostics, Envelope, Validation } from "./types.ts";
@@ -54,16 +55,6 @@ export type WriterPublicRedaction = {
 type RedactionResult =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false };
-
-function isNavigation(cli: string, commandIdentity: string): boolean {
-  return (
-    commandIdentity === `${cli}.help` ||
-    commandIdentity === `${cli}.version` ||
-    commandIdentity === `${cli}.discovery` ||
-    commandIdentity === `${cli}.full-discovery` ||
-    commandIdentity === `${cli}.command-discovery`
-  );
-}
 
 function nullPrototypeRecord(): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -115,7 +106,10 @@ export function createWriter(options: {
     value: unknown,
     trusted: TrustedRun,
   ): RedactionResult {
-    if (!publicRedaction || isNavigation(runtime.cli, trusted.commandIdentity))
+    if (
+      !publicRedaction ||
+      isNavigationIdentity(runtime.cli, trusted.commandIdentity)
+    )
       return { ok: true, value };
     const values = secretValues(publicRedaction);
     if (values === undefined) return { ok: false };
