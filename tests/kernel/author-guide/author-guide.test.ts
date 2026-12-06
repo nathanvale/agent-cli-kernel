@@ -5903,6 +5903,9 @@ describe("kernel behaviour changing.md states in words", () => {
       join(skillFolder, "references/menu.md"),
       "utf8",
     );
+    const transactionSection = (
+      changingGuide.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
     const refusal =
       "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.";
 
@@ -5911,5 +5914,14 @@ describe("kernel behaviour changing.md states in words", () => {
     );
     expect(changingGuide).toContain(refusal);
     expect(menuGuide).toContain(refusal);
+    expect(transactionSection).toContain(
+      "A reviewer refuses look-ups and prompts inside `work`.",
+    );
+    expect(transactionSection).toContain(
+      "is the one prompt the kernel checks itself",
+    );
+    expect(transactionSection).toContain(
+      "look-ups and other prompts still have no runtime check.",
+    );
   });
 });
