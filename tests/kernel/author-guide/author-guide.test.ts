@@ -1651,6 +1651,65 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     expect(recordingSection).toContain("`truncated`");
     expect(recordingSection).toContain("`retainedPrefix`");
   });
+
+  test("references/diagnostics.md narrows public redaction to the listed result-envelope fields and excludes menu header lines and row labels", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const introSection = (
+      diagnosticsRaw.split("\n## Setup\n")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(introSection).toContain("result-envelope fields listed below");
+    expect(introSection).not.toContain(
+      "keep declared secrets out of public output",
+    );
+
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain("Menu header lines and row labels");
+    expect(redactionSection).toContain("are also not redacted");
+    expect(redactionSection).toContain(
+      "never put a declared secret in a menu header line or row label",
+    );
+  });
+
+  test("references/menu.md states that public redaction does not redact menu header lines or row labels", () => {
+    const menuRaw = readFileSync(
+      join(skillFolder, "references/menu.md"),
+      "utf8",
+    );
+    const showingRowsSection = (
+      menuRaw.split("\n## Showing rows\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(showingRowsSection).toContain(
+      "Public redaction does not redact menu header lines or row labels",
+    );
+    expect(showingRowsSection).toContain(
+      "never put a declared secret in either",
+    );
+  });
+
+  test("references/diagnostics.md states that exceeding the flush budget sets flush-timeout only when no earlier sink failure was recorded", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const limitsSection = (
+      diagnosticsRaw.split("\n## Limits\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    const flushBudgetBullet =
+      limitsSection.split("- **Flush budget:**")[1] ?? "";
+    expect(flushBudgetBullet).toContain(
+      '`sinkFailure: "flush-timeout"` only when no earlier sink failure was recorded',
+    );
+    expect(flushBudgetBullet).toContain(
+      'an earlier failure such as `"capacity"` is kept',
+    );
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {

@@ -3,7 +3,8 @@
 The diagnostics add-on writes bounded, redacted JSONL diagnostic records for a
 run to a private file outside stdout and stderr, and reports any loss in the
 result envelope. Public redaction shares the same `SecretSources` declaration
-to keep declared secrets out of public output.
+to redact declared secrets from the result-envelope fields listed below before
+the writer emits them.
 
 ## Setup
 
@@ -89,7 +90,9 @@ JSON-escaped forms, longest first) is replaced with `[REDACTED]` in:
 Numbers, booleans and `null` are left unchanged in public output, as are cause
 codes, command identities and effects. Built-in navigation envelopes (`--help`,
 `--version`, `--discover`, `--discover-all` and `--discover-command`) are not
-redacted.
+redacted. Menu header lines and row labels drawn by the menu add-on are also
+not redacted (row values are never drawn), so never put a declared secret in a
+menu header line or row label.
 
 Public redaction fails closed: if a declared secret file cannot be read, is not
 a regular file or exceeds 65,536 bytes, or if the redacted envelope fails
@@ -139,7 +142,8 @@ disk space or shutdown time:
 - **Flush budget:** after the domain result is frozen, diagnostics flushes and
   closes within 500 ms (`flushMilliseconds`, with a 50 ms
   `flushMarginMilliseconds` margin). Exceeding the budget sets
-  `sinkFailure: "flush-timeout"`.
+  `sinkFailure: "flush-timeout"` only when no earlier sink failure was recorded;
+  an earlier failure such as `"capacity"` is kept.
 
 ## Loss reporting
 
