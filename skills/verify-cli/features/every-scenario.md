@@ -104,7 +104,8 @@ Upload the whole runs folder as the job's evidence: every run keeps its
   A target whose commands depend on a variable declares fewer stations
   without it, so give every scenario the variables its target mounts.
 - Each helper call still goes through the kernel-free check. A run it cannot
-  trust prints its `RAW FAIL` line naming the scenario and the command, and
-  the whole call exits 70, whatever the other scenarios did.
+  trust prints its `RAW FAIL` or `TARGET FAIL` line naming the scenario and
+  the command, and the whole call exits 3 when every failure is a target
+  fault, or 70 otherwise, whatever the other scenarios did.
 - A scenario has one environment for all its steps: it cannot move a clock
   or crash a step between two steps of the same scenario.

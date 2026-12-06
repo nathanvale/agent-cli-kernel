@@ -642,6 +642,117 @@ describe("drive-scenarios orchestration", () => {
     );
   });
 
+  const stoppedSummary = async (
+    stopAt: "launch" | "drive" | "report" | "cleanup",
+    reply: (call: Call) => Checked,
+  ) => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const runs = join(at.folder, "runs");
+    const calls: Call[] = [];
+    let stop = false;
+    const ended = await drive(
+      [at.settings, runs],
+      at.folder,
+      fakeCheck((call) => {
+        if (call.command !== stopAt) return metAnswer(call);
+        stop = true;
+        return reply(call);
+      }, calls),
+      () => stop,
+    );
+    const summary = parsed(readFileSync(join(runs, "summary.json"), "utf8"));
+    const scenarios = field(summary, "scenarios");
+    const first: unknown = Array.isArray(scenarios) ? scenarios[0] : undefined;
+    return { calls, ended, summary, first };
+  };
+
+  test("drive-scenarios marks a scenario stopped when a stop ends launch with a non-zero exit", async () => {
+    const { calls, ended, summary, first } = await stoppedSummary(
+      "launch",
+      () => trusted(envelope("STOPPED", 130, "stopped."), 130),
+    );
+    expect(calls.map((call) => call.command)).toEqual(["launch"]);
+    expect(ended.exit).toBe(0);
+    expect(field(summary, "stopped")).toBe(1);
+    expect(field(summary, "refused")).toBe(0);
+    expect(field(first, "verdict")).toBe("stopped");
+  });
+
+  test("drive-scenarios marks a scenario stopped when a stop leaves launch untrusted", async () => {
+    const { calls, ended, summary, first } = await stoppedSummary(
+      "launch",
+      () => ({
+        kind: "untrusted",
+        failures: [{ id: "helper-no-envelope", detail: "stopped." }],
+      }),
+    );
+    expect(calls.map((call) => call.command)).toEqual(["launch"]);
+    expect(ended.exit).toBe(0);
+    expect(field(summary, "stopped")).toBe(1);
+    expect(field(summary, "untrusted")).toBe(0);
+    expect(field(first, "verdict")).toBe("stopped");
+    expect(field(first, "failures")).toEqual([]);
+  });
+
+  test("drive-scenarios marks a scenario stopped when a stop ends cleanup with a non-zero exit", async () => {
+    const { calls, ended, summary, first } = await stoppedSummary(
+      "cleanup",
+      () => trusted(envelope("STOPPED", 130, "stopped."), 130),
+    );
+    expect(calls.map((call) => call.command)).toEqual([
+      "launch",
+      "drive",
+      "report",
+      "cleanup",
+    ]);
+    expect(ended.exit).toBe(0);
+    expect(field(summary, "stopped")).toBe(1);
+    expect(field(summary, "refused")).toBe(0);
+    expect(field(first, "verdict")).toBe("stopped");
+  });
+
+  const helperSteps = ["launch", "drive", "report", "cleanup"] as const;
+  const stoppedReplies = [
+    ["met", metAnswer],
+    ["non-zero", () => trusted(envelope("STOPPED", 130, "stopped."), 130)],
+    [
+      "untrusted",
+      () => ({
+        kind: "untrusted" as const,
+        failures: [{ id: "helper-no-envelope" as const, detail: "stopped." }],
+      }),
+    ],
+  ] as const;
+
+  test.each(
+    helperSteps.flatMap((step, index) =>
+      stoppedReplies.map(
+        ([kind, reply]) =>
+          [step, kind, helperSteps.slice(0, index + 1), reply] as const,
+      ),
+    ),
+  )(
+    "drive-scenarios marks a scenario stopped when %s stops with %s",
+    async (step, _kind, expectedCalls, reply) => {
+      const { calls, ended, summary, first } = await stoppedSummary(
+        step,
+        reply,
+      );
+      expect(calls.map((call) => call.command)).toEqual([...expectedCalls]);
+      expect(ended.exit).toBe(0);
+      expect(field(summary, "stopped")).toBe(1);
+      expect(field(summary, "met")).toBe(0);
+      expect(field(summary, "unmet")).toBe(0);
+      expect(field(summary, "refused")).toBe(0);
+      expect(field(summary, "untrusted")).toBe(0);
+      expect(field(first, "verdict")).toBe("stopped");
+      expect(field(first, "failures")).toEqual([]);
+    },
+  );
+
   test("drive-scenarios drives no more scenarios at once than its bound", async () => {
     const names = ["a", "b", "c", "d", "e"];
     const at = consumer(

@@ -1,16 +1,8 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..13b9d2e8 100644
+index be2d705c..25e39a06 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -204,7 +204,6 @@ async function runSteps(
-   for (const [command, argv, environment] of plan) {
-     if (hooks.stopped()) return { ran, failures, stopped: true };
-     const checked = await hooks.check([command, ...argv], environment);
--    if (hooks.stopped()) return { ran, failures, stopped: true };
-     if (checked.kind === "untrusted") {
-       failures.push(...named(entry.name, command, checked.failures));
-       if (command === "launch") break;
-@@ -377,7 +376,7 @@ function errorText(error: unknown): string {
+@@ -377,7 +377,7 @@ function errorText(error: unknown): string {
  function runsFolderProblem(folder: string): string | undefined {
    let entries: readonly string[];
    try {

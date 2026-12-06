@@ -1,16 +1,8 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..91622cbd 100644
+index be2d705c..90737e7b 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -204,7 +204,6 @@ async function runSteps(
-   for (const [command, argv, environment] of plan) {
-     if (hooks.stopped()) return { ran, failures, stopped: true };
-     const checked = await hooks.check([command, ...argv], environment);
--    if (hooks.stopped()) return { ran, failures, stopped: true };
-     if (checked.kind === "untrusted") {
-       failures.push(...named(entry.name, command, checked.failures));
-       if (command === "launch") break;
-@@ -268,7 +267,7 @@ async function driveOne(
+@@ -268,7 +268,7 @@ async function driveOne(
      firstUnmet: verdict === "unmet" ? firstUnmet(runFolder) : null,
      failures: steps.failures,
      stations:

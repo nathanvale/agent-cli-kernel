@@ -1,5 +1,5 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..eaf138bf 100644
+index be2d705c..c70ae3ff 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
 @@ -183,7 +183,6 @@ async function runSteps(
@@ -10,11 +10,3 @@ index be2d705c..eaf138bf 100644
    };
    const stateEnvironment = {
      ...entry.environment,
-@@ -204,7 +203,6 @@ async function runSteps(
-   for (const [command, argv, environment] of plan) {
-     if (hooks.stopped()) return { ran, failures, stopped: true };
-     const checked = await hooks.check([command, ...argv], environment);
--    if (hooks.stopped()) return { ran, failures, stopped: true };
-     if (checked.kind === "untrusted") {
-       failures.push(...named(entry.name, command, checked.failures));
-       if (command === "launch") break;
