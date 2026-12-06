@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -115,8 +115,7 @@ export function createWriter(options: {
+     value: unknown,
+     trusted: TrustedRun,
+   ): RedactionResult {
+-    if (!publicRedaction || isNavigation(runtime.cli, trusted.commandIdentity))
+-      return { ok: true, value };
++    if (!publicRedaction) return { ok: true, value };
+     const values = secretValues(publicRedaction);
+     if (values === undefined) return { ok: false };
+     const secretForms = forms(values);
