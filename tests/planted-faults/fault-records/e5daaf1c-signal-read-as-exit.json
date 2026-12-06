@@ -1,0 +1,7 @@
+{
+  "id": "e5daaf1c-signal-read-as-exit",
+  "patch": "tests/planted-faults/patches/e5daaf1c-signal-read-as-exit.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "an envelope is one line whose exit code is the process",
+  "source": "e5daaf1c fix(verify-cli): the process runner names a stop signal, ends its timers with the child, and cuts on a whole character"
+}
