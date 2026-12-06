@@ -2371,6 +2371,93 @@ describe("kernel behaviour changing.md states in words", () => {
     ).toBe(true);
   });
 
+  test("stations.md: Start-up throws lists the cause-prefix refusal, Cause rows states the three cause-row rules, and contractFor enforces each", () => {
+    const document = readFileSync(
+      join(skillFolder, "references/stations.md"),
+      "utf8",
+    );
+    const startUpThrows =
+      document.split("## Start-up throws")[1]?.split("\n## ")[0] ?? "";
+    const causePrefixTableMessage =
+      "Cause code <code> does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.";
+    expect(startUpThrows).toContain(causePrefixTableMessage);
+
+    const causeRows = (
+      document.split("## Cause rows")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(causeRows).toContain(
+      "Only a `transient` row may have `retryable: true`.",
+    );
+    expect(causeRows).toContain(
+      'A `partially-completed` or `unknown` row uses `guidance: "handoff"`.',
+    );
+    expect(causeRows).toContain(
+      "A malformed row throws `Invalid cause row.` at start-up.",
+    );
+
+    const domainFailedRow = {
+      outcome: "failed",
+      transactionState: "completed",
+      failureClass: "domain",
+      exitCode: 3,
+      retryable: false,
+      guidance: "handoff",
+    } as const;
+    expect(() =>
+      kernel.contractFor({
+        cli: "guide",
+        commands: [],
+        causes: {
+          ...kernel.commonCauses,
+          SUCCESS_BOOM: domainFailedRow,
+        },
+      }),
+    ).toThrow(
+      new Error(
+        "Cause code SUCCESS_BOOM does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.",
+      ),
+    );
+
+    const invalidRowMessage =
+      "Invalid cause row. Repair: declare outcome, transactionState, failureClass, exitCode, retryable and guidance matching Command Contract 3; carriesData: true is allowed only on an unchanged domain refusal.";
+    for (const badRow of [
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: true,
+        guidance: "next",
+      },
+      {
+        outcome: "failed",
+        transactionState: "partially-completed",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+      {
+        outcome: "failed",
+        transactionState: "unknown",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+    ]) {
+      expect(() => {
+        Reflect.apply(kernel.contractFor, undefined, [
+          {
+            cli: "guide",
+            commands: [],
+            causes: { ...kernel.commonCauses, DOMAIN_GUIDE_BAD: badRow },
+          },
+        ]);
+      }).toThrow(new Error(invalidRowMessage));
+    }
+  });
+
   test("changing.md: a read-back that returns false or throws leaves a case pending lists, and the next change to that scope is refused as unresolved", async () => {
     for (const readBack of [
       false,
