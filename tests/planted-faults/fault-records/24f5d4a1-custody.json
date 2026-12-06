@@ -1,0 +1,7 @@
+{
+  "id": "24f5d4a1-custody",
+  "patch": "tests/planted-faults/patches/24f5d4a1-custody.patch",
+  "testFile": "tests/kernel/diagnostics/custody.test.ts",
+  "title": "AC-02\\.file-cap: 50 unmatched logs older than the prune age are pruned oldest-first to admit a new run$",
+  "source": "24f5d4a1 fix(diagnostics): prune old unmatched logs oldest-first when at file cap"
+}
