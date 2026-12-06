@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index 73d6e123..2c2f8912 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -525,7 +525,7 @@ export function listenForStops(
+   argv: readonly string[],
+   runner: Pick<ProcessRunner, "forwardStops">,
+ ): void {
+-  if (argv[0] !== "forensics") runner.forwardStops();
++  runner.forwardStops();
+ }
+ 
+ export function written(write: Relayed) {

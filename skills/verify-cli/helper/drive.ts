@@ -137,9 +137,9 @@ async function openedFile(
   if (info.isDirectory()) return notFile("folder");
   if (!info.isFile()) return notFile("other");
   if (info.size > fileReadLimit) return notFile("too-large");
-  const buffer = Buffer.alloc(fileReadLimit + 1);
+  const buffer = Buffer.alloc(info.size + 1);
   const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
-  if (bytesRead > fileReadLimit) return notFile("too-large");
+  if (bytesRead > info.size) return notFile("unreadable");
   return {
     kind: "file",
     content: buffer.subarray(0, bytesRead).toString("utf8"),
@@ -336,9 +336,9 @@ export async function keptStep(
   scratch?: string,
 ): Promise<Written> {
   const observed = stepRunOf(ran);
-  const files = await Promise.all(
-    (step.expect.files ?? []).map((file) => fileSeen(file.path, scratch)),
-  );
+  const files: FileSeen[] = [];
+  for (const file of step.expect.files ?? [])
+    files.push(await fileSeen(file.path, scratch));
   const kept = stepFile(feature, step, observed, files);
   const file = join(feature, `${step.name}.json`);
   const content = stepText({ ...kept, repository });

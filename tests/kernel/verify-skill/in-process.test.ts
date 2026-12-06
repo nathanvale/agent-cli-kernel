@@ -263,6 +263,27 @@ describe("the bounds of a scenario, on both sides", () => {
     expect(rule({ outputLimitBytes: 8_388_609 })).toBe("limit-out-of-range");
   });
 
+  test("a step may check 32 files, and not 33", () => {
+    const at = world();
+    const files = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        path: `{scratch}/f${String(index)}`,
+        absent: true,
+      }));
+    const read = (count: number) =>
+      scenarioWith(at, {
+        ...base,
+        steps: stepsOf(1, {
+          expect: { exitCode: 0, stderr: "", files: files(count) },
+        }),
+      });
+    expect(brokenRule(read(32))).toBeNull();
+    const over = read(33);
+    expect(over.kind === "broken" ? over.detail : null).toBe(
+      "steps.0.expect.files lists 33 files; a step checks at most 32",
+    );
+  });
+
   test("the steps' time limits may sum to 3,600,000 ms, and not past it", () => {
     const at = world();
     const steps = stepsOf(6, { timeoutMilliseconds: 600_000 });

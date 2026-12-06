@@ -128,7 +128,7 @@ A scenario file:
   envelope has them `retryDelayMilliseconds`, `handoff`, `bindings`,
   `idempotencyKey`, `attemptedEffect` and `superseded`) or dotted paths into
   them, including numeric list indices such as `data.unfinished.0.commandIdentity`
-  and `length` for a list's size; `files`, each a `{scratch}/` path with exact
+  and `length` for a list's size; `files`, up to 32, each a `{scratch}/` path with exact
   `content` or `"absent": true`; and, on a `"runner": "bun"` step only,
   `stdoutIncludes` and `stderrIncludes`, for output with timings. An empty
   `result`, `files` or includes list does not count, and an empty string in

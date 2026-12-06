@@ -6,6 +6,7 @@ import { scenarioSchema, targetLimits } from "./place.ts";
 
 const scenarioBytesLimit = 1_048_576;
 const stepCountLimit = 200;
+const fileCountLimit = 32;
 const stepTimeoutLimit = 600_000;
 const stepOutputLimit = 8_388_608;
 const scenarioTimeLimit = 3_600_000;
@@ -201,6 +202,11 @@ function fileExpectations(value: unknown, where: string) {
   const items = Array.isArray(value)
     ? listOf(value)
     : fail("bad-value", `${where} must be a list`);
+  if (items.length > fileCountLimit)
+    fail(
+      "limit-out-of-range",
+      `${where} lists ${String(items.length)} files; a step checks at most ${String(fileCountLimit)}`,
+    );
   return items.map((item, index) =>
     fileExpectation(item, `${where}.${String(index)}`),
   );
