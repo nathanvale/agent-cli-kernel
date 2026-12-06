@@ -1313,3 +1313,114 @@ describe("kernel-free forensics through verify.ts", () => {
     watchdog(0, 6),
   );
 });
+
+describe("AC-04 forensics diagnostics mismatched markers", () => {
+  test("AC-04: forensics diagnostics on the 49-log dev-changed fixture names every mismatched marker", () => {
+    const dir = ownedFolder("forensics-ac04-");
+    chmodSync(dir, 0o700);
+    const expectedMarkers: string[] = [];
+    for (let index = 0; index < 49; index += 1) {
+      const name = `run-${String(index).padStart(2, "0")}.jsonl`;
+      const filePath = join(dir, name);
+      writeFileSync(filePath, `${JSON.stringify({ event: "done", index })}\n`, {
+        mode: 0o600,
+      });
+      chmodSync(filePath, 0o600);
+      const stats = lstatSync(filePath);
+      const markerName = `${name}.closed-${String(stats.dev + 1)}-${String(stats.ino)}-${String(stats.size)}`;
+      mkdirSync(join(dir, markerName), { mode: 0o700 });
+      chmodSync(join(dir, markerName), 0o700);
+      expectedMarkers.push(markerName);
+    }
+
+    const inspected = inspectDiagnosticsFolder(dir);
+    expect(inspected.ok).toBe(true);
+    if (!inspected.ok) return;
+    expect(inspected.report.status).toBe("issues");
+    expect(inspected.report.files).toHaveLength(49);
+    for (const file of inspected.report.files)
+      expect(file.closedMarker).toBe("mismatched");
+    expect(inspected.report.mismatchedMarkers).toEqual(expectedMarkers);
+    for (const marker of expectedMarkers)
+      expect(
+        inspected.report.problems.some((problem) => problem.includes(marker)),
+      ).toBe(true);
+
+    const cliResult = runForensics(
+      ["diagnostics", dir, "--json"],
+      dir,
+      "verify.ts",
+    );
+    expect(cliResult.exit).toBe(0);
+    const text = cliResult.writes.map((write) => write.text).join("");
+    expect(parsed(text)).toMatchObject({
+      target: "diagnostics",
+      status: "issues",
+      mismatchedMarkers: expectedMarkers,
+    });
+  });
+
+  test("AC-04.class: forensics diagnostics separates matched, mismatched, and absent markers", () => {
+    const dir = ownedFolder("forensics-ac04-class-");
+    chmodSync(dir, 0o700);
+    const createLog = (name: string) => {
+      const filePath = join(dir, name);
+      writeFileSync(filePath, `${JSON.stringify({ event: "done", name })}\n`, {
+        mode: 0o600,
+      });
+      chmodSync(filePath, 0o600);
+      return lstatSync(filePath);
+    };
+
+    const matchedStats = createLog("a-matched.jsonl");
+    const matchedMarker = `a-matched.jsonl.closed-${String(matchedStats.dev)}-${String(matchedStats.ino)}-${String(matchedStats.size)}`;
+    mkdirSync(join(dir, matchedMarker), { mode: 0o700 });
+    chmodSync(join(dir, matchedMarker), 0o700);
+
+    const wrongDevStats = createLog("b-wrong-dev.jsonl");
+    const wrongDevMarker = `b-wrong-dev.jsonl.closed-${String(wrongDevStats.dev + 1)}-${String(wrongDevStats.ino)}-${String(wrongDevStats.size)}`;
+    mkdirSync(join(dir, wrongDevMarker), { mode: 0o700 });
+    chmodSync(join(dir, wrongDevMarker), 0o700);
+
+    const wrongInoStats = createLog("c-wrong-ino.jsonl");
+    const wrongInoMarker = `c-wrong-ino.jsonl.closed-${String(wrongInoStats.dev)}-${String(wrongInoStats.ino + 1)}-${String(wrongInoStats.size)}`;
+    mkdirSync(join(dir, wrongInoMarker), { mode: 0o700 });
+    chmodSync(join(dir, wrongInoMarker), 0o700);
+
+    const wrongSizeStats = createLog("d-wrong-size.jsonl");
+    const wrongSizeMarker = `d-wrong-size.jsonl.closed-${String(wrongSizeStats.dev)}-${String(wrongSizeStats.ino)}-${String(wrongSizeStats.size + 1)}`;
+    mkdirSync(join(dir, wrongSizeMarker), { mode: 0o700 });
+    chmodSync(join(dir, wrongSizeMarker), 0o700);
+
+    const wideModeStats = createLog("e-wide-mode.jsonl");
+    const wideModeMarker = `e-wide-mode.jsonl.closed-${String(wideModeStats.dev)}-${String(wideModeStats.ino)}-${String(wideModeStats.size)}`;
+    mkdirSync(join(dir, wideModeMarker), { mode: 0o755 });
+    chmodSync(join(dir, wideModeMarker), 0o755);
+
+    createLog("f-absent.jsonl");
+
+    const inspected = inspectDiagnosticsFolder(dir);
+    expect(inspected.ok).toBe(true);
+    if (!inspected.ok) return;
+    expect(inspected.report.status).toBe("issues");
+    expect(
+      inspected.report.files.map((item) => ({
+        file: item.file,
+        closedMarker: item.closedMarker,
+      })),
+    ).toEqual([
+      { file: "a-matched.jsonl", closedMarker: "matched" },
+      { file: "b-wrong-dev.jsonl", closedMarker: "mismatched" },
+      { file: "c-wrong-ino.jsonl", closedMarker: "mismatched" },
+      { file: "d-wrong-size.jsonl", closedMarker: "mismatched" },
+      { file: "e-wide-mode.jsonl", closedMarker: "mismatched" },
+      { file: "f-absent.jsonl", closedMarker: "absent" },
+    ]);
+    expect(inspected.report.mismatchedMarkers).toEqual([
+      wrongDevMarker,
+      wrongInoMarker,
+      wrongSizeMarker,
+      wideModeMarker,
+    ]);
+  });
+});
