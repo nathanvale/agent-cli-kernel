@@ -1,14 +1,13 @@
-diff --git a/skills/verify-cli/forensics/io.ts b/skills/verify-cli/forensics/io.ts
---- a/skills/verify-cli/forensics/io.ts
-+++ b/skills/verify-cli/forensics/io.ts
-@@ -165,9 +165,9 @@ export function readBytesNoFollow(
+diff --git a/skills/verify-cli/helper/json.ts b/skills/verify-cli/helper/json.ts
+index 6047a893..337d8399 100644
+--- a/skills/verify-cli/helper/json.ts
++++ b/skills/verify-cli/helper/json.ts
+@@ -86,7 +86,7 @@ function readFile(path: string, limit: number, follow: boolean): FileRead {
+     return { kind: "unreadable", reason: failureReason(error) };
+   }
    try {
-     const stats = fstatSync(descriptor);
--    const problem = statUnreadable(stats, path, limit);
-+    const problem = statUnreadable(stats, path, Number.MAX_SAFE_INTEGER);
-     if (problem !== undefined) return { kind: "unreadable", reason: problem };
--    const loaded = readBounded(descriptor, path, stats.size, limit);
-+    const loaded = readBounded(descriptor, path, stats.size, Number.MAX_SAFE_INTEGER);
-     if (!loaded.ok) return { kind: "unreadable", reason: loaded.reason };
-     return { kind: "read", bytes: loaded.bytes, stats };
+-    return readOpened(descriptor, path, limit);
++    return readOpened(descriptor, path, Number.MAX_SAFE_INTEGER);
    } catch (error) {
+     return { kind: "unreadable", reason: failureReason(error) };
+   } finally {

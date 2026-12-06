@@ -1,0 +1,7 @@
+{
+  "id": "3b6e520d-helper-reads-env-file",
+  "patch": "tests/planted-faults/patches/3b6e520d-helper-reads-env-file.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "the helper and the kernel import start with no .env file",
+  "source": "3b6e520d fix(verify-cli): the helper and its kernel import start with no .env file"
+}
