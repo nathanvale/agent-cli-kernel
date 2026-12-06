@@ -120,55 +120,60 @@ export function processRunner(
 ): ProcessRunner {
   const running = new Set<Subprocess>();
   let received: StopSignal | undefined;
-  const spawnWith =
-    (added: Environment): Spawn =>
-    async (args, cwd, ms, outputBytes, graceMs) => {
-      if (received !== undefined) return emptyRan;
-      const grace = graceMs ?? limits.graceMilliseconds;
-      const child = Bun.spawn([process.execPath, ...args], {
-        cwd,
-        env: { ...env, ...added },
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        detached: true,
-      });
-      running.add(child);
-      let timedOut = false;
-      const term = afterDelay(ms);
-      const kill = afterDelay(ms + grace);
-      void term.passed.then(() => {
-        timedOut = true;
-        signalGroup(child, "SIGTERM");
-      });
-      void kill.passed.then(() => {
-        signalGroup(child, "SIGKILL");
-      });
-      void child.exited.then(() => {
-        term.cancel();
-        kill.cancel();
-      });
-      const drain = child.exited.then(() => afterDelay(grace));
-      const drained = drain.then((delay) => delay.passed);
-      const [stdout, stderr] = await Promise.all([
-        capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
-        capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
-      ]);
-      await child.exited;
+  const spawnIn = async (
+    added: Environment,
+    ...[args, cwd, ms, outputBytes, graceMs]: Parameters<Spawn>
+  ): Promise<Ran> => {
+    if (received !== undefined) return emptyRan;
+    const grace = graceMs ?? limits.graceMilliseconds;
+    const child = Bun.spawn([process.execPath, ...args], {
+      cwd,
+      env: { ...env, ...added },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      detached: true,
+    });
+    running.add(child);
+    let timedOut = false;
+    const term = afterDelay(ms);
+    const kill = afterDelay(ms + grace);
+    void term.passed.then(() => {
+      timedOut = true;
+      signalGroup(child, "SIGTERM");
+    });
+    void kill.passed.then(() => {
       signalGroup(child, "SIGKILL");
-      (await drain).cancel();
+    });
+    void child.exited.then(() => {
       term.cancel();
       kill.cancel();
-      running.delete(child);
-      return {
-        exitCode: child.exitCode,
-        signal: child.signalCode === null ? null : String(child.signalCode),
-        stdout: stdout.text,
-        stderr: stderr.text,
-        timedOut,
-        truncated: stdout.truncated || stderr.truncated,
-      };
+    });
+    const drain = child.exited.then(() => afterDelay(grace));
+    const drained = drain.then((delay) => delay.passed);
+    const [stdout, stderr] = await Promise.all([
+      capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
+      capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
+    ]);
+    await child.exited;
+    signalGroup(child, "SIGKILL");
+    (await drain).cancel();
+    term.cancel();
+    kill.cancel();
+    running.delete(child);
+    return {
+      exitCode: child.exitCode,
+      signal: child.signalCode === null ? null : String(child.signalCode),
+      stdout: stdout.text,
+      stderr: stderr.text,
+      timedOut,
+      truncated: stdout.truncated || stderr.truncated,
     };
+  };
+  const spawnWith =
+    (added: Environment): Spawn =>
+    (...given) =>
+      spawnIn(added, ...given);
   const spawn = spawnWith({});
   const forwardStops: ProcessRunner["forwardStops"] = (
     listen = (signal, stop) => {

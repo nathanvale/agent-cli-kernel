@@ -587,17 +587,37 @@ describe("drive-scenarios orchestration", () => {
       { first: readOnlyScenario },
       settingsFor({ first: oneEntry }),
     );
+    let started = 0;
     const ran = await main(
       ["drive-scenarios", at.settings, join(at.folder, "runs")],
       at.folder,
-      () => () => Promise.reject(new Error("no helper may start")),
+      () => () => {
+        started += 1;
+        return Promise.reject(new Error("no helper may start"));
+      },
       defaultLimits,
       () => "SIGINT",
     );
+    expect(started).toBe(0);
     expect(ran.exit).toBe(130);
     expect(ran.writes.map((write) => write.text).join("")).toContain(
       "stopped by SIGINT",
     );
+  });
+
+  test("drive-scenarios starts no helper command when it is stopped before the first", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const calls: Call[] = [];
+    await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+      fakeCheck(metAnswer, calls),
+      () => true,
+    );
+    expect(calls).toEqual([]);
   });
 
   test("drive-scenarios stops starting helper commands once it is stopped", async () => {
@@ -675,7 +695,7 @@ describe("drive-scenarios orchestration", () => {
       settingsFor({
         first: oneEntry,
         second: { target: "src/other.ts" },
-        third: oneEntry,
+        third: { target: "src/third.ts" },
       }),
     );
     const ended = await drive(

@@ -204,7 +204,6 @@ async function runSteps(
   for (const [command, argv, environment] of plan) {
     if (hooks.stopped()) return { ran, failures, stopped: true };
     const checked = await hooks.check([command, ...argv], environment);
-    if (hooks.stopped()) return { ran, failures, stopped: true };
     if (checked.kind === "untrusted") {
       failures.push(...named(entry.name, command, checked.failures));
       if (command === "launch") break;
