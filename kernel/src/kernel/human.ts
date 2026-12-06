@@ -1,3 +1,4 @@
+import { xdgBaseFolder } from "../shared/xdg-base.ts";
 import type { ValidatedPlain, PlainEnvelope } from "./declarations.ts";
 import { freeze } from "./stations.ts";
 import type { Diagnostics, Envelope } from "./types.ts";
@@ -7,6 +8,7 @@ import { contractVersion } from "./validation/version.ts";
 const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
 const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
 const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
+const cliSegment = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const lineCharacterLimit = 2_000;
 const plainLineLimit = 1_000;
 const plainCharacterLimit = 100_000;
@@ -148,17 +150,40 @@ export type HumanWrite = {
   readonly text: string;
 };
 
-function diagnosticsWords(status: Diagnostics): string {
+function diagnosticsFolder(
+  cli: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  if (!cliSegment.test(cli)) return undefined;
+  const base = xdgBaseFolder(environment, "state");
+  if (base === undefined) return undefined;
+  const root = base === "/" ? "" : base.replace(/\/+$/, "");
+  return `${root}/my-agent-dojo/${cli}/diagnostics`;
+}
+
+function capacityWords(folder: string | undefined): string {
+  if (folder === undefined)
+    return "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
+  return `no log file (capacity: ${folder} reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in ${folder}.`;
+}
+
+function diagnosticsWords(
+  status: Diagnostics,
+  cli: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): string {
   if (status.status === "unavailable") {
     const file = status.trusted.file;
     return typeof file === "string"
       ? `unavailable (${status.reason}); log file ${file}`
       : `unavailable (${status.reason})`;
   }
-  if (status.file === null)
-    return status.sinkFailure === null
-      ? "no log file"
-      : `no log file (${status.sinkFailure})`;
+  if (status.file === null) {
+    if (status.sinkFailure === null) return "no log file";
+    if (status.sinkFailure === "capacity")
+      return capacityWords(diagnosticsFolder(cli, environment));
+    return `no log file (${status.sinkFailure})`;
+  }
   return status.sinkFailure === null
     ? status.file
     : `${status.file} (incomplete: ${status.sinkFailure})`;
@@ -177,14 +202,16 @@ function nothingToLookAt(status: Diagnostics): boolean {
 }
 
 function diagnosticsLine(
+  cli: string,
   status: Diagnostics | undefined,
   outcome: Envelope["result"]["outcome"],
+  environment: Readonly<Record<string, string | undefined>>,
 ): readonly HumanWrite[] {
   return status && !(outcome === "success" && nothingToLookAt(status))
     ? [
         {
           stream: "stdout",
-          text: `Diagnostics: ${oneLine(diagnosticsWords(status))}\n`,
+          text: `Diagnostics: ${oneLine(diagnosticsWords(status, cli, environment))}\n`,
         },
       ]
     : [];
@@ -194,10 +221,16 @@ export function renderHuman(
   cli: string,
   envelope: Envelope,
   plain?: ValidatedPlain,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): readonly HumanWrite[] {
   return [
     resultText(cli, envelope, plain),
-    ...diagnosticsLine(envelope.diagnostics, envelope.result.outcome),
+    ...diagnosticsLine(
+      cli,
+      envelope.diagnostics,
+      envelope.result.outcome,
+      environment,
+    ),
   ];
 }
 
