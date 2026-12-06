@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -180,8 +180,6 @@ function diagnosticsWords(
+   }
+   if (status.file === null) {
+     if (status.sinkFailure === null) return "no log file";
+-    if (status.sinkFailure === "capacity")
+-      return capacityWords(diagnosticsFolder(cli, environment));
+     return `no log file (${status.sinkFailure})`;
+   }
+   return status.sinkFailure === null

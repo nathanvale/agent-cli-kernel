@@ -1,0 +1,7 @@
+{
+  "id": "0c180edb-custody-unmatched-age-charge",
+  "patch": "tests/planted-faults/patches/0c180edb-custody-unmatched-age-charge.patch",
+  "testFile": "tests/kernel/diagnostics/custody.test.ts",
+  "title": "AC-02: an unmatched log older than the prune age stops blocking allocation while a younger unmatched log still counts$",
+  "source": "0c180edb fix(diagnostics): charge unmatched logs older than prune age their real size"
+}
