@@ -28,7 +28,9 @@ Call `await context.menu.show({ lines, rows })` inside the handler:
 - `rows`: 1 to 1,000 `MenuRow<Value>` objects (`{ label, value }`). Each
   `label` is at most 200 characters. Control characters and bidirectional
   overrides are stripped from lines and labels before drawing, and each line is
-  cut to the terminal width. `value` never reaches the screen.
+  cut to the terminal width. `value` never reaches the screen. Public redaction
+  does not redact menu header lines or row labels, so never put a declared
+  secret in either.
 - The return value is `MenuResult<Value>`:
   - `{ kind: "picked", value, index }` when the person presses Enter (`index`
     is the row's index in the original `rows` array, even when filtered).

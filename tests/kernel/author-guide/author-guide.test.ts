@@ -1107,6 +1107,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "SKILL.md",
       "references/changing.md",
       "references/commands.md",
+      "references/diagnostics.md",
       "references/example-tests.md",
       "references/example.md",
       "references/lint.md",
@@ -1535,6 +1536,179 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     expect(resultSection).toContain("unchangedEffects");
     for (const field of effectsFields)
       expect(resultSection).toContain(`\`${field}\``);
+  });
+
+  test("SKILL.md routes to references/diagnostics.md, references/diagnostics.md covers publicRedaction, SecretSources, limits, loss reporting and the Diagnostics line with no code blocks, and references/commands.md holds the redaction sentence", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+
+    const skillText = normalize("SKILL.md");
+    expect(skillText).toContain("[diagnostics](references/diagnostics.md)");
+
+    const diagnosticsPath = join(skillFolder, "references/diagnostics.md");
+    expect(existsSync(diagnosticsPath)).toBe(true);
+    expect(codeBlocks(diagnosticsPath)).toEqual([]);
+
+    const diagnosticsText = normalize("references/diagnostics.md");
+    const requiredDiagnosticsTerms = [
+      "diagnosticsAddon",
+      "context.diagnostics.record",
+      "publicRedaction",
+      "SecretSources",
+      "Diagnostics:",
+      "droppedRecords",
+      "unflushedRecords",
+      "truncatedRecords",
+      "countsComplete",
+      "sinkFailure",
+      "closed",
+    ] as const;
+    for (const term of requiredDiagnosticsTerms)
+      expect(diagnosticsText).toContain(term);
+
+    const diagnosticsLevels = [
+      "trace",
+      "debug",
+      "info",
+      "warning",
+      "error",
+      "fatal",
+    ] as const;
+    for (const level of diagnosticsLevels)
+      expect(diagnosticsText).toContain(`\`"${level}"\``);
+
+    const sinkFailures = [
+      "capacity",
+      "setup",
+      "write",
+      "flush-timeout",
+      "close",
+    ] as const;
+    for (const failure of sinkFailures)
+      expect(diagnosticsText).toContain(`\`"${failure}"\``);
+
+    const secretSourceKeys = ["options", "fileOptions", "environment"] as const;
+    for (const key of secretSourceKeys)
+      expect(diagnosticsText).toContain(`\`${key}\``);
+
+    const documentedLimits = [
+      "64,000 bytes",
+      "16 levels",
+      "1,000 items",
+      "16,000 visited nodes",
+      "256 queued records",
+      "1,000,000 bytes",
+      "10,000,000 bytes",
+      "50 log files",
+      "500 ms",
+      "65,536 bytes",
+    ] as const;
+    for (const limit of documentedLimits)
+      expect(diagnosticsText).toContain(limit);
+
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection = (
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(resultSection).toContain(
+      "The kernel redacts the secrets your run setup declares from message and data. It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
+    );
+  });
+
+  test("references/diagnostics.md states that option matching is exact and every alias of a secret option must be listed", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain(
+      "exact strings listed in `options` and `fileOptions`",
+    );
+    expect(redactionSection).toContain(
+      "every accepted spelling of a secret option, each alias included",
+    );
+    expect(redactionSection).toContain("is not redacted");
+  });
+
+  test("references/diagnostics.md describes normal JSONL lines separately from shortened lines carrying truncated and retainedPrefix", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const recordingSection = (
+      diagnosticsRaw.split("\n## Recording\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(recordingSection).toContain("normal JSONL line");
+    expect(recordingSection).toContain("`event` and `facts`");
+    expect(recordingSection).toContain("shortened JSONL line");
+    expect(recordingSection).toContain("`truncated`");
+    expect(recordingSection).toContain("`retainedPrefix`");
+  });
+
+  test("references/diagnostics.md narrows public redaction to the listed result-envelope fields and excludes menu header lines and row labels", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const introSection = (
+      diagnosticsRaw.split("\n## Setup\n")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(introSection).toContain("result-envelope fields listed below");
+    expect(introSection).not.toContain(
+      "keep declared secrets out of public output",
+    );
+
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain("Menu header lines and row labels");
+    expect(redactionSection).toContain("are also not redacted");
+    expect(redactionSection).toContain(
+      "never put a declared secret in a menu header line or row label",
+    );
+  });
+
+  test("references/menu.md states that public redaction does not redact menu header lines or row labels", () => {
+    const menuRaw = readFileSync(
+      join(skillFolder, "references/menu.md"),
+      "utf8",
+    );
+    const showingRowsSection = (
+      menuRaw.split("\n## Showing rows\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(showingRowsSection).toContain(
+      "Public redaction does not redact menu header lines or row labels",
+    );
+    expect(showingRowsSection).toContain(
+      "never put a declared secret in either",
+    );
+  });
+
+  test("references/diagnostics.md states that exceeding the flush budget sets flush-timeout only when no earlier sink failure was recorded", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const limitsSection = (
+      diagnosticsRaw.split("\n## Limits\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    const flushBudgetBullet =
+      limitsSection.split("- **Flush budget:**")[1] ?? "";
+    expect(flushBudgetBullet).toContain(
+      '`sinkFailure: "flush-timeout"` only when no earlier sink failure was recorded',
+    );
+    expect(flushBudgetBullet).toContain(
+      'an earlier failure such as `"capacity"` is kept',
+    );
   });
 });
 
