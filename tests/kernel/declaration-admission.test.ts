@@ -239,6 +239,11 @@ test("changing declaration admission enforces the same identity and root input b
       join(source, "kernel"),
       { recursive: true },
     );
+    await cp(
+      new URL("../../kernel/src/shared", import.meta.url),
+      join(source, "shared"),
+      { recursive: true },
+    );
     const fixture = join(source, "addons/state/admission.ts");
     await writeFile(
       fixture,
