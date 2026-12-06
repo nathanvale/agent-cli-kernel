@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   closeSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -785,4 +786,164 @@ test("unlinkIfPresent returns false on non-ENOENT lock-entry errors so allocatio
   const { allocation } = await waitForLock(place, () => 0);
   if (typeof allocation === "object") closeSync(allocation.descriptor);
   expect(allocation).toBe("capacity");
+});
+
+const dayMilliseconds = 24 * 60 * 60 * 1000;
+
+function writeClosedFixtureLog(
+  dir: string,
+  name: string,
+  options: {
+    readonly devOverride?: number;
+    readonly inoOffset?: number;
+    readonly sizeOffset?: number;
+    readonly ageMilliseconds?: number;
+    readonly fileMode?: number;
+    readonly markerKind?: "dir-0700" | "dir-0755" | "file" | "symlink";
+    readonly hardLinkName?: string;
+  } = {},
+) {
+  const filePath = join(dir, name);
+  const content = `${JSON.stringify({ event: "done", name })}\n`;
+  writeFileSync(filePath, content, { mode: options.fileMode ?? 0o600 });
+  chmodSync(filePath, options.fileMode ?? 0o600);
+  if (options.ageMilliseconds !== undefined) {
+    const when = new Date(Date.now() - options.ageMilliseconds);
+    utimesSync(filePath, when, when);
+  }
+  if (options.hardLinkName !== undefined)
+    linkSync(filePath, join(dir, options.hardLinkName));
+  const stats = lstatSync(filePath);
+  const dev = options.devOverride ?? stats.dev + 1;
+  const ino = stats.ino + (options.inoOffset ?? 0);
+  const size = stats.size + (options.sizeOffset ?? 0);
+  const markerName = `${name}.closed-${String(dev)}-${String(ino)}-${String(size)}`;
+  const markerPath = join(dir, markerName);
+  const kind = options.markerKind ?? "dir-0700";
+  if (kind === "dir-0700") {
+    mkdirSync(markerPath, { mode: 0o700 });
+    chmodSync(markerPath, 0o700);
+  } else if (kind === "dir-0755") {
+    mkdirSync(markerPath, { mode: 0o755 });
+    chmodSync(markerPath, 0o755);
+  } else if (kind === "file") {
+    writeFileSync(markerPath, "", { mode: 0o700 });
+  } else {
+    const target = join(dir, `symlink-target-${name}`);
+    mkdirSync(target, { mode: 0o700 });
+    chmodSync(target, 0o700);
+    symlinkSync(target, markerPath);
+  }
+  return { filePath, markerName, markerPath, stats };
+}
+
+describe("AC-01 closed markers across device number changes", () => {
+  test(
+    "AC-01: a folder whose 49 closed markers carry another dev number admits a new run and prunes the oldest",
+    async () => {
+      const where = tree();
+      privateParents(where);
+      mkdirSync(where.dir, { mode: 0o700 });
+      chmodSync(where.dir, 0o700);
+      const fixtures = Array.from({ length: 49 }, (_, index) => {
+        const name = `run-${String(index).padStart(2, "0")}.jsonl`;
+        const ageMilliseconds =
+          index === 0 ? 8 * dayMilliseconds : (49 - index) * 1_000;
+        return writeClosedFixtureLog(where.dir, name, { ageMilliseconds });
+      });
+      const oldest = fixtures[0];
+      if (!oldest) throw new Error("Missing oldest fixture.");
+
+      const result = await run({ argv: read, tree: where });
+      expectSuccess(result);
+      const status = statusOf(result);
+      expectAvailable(status);
+      expect(get(status, "sinkFailure")).toBeNull();
+      const createdFile = get(status, "file");
+      expect(typeof createdFile).toBe("string");
+      expect(String(createdFile).startsWith(`${where.dir}/`)).toBe(true);
+
+      const after = observe(where.dir);
+      const logNames = after.files
+        .filter((entry) => entry.name.endsWith(".jsonl"))
+        .map((entry) => entry.name);
+      expect(logNames).not.toContain("run-00.jsonl");
+      expect(after.entries.map((entry) => entry.name)).not.toContain(
+        oldest.markerName,
+      );
+      expect(logNames).toContain("run-01.jsonl");
+      expect(logNames).toContain("run-48.jsonl");
+      expect(logNames).toHaveLength(49);
+    },
+    timeout,
+  );
+
+  test("AC-01.class: closed marker matching across device numbers holds for arbitrary dev values and still refuses invalid markers or files", async () => {
+    for (const devOverride of [0, 1, 16_777_231, 16_777_232, 999_999_999]) {
+      const place = freePlace();
+      for (let index = 0; index < 10; index += 1)
+        writeClosedFixtureLog(place.directory, `ok-${index}.jsonl`, {
+          devOverride,
+          ageMilliseconds: 1_000,
+        });
+      const allocation = await allocate(
+        place,
+        `dev-${devOverride}`,
+        nodeIo,
+        () => false,
+        () => performance.now(),
+      );
+      if (typeof allocation === "object") closeSync(allocation.descriptor);
+      expect(typeof allocation).toBe("object");
+    }
+
+    const negativeCases: readonly {
+      readonly label: string;
+      readonly options: Parameters<typeof writeClosedFixtureLog>[2];
+    }[] = [
+      { label: "wrong-ino", options: { inoOffset: 1 } },
+      { label: "wrong-size", options: { sizeOffset: 1 } },
+      { label: "wide-marker-0755", options: { markerKind: "dir-0755" } },
+      { label: "file-marker", options: { markerKind: "file" } },
+      { label: "symlink-marker", options: { markerKind: "symlink" } },
+      { label: "wide-log-0644", options: { fileMode: 0o644 } },
+    ];
+    for (const item of negativeCases) {
+      const place = freePlace();
+      for (let index = 0; index < 10; index += 1)
+        writeClosedFixtureLog(place.directory, `bad-${index}.jsonl`, {
+          ageMilliseconds: 1_000,
+          ...item.options,
+        });
+      const allocation = await allocate(
+        place,
+        `neg-${item.label}`,
+        nodeIo,
+        () => false,
+        () => performance.now(),
+      );
+      if (typeof allocation === "object") closeSync(allocation.descriptor);
+      expect({ case: item.label, allocation }).toEqual({
+        case: item.label,
+        allocation: "capacity",
+      });
+    }
+
+    const linkedPlace = freePlace();
+    for (let index = 0; index < 5; index += 1)
+      writeClosedFixtureLog(linkedPlace.directory, `linked-${index}.jsonl`, {
+        ageMilliseconds: 1_000,
+        hardLinkName: `alias-${index}.jsonl`,
+      });
+    const linkedAllocation = await allocate(
+      linkedPlace,
+      "neg-hard-link",
+      nodeIo,
+      () => false,
+      () => performance.now(),
+    );
+    if (typeof linkedAllocation === "object")
+      closeSync(linkedAllocation.descriptor);
+    expect(linkedAllocation).toBe("capacity");
+  });
 });
