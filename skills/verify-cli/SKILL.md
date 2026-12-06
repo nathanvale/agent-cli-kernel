@@ -222,10 +222,11 @@ only its message on stderr; the cause code, such as
 `DOMAIN_VERIFY_EXPECTATION_UNMET`, is in the `--json` envelope.
 `verify.ts <command> --help` shows one command. The helper calls itself
 `verify-cli`; there is no command of that name, so read it as the
-`verify.ts` line above. A message that names a command line gives the
-path Bun resolved for `verify.ts`. Under Bun's isolated install that is a
-store path such as `node_modules/.bun/agent-cli-kernel@github+.../verify.ts`;
-type the `node_modules/agent-cli-kernel/...` line above instead.
+`verify.ts` line above. Without `--json`, a message that names a command
+line gives the path Bun resolved for `verify.ts`. Under Bun's isolated
+install that is a store path such as
+`node_modules/.bun/agent-cli-kernel@github+.../verify.ts`; type the
+`node_modules/agent-cli-kernel/...` line above instead.
 
 What the helper cannot do yet: a step cannot run in another folder or with
 its own environment, a compiled target cannot be started, and a target
