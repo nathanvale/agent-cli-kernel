@@ -21,9 +21,11 @@ and without writing, locking, or mutating any file.
   for unresolved cases, and closure `journalRevision` matches.
 - `forensics-diagnostics` checks directory permissions and trusted
   ancestors, `.allocation-lock` owner PID/host, `.pending`/`.retiring`
-  residue, `.closed-*` marker matches or orphans (each one that does not
-  match is listed in `mismatchedMarkers`), unclosed file counts, and
-  bounded JSONL line summaries. Status precedence is `"issues"` (any
+  residue, `.closed-*` marker matches or orphans (a marker with no
+  corresponding log file goes to `orphanMarkers`; a marker for an existing
+  log that does not match its current device, inode and size, or is not an
+  owned `0700` folder, goes to `mismatchedMarkers`), unclosed file counts,
+  and bounded JSONL line summaries. Status precedence is `"issues"` (any
   problem), then `"unknown"` (no problems, but at least one unclosed file
   whose run may still be alive or may have crashed before closing, since
   the allocation lock is released on open), then `"clean"`.
@@ -77,11 +79,15 @@ unreadable target path exits 3.
   2,048 lines per file; when a cap is hit, a `state`, `diagnostics` or
   `approval` report sets `truncated: true`. A `run` report has no such
   field; its `helperState` report does.
-- On a `consumed` approval entry, `operation` holds the run id the marker
-  records.
-- A diagnostics closed marker counts as `matched` only when its name gives
-  the log's current device, inode and size. The kernel also accepts a
-  marker whose device number differs when inode and size match, so a log
-  the kernel treats as closed can read as `mismatched`, with status
-  `"issues"`. Compare the marker's inode and size by hand before calling it
-  a crash.
+- On a `consumed` approval entry, `operation` takes the marker's `runId`
+  field, falls back to its `operation` field, and is `null` when neither is
+  a non-empty string (for example an empty or invalid marker).
+- A diagnostics closed marker counts as `matched` only when it is an owned
+  `0700` folder (not a symlink) and its name gives the log's current device,
+  inode and size. The kernel also accepts a marker whose device number
+  differs, so a log the kernel treats as closed can read as `mismatched`,
+  with status `"issues"`. Before calling it a crash, check by hand every
+  condition the kernel requires: the marker is a real folder (not a symlink)
+  owned by you with exact mode `0700`, its `<ino>` and `<size>` match the
+  log's current inode and byte size, and the log is a regular file (not a
+  symlink) with a single hard link, owned by you, with exact mode `0600`.
