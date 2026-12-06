@@ -1859,18 +1859,20 @@ describe("kernel behaviour the author skill states in words", () => {
   });
 
   test("commands.md and stations.md: defaultCommand runs only on interactive non-json empty runs, requires defaultCommandDisclosure, and throws at start-up without it", async () => {
-    const undisclosed = kernel.command({
-      identity: "guide.home",
-      route: ["home"],
-      summary: "Open the home view.",
-      input: emptyInput,
-      capabilities: {},
-      run: (_input, context) =>
-        context.result(
-          { commandIdentity: "guide.home", causeCode: "SUCCESS_UNCHANGED" },
-          { message: "Home.", data: null, effects: unchanged },
-        ),
-    });
+    const homeCommand = (summary: string) =>
+      kernel.command({
+        identity: "guide.home",
+        route: ["home"],
+        summary,
+        input: emptyInput,
+        capabilities: {},
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "guide.home", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Home.", data: null, effects: unchanged },
+          ),
+      });
+    const undisclosed = homeCommand("Open the home view.");
     expect(() =>
       kernel.contractFor({
         cli: "guide",
@@ -1883,18 +1885,9 @@ describe("kernel behaviour the author skill states in words", () => {
       ),
     );
 
-    const disclosed = kernel.command({
-      identity: "guide.home",
-      route: ["home"],
-      summary: `Open the home view. ${kernel.defaultCommandDisclosure}`,
-      input: emptyInput,
-      capabilities: {},
-      run: (_input, context) =>
-        context.result(
-          { commandIdentity: "guide.home", causeCode: "SUCCESS_UNCHANGED" },
-          { message: "Home.", data: null, effects: unchanged },
-        ),
-    });
+    const disclosed = homeCommand(
+      `Open the home view. ${kernel.defaultCommandDisclosure}`,
+    );
     const contract = kernel.contractFor({
       cli: "guide",
       commands: [disclosed],
@@ -1996,6 +1989,13 @@ describe("kernel behaviour the author skill states in words", () => {
 
     const executable = kernel.boundary.path(process.execPath);
     const limit = 16;
+    const programRequest = (args: readonly string[]) => ({
+      executable,
+      args,
+      timeoutMilliseconds: 3_000,
+      outputLimitBytes: limit,
+      shutdownMilliseconds: 500,
+    });
     const inspectCmd = kernel.command({
       identity: "guide.inspect-tool",
       route: ["inspect-tool"],
@@ -2037,13 +2037,12 @@ describe("kernel behaviour the author skill states in words", () => {
           readonly outputTruncated: boolean;
         }[] = [];
         for (const length of [0, 1, limit - 1, limit, limit + 1, limit * 2]) {
-          const ran = await context.programs.inspect({
-            executable,
-            args: ["-e", `process.stdout.write("x".repeat(${String(length)}))`],
-            timeoutMilliseconds: 5_000,
-            outputLimitBytes: limit,
-            shutdownMilliseconds: 1_000,
-          });
+          const ran = await context.programs.inspect(
+            programRequest([
+              "-e",
+              `process.stdout.write("x".repeat(${String(length)}))`,
+            ]),
+          );
           observations.push({
             length,
             exitCode: ran.exitCode,
@@ -2056,7 +2055,11 @@ describe("kernel behaviour the author skill states in words", () => {
             commandIdentity: "guide.inspect-tool",
             causeCode: "SUCCESS_UNCHANGED",
           },
-          { message: "Inspected.", data: { observations }, effects: unchanged },
+          {
+            message: "Inspected.",
+            data: { observations },
+            effects: unchanged,
+          },
         );
       },
     });
@@ -2070,13 +2073,7 @@ describe("kernel behaviour the author skill states in words", () => {
       run: async (_input, context) => {
         let rejected = "";
         try {
-          await context.programs.supplied({
-            executable,
-            args: ["-e", ""],
-            timeoutMilliseconds: 5_000,
-            outputLimitBytes: limit,
-            shutdownMilliseconds: 1_000,
-          });
+          await context.programs.supplied(programRequest(["-e", ""]));
         } catch (error) {
           rejected = error instanceof Error ? error.message : String(error);
         }
@@ -2097,13 +2094,9 @@ describe("kernel behaviour the author skill states in words", () => {
       input: emptyInput,
       capabilities: { programs: true },
       run: async (_input, context) => {
-        const ran = await context.programs.supplied({
-          executable,
-          args: ["-e", 'process.stdout.write("ok")'],
-          timeoutMilliseconds: 5_000,
-          outputLimitBytes: limit,
-          shutdownMilliseconds: 1_000,
-        });
+        const ran = await context.programs.supplied(
+          programRequest(["-e", 'process.stdout.write("ok")']),
+        );
         return context.result(
           {
             commandIdentity: "guide.supplied-ok",
@@ -2212,19 +2205,31 @@ describe("kernel behaviour the author skill states in words", () => {
         },
       },
     });
-  });
+  }, 30_000);
 
-  test("commands.md: an error thrown while the module loads prints a native error on stderr and no envelope on stdout", async () => {
+  test("commands.md: an error thrown while the module loads before runProcess prints a native error on stderr and no envelope on stdout", async () => {
     const folder = ownedFolder("kernel-author-guide-load-throw-");
     const entry = join(folder, "entry.ts");
-    write(folder, "entry.ts", 'throw new Error("bad load setting");\n');
+    const kernelEntry = join(repository, "kernel/src/kernel/index.ts");
+    write(
+      folder,
+      "entry.ts",
+      [
+        `import { contractFor, runProcess } from ${JSON.stringify(kernelEntry)};`,
+        'throw new Error("bad load setting");',
+        'const contract = contractFor({ cli: "load-throw", commands: [] });',
+        "await runProcess(contract)(process.argv.slice(2));",
+        "",
+      ].join("\n"),
+    );
     const ran = await spawnBounded([process.execPath, entry, "--json"], {
       cwd: folder,
+      boundMilliseconds: 4_000,
     });
     expect(ran.exit).not.toBe(0);
     expect(ran.stdout).toBe("");
     expect(ran.stderr).toContain("bad load setting");
-  });
+  }, 10_000);
 });
 
 describe("kernel behaviour changing.md states in words", () => {
