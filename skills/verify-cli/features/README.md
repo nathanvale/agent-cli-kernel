@@ -58,6 +58,9 @@ and `Gotchas`.
   approval without the state add-on refuses at start. Driven by `ready`.
 - [The check command](check-command.md): `bun run check` passes in the
   repository. Driven by a scenario.
+- [Every scenario in one call](every-scenario.md): a hosted check drives
+  every committed scenario, each with its own target and environment, and
+  fails on any unmet step. Driven by `drive-scenarios`.
 - [Kernel-free forensics](forensics.md): read-only inspection of a
   verification run, state journal, diagnostics custody folder, or approval
   store, even when the kernel cannot start. Driven by `forensics`.

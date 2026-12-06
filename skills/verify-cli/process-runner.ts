@@ -36,8 +36,11 @@ export type Spawn = (
 
 export type StopSignal = "SIGTERM" | "SIGINT";
 
+export type Environment = Readonly<Record<string, string | undefined>>;
+
 export type ProcessRunner = {
   readonly spawn: Spawn;
+  readonly spawnWith: (added: Environment) => Spawn;
   readonly forwardStops: (
     listen?: (signal: NodeJS.Signals, stop: () => void) => unknown,
   ) => void;
@@ -111,58 +114,61 @@ export function stopExit(signal: StopSignal | undefined): number | undefined {
 }
 
 export function processRunner(
-  env: Readonly<Record<string, string | undefined>>,
+  env: Environment,
   limits: Limits = defaultLimits,
 ): ProcessRunner {
   const running = new Set<Subprocess>();
   let received: StopSignal | undefined;
-  const spawn: Spawn = async (args, cwd, ms, outputBytes, graceMs) => {
-    if (received !== undefined) return emptyRan;
-    const grace = graceMs ?? limits.graceMilliseconds;
-    const child = Bun.spawn([process.execPath, ...args], {
-      cwd,
-      env: { ...env },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      detached: true,
-    });
-    running.add(child);
-    let timedOut = false;
-    const term = afterDelay(ms);
-    const kill = afterDelay(ms + grace);
-    void term.passed.then(() => {
-      timedOut = true;
-      signalGroup(child, "SIGTERM");
-    });
-    void kill.passed.then(() => {
+  const spawnWith =
+    (added: Environment): Spawn =>
+    async (args, cwd, ms, outputBytes, graceMs) => {
+      if (received !== undefined) return emptyRan;
+      const grace = graceMs ?? limits.graceMilliseconds;
+      const child = Bun.spawn([process.execPath, ...args], {
+        cwd,
+        env: { ...env, ...added },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        detached: true,
+      });
+      running.add(child);
+      let timedOut = false;
+      const term = afterDelay(ms);
+      const kill = afterDelay(ms + grace);
+      void term.passed.then(() => {
+        timedOut = true;
+        signalGroup(child, "SIGTERM");
+      });
+      void kill.passed.then(() => {
+        signalGroup(child, "SIGKILL");
+      });
+      void child.exited.then(() => {
+        term.cancel();
+        kill.cancel();
+      });
+      const drain = child.exited.then(() => afterDelay(grace));
+      const drained = drain.then((delay) => delay.passed);
+      const [stdout, stderr] = await Promise.all([
+        capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
+        capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
+      ]);
+      await child.exited;
       signalGroup(child, "SIGKILL");
-    });
-    void child.exited.then(() => {
+      (await drain).cancel();
       term.cancel();
       kill.cancel();
-    });
-    const drain = child.exited.then(() => afterDelay(grace));
-    const drained = drain.then((delay) => delay.passed);
-    const [stdout, stderr] = await Promise.all([
-      capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
-      capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
-    ]);
-    await child.exited;
-    signalGroup(child, "SIGKILL");
-    (await drain).cancel();
-    term.cancel();
-    kill.cancel();
-    running.delete(child);
-    return {
-      exitCode: child.exitCode,
-      signal: child.signalCode === null ? null : String(child.signalCode),
-      stdout: stdout.text,
-      stderr: stderr.text,
-      timedOut,
-      truncated: stdout.truncated || stderr.truncated,
+      running.delete(child);
+      return {
+        exitCode: child.exitCode,
+        signal: child.signalCode === null ? null : String(child.signalCode),
+        stdout: stdout.text,
+        stderr: stderr.text,
+        timedOut,
+        truncated: stdout.truncated || stderr.truncated,
+      };
     };
-  };
+  const spawn = spawnWith({});
   const forwardStops: ProcessRunner["forwardStops"] = (
     listen = (signal, stop) => {
       process.on(signal, stop);
@@ -177,5 +183,5 @@ export function processRunner(
         }, limits.graceMilliseconds).unref();
       });
   };
-  return { spawn, forwardStops, stopped: () => received };
+  return { spawn, spawnWith, forwardStops, stopped: () => received };
 }

@@ -15,6 +15,7 @@ const commands = [
   "cleanup",
   "pending",
   "forensics",
+  "drive-scenarios",
 ];
 
 function text(path: string): string {
@@ -52,6 +53,7 @@ describe("the skill document", () => {
       "changing-command.md",
       "approval-without-state.md",
       "check-command.md",
+      "every-scenario.md",
       "forensics.md",
     ]);
     for (const file of featureFiles()) {
@@ -72,7 +74,7 @@ describe("the skill document", () => {
       "features/README.md",
       ...featureFiles().map((file) => join("features", file)),
     ].flatMap((path) =>
-      [...text(path).matchAll(/(?:verify\.ts|^\| `)\s*([a-z]+)\b/gm)].map(
+      [...text(path).matchAll(/(?:verify\.ts|^\| `)\s*([a-z][a-z-]*)\b/gm)].map(
         (match) => match[1] ?? "",
       ),
     );
@@ -81,11 +83,13 @@ describe("the skill document", () => {
   });
 
   test("every scenario a feature file shows is a valid scenario", () => {
-    const blocks = featureFiles().flatMap((file) =>
-      [...text(join("features", file)).matchAll(/```json\n([\s\S]*?)```/g)].map(
-        (match) => match[1] ?? "",
-      ),
-    );
+    const blocks = featureFiles()
+      .flatMap((file) =>
+        [
+          ...text(join("features", file)).matchAll(/```json\n([\s\S]*?)```/g),
+        ].map((match) => match[1] ?? ""),
+      )
+      .filter((block) => block.includes('"verify-scenario/1"'));
     expect(blocks).toHaveLength(3);
     for (const block of blocks)
       expect(() => scenarioOf(JSON.parse(block))).not.toThrow();

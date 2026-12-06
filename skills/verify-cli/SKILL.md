@@ -146,6 +146,19 @@ A scenario file:
   naming the rule; nothing runs. A feature already driven in this run is
   refused with `DOMAIN_VERIFY_ALREADY_DRIVEN`: launch a new run.
 
+To drive every scenario of the repository in one call, as a hosted check
+does, write the scenario settings beside the scenario folder, at
+`verify/scenario-settings.json`, and run
+`drive-scenarios verify/scenario-settings.json <runs folder>`. Each
+scenario gets its own verification run in the runs folder, its own target
+and environment, and `launch`, `drive`, `report` and `cleanup` in turn.
+Exit 0 when every scenario is met; exit 3 names each unmet scenario, its
+first unmet step and that step's evidence file. `summary.json` in the
+runs folder gives each scenario's results and the stations of all of them
+together. A scenario with no settings, or settings naming a scenario with
+no file, refuses the call before anything runs. See
+[Every scenario in one call](features/every-scenario.md).
+
 ## Evidence
 
 Each step writes `evidence/<feature>/<step>.json` in the run folder: the
@@ -213,6 +226,7 @@ it read: add the flag when your `.env` sets `PATH`, `XDG_STATE_HOME` or a
 | `report <run folder>`                | Each station's state, unmet steps, unconfirmed process ends                      |
 | `cleanup <run folder>`               | Remove the run's scratch folder; keep evidence and state                         |
 | `pending <run folder>`               | The helper's unfinished changes to that run                                      |
+| `drive-scenarios <settings> <runs>`  | Launch, drive, report and clean up one run per scenario; one summary             |
 | `forensics <kind> <path>`            | Kernel-free read-only inspection of `run`, `state`, `diagnostics`, or `approval` |
 
 `forensics` is the forensic command on `verify.ts`: it runs before kernel
