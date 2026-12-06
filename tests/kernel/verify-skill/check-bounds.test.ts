@@ -4,6 +4,7 @@ import {
   defaultLimits,
   processRunner,
 } from "../../../skills/verify-cli/process-runner.ts";
+import { listenForStops } from "../../../skills/verify-cli/verify.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { goneWithin } from "../lifecycle/harness.ts";
 import {
@@ -203,6 +204,49 @@ describe("the check's own bounds", () => {
     },
     watchdog(1),
   );
+
+  test(
+    "a reader that closes the check's stdout early still gets the check's stderr and exit code, on the pinned Bun",
+    async () => {
+      const at = world();
+      const code = join(at.folder, "closed-pipe-exit");
+      const stderr = join(at.folder, "closed-pipe-stderr");
+      await spawnBounded(
+        [
+          "/bin/sh",
+          "-c",
+          `{ "$0" "$1" 2>"$2"; echo $? >"$3"; } | head -c 1 >/dev/null`,
+          process.execPath,
+          join(fixtures, "closed-pipe-cli.ts"),
+          stderr,
+          code,
+        ],
+        { cwd: fixtures, boundMilliseconds: helperBound },
+      );
+      expect({
+        code: (await Bun.file(code).text()).trim(),
+        stderr: await Bun.file(stderr).text(),
+      }).toEqual({ code: "3", stderr: "after the closed pipe\n" });
+    },
+    watchdog(1),
+  );
+
+  test("only a command other than forensics forwards a stop to its children; forensics keeps the default stop", () => {
+    const heard = (argv: readonly string[]) => {
+      let calls = 0;
+      listenForStops(argv, {
+        forwardStops: () => {
+          calls += 1;
+        },
+      });
+      return calls;
+    };
+    expect([
+      heard(["forensics", "run", "/r"]),
+      heard(["ready", "src/cli.ts"]),
+      heard([]),
+    ]).toEqual([0, 1, 1]);
+  });
 
   test("the check listens for SIGTERM and SIGINT, and for nothing else", () => {
     const heard: string[] = [];

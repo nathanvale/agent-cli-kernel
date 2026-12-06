@@ -2,7 +2,13 @@ import { join, relative } from "node:path";
 import { at, listOf, parsedJson } from "./helper/json.ts";
 import { runForensics } from "./forensics.ts";
 import { defaultLimits, processRunner, stopExit } from "./process-runner.ts";
-import type { Limits, Ran, Spawn, StopSignal } from "./process-runner.ts";
+import type {
+  Limits,
+  ProcessRunner,
+  Ran,
+  Spawn,
+  StopSignal,
+} from "./process-runner.ts";
 import {
   absoluteArgv,
   bound,
@@ -515,7 +521,14 @@ export async function main(
   };
 }
 
-function written(write: Relayed) {
+export function listenForStops(
+  argv: readonly string[],
+  runner: Pick<ProcessRunner, "forwardStops">,
+): void {
+  if (argv[0] !== "forensics") runner.forwardStops();
+}
+
+export function written(write: Relayed) {
   return new Promise<void>((done) => {
     (write.stream === "stdout" ? process.stdout : process.stderr).write(
       write.text,
@@ -526,7 +539,7 @@ function written(write: Relayed) {
 
 if (import.meta.main) {
   const runner = processRunner(process.env);
-  runner.forwardStops();
+  listenForStops(process.argv.slice(2), runner);
   const { exit, writes } = await main(
     process.argv.slice(2),
     process.cwd(),
