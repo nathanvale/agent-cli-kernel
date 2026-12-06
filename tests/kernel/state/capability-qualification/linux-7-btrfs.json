@@ -210,6 +210,196 @@
           "detail": "passed"
         }
       ]
+    },
+    {
+      "entry": "index.ts",
+      "session": "cc37416f-7406-416a-9636-2533ac8ce129",
+      "commit": "496df10bdb786595b191adceca0930816274a8ed",
+      "sourceHash": "0f7b4384d55568e611010b4e0fc99f6577b7b656b2f385431809d116c455c0dd",
+      "started": "2026-12-06T19:58:55.734Z",
+      "ended": "2026-12-06T19:59:04.550Z",
+      "cases": [
+        {
+          "id": "K02.a-kill-after-effect-two-later-changes",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K03.a-absence-is-not-not-applied",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K03.b-exclusion-permits-not-applied",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.a-closure-retry-same-identity",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.b-conflicting-closure-refused",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.c-stale-revision-refused",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.d-closure-record-fields",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.e-kill-before-closure-publication",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-staged pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "K07.a-closed-stays-closed",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K08.a-live-writer-blocks-closure",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K08.b-recorded-delegate-blocks-closure",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K08.c-surviving-delegate-process",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.a-delegate-same-boot-refused",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.c-torn-tail-closes",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.d-corrupt-events-still-refuses",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.f-record-hidden-in-torn-tail-refuses",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.g-no-append-after-torn-tail",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.e-transaction-waits-for-started-effects",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K11.h-post-lease-reread-refuses-stale",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-read pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "P06.b-contender-versus-closure",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-staged pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "O01.a-held-lock-refusal",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O01.b-admission-rejects-missing-stations",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.a-bounded-admission-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.b-signal-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O03.c-deadline-during-wait",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O04.a-age-is-not-proof",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O04.b-stopped-process-still-owner",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "O05.a-pid-not-consulted",
+          "result": "not-runnable",
+          "reason": "Expects no matching row, but an index.ts run has the row in the production capability qualification table (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "O07.a-two-closers",
+          "result": "not-runnable",
+          "reason": "Waits for the closure-staged pause point, which only the test entry has (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "O07.b-reclaim-race",
+          "result": "unproved",
+          "detail": "pending: Needs a reviewed capability qualification row that enables reclaim or takeover (REC-7b). Journal version 2 rows enable closure only, so the expected outcome is still O10 and Q01."
+        },
+        {
+          "id": "O09.a-reclaim-is-coordination-only",
+          "result": "not-runnable",
+          "reason": "Expects no matching row, but an index.ts run has the row in the production capability qualification table (decided by Nathan, 19 November 2026, 17:45 AEDT)."
+        },
+        {
+          "id": "T04.b-held-lock-never-75",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "Q02.e-production-row-closes",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.f-same-identity-different-content",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.g-unknown-operation-not-found",
+          "result": "pass",
+          "detail": "passed"
+        },
+        {
+          "id": "K06.h-unreadable-case-unavailable",
+          "result": "pass",
+          "detail": "passed"
+        }
+      ]
     }
   ]
 }
