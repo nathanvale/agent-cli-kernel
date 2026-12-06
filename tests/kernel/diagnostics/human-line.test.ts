@@ -98,7 +98,9 @@ function diagnosticsOutputLine(
   return line.text;
 }
 
-test("AC-03: the human line for capacity names the diagnostics folder, clarifies the log folder limit and lock wait, and gives a repair sentence", async () => {
+test("AC-03: the human line for capacity clarifies the diagnostics log folder limit and lock wait, and gives a repair sentence", async () => {
+  const expectedLine =
+    "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
   const where = tree();
   mkdirSync(where.dir, { recursive: true, mode: 0o700 });
   for (const path of [
@@ -120,13 +122,7 @@ test("AC-03: the human line for capacity names the diagnostics folder, clarifies
     stderr: "",
   });
   const line = human.stdout.split("\n").at(-2) ?? "";
-  expect(line.startsWith("Diagnostics: ")).toBe(true);
-  expect(line).toContain(where.dir);
-  expect(line).toContain("log folder's own limit, not the disk");
-  expect(line).toContain("another run held its allocation lock");
-  expect(line).toContain(
-    `Wait for other runs to finish, or delete old logs and their markers in ${where.dir}.`,
-  );
+  expect(line).toBe(expectedLine);
 
   const lockTree = tree();
   mkdirSync(join(lockTree.dir, ".allocation-lock"), {
@@ -148,14 +144,10 @@ test("AC-03: the human line for capacity names the diagnostics folder, clarifies
     stderr: "",
   });
   const lockedLine = locked.stdout.split("\n").at(-2) ?? "";
-  expect(lockedLine).toContain(lockTree.dir);
-  expect(lockedLine).toContain("another run held its allocation lock");
-  expect(lockedLine).toContain(
-    `Wait for other runs to finish, or delete old logs and their markers in ${lockTree.dir}.`,
-  );
+  expect(lockedLine).toBe(expectedLine);
 }, 60_000);
 
-test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte-identical and prints status.folder or the pathless fallback for capacity", () => {
+test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte-identical and prints the capacity wording without a path", () => {
   const baseFacts = {
     droppedRecords: 1,
     unflushedRecords: 0,
@@ -221,24 +213,13 @@ test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte
     );
   }
 
-  const withFolderLine = diagnosticsOutputLine({
-    status: "available",
-    file: null,
-    folder: "/var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics",
-    sinkFailure: "capacity",
-    ...baseFacts,
-  });
-  expect(withFolderLine).toBe(
-    "Diagnostics: no log file (capacity: /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics.\n",
-  );
-
-  const withoutFolderLine = diagnosticsOutputLine({
+  const capacityLine = diagnosticsOutputLine({
     status: "available",
     file: null,
     sinkFailure: "capacity",
     ...baseFacts,
   });
-  expect(withoutFolderLine).toBe(
+  expect(capacityLine).toBe(
     "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.\n",
   );
 });

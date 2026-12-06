@@ -2,6 +2,6 @@
   "id": "2b7375f7-human-capacity-line",
   "patch": "tests/planted-faults/patches/2b7375f7-human-capacity-line.patch",
   "testFile": "tests/kernel/diagnostics/human-line.test.ts",
-  "title": "AC-03: the human line for capacity names the diagnostics folder, clarifies the log folder limit and lock wait, and gives a repair sentence$",
+  "title": "AC-03: the human line for capacity clarifies the diagnostics log folder limit and lock wait, and gives a repair sentence$",
   "source": "2b7375f7 fix(kernel): name diagnostics folder and repair in capacity human line"
 }

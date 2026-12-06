@@ -38,8 +38,6 @@ const factNames = [
   "truncatedRecords",
   "unflushedRecords",
 ];
-const optionalFactNames = ["folder"];
-const allFactNames = [...factNames, ...optionalFactNames];
 const failures = ["capacity", "setup", "write", "flush-timeout", "close"];
 
 function factHolds(name: string, value: unknown): boolean {
@@ -48,8 +46,6 @@ function factHolds(name: string, value: unknown): boolean {
       return (
         value === null || (typeof value === "string" && value.startsWith("/"))
       );
-    case "folder":
-      return typeof value === "string" && value.startsWith("/");
     case "sinkFailure":
       return (
         value === null ||
@@ -76,15 +72,10 @@ function factsHold(value: unknown, names: readonly string[]): void {
 
 export function expectAvailable(status: unknown): void {
   expect(get(status, "status")).toBe("available");
-  const keys = Object.keys(status ?? {}).sort();
-  const allowed = ["status", ...allFactNames];
-  expect(keys.every((key) => allowed.includes(key))).toBe(true);
-  for (const required of ["status", ...factNames])
-    expect(keys).toContain(required);
-  factsHold(
-    status,
-    keys.filter((key) => key !== "status"),
+  expect(Object.keys(status ?? {}).sort()).toEqual(
+    ["status", ...factNames].sort(),
   );
+  factsHold(status, factNames);
   expect(
     get(status, "sinkFailure") === "flush-timeout" &&
       get(status, "closed") === true,
@@ -106,7 +97,7 @@ export function expectUnavailable(
   const names = Object.keys(trusted ?? {});
   expect(names).toContain("file");
   expect(names).toContain("closed");
-  expect(names.every((name) => allFactNames.includes(name))).toBe(true);
+  expect(names.every((name) => factNames.includes(name))).toBe(true);
   factsHold(trusted, names);
 }
 

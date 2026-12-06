@@ -218,7 +218,6 @@ describe("D11 variant validation", () => {
         "countsComplete",
         "droppedRecords",
         "file",
-        "folder",
         "sinkFailure",
         "truncatedRecords",
       ]);

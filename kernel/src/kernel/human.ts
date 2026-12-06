@@ -148,11 +148,8 @@ export type HumanWrite = {
   readonly text: string;
 };
 
-function capacityWords(folder: string | undefined): string {
-  if (folder === undefined)
-    return "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
-  return `no log file (capacity: ${folder} reached the log folder's own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in ${folder}.`;
-}
+const capacityWords =
+  "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
 
 function diagnosticsWords(status: Diagnostics): string {
   if (status.status === "unavailable") {
@@ -163,7 +160,7 @@ function diagnosticsWords(status: Diagnostics): string {
   }
   if (status.file === null) {
     if (status.sinkFailure === null) return "no log file";
-    if (status.sinkFailure === "capacity") return capacityWords(status.folder);
+    if (status.sinkFailure === "capacity") return capacityWords;
     return `no log file (${status.sinkFailure})`;
   }
   return status.sinkFailure === null

@@ -101,7 +101,6 @@ function session(
   let frozen = false;
   let state: "idle" | "pending" | "open" | "failed" = "idle";
   let accounting: "ok" | "invalid" | "unavailable" = "ok";
-  let folder: string | undefined;
   let opened: Opened | undefined;
   let closed = false;
   let released = false;
@@ -183,7 +182,6 @@ function session(
       state = "failed";
       return;
     }
-    folder = place.directory;
     const result = await allocate(place, run.runId, io, () => frozen, run.now);
     if (typeof result === "string") {
       if (result !== "abandoned") fail(result);
@@ -314,7 +312,6 @@ function session(
     return {
       status: "available",
       file: opened?.file ?? null,
-      ...(folder === undefined ? {} : { folder }),
       sinkFailure: failure,
       droppedRecords: dropped + Math.max(0, handed - arrived),
       unflushedRecords: queue.length,
@@ -340,7 +337,6 @@ function session(
     if (accounting === "ok" && consistent) return available;
     const base: Trusted = {
       file: available.file,
-      ...(folder === undefined ? {} : { folder }),
       sinkFailure: failure,
       closed,
       countsComplete: false,
@@ -374,10 +370,7 @@ function session(
         (): Diagnostics => ({
           status: "unavailable",
           reason: "status-unavailable",
-          trusted: {
-            file: opened?.file ?? null,
-            ...(folder === undefined ? {} : { folder }),
-          },
+          trusted: { file: opened?.file ?? null },
         }),
       );
       return freezing;
