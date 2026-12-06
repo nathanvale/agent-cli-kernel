@@ -66,23 +66,108 @@ function redactData(value: unknown, secretForms: readonly string[]): unknown {
   return redacted;
 }
 
+function redactText(value: unknown, secretForms: readonly string[]): unknown {
+  return typeof value === "string" ? conceal(value, secretForms) : value;
+}
+
+function redactBindings(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  const redacted = nullPrototypeRecord();
+  for (const [key, entry] of Object.entries(value))
+    redacted[key] = redactText(entry, secretForms);
+  return redacted;
+}
+
+function redactStep(value: unknown, secretForms: readonly string[]): unknown {
+  if (!record(value)) return value;
+  if (value.kind === "command" && Array.isArray(value.args))
+    return {
+      ...value,
+      args: value.args.map((arg) => redactText(arg, secretForms)),
+    };
+  if (value.kind === "instruction")
+    return {
+      ...value,
+      text: redactText(value.text, secretForms),
+    };
+  return value;
+}
+
+function redactResource(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "kind")
+      ? { kind: redactText(value.kind, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "id")
+      ? { id: redactText(value.id, secretForms) }
+      : {}),
+  };
+}
+
+function redactHandoff(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "reason")
+      ? { reason: redactText(value.reason, secretForms) }
+      : {}),
+    ...(Array.isArray(value.inspect)
+      ? {
+          inspect: value.inspect.map((entry) => redactStep(entry, secretForms)),
+        }
+      : {}),
+    ...(Object.hasOwn(value, "resource")
+      ? { resource: redactResource(value.resource, secretForms) }
+      : {}),
+  };
+}
+
+function redactResult(value: unknown, secretForms: readonly string[]): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "data")
+      ? { data: redactData(value.data, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "bindings")
+      ? { bindings: redactBindings(value.bindings, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "idempotencyKey")
+      ? { idempotencyKey: redactText(value.idempotencyKey, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "repairAction")
+      ? { repairAction: redactText(value.repairAction, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "next")
+      ? { next: redactStep(value.next, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "handoff")
+      ? { handoff: redactHandoff(value.handoff, secretForms) }
+      : {}),
+  };
+}
+
 function redactEnvelope(
   value: unknown,
   secretForms: readonly string[],
 ): unknown {
   if (!record(value)) return value;
-  const message =
-    typeof value.message === "string"
-      ? conceal(value.message, secretForms)
-      : value.message;
-  const result =
-    record(value.result) && Object.hasOwn(value.result, "data")
-      ? {
-          ...value.result,
-          data: redactData(value.result.data, secretForms),
-        }
-      : value.result;
-  return { ...value, message, result };
+  return {
+    ...value,
+    message: redactText(value.message, secretForms),
+    result: redactResult(value.result, secretForms),
+  };
 }
 
 export function createWriter(options: {

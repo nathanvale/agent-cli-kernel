@@ -1,0 +1,7 @@
+{
+  "id": "0c719b90-writer-redacted-validation-fail-closed",
+  "patch": "tests/planted-faults/patches/0c719b90-writer-redacted-validation-fail-closed.patch",
+  "testFile": "tests/kernel/writer/public-redaction.test.ts",
+  "title": "AC-05: a next step whose target refuses \\[REDACTED\\] gives the internal fallback, exit 1, with no secret$",
+  "source": "0c719b90 feat(kernel): redact bindings, idempotencyKey and rendered guidance"
+}

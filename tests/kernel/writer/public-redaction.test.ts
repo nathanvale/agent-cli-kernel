@@ -482,6 +482,102 @@ function assertScalarsPreserved(original: unknown, redacted: unknown): void {
   if (typeof original !== "string") expect(redacted).toBe(original);
 }
 
+type FollowMode = "success" | "refuse" | "handoff";
+
+function assertNoSecretForms(
+  serialized: string,
+  secrets: readonly string[],
+): void {
+  for (const secret of secrets) {
+    expect(serialized).not.toContain(secret);
+    const escaped = JSON.stringify(secret).slice(1, -1);
+    expect(serialized).not.toContain(escaped);
+  }
+}
+
+type GuidanceEnvelopeResult = {
+  readonly commandIdentity: string;
+  readonly idempotencyKey?: string;
+  readonly bindings?: Readonly<Record<string, string>>;
+  readonly repairAction: string | null;
+  readonly next?:
+    | {
+        readonly kind: "command";
+        readonly command: string;
+        readonly args: readonly string[];
+      }
+    | { readonly kind: "instruction"; readonly text: string }
+    | { readonly kind: "retry" }
+    | { readonly kind: "done" };
+  readonly handoff?: {
+    readonly owner: string;
+    readonly reason: string;
+    readonly resource?: { readonly kind: string; readonly id: string };
+    readonly inspect: readonly (
+      | {
+          readonly kind: "command";
+          readonly command: string;
+          readonly args: readonly string[];
+        }
+      | { readonly kind: "instruction"; readonly text: string }
+    )[];
+  };
+};
+
+function assertSuccessGuidance(result: GuidanceEnvelopeResult): void {
+  expect(result.bindings?.target).toContain("[REDACTED]");
+  expect(result.next?.kind).toBe("command");
+  if (result.next?.kind === "command") {
+    expect(result.next.command).toBe("redact.inspect-token");
+    expect(result.next.args[1]).toContain("[REDACTED]");
+  }
+}
+
+function assertRefusalGuidance(result: GuidanceEnvelopeResult): void {
+  expect(result.repairAction).toContain("[REDACTED]");
+  expect(result.next?.kind).toBe("instruction");
+  if (result.next?.kind === "instruction")
+    expect(result.next.text).toContain("[REDACTED]");
+}
+
+function assertHandoffInspect(
+  inspect: NonNullable<GuidanceEnvelopeResult["handoff"]>["inspect"],
+): void {
+  const [firstInspect, secondInspect] = inspect;
+  expect(firstInspect?.kind).toBe("command");
+  if (firstInspect?.kind === "command") {
+    expect(firstInspect.command).toBe("redact.inspect-token");
+    expect(firstInspect.args[1]).toContain("[REDACTED]");
+  }
+  expect(secondInspect?.kind).toBe("instruction");
+  if (secondInspect?.kind === "instruction")
+    expect(secondInspect.text).toContain("[REDACTED]");
+}
+
+function assertHandoffGuidance(result: GuidanceEnvelopeResult): void {
+  expect(result.repairAction).toContain("[REDACTED]");
+  expect(result.bindings?.target).toContain("[REDACTED]");
+  const { handoff } = result;
+  expect(handoff).toBeDefined();
+  if (!handoff) return;
+  expect(handoff.owner).toBe("operator");
+  expect(handoff.reason).toContain("[REDACTED]");
+  expect(handoff.resource?.kind).toContain("[REDACTED]");
+  expect(handoff.resource?.id).toContain("[REDACTED]");
+  assertHandoffInspect(handoff.inspect);
+}
+
+function assertGuidanceRedacted(
+  mode: FollowMode,
+  result: GuidanceEnvelopeResult,
+): void {
+  expect(result.commandIdentity).toBe("redact.follow");
+  expect(result.idempotencyKey).toContain("[REDACTED]");
+  if (mode === "success") assertSuccessGuidance(result);
+  else if (mode === "refuse") assertRefusalGuidance(result);
+  else assertHandoffGuidance(result);
+}
+
 describe("property-style class test for nested JSON shapes and secret forms", () => {
   test("every generated payload redacts all secret forms in keys and strings while preserving scalars", async () => {
     const nextInt = createGenerator(1822026);
@@ -517,13 +613,250 @@ describe("property-style class test for nested JSON shapes and secret forms", ()
       expect(result.exitCode).toBe(0);
       const validated = await cliContract.validate(result.envelope);
       expect(validated.ok).toBe(true);
-      const serialized = JSON.stringify(result.envelope);
-      for (const secret of secrets) {
-        expect(serialized).not.toContain(secret);
-        const escaped = JSON.stringify(secret).slice(1, -1);
-        expect(serialized).not.toContain(escaped);
-      }
+      assertNoSecretForms(JSON.stringify(result.envelope), secrets);
       assertScalarsPreserved(payload, result.envelope.result.data);
     }
   });
+
+  test("every generated guidance shape redacts bindings, idempotencyKey and rendered guidance across secret forms", async () => {
+    const nextInt = createGenerator(1832026);
+    const modes: readonly FollowMode[] = ["success", "refuse", "handoff"];
+    const secretSets: readonly (readonly string[])[] = [
+      ["tok-alpha-99"],
+      ["tok-long-prefix-secret", "tok-long"],
+      ['tok_quote"slash\\end'],
+    ];
+    for (let trial = 0; trial < 18; trial += 1) {
+      const mode = modes[trial % modes.length] ?? "success";
+      const secrets = secretSets[
+        Math.floor(trial / modes.length) % secretSets.length
+      ] ?? ["tok-alpha-99"];
+      const primary = secrets[0] ?? "tok-alpha-99";
+      const secondary = secrets[1];
+      const prefix =
+        secondary !== undefined
+          ? `p${String(nextInt() % 100)}-${secondary}`
+          : `p${String(nextInt() % 100)}`;
+      const env: Record<string, string | undefined> = secondary
+        ? { PUBLIC_REDACTION_SECRET: secondary }
+        : {};
+      const cliContract = publicRedactionContract(env);
+      const argv = [
+        "follow",
+        "--token",
+        primary,
+        "--mode",
+        mode,
+        "--prefix",
+        prefix,
+      ];
+      const setup = publicRedactionSetup({
+        environment: env,
+        argv,
+        enabled: true,
+      });
+      const result = await runInProcess(cliContract, setup)(argv);
+      expect(result.kind).toBe("envelope");
+      if (result.kind !== "envelope") continue;
+      expect(result.exitCode).toBe(mode === "success" ? 0 : 3);
+      const validated = await cliContract.validate(result.envelope);
+      expect(validated.ok).toBe(true);
+      assertNoSecretForms(JSON.stringify(result.envelope), secrets);
+      assertGuidanceRedacted(mode, result.envelope.result);
+    }
+  });
+});
+
+describe("public redaction on bindings, idempotencyKey, rendered guidance and usage refusals", () => {
+  test(
+    "AC-01: success redacts result.bindings, result.idempotencyKey and next command-step argument from {binding.target}",
+    async () => {
+      const token = "sk-PUBLIC-REDACTION-BINDING";
+      const run = await runCli(["follow", "--token", token, "--json"]);
+      expect(run.exit).toBe(0);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).not.toContain(token);
+      const validated = await parseValidatedEnvelope(run.stdout);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.value.message).toBe("Followed token [REDACTED].");
+      expect(validated.value.result.bindings).toEqual({
+        target: "[REDACTED]",
+      });
+      expect(validated.value.result.idempotencyKey).toBe("[REDACTED]");
+      expect(validated.value.result.repairAction).toBeNull();
+      expect(validated.value.result.next).toEqual({
+        kind: "command",
+        command: "redact.inspect-token",
+        args: ["--id", "[REDACTED]"],
+      });
+      expect(validated.value.result.data).toEqual({
+        token: "[REDACTED]",
+        nested: { deep: "prefix-[REDACTED]-suffix" },
+        "key-[REDACTED]": "val-[REDACTED]",
+        count: 42,
+      });
+    },
+    processWatchdog(1),
+  );
+
+  test(
+    "AC-01: domain refusal redacts result.idempotencyKey, repairAction and next instruction from {idempotencyKey}",
+    async () => {
+      const token = "sk-PUBLIC-REDACTION-REFUSAL";
+      const run = await runCli([
+        "follow",
+        "--token",
+        token,
+        "--mode",
+        "refuse",
+        "--json",
+      ]);
+      expect(run.exit).toBe(3);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).not.toContain(token);
+      const validated = await parseValidatedEnvelope(run.stdout);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.value.result.causeCode).toBe("DOMAIN_LEAK_REFUSED");
+      expect(validated.value.result.idempotencyKey).toBe("[REDACTED]");
+      expect(validated.value.result.repairAction).toBe(
+        "Retry with idempotency key [REDACTED].",
+      );
+      expect(validated.value.result.next).toEqual({
+        kind: "instruction",
+        text: "Inspect key [REDACTED] before retrying.",
+      });
+    },
+    processWatchdog(1),
+  );
+
+  test(
+    "handoff redacts result.bindings, result.idempotencyKey, repairAction, reason, resource and inspect steps",
+    async () => {
+      const token = "sk-PUBLIC-REDACTION-HANDOFF";
+      const run = await runCli([
+        "follow",
+        "--token",
+        token,
+        "--mode",
+        "handoff",
+        "--json",
+      ]);
+      expect(run.exit).toBe(3);
+      expect(run.stderr).toBe("");
+      expect(run.stdout).not.toContain(token);
+      const validated = await parseValidatedEnvelope(run.stdout);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.value.result.causeCode).toBe("DOMAIN_HANDOFF_REFUSED");
+      expect(validated.value.result.bindings).toEqual({
+        target: "[REDACTED]",
+      });
+      expect(validated.value.result.idempotencyKey).toBe("[REDACTED]");
+      expect(validated.value.result.repairAction).toBe(
+        "Hand off key [REDACTED] for operator review.",
+      );
+      expect(validated.value.result.handoff).toEqual({
+        owner: "operator",
+        reason: "Operator review needed for [REDACTED].",
+        resource: {
+          kind: "token-[REDACTED]",
+          id: "[REDACTED]",
+        },
+        inspect: [
+          {
+            kind: "command",
+            command: "redact.inspect-token",
+            args: ["--id", "[REDACTED]"],
+          },
+          {
+            kind: "instruction",
+            text: "Check audit key [REDACTED].",
+          },
+        ],
+      });
+    },
+    processWatchdog(1),
+  );
+
+  test(
+    "AC-04: usage refusal echoing an option token equal to a declared secret prints [REDACTED]",
+    async () => {
+      const secretOption = "--secret-option-ac04";
+      const control = await runCli(["leak", secretOption, "--json"], {
+        PUBLIC_REDACTION_SECRET: secretOption,
+        PUBLIC_REDACTION: "off",
+      });
+      expect(control.exit).toBe(2);
+      expect(control.stdout).toContain(secretOption);
+
+      const jsonRun = await runCli(["leak", secretOption, "--json"], {
+        PUBLIC_REDACTION_SECRET: secretOption,
+      });
+      expect(jsonRun.exit).toBe(2);
+      expect(jsonRun.stderr).toBe("");
+      expect(jsonRun.stdout).not.toContain(secretOption);
+      const validated = await parseValidatedEnvelope(jsonRun.stdout);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.value.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
+      expect(validated.value.message).toBe(
+        "The invocation uses [REDACTED], an option this command does not declare.",
+      );
+
+      const plainRun = await runCli(["leak", secretOption], {
+        PUBLIC_REDACTION_SECRET: secretOption,
+      });
+      expect(plainRun.exit).toBe(2);
+      expect(plainRun.stdout).toBe("");
+      expect(plainRun.stderr).not.toContain(secretOption);
+      expect(plainRun.stderr).toBe(
+        "redact: The invocation uses [REDACTED], an option this command does not declare. [USAGE_INVALID_INVOCATION]\n",
+      );
+    },
+    processWatchdog(3),
+  );
+
+  test(
+    "AC-05: a next step whose target refuses [REDACTED] gives the internal fallback, exit 1, with no secret",
+    async () => {
+      const token = "tok-strict-ac05";
+      const control = await runCli(
+        ["follow-strict", "--token", token, "--json"],
+        {
+          PUBLIC_REDACTION: "off",
+        },
+      );
+      expect(control.exit).toBe(0);
+      expect(control.stderr).toBe("");
+      expect(control.stdout).toContain(token);
+      const controlValidated = await parseValidatedEnvelope(control.stdout);
+      expect(controlValidated.ok).toBe(true);
+
+      const jsonRun = await runCli([
+        "follow-strict",
+        "--token",
+        token,
+        "--json",
+      ]);
+      expect(jsonRun.exit).toBe(1);
+      expect(jsonRun.stderr).toBe("");
+      expect(jsonRun.stdout).not.toContain(token);
+      const validated = await parseValidatedEnvelope(jsonRun.stdout);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.value.result.causeCode).toBe(
+        "INTERNAL_RESULT_UNCHANGED",
+      );
+      expect(validated.value.result.data).toBeNull();
+
+      const plainRun = await runCli(["follow-strict", "--token", token]);
+      expect(plainRun.exit).toBe(1);
+      expect(plainRun.stdout).toBe("");
+      expect(plainRun.stderr).not.toContain(token);
+      expect(plainRun.stderr).toContain("[INTERNAL_RESULT_UNCHANGED]");
+    },
+    processWatchdog(3),
+  );
 });
