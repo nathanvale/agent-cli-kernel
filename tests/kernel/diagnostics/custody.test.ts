@@ -1003,9 +1003,11 @@ describe("AC-02 unmatched logs older than pruneAgeMilliseconds", () => {
       expectAvailable(blockedStatus);
       expect(get(blockedStatus, "sinkFailure")).toBe("capacity");
       expect(get(blockedStatus, "file")).toBeNull();
-      expect(observe(youngTree.dir).files.map((entry) => entry.name)).toEqual([
-        ...youngNames,
-      ]);
+      expect(
+        observe(youngTree.dir)
+          .files.map((entry) => entry.name)
+          .sort(),
+      ).toEqual([...youngNames].sort());
     },
     timeout,
   );
