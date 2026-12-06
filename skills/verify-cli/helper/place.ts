@@ -20,6 +20,8 @@ export const probeArgvs: readonly (readonly string[])[] = [
   discoveryProbe,
 ];
 
+export const scenarioTimeLimit = 3_600_000;
+
 export const targetLimits = {
   timeoutMilliseconds: 20_000,
   outputLimitBytes: 1_048_576,

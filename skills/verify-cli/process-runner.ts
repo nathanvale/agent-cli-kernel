@@ -1,4 +1,5 @@
 import type { Subprocess } from "bun";
+import { scenarioTimeLimit } from "./helper/place.ts";
 
 export type Limits = {
   readonly probeMilliseconds: number;
@@ -11,7 +12,7 @@ export type Limits = {
 export const defaultLimits: Limits = {
   probeMilliseconds: 60_000,
   commandMilliseconds: 600_000,
-  driveMilliseconds: 7_200_000,
+  driveMilliseconds: scenarioTimeLimit * 2,
   graceMilliseconds: 10_000,
   outputBytes: 8_388_608,
 };

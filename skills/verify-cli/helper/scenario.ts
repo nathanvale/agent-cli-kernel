@@ -2,14 +2,13 @@ import { readFileSync, statSync } from "node:fs";
 import type { Stats } from "node:fs";
 import type { JsonValue } from "agent-cli-kernel";
 import { at, listOf, parsedJson } from "./json.ts";
-import { scenarioSchema, targetLimits } from "./place.ts";
+import { scenarioSchema, scenarioTimeLimit, targetLimits } from "./place.ts";
 
 const scenarioBytesLimit = 1_048_576;
 const stepCountLimit = 200;
 const fileCountLimit = 32;
 const stepTimeoutLimit = 600_000;
 const stepOutputLimit = 8_388_608;
-const scenarioTimeLimit = 3_600_000;
 const nameShape = /^[a-z0-9-]{1,64}$/;
 
 export type FileExpectation = {

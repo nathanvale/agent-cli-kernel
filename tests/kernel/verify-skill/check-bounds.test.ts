@@ -5,6 +5,7 @@ import {
   defaultLimits,
   processRunner,
 } from "../../../skills/verify-cli/process-runner.ts";
+import { scenarioTimeLimit } from "../../../skills/verify-cli/helper/place.ts";
 import { listenForStops } from "../../../skills/verify-cli/verify.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { goneWithin, processGroup } from "../lifecycle/harness.ts";
@@ -273,6 +274,12 @@ describe("the check's own bounds", () => {
       heard(["ready", "src/cli.ts"]),
       heard([]),
     ]).toEqual([0, 1, 1]);
+  });
+
+  test("the check gives drive more time than the longest scenario the helper admits, with its grace", () => {
+    expect(defaultLimits.driveMilliseconds).toBeGreaterThan(
+      scenarioTimeLimit + defaultLimits.graceMilliseconds,
+    );
   });
 
   test("the check listens for SIGTERM and SIGINT, and for nothing else", () => {
