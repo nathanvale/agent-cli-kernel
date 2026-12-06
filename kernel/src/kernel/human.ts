@@ -150,8 +150,8 @@ export type HumanWrite = {
 
 function capacityWords(folder: string | undefined): string {
   if (folder === undefined)
-    return "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
-  return `no log file (capacity: ${folder} reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in ${folder}.`;
+    return "no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
+  return `no log file (capacity: ${folder} reached the log folder's own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in ${folder}.`;
 }
 
 function diagnosticsWords(status: Diagnostics): string {

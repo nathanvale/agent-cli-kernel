@@ -123,7 +123,7 @@ test("AC-03: the human line for capacity names the diagnostics folder, clarifies
   expect(line.startsWith("Diagnostics: ")).toBe(true);
   expect(line).toContain(where.dir);
   expect(line).toContain("log folder's own limit, not the disk");
-  expect(line).toContain("another run held its lock");
+  expect(line).toContain("another run held its allocation lock");
   expect(line).toContain(
     `Wait for other runs to finish, or delete old logs and their markers in ${where.dir}.`,
   );
@@ -149,7 +149,7 @@ test("AC-03: the human line for capacity names the diagnostics folder, clarifies
   });
   const lockedLine = locked.stdout.split("\n").at(-2) ?? "";
   expect(lockedLine).toContain(lockTree.dir);
-  expect(lockedLine).toContain("another run held its lock");
+  expect(lockedLine).toContain("another run held its allocation lock");
   expect(lockedLine).toContain(
     `Wait for other runs to finish, or delete old logs and their markers in ${lockTree.dir}.`,
   );
@@ -229,7 +229,7 @@ test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte
     ...baseFacts,
   });
   expect(withFolderLine).toBe(
-    "Diagnostics: no log file (capacity: /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics.\n",
+    "Diagnostics: no log file (capacity: /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics.\n",
   );
 
   const withoutFolderLine = diagnosticsOutputLine({
@@ -239,6 +239,6 @@ test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte
     ...baseFacts,
   });
   expect(withoutFolderLine).toBe(
-    "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.\n",
+    "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.\n",
   );
 });
