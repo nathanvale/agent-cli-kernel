@@ -1,3 +1,4 @@
+import type { SecretSources } from "../shared/secrets.ts";
 import type { CapabilitySelection, HandlerContext } from "./capabilities.ts";
 import type { Envelope } from "./types.ts";
 import type { CapabilityAddonName } from "./validation/context.ts";
@@ -103,6 +104,10 @@ export type RunSetup = {
   // Interface: At most one bounded synchronous recording attempt on a catchable crash
   // (LIFE-6a). The state add-on supplies it; without one nothing is written.
   readonly emergencyRecord?: (facts: EmergencyFacts) => void;
+  readonly publicRedaction?: {
+    readonly environment: Readonly<Record<string, string | undefined>>;
+    readonly secrets: SecretSources;
+  };
 };
 
 // Interface: Accepted decision (Nathan, 19 November 2026, 12:15 and 13:57

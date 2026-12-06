@@ -13,6 +13,11 @@ test("the admitted state specimen validates 27 truth arms and six invalid effect
       join(source, "kernel"),
       { recursive: true },
     );
+    await cp(
+      new URL("../../kernel/src/shared", import.meta.url),
+      join(source, "shared"),
+      { recursive: true },
+    );
     const fixture = join(source, "addons/state/qualification.ts");
     await writeFile(
       fixture,

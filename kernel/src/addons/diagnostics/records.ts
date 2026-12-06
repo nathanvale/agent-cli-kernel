@@ -1,7 +1,12 @@
 import type { LogRecord } from "@logtape/logtape";
 import { DEFAULT_REDACT_FIELDS, redactByField } from "@logtape/redaction";
 import type { DiagnosticsLevel } from "../../kernel/index.ts";
-import { conceal, forms, redactedMarker } from "../../shared/secrets.ts";
+import {
+  conceal,
+  forms,
+  nullPrototypeRecord,
+  redactedMarker,
+} from "../../shared/secrets.ts";
 import { limits } from "./limits.ts";
 
 const markers = {
@@ -20,12 +25,6 @@ export type Line = {
 };
 type Cut = { truncated: boolean };
 type Walk = { readonly seen: Set<object>; visited: number };
-
-function nullPrototypeRecord(): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  Object.setPrototypeOf(result, null);
-  return result;
-}
 
 function concealScalar(
   value: number | boolean | null,

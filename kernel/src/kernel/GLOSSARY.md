@@ -28,6 +28,9 @@ _Avoid_: formatter, output hook
 **Full discovery**:
 `--discover-all`: every command's `--discover-command` data, less station prose.
 
+**Public redaction**:
+Replacing each secret value a run setup declares with `[REDACTED]` in a result's message and data before the kernel writes it.
+
 ### Interactive runs
 
 **Default command**:

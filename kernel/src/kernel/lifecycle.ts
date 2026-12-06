@@ -1,3 +1,4 @@
+import { ownProperty, snapshotSecretInput } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
@@ -866,11 +867,22 @@ type Output = {
   readonly machine: "always" | "as-asked";
 };
 
+function redactionFor(run: Run, argv: unknown) {
+  const redaction = ownProperty(run.setup, "publicRedaction");
+  if (!redaction) return undefined;
+  return snapshotSecretInput({
+    environment: ownProperty(redaction, "environment"),
+    argv,
+    secrets: ownProperty(redaction, "secrets"),
+  });
+}
+
 async function deliver(
   run: Run,
   argv: unknown,
   output: Output,
 ): Promise<number | undefined> {
+  const publicRedaction = redactionFor(run, argv);
   const interactive = run.terminal !== undefined && !asksMachineOutput(argv);
   if (!interactive) run.terminal = undefined;
   const resolution = await run.runtime.resolve(argv, { interactive });
@@ -880,6 +892,7 @@ async function deliver(
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
     stopping: () => run.stopped !== undefined,
+    publicRedaction,
   });
   const delivery = await route(run, resolution);
   if (!delivery) return 1;
