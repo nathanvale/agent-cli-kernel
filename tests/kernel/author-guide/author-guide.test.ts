@@ -1215,7 +1215,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       '`runInProcess` returns `kind: "stopped"` after a stop signal, and `kind: "no-envelope"` when even the run\'s fallback failed to give a valid envelope.',
     );
     expect(testingText).toContain(
-      "`setup` also takes `onCrash` for crash-path tests.",
+      "`setup` also takes `onCrash` for crash-path tests. After an uncaught error or unhandled rejection, the kernel stops owned programs, writes an emergency record only when `setup.emergencyRecord` is supplied (without one nothing is written), and calls `onCrash` once with the error before exiting non-zero.",
     );
 
     for (const documentText of [testingText, stationsText]) {
@@ -4467,7 +4467,7 @@ describe("kernel behaviour changing.md states in words", () => {
     });
   });
 
-  test("testing.md: runInProcess returns kind stopped after a stop signal and calls onCrash on an uncaught error", async () => {
+  test("testing.md: runInProcess returns kind stopped after a stop signal, writes an emergency record only when setup.emergencyRecord is supplied, and calls onCrash on an uncaught error", async () => {
     const ping = kernel.command({
       identity: "life.ping",
       route: ["ping"],
@@ -4493,26 +4493,97 @@ describe("kernel behaviour changing.md states in words", () => {
       signal: "SIGTERM",
     });
 
-    const crashRecorder = recordingHost();
-    let resolveCrash: (error: unknown) => void = () => undefined;
-    const crashed = new Promise<unknown>((done) => {
-      resolveCrash = done;
+    const inFlightContract = () => {
+      let markEntered: () => void = () => undefined;
+      const entered = new Promise<void>((done) => {
+        markEntered = done;
+      });
+      const hold = kernel.command({
+        identity: "life.hold",
+        route: ["hold"],
+        summary: "Hold until aborted.",
+        input: emptyInput,
+        capabilities: {},
+        run: async (_input, context) => {
+          markEntered();
+          await new Promise<void>((done) => {
+            if (context.signal.aborted) {
+              done();
+              return;
+            }
+            context.signal.addEventListener("abort", () => done(), {
+              once: true,
+            });
+          });
+          return context.result(
+            { commandIdentity: "life.hold", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Ok.", data: null, effects: unchanged },
+          );
+        },
+      });
+      return {
+        contract: kernel.contractFor({ cli: "life", commands: [hold] }),
+        entered,
+      };
+    };
+
+    const withoutHook = inFlightContract();
+    const crashWithoutRecorder = recordingHost();
+    const withoutErrors: unknown[] = [];
+    let resolveWithout: () => void = () => undefined;
+    const crashedWithout = new Promise<void>((done) => {
+      resolveWithout = done;
     });
-    const runCrash = runInProcessOn(
-      contract,
+    const runWithout = runInProcessOn(
+      withoutHook.contract,
       {
         onCrash: (error) => {
-          resolveCrash(error);
+          withoutErrors.push(error);
+          resolveWithout();
         },
       },
-      () => crashRecorder.host,
+      () => crashWithoutRecorder.host,
     );
-    expect(await runCrash(["ping"])).toMatchObject({
-      kind: "envelope",
-      exitCode: 0,
+    const pendingWithout = runWithout(["hold"]);
+    await withoutHook.entered;
+    const boomWithout = new Error("planted crash without hook");
+    crashWithoutRecorder.crash(boomWithout);
+    await crashedWithout;
+    await pendingWithout;
+    expect(withoutErrors).toEqual([boomWithout]);
+
+    const withHook = inFlightContract();
+    const crashWithRecorder = recordingHost();
+    const events: string[] = [];
+    const recorded: (string | null)[] = [];
+    const withErrors: unknown[] = [];
+    let resolveWith: () => void = () => undefined;
+    const crashedWith = new Promise<void>((done) => {
+      resolveWith = done;
     });
-    const boom = new Error("planted crash");
-    crashRecorder.crash(boom);
-    expect(await crashed).toBe(boom);
+    const runWith = runInProcessOn(
+      withHook.contract,
+      {
+        emergencyRecord: (facts) => {
+          events.push("emergencyRecord");
+          recorded.push(facts.commandIdentity);
+        },
+        onCrash: (error) => {
+          events.push("onCrash");
+          withErrors.push(error);
+          resolveWith();
+        },
+      },
+      () => crashWithRecorder.host,
+    );
+    const pendingWith = runWith(["hold"]);
+    await withHook.entered;
+    const boomWith = new Error("planted crash with hook");
+    crashWithRecorder.crash(boomWith);
+    await crashedWith;
+    await pendingWith;
+    expect(events).toEqual(["emergencyRecord", "onCrash"]);
+    expect(recorded).toEqual(["life.hold"]);
+    expect(withErrors).toEqual([boomWith]);
   });
 });

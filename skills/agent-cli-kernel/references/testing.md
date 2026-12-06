@@ -37,8 +37,9 @@ const resultOf = moonsIn(newHome(), "/usr/bin/true");
   `kind: "no-envelope"` when even the run's fallback failed to give a valid
   envelope.
 - `setup` also takes `onCrash` for crash-path tests. After an uncaught error
-  or unhandled rejection, the kernel stops owned programs, writes emergency
-  records, and calls `onCrash` once with the error before exiting non-zero.
+  or unhandled rejection, the kernel stops owned programs, writes an emergency
+  record only when `setup.emergencyRecord` is supplied (without one nothing is
+  written), and calls `onCrash` once with the error before exiting non-zero.
 - `envelope` is the validated envelope that `--json` would write.
   `envelope.result` holds `causeCode`, `outcome`, `exitCode`, `data`, the
   `repairAction` repair action and the `next` or `handoff` guidance.
