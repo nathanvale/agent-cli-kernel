@@ -855,6 +855,10 @@ describe("the author skill's example, laid out as a repository that depends on t
           { cwd: tree, env },
         );
         expect(help.exit).toBe(0);
+        expect(JSON.parse(help.stdout)).toMatchObject({
+          contractVersion: "3.0.0",
+          result: { causeCode: "SUCCESS_UNCHANGED" },
+        });
         const refused = await spawnBounded(
           [process.execPath, "src/cli.ts", "visit", "venus", "--json"],
           { cwd: tree, env },

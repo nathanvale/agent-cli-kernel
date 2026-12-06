@@ -1,0 +1,7 @@
+{
+  "id": "2ce2ff97-example-opener-invalid",
+  "patch": "tests/planted-faults/patches/2ce2ff97-example-opener-invalid.patch",
+  "testFile": "tests/kernel/author-guide/author-guide.test.ts",
+  "title": "the example's --help, list and show succeed with an invalid opener while visit refuses with DOMAIN_MOONS_OPENER_INVALID before opening a transaction, and an absolute opener visits as before",
+  "source": "2ce2ff97 fix(author-guide): check the example opener inside visit's handler"
+}
