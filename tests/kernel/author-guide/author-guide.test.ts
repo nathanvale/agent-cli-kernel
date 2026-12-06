@@ -5893,4 +5893,35 @@ describe("kernel behaviour changing.md states in words", () => {
     expect(events).toEqual(["emergencyRecord", "onCrash"]);
     expect(recorded).toEqual(["life.hold"]);
   });
+
+  test("changing.md and menu.md: document that the menu add-on refuses inside a state transaction", () => {
+    const changingGuide = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const menuGuide = readFileSync(
+      join(skillFolder, "references/menu.md"),
+      "utf8",
+    );
+    const transactionSection = (
+      changingGuide.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    const refusal =
+      "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.";
+
+    expect(changingGuide).not.toContain(
+      "A reviewer refuses look-ups or prompts inside `work`; no check sees them.",
+    );
+    expect(changingGuide).toContain(refusal);
+    expect(menuGuide).toContain(refusal);
+    expect(transactionSection).toContain(
+      "A reviewer refuses look-ups and prompts inside `work`.",
+    );
+    expect(transactionSection).toContain(
+      "is the one prompt the kernel checks itself",
+    );
+    expect(transactionSection).toContain(
+      "look-ups and other prompts still have no runtime check.",
+    );
+  });
 });

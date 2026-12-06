@@ -109,6 +109,27 @@ export function closeAtDeadline(
   return status.transactionStarted;
 }
 const attachedRuns = new WeakMap<object, AttachedRun>();
+const openTransactionRuns = new Map<string, Set<object>>();
+
+function markTransactionOpen(runId: string, run: object): void {
+  let runs = openTransactionRuns.get(runId);
+  if (!runs) {
+    runs = new Set<object>();
+    openTransactionRuns.set(runId, runs);
+  }
+  runs.add(run);
+}
+
+function clearTransactionOpen(runId: string, run: object): void {
+  const runs = openTransactionRuns.get(runId);
+  if (!runs) return;
+  runs.delete(run);
+  if (runs.size === 0) openTransactionRuns.delete(runId);
+}
+
+export function hasOpenTransaction(runId: string): boolean {
+  return (openTransactionRuns.get(runId)?.size ?? 0) > 0;
+}
 type StateInstance = Readonly<Record<never, never>>;
 type IssuedScope = {
   readonly runId: string;
@@ -493,11 +514,19 @@ export function attachState<Effect extends string>(
         if (status.transactionStarted)
           return Promise.reject(new Error("One transaction per attached run."));
         status.transactionStarted = true;
-        const proving = state.active.run({ runId, run }, () =>
-          attached.transaction(work),
-        );
+        markTransactionOpen(runId, run);
+        let proving: ReturnType<typeof attached.transaction>;
+        try {
+          proving = state.active.run({ runId, run }, () =>
+            attached.transaction(work),
+          );
+        } catch (error) {
+          clearTransactionOpen(runId, run);
+          throw error;
+        }
         const ended = () => {
           status.openTransaction = undefined;
+          clearTransactionOpen(runId, run);
         };
         status.openTransaction = proving.then(ended, ended);
         return proving;
