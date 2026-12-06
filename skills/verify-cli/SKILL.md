@@ -195,6 +195,13 @@ Run from the repository root; relative paths are read from the folder you run in
 bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts <command> <arguments> [--json]
 ```
 
+`verify.ts` starts the helper and its kernel import with `--no-env-file`,
+so a `.env` file in that folder does not reach them; the target's own runs
+still read it, as yours do. Bun reads that `.env` into `verify.ts` itself
+unless you start it with `bun --no-env-file`, and every child inherits what
+it read: add the flag when your `.env` sets `PATH`, `XDG_STATE_HOME` or a
+`BUN_` variable.
+
 | Command                              | What it does                                                                     |
 | ------------------------------------ | -------------------------------------------------------------------------------- |
 | `ready <target>`                     | Two probes and eight readiness checks                                            |

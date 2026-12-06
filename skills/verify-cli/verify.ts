@@ -21,6 +21,7 @@ const kernelFaultExit = 70;
 const targetFaultExit = 3;
 const helperEntry = join(import.meta.dir, "helper", "cli.ts");
 const undeclaredCommand = "verify-cli-undeclared-command";
+export const helperFlags = ["--no-install", "--no-env-file"];
 
 export type Limits = {
   readonly probeMilliseconds: number;
@@ -135,7 +136,7 @@ export async function kernelImport(
   limits: Limits,
 ): Promise<Failure[]> {
   const ran = await spawn(
-    ["--no-install", "-e", 'await import("agent-cli-kernel");'],
+    [...helperFlags, "-e", 'await import("agent-cli-kernel");'],
     skillFolder,
     limits.probeMilliseconds,
   );
@@ -211,7 +212,7 @@ export async function helperProbe(
   limits: Limits,
 ): Promise<Failure[]> {
   const ran = await spawn(
-    ["--no-install", helperEntry, undeclaredCommand, "--json"],
+    [...helperFlags, helperEntry, undeclaredCommand, "--json"],
     cwd,
     limits.probeMilliseconds,
   );
@@ -291,7 +292,7 @@ async function probeRound(
   limits: Limits,
 ): Promise<Round> {
   const ran = await spawn(
-    ["--no-install", helperEntry, "probe", target, "--json"],
+    [...helperFlags, helperEntry, "probe", target, "--json"],
     root,
     limits.commandMilliseconds,
   );
@@ -450,7 +451,7 @@ export async function kernelFreeCheck(
     name === "drive" ? limits.driveMilliseconds : limits.commandMilliseconds;
   const helper = await spawn(
     [
-      "--no-install",
+      ...helperFlags,
       helperEntry,
       ...beforeLiteral(argv),
       "--json",

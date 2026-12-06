@@ -266,7 +266,7 @@ describe("the check's steps on a run, in process", () => {
           "trusted",
         );
         expect(
-          made.find((call) => call.args[2] === argv[0])?.milliseconds,
+          made.find((call) => call.args[3] === argv[0])?.milliseconds,
         ).toBe(milliseconds);
       }
     },
@@ -279,7 +279,7 @@ describe("the check's steps on a run, in process", () => {
       const at = world();
       const run = await driven(at);
       const { spawn } = answering(at.example, (args) => {
-        if (args[2] === "cleanup")
+        if (args[3] === "cleanup")
           appendFileSync(
             evidenceFile(run, "read-only-command", "show-known-planet"),
             " ",
@@ -307,7 +307,7 @@ describe("the check's steps on a run, in process", () => {
       const at = world();
       const run = await driven(at);
       const { spawn } = answering(at.example, (args) =>
-        args[2] === "report" ? { truncated: true } : {},
+        args[3] === "report" ? { truncated: true } : {},
       );
       const checked = await kernelFreeCheck(
         ["report", run],

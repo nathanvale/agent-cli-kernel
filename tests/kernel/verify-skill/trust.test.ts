@@ -56,6 +56,7 @@ import {
   helperAlone,
   checkEntry,
   helperBound,
+  helperEntry,
   installedCopy,
   makeFifo,
   plantFault,
@@ -662,7 +663,12 @@ describe("the check's own steps, in process", () => {
       },
     ]);
     expect(calls).toEqual([
-      ["--no-install", "-e", 'await import("agent-cli-kernel");'],
+      [
+        "--no-install",
+        "--no-env-file",
+        "-e",
+        'await import("agent-cli-kernel");',
+      ],
     ]);
     expect(
       await kernelImport(fake(() => ({})).spawn, "/skill", defaultLimits),
@@ -829,6 +835,31 @@ describe("the check's own steps, in process", () => {
     );
     expect(new Set(made.slice(1).map((call) => call.cwd))).toEqual(
       new Set([repository]),
+    );
+  });
+
+  test("the helper and the kernel import start with no .env file, and the target's raw runs start as the user's would", async () => {
+    const target = join(fixtures, "liar-cli.ts");
+    const { spawn, calls } = fake((args) => {
+      if (args.includes("-e")) return {};
+      return args.includes("probe")
+        ? { stdout: envelope(0, { probes: [] }) }
+        : { exitCode: 2, stdout: envelope(2) };
+    });
+    await kernelFreeCheck(["ready", target], "/", spawn);
+    const ours = calls.filter(
+      (args) => args.includes("-e") || args.includes(helperEntry),
+    );
+    expect(ours.map((args) => args.slice(0, 2))).toEqual(
+      ours.map(() => ["--no-install", "--no-env-file"]),
+    );
+    expect(ours.length).toBeGreaterThanOrEqual(3);
+    const raw = calls.filter((args) => args[1] === target);
+    expect(new Set(raw.map((args) => args.join(" ")))).toEqual(
+      new Set([
+        `--no-install ${target} --verify-cli-undeclared-option`,
+        `--no-install ${target} --discover --json`,
+      ]),
     );
   });
 
@@ -1110,7 +1141,7 @@ describe("the check's own steps, in process", () => {
       return { exitCode: 0, stdout: envelope(0) };
     });
     await kernelFreeCheck(["--help", "--", "--json"], "/w", spawn);
-    expect(calls.at(-1)?.slice(2)).toEqual([
+    expect(calls.at(-1)?.slice(3)).toEqual([
       "--help",
       "--json",
       "--",
