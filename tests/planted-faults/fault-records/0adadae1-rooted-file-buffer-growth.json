@@ -1,0 +1,7 @@
+{
+  "id": "0adadae1-rooted-file-buffer-growth",
+  "patch": "tests/planted-faults/patches/0adadae1-rooted-file-buffer-growth.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^readRootedFile reads a file that grows after open within the byte limit in full with an owned ArrayBuffer$",
+  "source": "0adadae1 fix(rooted-file): size read buffer to opened file and return owned bytes"
+}

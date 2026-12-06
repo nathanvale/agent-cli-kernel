@@ -11,5 +11,5 @@ diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 -        `${originalPath} exceeded the ${String(limitBytes)} byte limit while reading. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
 -      );
    }
-   return buffer.subarray(0, length);
+   return buffer.slice(0, length);
  }

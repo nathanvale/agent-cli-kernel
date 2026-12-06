@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -278,7 +278,7 @@ function readBounded(
+   openedSize: number,
+ ): Uint8Array | RootedRefusal {
+   const maxCapacity = limitBytes + 1;
+-  let buffer = new Uint8Array(Math.min(openedSize, limitBytes) + 1);
++  let buffer = new Uint8Array(limitBytes + 1);
+   let length = 0;
+   for (;;) {
+     if (length === buffer.length) {

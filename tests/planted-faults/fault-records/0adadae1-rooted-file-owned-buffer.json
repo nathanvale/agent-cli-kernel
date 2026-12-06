@@ -1,0 +1,7 @@
+{
+  "id": "0adadae1-rooted-file-owned-buffer",
+  "patch": "tests/planted-faults/patches/0adadae1-rooted-file-owned-buffer.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^readRootedFile sizes the read buffer to the opened file and returns bytes that own their ArrayBuffer$",
+  "source": "0adadae1 fix(rooted-file): size read buffer to opened file and return owned bytes"
+}
