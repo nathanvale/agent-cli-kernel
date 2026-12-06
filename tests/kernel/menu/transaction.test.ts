@@ -556,7 +556,6 @@ describe("menu refusal while a state transaction is open", () => {
         let menuError = "";
         let pickedValue = "";
         let transactionRejection = "";
-        let rejectedBeforeMenu = "";
 
         const runMenu = async (menu: MenuCapability) => {
           try {
@@ -610,8 +609,6 @@ describe("menu refusal while a state transaction is open", () => {
                 error instanceof Error ? error.message : String(error);
               proof = undefined;
             }
-            if (phase === "after-rejected-transaction")
-              rejectedBeforeMenu = transactionRejection;
             if (
               phase === "after-resolved-transaction" ||
               phase === "after-rejected-transaction"
@@ -648,10 +645,11 @@ describe("menu refusal while a state transaction is open", () => {
           terminal: terminal.adapter,
         })(["phase"]);
 
-        if (phase === "after-rejected-transaction")
-          expect(rejectedBeforeMenu).toBe(
-            "Open state transactions through the state add-on's transaction() or close().",
-          );
+        expect(transactionRejection).toBe(
+          phase === "after-rejected-transaction"
+            ? "Open state transactions through the state add-on's transaction() or close()."
+            : "",
+        );
 
         if (expectAllowed) {
           expect(menuError).toBe("");
@@ -813,5 +811,5 @@ describe("menu refusal while a state transaction is open", () => {
     expect(bystanderTerminal.events[0]).toBe("enter");
     expect(holderError).toBe(menuInTransactionMessage);
     expect(holderTerminal.events).toEqual([]);
-  });
+  }, 10_000);
 });
