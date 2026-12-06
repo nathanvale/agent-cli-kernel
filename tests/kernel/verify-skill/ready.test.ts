@@ -328,6 +328,10 @@ describe("how ready judges its two probes", () => {
     expect(toolchainBun(at.repo)).toEqual({ kind: "none" });
   });
 
+  test("on the pinned Bun, Bun.semver.satisfies accepts a range it cannot read, so the toolchain check compares each pin exactly", () => {
+    expect(Bun.semver.satisfies(Bun.version, "garbage")).toBe(true);
+  });
+
   test("the toolchain check holds only when every pinned Bun is the running Bun", () => {
     const both = { kind: "pinned", versions: ["1.2.3", "1.2.4"] } as const;
     expect(readiness(usage, discovery, both, "1.2.3")).toMatchObject({

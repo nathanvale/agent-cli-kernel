@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultLimits,
@@ -6,7 +7,7 @@ import {
 } from "../../../skills/verify-cli/process-runner.ts";
 import { listenForStops } from "../../../skills/verify-cli/verify.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
-import { goneWithin } from "../lifecycle/harness.ts";
+import { goneWithin, processGroup } from "../lifecycle/harness.ts";
 import {
   checkBound,
   checkEntry,
@@ -14,6 +15,7 @@ import {
   fixture,
   fixtures,
   helperBound,
+  ledgerHolds,
   ledgeredPid,
   parsed,
   releaseWorlds,
@@ -201,6 +203,31 @@ describe("the check's own bounds", () => {
       const seen = parsed(ran.stdout);
       expect(field(seen, "signal")).toBe("SIGKILL");
       expect(Number(field(seen, "milliseconds"))).toBeLessThan(5_000);
+    },
+    watchdog(1),
+  );
+
+  test(
+    "on the pinned Bun, a detached child leads its own process group, and stopping the group ends its grandchild",
+    async () => {
+      const at = world();
+      const ledger = join(at.folder, "group-ledger");
+      const running = processRunner(at.env, {
+        ...defaultLimits,
+        graceMilliseconds: 300,
+      }).spawn([join(fixtures, "group-cli.ts"), ledger], fixtures, 2_000);
+      await ledgerHolds(ledger, "ready", helperBound);
+      const pid = ledgeredPid(ledger);
+      const grandchild = Number(
+        readFileSync(ledger, "utf8").split("grandchild ")[1]?.split("\n")[0],
+      );
+      const group = processGroup(pid);
+      const ran = await running;
+      expect({
+        group,
+        timedOut: ran.timedOut,
+        grandchildGone: await goneWithin(grandchild, 2_000),
+      }).toEqual({ group: pid, timedOut: true, grandchildGone: true });
     },
     watchdog(1),
   );
