@@ -33,6 +33,13 @@ const resultOf = moonsIn(newHome(), "/usr/bin/true");
 ```
 
 - `kind` is `envelope` for a run that produced a result. Narrow on it first.
+  `runInProcess` returns `kind: "stopped"` after a stop signal, and
+  `kind: "no-envelope"` when even the run's fallback failed to give a valid
+  envelope.
+- `setup` also takes `onCrash` for crash-path tests. After an uncaught error
+  or unhandled rejection, the kernel stops owned programs, writes an emergency
+  record only when `setup.emergencyRecord` is supplied (without one nothing is
+  written), and calls `onCrash` once with the error before exiting non-zero.
 - `envelope` is the validated envelope that `--json` would write.
   `envelope.result` holds `causeCode`, `outcome`, `exitCode`, `data`, the
   `repairAction` repair action and the `next` or `handoff` guidance.
@@ -60,6 +67,11 @@ process. Start the real entry file and check what a caller sees:
 the exit code, stdout and stderr.
 
 ```ts
+const { contract } = moonsCli(
+  join(tmpdir(), "moons-contract"),
+  "/usr/bin/true",
+);
+
 const cli = join(import.meta.dir, "../src/cli.ts");
 
 setDefaultTimeout(30_000);
@@ -74,6 +86,25 @@ function invoke(...argv: string[]) {
     stderr: ran.stderr.toString(),
   };
 }
+```
+
+```ts
+test("show --json writes one envelope to stdout and exits 0", async () => {
+  const ran = invoke("show", "mars", "--json");
+  const reading = await readProcessResult(contract, ran);
+  expect(reading).toMatchObject({
+    kind: "valid",
+    envelope: {
+      contractVersion: "3.0.0",
+      result: {
+        commandIdentity: "moons.show",
+        causeCode: "SUCCESS_UNCHANGED",
+        transactionState: "unchanged",
+        data: { planet: "mars", moons: 2 },
+      },
+    },
+  });
+});
 ```
 
 ```ts
@@ -106,13 +137,23 @@ refusal or failure, or an invalid renderer, prints the default output.
   test instead of outliving it. `setDefaultTimeout` raises the file's test
   timeout above the child's 20 second bound.
 - With `--json`, every result is one envelope on stdout, and stderr is
-  empty.
+  empty. Read a `--json` run with `await readProcessResult(...)`, then assert
+  the literal cause, state and data the test expects. Import
+  `readProcessResult` from `agent-cli-kernel/testing` and pass the contract
+  built by your CLI's factory function; it validates stdout, stderr, the
+  contract, and exit code parity in one call so tests do not parse stdout with
+  `JSON.parse` by hand.
+- Test a command with held-open stdin through the real process (for example, a
+  pipe left open), so a command that blocks on stdin fails its test instead of
+  passing only because stdin was closed.
 - The kernel's lint refuses `Bun.spawnSync` in `src/`, not in tests.
-- Read `JSON.parse` output into a variable typed `unknown`, then assert on
-  it. The kernel's lint refuses an `any` that flows on.
 
 ## Reach every station
 
+- `reachability: "required"` is a test duty, not a start-up check. Prove it
+  with verify-cli's `sweep` and `report`, which list every station still owed.
+  Discovery lists what a command can return, not what it did. See
+  `node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md`.
 - Write one test for each station the command declares: its success and
   each refusal or failure.
 - Reach a result by making its condition real: input that names a missing
