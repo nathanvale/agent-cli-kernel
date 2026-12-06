@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -149,9 +149,6 @@ function redactResult(value: unknown, secretForms: readonly string[]): unknown {
+     ...(Object.hasOwn(value, "repairAction")
+       ? { repairAction: redactText(value.repairAction, secretForms) }
+       : {}),
+-    ...(Object.hasOwn(value, "next")
+-      ? { next: redactStep(value.next, secretForms) }
+-      : {}),
+     ...(Object.hasOwn(value, "handoff")
+       ? { handoff: redactHandoff(value.handoff, secretForms) }
+       : {}),

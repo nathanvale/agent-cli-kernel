@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -204,7 +204,7 @@ export function createWriter(options: {
+     const prepared = applyPublicRedaction(value, trusted);
+     if (!prepared.ok) return undefined;
+     const text = JSON.stringify(prepared.value);
+-    const checked = await runtime.validate(JSON.parse(text));
++    const checked = await runtime.validate(JSON.parse(JSON.stringify(value)));
+     if (
+       !checked.ok ||
+       checked.value.result.runId !== trusted.runId ||

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -165,7 +165,7 @@ function redactEnvelope(
+   if (!record(value)) return value;
+   return {
+     ...value,
+-    message: redactText(value.message, secretForms),
++    message: value.message,
+     result: redactResult(value.result, secretForms),
+   };
+ }

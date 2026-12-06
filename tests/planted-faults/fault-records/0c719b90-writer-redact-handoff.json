@@ -1,0 +1,7 @@
+{
+  "id": "0c719b90-writer-redact-handoff",
+  "patch": "tests/planted-faults/patches/0c719b90-writer-redact-handoff.patch",
+  "testFile": "tests/kernel/writer/public-redaction.test.ts",
+  "title": "handoff redacts result\\.bindings, result\\.idempotencyKey, repairAction, reason, resource and inspect steps$",
+  "source": "0c719b90 feat(kernel): redact bindings, idempotencyKey and rendered guidance"
+}
