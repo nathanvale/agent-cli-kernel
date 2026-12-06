@@ -3698,7 +3698,7 @@ describe("kernel behaviour changing.md states in words", () => {
     });
   });
 
-  test("changing.md: a fast local write whose operation throws inside transaction.record leaves transactionState unknown and an unresolved case, and another scope succeeds only in a writable parent folder", async () => {
+  test("testing.md: a fast local write whose operation throws inside transaction.record leaves transactionState unknown and an unresolved case, and another scope succeeds only in a writable parent folder", async () => {
     const folder = ownedFolder("kernel-author-guide-fast-local-");
     const blockedDir = join(folder, "blocked");
     const openDir = join(folder, "open");
