@@ -1592,14 +1592,16 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       expect(diagnosticsText).toContain(`\`${key}\``);
 
     const documentedLimits = [
-      "64,000",
-      "16,000",
-      "1,000,000",
-      "10,000,000",
-      "256",
-      "50",
-      "500",
-      "65,536",
+      "64,000 bytes",
+      "16 levels",
+      "1,000 items",
+      "16,000 visited nodes",
+      "256 queued records",
+      "1,000,000 bytes",
+      "10,000,000 bytes",
+      "50 log files",
+      "500 ms",
+      "65,536 bytes",
     ] as const;
     for (const limit of documentedLimits)
       expect(diagnosticsText).toContain(limit);
@@ -1612,22 +1614,8 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? ""
     ).replaceAll(/\s+/g, " ");
     expect(resultSection).toContain(
-      "The kernel redacts the secrets your run setup declares",
+      "The kernel redacts the secrets your run setup declares (`publicRedaction`) from `message`, `data` (strings and object keys), `bindings`, `idempotencyKey`, rendered guidance (`repairAction`, `next` and `handoff`) and usage refusals, replacing each with `[REDACTED]` before validation and plain rendering. It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
     );
-    expect(resultSection).toContain(
-      "It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
-    );
-    for (const field of [
-      "publicRedaction",
-      "message",
-      "data",
-      "bindings",
-      "idempotencyKey",
-      "repairAction",
-      "next",
-      "handoff",
-    ] as const)
-      expect(resultSection).toContain(field);
   });
 });
 

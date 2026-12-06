@@ -84,10 +84,10 @@ redacted.
 
 Public redaction fails closed: if a declared secret file cannot be read, is not
 a regular file or exceeds 65,536 bytes, or if the redacted envelope fails
-validation (for example, a `[REDACTED]` binding refused by a target command's
-input rule), the kernel writes its internal fallback (exit 1) rather than the
-unredacted result. Public redaction cannot find a secret you did not declare,
-and it does not redact state transaction facts or scope keys.
+validation (for example, a `[REDACTED]` run binding refused by a target
+command's input rule), the kernel writes its internal fallback (exit 1) rather
+than the unredacted result. Public redaction cannot find a secret you did not
+declare, and it does not redact state transaction facts or scope keys.
 
 The diagnostics add-on shares the same value redaction and `[REDACTED]` marker,
 also redacts matching scalar values (numbers, booleans and `null`), and applies
