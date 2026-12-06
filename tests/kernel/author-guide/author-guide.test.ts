@@ -46,7 +46,11 @@ import {
   unchanged,
 } from "../kernel-repair/shapes.ts";
 import { goneWithin } from "../lifecycle/harness.ts";
-import { recordingHost } from "../lifecycle/recording-host.ts";
+import {
+  aborted,
+  deferred,
+  recordingHost,
+} from "../lifecycle/recording-host.ts";
 import {
   exampleDocument,
   exampleDocumentPath,
@@ -1099,6 +1103,15 @@ describe("the author skill's documents, shipped in the kernel package", () => {
           ts.ScriptTarget.Latest,
           true,
         );
+        const visitVariableStatement = (
+          statement: ts.VariableStatement,
+          target: Set<string>,
+        ): void => {
+          for (const declaration of statement.declarationList.declarations) {
+            if (declaration.initializer) visit(declaration.initializer, target);
+            collectBindingNames(declaration.name, target);
+          }
+        };
         const visit = (node: ts.Node, scoped: ReadonlySet<string>): void => {
           if (
             ts.isCallExpression(node) &&
@@ -1121,12 +1134,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
             const inner = new Set(scoped);
             for (const statement of node.statements) {
               if (ts.isVariableStatement(statement)) {
-                for (const declaration of statement.declarationList
-                  .declarations) {
-                  if (declaration.initializer)
-                    visit(declaration.initializer, inner);
-                  collectBindingNames(declaration.name, inner);
-                }
+                visitVariableStatement(statement, inner);
                 continue;
               }
               visit(statement, inner);
@@ -1137,11 +1145,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
         };
         for (const statement of source.statements) {
           if (ts.isVariableStatement(statement)) {
-            for (const declaration of statement.declarationList.declarations) {
-              if (declaration.initializer)
-                visit(declaration.initializer, topLevelDeclared);
-              collectBindingNames(declaration.name, topLevelDeclared);
-            }
+            visitVariableStatement(statement, topLevelDeclared);
             continue;
           }
           if (ts.isFunctionDeclaration(statement) && statement.name)
@@ -4493,11 +4497,17 @@ describe("kernel behaviour changing.md states in words", () => {
       signal: "SIGTERM",
     });
 
-    const inFlightContract = () => {
-      let markEntered: () => void = () => undefined;
-      const entered = new Promise<void>((done) => {
-        markEntered = done;
-      });
+    const crashInFlight = async (options: {
+      readonly error: Error;
+      readonly emergencyRecord?: (facts: {
+        readonly commandIdentity: string | null;
+      }) => void;
+      readonly onEvent?: (event: string) => void;
+    }) => {
+      const entered = deferred();
+      const crashed = deferred();
+      const recorder = recordingHost();
+      const errors: unknown[] = [];
       const hold = kernel.command({
         identity: "life.hold",
         route: ["hold"],
@@ -4505,85 +4515,59 @@ describe("kernel behaviour changing.md states in words", () => {
         input: emptyInput,
         capabilities: {},
         run: async (_input, context) => {
-          markEntered();
-          await new Promise<void>((done) => {
-            if (context.signal.aborted) {
-              done();
-              return;
-            }
-            context.signal.addEventListener("abort", () => done(), {
-              once: true,
-            });
-          });
+          entered.resolve();
+          await aborted(context.signal);
           return context.result(
             { commandIdentity: "life.hold", causeCode: "SUCCESS_UNCHANGED" },
             { message: "Ok.", data: null, effects: unchanged },
           );
         },
       });
-      return {
-        contract: kernel.contractFor({ cli: "life", commands: [hold] }),
-        entered,
-      };
+      const holdContract = kernel.contractFor({
+        cli: "life",
+        commands: [hold],
+      });
+      const runHold = runInProcessOn(
+        holdContract,
+        {
+          ...(options.emergencyRecord === undefined
+            ? {}
+            : { emergencyRecord: options.emergencyRecord }),
+          onCrash: (error) => {
+            options.onEvent?.("onCrash");
+            errors.push(error);
+            crashed.resolve();
+          },
+        },
+        () => recorder.host,
+      );
+      const pending = runHold(["hold"]);
+      await entered.promise;
+      recorder.crash(options.error);
+      await crashed.promise;
+      await pending;
+      return { errors, writes: recorder.writes };
     };
 
-    const withoutHook = inFlightContract();
-    const crashWithoutRecorder = recordingHost();
-    const withoutErrors: unknown[] = [];
-    let resolveWithout: () => void = () => undefined;
-    const crashedWithout = new Promise<void>((done) => {
-      resolveWithout = done;
-    });
-    const runWithout = runInProcessOn(
-      withoutHook.contract,
-      {
-        onCrash: (error) => {
-          withoutErrors.push(error);
-          resolveWithout();
-        },
-      },
-      () => crashWithoutRecorder.host,
-    );
-    const pendingWithout = runWithout(["hold"]);
-    await withoutHook.entered;
     const boomWithout = new Error("planted crash without hook");
-    crashWithoutRecorder.crash(boomWithout);
-    await crashedWithout;
-    await pendingWithout;
-    expect(withoutErrors).toEqual([boomWithout]);
+    const withoutResult = await crashInFlight({ error: boomWithout });
+    expect(withoutResult).toEqual({ errors: [boomWithout], writes: [] });
 
-    const withHook = inFlightContract();
-    const crashWithRecorder = recordingHost();
     const events: string[] = [];
     const recorded: (string | null)[] = [];
-    const withErrors: unknown[] = [];
-    let resolveWith: () => void = () => undefined;
-    const crashedWith = new Promise<void>((done) => {
-      resolveWith = done;
-    });
-    const runWith = runInProcessOn(
-      withHook.contract,
-      {
-        emergencyRecord: (facts) => {
-          events.push("emergencyRecord");
-          recorded.push(facts.commandIdentity);
-        },
-        onCrash: (error) => {
-          events.push("onCrash");
-          withErrors.push(error);
-          resolveWith();
-        },
-      },
-      () => crashWithRecorder.host,
-    );
-    const pendingWith = runWith(["hold"]);
-    await withHook.entered;
     const boomWith = new Error("planted crash with hook");
-    crashWithRecorder.crash(boomWith);
-    await crashedWith;
-    await pendingWith;
+    const withResult = await crashInFlight({
+      error: boomWith,
+      emergencyRecord: (facts) => {
+        events.push("emergencyRecord");
+        recorded.push(facts.commandIdentity);
+      },
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    expect(withResult).toEqual({ errors: [boomWith], writes: [] });
     expect(events).toEqual(["emergencyRecord", "onCrash"]);
     expect(recorded).toEqual(["life.hold"]);
-    expect(withErrors).toEqual([boomWith]);
   });
 });
