@@ -1424,6 +1424,41 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "<identity> runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
     );
   });
+
+  test("the author skill and example import emptyInput, unchangedEffects and stationDefaults instead of declaring noInput, nothingChanged or stationWords", () => {
+    const retiredTerms = ["noInput", "nothingChanged", "stationWords"] as const;
+    const guideFiles = skillDocuments();
+    expect(guideFiles.map((path) => relative(skillFolder, path))).toContain(
+      "references/commands.md",
+    );
+    for (const filePath of guideFiles) {
+      const normalized = readFileSync(filePath, "utf8").replaceAll(/\s+/g, " ");
+      expect(normalized.toLowerCase()).not.toContain("exports no empty input");
+      for (const term of retiredTerms)
+        expect(normalized).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+    expect(example.size).toBeGreaterThan(0);
+    for (const text of example.values()) {
+      for (const term of retiredTerms)
+        expect(text).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+
+    const readNormalized = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+    const commandsText = readNormalized("references/commands.md");
+    const stationsText = readNormalized("references/stations.md");
+    const changingText = readNormalized("references/changing.md");
+    const exampleText = readNormalized("references/example.md");
+
+    expect(commandsText).toContain("emptyInput");
+    expect(commandsText).toContain("unchangedEffects");
+    expect(commandsText).not.toContain("The kernel exports no empty input");
+    expect(stationsText).toContain("stationDefaults");
+    expect(changingText).toContain("unchangedEffects");
+    expect(exampleText).toContain("emptyInput");
+    expect(exampleText).toContain("stationDefaults");
+    expect(exampleText).toContain("unchangedEffects");
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {
@@ -1552,8 +1587,10 @@ describe("kernel behaviour the author skill states in words", () => {
       );
   });
 
-  test("commands.md: the package exports emptyInput", () => {
+  test("commands.md: the package exports emptyInput, unchangedEffects and stationDefaults", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
+    expect(Object.keys(kernel)).toContain("unchangedEffects");
+    expect(Object.keys(kernel)).toContain("stationDefaults");
     expect(Object.keys(kernel)).toContain("commonCauses");
   });
 

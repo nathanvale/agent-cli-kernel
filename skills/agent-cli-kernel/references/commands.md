@@ -14,7 +14,10 @@ import {
   command,
   commonCauses,
   contractFor,
+  emptyInput,
   station,
+  stationDefaults,
+  unchangedEffects,
 } from "agent-cli-kernel";
 import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 ```
@@ -54,7 +57,7 @@ const list = command({
   route: ["list"],
   summary: "List the planets this CLI knows.",
   input: {
-    ...noInput,
+    ...emptyInput,
     options: [
       {
         name: "--at-least",
@@ -80,7 +83,7 @@ const list = command({
       {
         message: `${String(planets.length)} planets.`,
         data: { planets },
-        effects: nothingChanged,
+        effects: unchangedEffects,
       },
     );
   },
@@ -114,18 +117,8 @@ const list = command({
 ## Input
 
 `input` always has all six keys. Import `emptyInput` from `agent-cli-kernel`
-and spread it, or declare an equivalent object:
-
-```ts
-const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-```
+and pass it directly, or spread it with the command's arguments, options,
+constraints or `deadlineSupported: true`.
 
 - An argument is positional, in declared order. It has four keys: `name`,
   `summary`, `required` and `value`.
@@ -170,17 +163,8 @@ before the handler runs.
   `carriesData: true`; `null` otherwise. Build it from a literal or a `type`
   alias. An `interface` compiles there only when it declares a string index
   signature of `JsonValue`.
-- `effects`: always this constant, because a read-only command changes
-  nothing.
-
-```ts
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-```
+- `effects`: `unchangedEffects`, imported from `agent-cli-kernel`, because a
+  read-only command changes nothing.
 
 ## Plain output
 

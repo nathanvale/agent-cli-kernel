@@ -159,7 +159,7 @@ code 3), and leaves nothing pending.
   and offers no built-in staleness check today. If `work` returns before
   calling `transaction.record`, `state.transaction` finishes with
   `outcome.kind === "ran"` and `outcome.proof.transactionState === "unchanged"`,
-  allowing a refused `unchanged` station with `effects: nothingChanged` and
+  allowing a refused `unchanged` station with `effects: unchangedEffects` and
   leaving no unresolved case.
 - Inside `work`, call `transaction.record(effect, operation, readBack)`
   once per effect, in order, and await each one.
@@ -176,7 +176,7 @@ code 3), and leaves nothing pending.
               : "DOMAIN_MOONS_VISIT_UNAVAILABLE";
 ```
 
-A refusal changed nothing (`effects: nothingChanged`). After a run, select by
+A refusal changed nothing (`effects: unchangedEffects`). After a run, select by
 `outcome.proof.transactionState` and pass `transaction: outcome.proof` on every
 non-refused station; the proof's `transactionState` must match the cause row's,
 or the kernel refuses the result:
@@ -191,7 +191,7 @@ or the kernel refuses the result:
 - `unknown`: a `failed`, `unknown` station with a handoff
   (`DOMAIN_MOONS_VISIT_UNCONFIRMED`), for when an effect started and was
   not confirmed.
-- `unchanged`: a refused, unchanged station with `effects: nothingChanged`
+- `unchanged`: a refused, unchanged station with `effects: unchangedEffects`
   (`DOMAIN_MOONS_VISIT_UNAVAILABLE`), for when the work stopped before any
   effect started.
 
@@ -312,7 +312,7 @@ try {
     {
       message: "The opener must be a valid absolute path.",
       data: null,
-      effects: nothingChanged,
+      effects: unchangedEffects,
     },
   );
 }

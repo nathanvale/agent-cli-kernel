@@ -105,7 +105,7 @@ two shapes:
 
 ```ts
 station(causes, {
-  ...stationWords,
+  ...stationDefaults,
   commandIdentity: "moons.show",
   causeCode: "DOMAIN_MOONS_UNKNOWN_PLANET",
   trigger: "The planet is not one this CLI knows.",
@@ -123,15 +123,10 @@ station(causes, {
 - `guidance` is `{ next }` or `{ handoff }`, as the row says.
 - `independentObservable` names the evidence that the result happened.
   Discovery does not print it.
-- Three words are the same on almost every station. Declare them once:
-
-```ts
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-```
+- Three fields (`reachability: "required"`, `unreachableRationale: null` and
+  `retryDelayPolicy: { kind: "none" }`) are the same on almost every station.
+  Import `stationDefaults` from `agent-cli-kernel` and spread it into each
+  station.
 
 Write stations inline in the command's `stations` array, as the example
 does. A station list annotated with a wider type, such as

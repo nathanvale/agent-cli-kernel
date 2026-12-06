@@ -23,7 +23,10 @@ import {
   command,
   commonCauses,
   contractFor,
+  emptyInput,
   station,
+  stationDefaults,
+  unchangedEffects,
 } from "agent-cli-kernel";
 import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 import {
@@ -85,34 +88,12 @@ const causes = {
   },
 } as const satisfies CauseTable;
 
-const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-
 const list = command({
   identity: "moons.list",
   route: ["list"],
   summary: "List the planets this CLI knows.",
   input: {
-    ...noInput,
+    ...emptyInput,
     options: [
       {
         name: "--at-least",
@@ -138,7 +119,7 @@ const list = command({
       {
         message: `${String(planets.length)} planets.`,
         data: { planets },
-        effects: nothingChanged,
+        effects: unchangedEffects,
       },
     );
   },
@@ -159,7 +140,7 @@ const show = command({
   route: ["show"],
   summary: "Show how many moons one planet has.",
   input: {
-    ...noInput,
+    ...emptyInput,
     arguments: [
       {
         name: "planet",
@@ -178,7 +159,7 @@ const show = command({
   capabilities: {},
   stations: [
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: "moons.show",
       causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
       trigger: "The planet is one this CLI knows.",
@@ -187,7 +168,7 @@ const show = command({
       independentObservable: "moons.show:known-planet",
     }),
     station(causes, {
-      ...stationWords,
+      ...stationDefaults,
       commandIdentity: "moons.show",
       causeCode: "DOMAIN_MOONS_UNKNOWN_PLANET",
       trigger: "The planet is not one this CLI knows.",
@@ -209,7 +190,7 @@ const show = command({
         {
           message: `No planet named ${input.planet}.`,
           data: null,
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     return context.result(
@@ -220,7 +201,7 @@ const show = command({
       {
         message: `${input.planet} has ${String(count)} moons.`,
         data: { planet: input.planet, moons: count },
-        effects: nothingChanged,
+        effects: unchangedEffects,
       },
     );
   },
@@ -246,7 +227,7 @@ export function moonsCli(home: string, opener: string) {
     route: ["visit"],
     summary: "Write a planet's page, then ask the opener to show it.",
     input: {
-      ...noInput,
+      ...emptyInput,
       arguments: [
         {
           name: "planet",
@@ -270,7 +251,7 @@ export function moonsCli(home: string, opener: string) {
     unresolvedCaseCause: "DOMAIN_MOONS_VISIT_UNRESOLVED",
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "SUCCESS_COMPLETED" satisfies keyof typeof commonCauses,
         trigger: "The page was written and the opener exited 0.",
@@ -279,7 +260,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:shown",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_OPENER_INVALID",
         trigger: "The opener setting is not a valid absolute path.",
@@ -293,7 +274,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:opener-invalid",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_NOT_OPENED",
         trigger: "The page was written and the opener exited non-zero.",
@@ -314,7 +295,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:not-opened",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_PARTIAL",
         trigger: "The page was written, and the launch did not start.",
@@ -329,7 +310,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:partial",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_UNCONFIRMED",
         trigger: "The page or the launch is not confirmed.",
@@ -344,7 +325,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:unconfirmed",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_HELD",
         trigger: "Another visit to this planet is running.",
@@ -359,7 +340,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:held",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_UNRESOLVED",
         trigger: "An earlier visit to this planet never finished.",
@@ -374,7 +355,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.visit:unresolved",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.visit",
         causeCode: "DOMAIN_MOONS_VISIT_UNAVAILABLE",
         trigger: "The visits' state cannot take a change.",
@@ -403,7 +384,7 @@ export function moonsCli(home: string, opener: string) {
           {
             message: "The opener must be a valid absolute path.",
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       }
@@ -468,7 +449,7 @@ export function moonsCli(home: string, opener: string) {
           {
             message: `Nothing was visited: ${outcome.kind}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       }
@@ -481,7 +462,7 @@ export function moonsCli(home: string, opener: string) {
           {
             message: `Nothing was visited for ${input.planet}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       if (outcome.proof.transactionState === "partially-completed")
@@ -538,11 +519,11 @@ export function moonsCli(home: string, opener: string) {
     identity: "moons.pending",
     route: ["pending"],
     summary: "List the visits that never finished.",
-    input: noInput,
+    input: emptyInput,
     capabilities: {},
     stations: [
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.pending",
         causeCode: "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses,
         trigger: "The visits' state was read.",
@@ -556,7 +537,7 @@ export function moonsCli(home: string, opener: string) {
         independentObservable: "moons.pending:read",
       }),
       station(causes, {
-        ...stationWords,
+        ...stationDefaults,
         commandIdentity: "moons.pending",
         causeCode:
           "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses,
@@ -584,7 +565,7 @@ export function moonsCli(home: string, opener: string) {
           {
             message: `The visits' state is ${report.reason}.`,
             data: null,
-            effects: nothingChanged,
+            effects: unchangedEffects,
           },
         );
       const unfinished = report.ok
@@ -612,7 +593,7 @@ export function moonsCli(home: string, opener: string) {
         {
           message: `${String(unfinished.length)} unfinished visits.`,
           data: { unfinished },
-          effects: nothingChanged,
+          effects: unchangedEffects,
         },
       );
     },
