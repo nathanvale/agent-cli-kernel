@@ -18,6 +18,7 @@ import {
   unchanged,
 } from "../kernel-repair/shapes.ts";
 import { deferred } from "../lifecycle/recording-host.ts";
+import { settledWithin } from "../kernel-repair/swarm-process.ts";
 import {
   allCauses,
   baseStations,
@@ -27,6 +28,8 @@ import {
 
 const menuInTransactionMessage =
   "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.";
+const holderReadyBoundMilliseconds = 2_000;
+const holderCompletionBoundMilliseconds = 2_000;
 
 const folders: string[] = [];
 
@@ -122,12 +125,36 @@ function pendingCommand(state: ReturnType<typeof ownedState>) {
         },
         independentObservable: "doorway.pending:reported",
       }),
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "doorway.pending",
+        causeCode: "DOMAIN_DOORWAY_FAILED",
+        trigger: "The state report could not be read.",
+        repairAction: "Inspect the state store before retrying.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Repair or initialize the state store and try again.",
+          },
+        },
+        independentObservable: "doorway.pending:failed",
+      }),
     ],
     run: (_input, context) => {
       const report = state.report();
-      const unfinished = report.ok
-        ? report.unfinished.map((entry) => entry.operationId)
-        : [];
+      if (!report.ok)
+        return context.result(
+          {
+            commandIdentity: "doorway.pending",
+            causeCode: "DOMAIN_DOORWAY_FAILED",
+          },
+          {
+            message: `State report failed: ${report.reason}.`,
+            data: null,
+            effects: unchanged,
+          },
+        );
+      const unfinished = report.unfinished.map((entry) => entry.operationId);
       return context.result(
         {
           commandIdentity: "doorway.pending",
@@ -256,6 +283,34 @@ describe("menu refusal while a state transaction is open", () => {
           commandIdentity: "doorway.pending",
           causeCode: "SUCCESS_UNCHANGED",
           data: { unfinished: [] },
+        },
+      },
+    });
+  });
+
+  test("fails the pending report instead of returning empty unfinished cases when state.report is not ok", async () => {
+    const state = ownedState();
+    const contract = contractFor({
+      cli: "doorway",
+      commands: [pendingCommand(state)],
+      causes: menuCauses,
+      installedAddons: ["state", "menu"],
+      state: state.descriptor,
+    });
+    const reported = await runInProcess(contract, {
+      addons: { menu: menuAddon() },
+      emergencyRecord: state.emergencyRecord,
+    })(["pending"]);
+
+    expect(reported).toMatchObject({
+      kind: "envelope",
+      exitCode: 3,
+      envelope: {
+        message: "State report failed: missing.",
+        result: {
+          commandIdentity: "doorway.pending",
+          causeCode: "DOMAIN_DOORWAY_FAILED",
+          data: null,
         },
       },
     });
@@ -495,9 +550,13 @@ describe("menu refusal while a state transaction is open", () => {
     for (const { phase, expectAllowed } of phases) {
       for (const shape of menuShapes) {
         const state = ownedState();
+        const foreignState =
+          phase === "after-rejected-transaction" ? ownedState() : undefined;
         const terminal = trackingTerminal(["\r"]);
         let menuError = "";
         let pickedValue = "";
+        let transactionRejection = "";
+        let rejectedBeforeMenu = "";
 
         const runMenu = async (menu: MenuCapability) => {
           try {
@@ -529,8 +588,9 @@ describe("menu refusal while a state transaction is open", () => {
                   { readonly kind: "ran" }
                 >["proof"]
               | undefined;
+            const activeState = foreignState ?? state;
             try {
-              const outcome = await state.transaction(
+              const outcome = await activeState.transaction(
                 context.state,
                 {
                   command: "doorway.phase",
@@ -542,14 +602,16 @@ describe("menu refusal while a state transaction is open", () => {
                     await Promise.resolve();
                     await runMenu(context.menu);
                   }
-                  if (phase === "after-rejected-transaction")
-                    throw new Error("planted-tx-failure");
                 },
               );
               if (outcome.kind === "ran") proof = outcome.proof;
-            } catch {
+            } catch (error) {
+              transactionRejection =
+                error instanceof Error ? error.message : String(error);
               proof = undefined;
             }
+            if (phase === "after-rejected-transaction")
+              rejectedBeforeMenu = transactionRejection;
             if (
               phase === "after-resolved-transaction" ||
               phase === "after-rejected-transaction"
@@ -585,6 +647,11 @@ describe("menu refusal while a state transaction is open", () => {
           emergencyRecord: state.emergencyRecord,
           terminal: terminal.adapter,
         })(["phase"]);
+
+        if (phase === "after-rejected-transaction")
+          expect(rejectedBeforeMenu).toBe(
+            "Open state transactions through the state add-on's transaction() or close().",
+          );
 
         if (expectAllowed) {
           expect(menuError).toBe("");
@@ -697,16 +764,40 @@ describe("menu refusal while a state transaction is open", () => {
       emergencyRecord: state.emergencyRecord,
       terminal: holderTerminal.adapter,
     })(["hold"]);
-    await entered.promise;
+    let bystanderRan:
+      | Awaited<ReturnType<ReturnType<typeof runInProcess>>>
+      | undefined;
+    let holderSettled:
+      | Awaited<ReturnType<ReturnType<typeof runInProcess>>>
+      | "expired"
+      | undefined;
+    try {
+      const ready = await settledWithin(
+        entered.promise,
+        holderReadyBoundMilliseconds,
+      );
+      if (ready === "expired")
+        throw new Error(
+          `Concurrent holder did not enter its transaction within ${String(holderReadyBoundMilliseconds)} ms.`,
+        );
 
-    const bystanderRan = await runInProcess(contract, {
-      addons: { menu: menuAddon() },
-      emergencyRecord: state.emergencyRecord,
-      terminal: bystanderTerminal.adapter,
-    })(["bystander"]);
+      bystanderRan = await runInProcess(contract, {
+        addons: { menu: menuAddon() },
+        emergencyRecord: state.emergencyRecord,
+        terminal: bystanderTerminal.adapter,
+      })(["bystander"]);
+    } finally {
+      release.resolve();
+      holderSettled = await settledWithin(
+        holderRun,
+        holderCompletionBoundMilliseconds,
+      );
+    }
 
-    release.resolve();
-    await holderRun;
+    if (holderSettled === "expired")
+      throw new Error(
+        `Concurrent holder did not settle within ${String(holderCompletionBoundMilliseconds)} ms.`,
+      );
 
     expect(bystanderRan).toMatchObject({
       kind: "envelope",
