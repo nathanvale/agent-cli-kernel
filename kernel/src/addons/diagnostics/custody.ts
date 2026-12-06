@@ -359,6 +359,15 @@ function matchingMarker(
   return fallback;
 }
 
+function ownPrivateLog(info: Stats): boolean {
+  return (
+    info.isFile() &&
+    info.nlink === 1 &&
+    info.uid === uid &&
+    (info.mode & 0o7777) === 0o600
+  );
+}
+
 function classify(
   directory: string,
   name: string,
@@ -368,13 +377,9 @@ function classify(
   const path = join(directory, name);
   const info = lookup(path);
   if (!info) return undefined;
-  const marker =
-    info.isFile() &&
-    info.nlink === 1 &&
-    info.uid === uid &&
-    (info.mode & 0o7777) === 0o600
-      ? matchingMarker(info, markers.get(name))
-      : undefined;
+  const marker = ownPrivateLog(info)
+    ? matchingMarker(info, markers.get(name))
+    : undefined;
   const confirmed = marker !== undefined;
   const staleUnmatched =
     !confirmed &&
