@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index 4aeead69..22bc68cc 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -375,7 +375,7 @@ function ended(
+   const outcomes = summary.scenarios;
+   const failures = outcomes.flatMap((outcome) => outcome.failures);
+   const exit =
+-    failures.length > 0 ? untrustedExit(failures) : summary.unmet > 0 ? 3 : 0;
++    failures.length > 0 ? untrustedExit(failures) : summary.unmet > 1 ? 3 : 0;
+   const causeCode =
+     failures.length > 0
+       ? "UNTRUSTED"

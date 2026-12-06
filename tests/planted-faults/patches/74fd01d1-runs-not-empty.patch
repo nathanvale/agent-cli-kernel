@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index 4aeead69..0c982831 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -275,7 +275,7 @@ function runsFolderProblem(folder: string): string | undefined {
+     if (at(error, "code") === "ENOENT") return undefined;
+     return `${folder} cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+   }
+-  return entries.length > 0 ? `${folder} is not empty.` : undefined;
++  return entries.length > 1 ? `${folder} is not empty.` : undefined;
+ }
+ 
+ function usage(self: string): string {

@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index 4aeead69..859c92ed 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -123,7 +123,7 @@ function firstUnmet(runFolder: string): FirstUnmet | null {
+   const place = verificationRun(runFolder);
+   const read = readIndex(place);
+   if (read.kind !== "read") return null;
+-  const row = read.steps.find((step) => step.verdict === "unmet");
++  const row = read.steps.find((step) => step.verdict === "met");
+   if (row === undefined) return null;
+   const file = readStepEvidence(place, row);
+   const unmet =

@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..ba1a75dc 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -55,7 +55,7 @@ function entryOf(name: string, value: unknown): Entry {
+   const where = `scenarios.${name}`;
+   const given = record(value) ?? refuse(`${where} is not an object.`);
+   const unknown = [...given.keys()].find(
+-    (key) => key !== "target" && key !== "environment",
++    (key) => key === "target" && key === "environment",
+   );
+   if (unknown !== undefined)
+     refuse(`${where} has the unknown field ${unknown}.`);

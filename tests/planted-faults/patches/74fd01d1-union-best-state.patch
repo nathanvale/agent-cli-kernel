@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index 4aeead69..fe57b49c 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -214,7 +214,7 @@ export function unionOf(
+       const held = union.get(key);
+       if (
+         held === undefined ||
+-        states.indexOf(row.state) < states.indexOf(held.state)
++        states.indexOf(row.state) > states.indexOf(held.state)
+       )
+         union.set(key, {
+           ...row,

@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..fdbc7deb 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -37,7 +37,7 @@ function environmentOf(
+ ): Readonly<Record<string, string>> {
+   if (value === undefined) return {};
+   const given =
+-    record(value) ?? refuse(`${where}.environment is not an object.`);
++    record(value) ?? new Map<string, unknown>();
+   const variables: Record<string, string> = {};
+   for (const [name, text] of given) {
+     if (name === ownedVariable)

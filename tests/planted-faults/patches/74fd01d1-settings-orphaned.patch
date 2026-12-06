@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..d1b5cfcb 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -118,7 +118,7 @@ function matched(
+       `These scenarios have no settings: ${unsettled.join(", ")}. Add each to the settings' scenarios with its target.`,
+     );
+   const orphaned = [...entries.keys()].filter((name) => !names.includes(name));
+-  if (orphaned.length > 0)
++  if (orphaned.length > 1)
+     refuse(
+       `The settings name scenarios with no file in ${folder}: ${orphaned.join(", ")}.`,
+     );

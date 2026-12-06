@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index 4aeead69..5157255a 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -188,7 +188,7 @@ async function driveOne(
+       failures,
+     };
+   const drive = await step("drive", [runFolder, entry.file], stateEnvironment);
+-  const report = await step("report", [runFolder], stateEnvironment);
++  const report = await step("report", [runFolder], entry.environment);
+   const cleanup = await step("cleanup", [runFolder], stateEnvironment);
+   const met = drive?.exitCode === 0;
+   return {

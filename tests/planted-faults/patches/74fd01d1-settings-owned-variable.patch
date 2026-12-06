@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..51b6ea97 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -40,7 +40,7 @@ function environmentOf(
+     record(value) ?? refuse(`${where}.environment is not an object.`);
+   const variables: Record<string, string> = {};
+   for (const [name, text] of given) {
+-    if (name === ownedVariable)
++    if (name === ownedVariable.toLowerCase())
+       refuse(
+         `${where}.environment sets ${ownedVariable}, which drive-scenarios sets itself for drive, report and cleanup.`,
+       );

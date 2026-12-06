@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..775d3f0b 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -73,7 +73,7 @@ function entriesOf(value: unknown): ReadonlyMap<string, Entry> {
+   if (given.get("schema") !== settingsSchema)
+     refuse(`The settings' schema is not ${settingsSchema}.`);
+   const unknown = [...given.keys()].find(
+-    (key) => key !== "schema" && key !== "scenarios",
++    (key) => key === "schema" && key === "scenarios",
+   );
+   if (unknown !== undefined)
+     refuse(`The settings have the unknown field ${unknown}.`);

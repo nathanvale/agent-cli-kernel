@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 7ee2f63a..fc2c511e 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -135,7 +135,7 @@ export function scenarioSettings(path: string, cwd: string): SettingsRead {
+   try {
+     const text = settingsText(file);
+     const value = parsedJson(text);
+-    if (value === undefined) refuse(`The settings file ${file} is not JSON.`);
++    if (value === null) refuse(`The settings file ${file} is not JSON.`);
+     const entries = entriesOf(value);
+     const scenarios = matched(join(dirname(file), "scenarios"), entries);
+     return {
