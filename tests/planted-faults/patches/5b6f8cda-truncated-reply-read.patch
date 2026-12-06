@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index a5ce9a61..14230465 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -203,7 +203,7 @@ export function truncationFailure(ran: Ran, what: string): Failure[] {
+ function judgedRun(ran: Ran, what: string, milliseconds: number) {
+   const late = [
+     ...timeoutFailure(ran, what, milliseconds),
+-    ...truncationFailure(ran, what),
++
+   ];
+   return late.length > 0
+     ? { failures: late, envelope: undefined }

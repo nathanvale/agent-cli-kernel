@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index a5ce9a61..301d5c61 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -492,7 +492,7 @@ async function capped(
+   }
+   return {
+     text: new TextDecoder().decode(Buffer.concat(kept)),
+-    truncated: size > limit,
++    truncated: size >= limit,
+   };
+ }
+ 
