@@ -1,13 +1,13 @@
-diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
-index a5ce9a61..301d5c61 100644
---- a/skills/verify-cli/verify.ts
-+++ b/skills/verify-cli/verify.ts
-@@ -492,7 +492,7 @@ async function capped(
+diff --git a/skills/verify-cli/process-runner.ts b/skills/verify-cli/process-runner.ts
+index f39009c8..f81af74e 100644
+--- a/skills/verify-cli/process-runner.ts
++++ b/skills/verify-cli/process-runner.ts
+@@ -73,7 +73,7 @@ async function capped(
+     if (room > 0) kept.push(next.value.slice(0, room));
+     size += next.value.byteLength;
    }
+-  const truncated = size > limit;
++  const truncated = size >= limit;
+   const bytes = Buffer.concat(kept);
    return {
-     text: new TextDecoder().decode(Buffer.concat(kept)),
--    truncated: size > limit,
-+    truncated: size >= limit,
-   };
- }
- 
+     text: new TextDecoder().decode(truncated ? wholeCharacters(bytes) : bytes),
