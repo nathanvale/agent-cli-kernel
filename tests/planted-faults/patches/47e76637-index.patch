@@ -1,0 +1,15 @@
+diff --git a/kernel/src/addons/menu/index.ts b/kernel/src/addons/menu/index.ts
+index 0e905fae..6eaac79c 100644
+--- a/kernel/src/addons/menu/index.ts
++++ b/kernel/src/addons/menu/index.ts
+@@ -254,10 +254,6 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
+     if (run.signal.aborted)
+       throw new Error("The run is stopping; no menu opens.");
+     if (active) throw new Error("A menu is already open for this run.");
+-    if (run.transactionOpen?.())
+-      throw new Error(
+-        "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.",
+-      );
+     return terminal;
+   }
+ 

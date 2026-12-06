@@ -53,6 +53,9 @@ redraws on resize.
 - Never open a menu inside a state transaction. A transaction holds a
   coordination lock for its scope, so waiting for a person inside it would
   block other runs. Look and ask first; open the transaction after the pick.
+  Calling `context.menu.show` while a state transaction is open rejects with
+  `"No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says."`,
+  without drawing the menu.
 
 ## Not in an interactive run
 

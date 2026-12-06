@@ -31,7 +31,8 @@ export type ProcessHost = {
 // Interface: What an add-on learns about the run it serves. `signal` aborts at the first
 // stop request or at the deadline: no new work may start after that. `now` is the
 // run's monotonic clock in milliseconds, the same one the kernel reads for its own
-// deadlines. `terminal` is present only in an interactive run.
+// deadlines. `terminal` is present only in an interactive run. `transactionOpen`
+// reports whether this run currently holds an open state transaction.
 export type RunControl = {
   readonly runId: string;
   readonly commandIdentity: string;
@@ -39,6 +40,7 @@ export type RunControl = {
   readonly signal: AbortSignal;
   readonly now: () => number;
   readonly terminal?: TerminalAdapter;
+  readonly transactionOpen?: () => boolean;
 };
 
 export type AttachedAddon<Capability> = {

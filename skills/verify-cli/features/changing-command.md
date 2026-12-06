@@ -34,8 +34,10 @@ Preconditions: `verify.ts ready src/cli.ts` lists a command whose
 `effectClass` is not `inspect`, and a run folder from `launch`. The scenario
 below drives the author skill's example, `moons`: `visit <planet>` writes
 the planet's page under `MOONS_HOME`, then starts the program `MOONS_OPENER`
-names with that page. Here `MOONS_OPENER` names a test opener that exits 0
-at once, except for venus's page, where it waits. Make it executable:
+names with that page. Here `MOONS_OPENER` names an executable script at
+`<run folder>/scratch/opener` (`chmod +x <run folder>/scratch/opener`;
+`MOONS_OPENER` requires an absolute path) that exits 0 at once, except for
+venus's page, where it waits:
 
 ```text
 #!/bin/sh
@@ -157,7 +159,7 @@ Without `--json`, each successful command prints its summary line followed
 by indented JSON data, left out here:
 
 ```text
-$ MOONS_HOME=<run folder>/scratch/moons MOONS_OPENER=<test opener> verify.ts drive <run folder> verify/scenarios/changing-command.json
+$ MOONS_HOME=<run folder>/scratch/moons MOONS_OPENER=<run folder>/scratch/opener verify.ts drive <run folder> verify/scenarios/changing-command.json
 7 steps met.
 ```
 

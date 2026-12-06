@@ -31,9 +31,9 @@ invocation. [USAGE_UNKNOWN_COMMAND]`, exit 2. When a declared route is
 
 Preconditions: `verify.ts ready src/cli.ts` exits 0.
 
-The sweep drives `help`, the exit code of `command-help`,
-`unknown-command` and `undeclared-option`, for every command your
-discovery lists. Without `--json`, each successful command prints its
+The sweep drives `help` and `unknown-command` once per CLI, then
+`undeclared-option` and the exit code of `command-help` for every command
+your discovery lists. Without `--json`, each successful command prints its
 summary line followed by indented JSON data, left out here:
 
 ```text
@@ -51,9 +51,11 @@ $ verify.ts findings src/cli.ts
 
 The sweep runs none of the `kernel-built-ins`, `nope --help`, or the first
 line of `command-help`. Drive them in a scenario: target steps with
-`argv` `["-h"]`, `["--version"]`, `["show", "--help"]` and
-`["nope", "--help"]`, each expecting its exit code and an exact `stderr`
-or `stdout`.
+`argv` `["-h"]`, `["show", "-h"]`, `["--version"]`,
+`["--discover-all", "--json"]`, `["show", "--help"]` and
+`["nope", "--help"]`, expecting exit code and exact `stdout` and `stderr`
+on the human steps, and `exitCode: 0`, empty `stderr`, and `result` fields
+(such as `commandIdentity` and `causeCode`) on `--discover-all --json`.
 
 ## Gotchas
 
