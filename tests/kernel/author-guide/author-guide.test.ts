@@ -13,12 +13,19 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { ESLint } from "eslint";
 import * as kernel from "../../../kernel/src/kernel/index.ts";
 import { renderHuman } from "../../../kernel/src/kernel/human.ts";
+import {
+  approval,
+  grantLocation,
+} from "../../../kernel/src/addons/approval/index.ts";
 import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
 import { locate as locateDiagnostics } from "../../../kernel/src/addons/diagnostics/custody.ts";
 import { menuAddon } from "../../../kernel/src/addons/menu/index.ts";
 import { runInProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
 import { createStateAddon } from "../../../kernel/src/kernel/state-seam.ts";
-import { readRootedFile } from "../../../kernel/src/shared/rooted-file-entry.ts";
+import {
+  readRootedFile,
+  writeRootedFile,
+} from "../../../kernel/src/shared/rooted-file-entry.ts";
 import { xdgBaseFolder } from "../../../kernel/src/shared/xdg-base.ts";
 import {
   programDetails,
@@ -4239,5 +4246,351 @@ describe("kernel behaviour changing.md states in words", () => {
         );
       }
     }
+  });
+
+  test("commands.md: writeRootedFile writes one file inside a root and refuses what readRootedFile refuses", async () => {
+    const commands = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const rootedFilesSection = (
+      commands.split("## Rooted files")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(rootedFilesSection).toContain(
+      "`writeRootedFile(root, path, bytes)` writes one file inside a root, refusing what `readRootedFile` refuses; the kernel has no rooted delete.",
+    );
+
+    const outer = ownedFolder("kernel-author-guide-rooted-write-");
+    const root = join(outer, "root");
+    const outside = join(outer, "outside.txt");
+    const sub = join(root, "sub");
+    await mkdir(sub, { recursive: true });
+    await writeFile(outside, "out");
+    await writeFile(join(root, "hard-target.txt"), "hard");
+    await symlink(outside, join(root, "sym.txt"));
+    await symlink(outer, join(root, "linked-dir"));
+    linkSync(join(root, "hard-target.txt"), join(root, "hard.txt"));
+
+    const payload = new TextEncoder().encode("written");
+    const written = writeRootedFile(root, "ok.txt", payload);
+    expect(written).toMatchObject({ kind: "written", facts: { size: 7 } });
+    const readBack = readRootedFile(root, "ok.txt", 16);
+    expect(readBack).toMatchObject({ kind: "read", bytes: payload });
+
+    const refusals = [
+      ["../outside.txt", "parent-step"],
+      [outside, "outside-root"],
+      ["sym.txt", "symbolic-link"],
+      ["linked-dir/outside.txt", "linked-folder"],
+      ["hard.txt", "hard-link"],
+      ["sub", "not-regular"],
+    ] as const;
+    for (const [path, reason] of refusals) {
+      const result = writeRootedFile(root, path, payload);
+      expect(result).toMatchObject({ kind: "refused", reason });
+      if (result.kind === "refused")
+        expect(result.message).toContain("Repair:");
+    }
+  });
+
+  test("changing.md: the transaction proof covers only recorded work, read-back reads the real resource, and approval is opt-in", async () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const transactionSection = (
+      changing.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(transactionSection).toContain(
+      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record.",
+    );
+    expect(transactionSection).toContain(
+      'Approval is opt-in. A CLI lists `"approval"` beside `"state"` in `installedAddons`, and its setup\'s `addons.approval` is a run add-on whose `attach(run)` calls `approval({ operation: run.commandIdentity, runId: run.runId, store })`, because `approval(...)` builds one run\'s `{ runtime, capability }` and is not an add-on itself; a command that needs it declares `capabilities: { approval: true }` and an `approval: (input) => ApprovalRequest` callback, and passes `runtime(state.descriptor)` and its request into `state.transaction`, so the grant is used once under the coordination lock; `attach(run)` keeps `runtime(state.descriptor)` for the handler, because `context.approval` exposes only `check`.',
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain(
+      "A read-back must read the real resource and compare it with what you meant to write; one that returns `true` without looking confirms a change that may never have happened; for one file, read it back with `readRootedFile`.",
+    );
+
+    const base = ownedFolder("kernel-author-guide-approval-wiring-");
+    const stateRoot = join(base, "state");
+    const grants = join(base, "grants");
+    const consumed = join(base, "consumed");
+    await mkdir(grants, { recursive: true, mode: 0o700 });
+    await mkdir(consumed, { recursive: true, mode: 0o700 });
+    const store = { grants, consumed };
+    const state = stateAddon({ root: stateRoot, report: "approved.pending" });
+    const runtimeBox: { runtime?: kernel.ApprovalRuntime } = {};
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_APPROVED_HELD: refusedHandoff,
+      DOMAIN_APPROVED_UNRESOLVED: refusedHandoff,
+      DOMAIN_APPROVED_UNAVAILABLE: refusedHandoff,
+      DOMAIN_APPROVED_UNCONFIRMED: {
+        ...refusedHandoff,
+        outcome: "failed",
+        transactionState: "unknown",
+      },
+    } as const;
+    const handoff = {
+      handoff: {
+        owner: "human",
+        reason: "Check pending.",
+        inspect: [{ kind: "command", command: "approved.pending", args: [] }],
+      },
+    } as const;
+    const stringValue = {
+      kind: "string",
+      minLength: 1,
+      maxLength: 64,
+      choices: null,
+      pattern: null,
+    } as const;
+    const requestFor = (preview: string): kernel.ApprovalRequest => ({
+      authority: contract.boundary.authority("operator"),
+      resource: contract.boundary.resource("doc"),
+      resourceRevision: "v1",
+      effects: ["doc.write"],
+      preview,
+    });
+    const pending = kernel.command({
+      identity: "approved.pending",
+      route: ["pending"],
+      summary: "List unfinished writes.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.pending",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Listed unfinished writes.",
+          repairAction: null,
+          guidance: {
+            next: { kind: "instruction", text: "Check each unfinished write." },
+          },
+          independentObservable: "approved.pending:listed",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          {
+            commandIdentity: "approved.pending",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          { message: "Listed.", data: { unfinished: [] }, effects: unchanged },
+        ),
+    });
+    const apply = kernel.changing({
+      identity: "approved.apply",
+      route: ["apply"],
+      summary: "Apply an approved write.",
+      input: {
+        ...emptyInput,
+        arguments: [
+          {
+            name: "preview",
+            summary: "Grant preview.",
+            required: true,
+            value: stringValue,
+          },
+        ],
+      },
+      capabilities: { approval: true },
+      effectClass: "repository-local",
+      effects: ["doc.write"],
+      ifNoResult: state.descriptor.ifNoResult,
+      heldLockCause: "DOMAIN_APPROVED_HELD",
+      unresolvedCaseCause: "DOMAIN_APPROVED_UNRESOLVED",
+      approval: (input) => requestFor(String(input.preview)),
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "SUCCESS_COMPLETED",
+          trigger: "Write confirmed.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "approved.apply:completed",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_HELD",
+          trigger: "Another run holds the lock.",
+          repairAction: "Wait and retry.",
+          guidance: handoff,
+          independentObservable: "approved.apply:held",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNRESOLVED",
+          trigger: "An earlier run is unresolved.",
+          repairAction: "Run pending.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unresolved",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNAVAILABLE",
+          trigger: "State or approval unavailable.",
+          repairAction: "Check state.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unavailable",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNCONFIRMED",
+          trigger: "Write unconfirmed.",
+          repairAction: "Run pending.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unconfirmed",
+        }),
+      ],
+      run: async (input, context) => {
+        const preview = String(input.preview);
+        const runtime = runtimeBox.runtime;
+        if (runtime === undefined)
+          throw new Error("Expected approval runtime from attach(run).");
+        const outcome = await state.transaction(
+          context.state,
+          {
+            command: "approved.apply",
+            scope: { resources: [{ resource: "doc", key: "doc-1" }] },
+            approval: { runtime, request: requestFor(preview) },
+          },
+          async (transaction) => {
+            await transaction.record(
+              "doc.write",
+              () => Promise.resolve(),
+              () => Promise.resolve(true),
+            );
+          },
+        );
+        if (outcome.kind !== "ran") {
+          const causeCode =
+            outcome.kind === "held-lock"
+              ? "DOMAIN_APPROVED_HELD"
+              : outcome.kind === "unresolved-case"
+                ? "DOMAIN_APPROVED_UNRESOLVED"
+                : "DOMAIN_APPROVED_UNAVAILABLE";
+          return context.result(
+            { commandIdentity: "approved.apply", causeCode },
+            {
+              message: "Refused.",
+              data: null,
+              effects: unchanged,
+            },
+          );
+        }
+        if (outcome.proof.transactionState === "completed")
+          return context.result(
+            {
+              commandIdentity: "approved.apply",
+              causeCode: "SUCCESS_COMPLETED",
+            },
+            {
+              message: "Applied.",
+              data: { preview },
+              transaction: outcome.proof,
+            },
+          );
+        return context.result(
+          {
+            commandIdentity: "approved.apply",
+            causeCode: "DOMAIN_APPROVED_UNCONFIRMED",
+          },
+          {
+            message: "Unconfirmed.",
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
+      },
+    });
+    const contract = kernel.contractFor({
+      cli: "approved",
+      commands: [apply, pending],
+      causes,
+      state: state.descriptor,
+      installedAddons: ["state", "approval"],
+    });
+    const approvalRunAddon: kernel.RunAddon<kernel.ApprovalCapability> = {
+      attach(run) {
+        const instance = approval({
+          operation: run.commandIdentity,
+          runId: run.runId,
+          store,
+        });
+        runtimeBox.runtime = instance.runtime(state.descriptor);
+        return {
+          capability: instance.capability,
+          settle: () => Promise.resolve(true),
+          killNow: () => {},
+        };
+      },
+    };
+    const run = kernel.runInProcess(contract, {
+      emergencyRecord: state.emergencyRecord,
+      addons: { approval: approvalRunAddon },
+    });
+
+    const unapproved = await run(["apply", "grant-1"]);
+    expect(unapproved).toMatchObject({
+      kind: "envelope",
+      exitCode: 3,
+      envelope: {
+        result: {
+          outcome: "refused",
+          causeCode: "DOMAIN_AUTHORITY_REQUIRED",
+        },
+      },
+    });
+
+    await writeFile(
+      grantLocation(store, "grant-1"),
+      JSON.stringify({
+        format: "contract3.approval-grant",
+        version: 1,
+        operation: "approved.apply",
+        preview: "grant-1",
+        authority: "operator",
+        resource: "doc",
+        resourceRevision: "v1",
+        effects: ["doc.write"],
+        expiresAt: Date.now() + 60_000,
+      }),
+      { mode: 0o600 },
+    );
+
+    const first = await run(["apply", "grant-1"]);
+    expect(first).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          outcome: "success",
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+        },
+      },
+    });
+
+    const second = await run(["apply", "grant-1"]);
+    expect(second).toMatchObject({
+      kind: "envelope",
+      exitCode: 3,
+      envelope: {
+        result: {
+          outcome: "refused",
+          causeCode: "DOMAIN_AUTHORITY_REQUIRED",
+        },
+      },
+    });
   });
 });
