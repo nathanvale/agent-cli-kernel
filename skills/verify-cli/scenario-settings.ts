@@ -42,7 +42,7 @@ function environmentOf(
   for (const [name, text] of given) {
     if (name === ownedVariable)
       refuse(
-        `${where}.environment sets ${ownedVariable}, which drive-scenarios sets itself for drive and report.`,
+        `${where}.environment sets ${ownedVariable}, which drive-scenarios sets itself for drive, report and cleanup.`,
       );
     if (typeof text !== "string")
       refuse(`${where}.environment.${name} is not a string.`);
