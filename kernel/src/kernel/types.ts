@@ -258,6 +258,7 @@ export type WireResult = {
 };
 export type DiagnosticFacts = {
   readonly file: string | null;
+  readonly folder?: string;
   readonly sinkFailure:
     | null
     | "capacity"

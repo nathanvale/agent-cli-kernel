@@ -90,15 +90,9 @@ function sampleEnvelope(
 
 function diagnosticsOutputLine(
   diagnostics: Diagnostics,
-  environment?: Readonly<Record<string, string | undefined>>,
   outcome: Envelope["result"]["outcome"] = "success",
 ): string {
-  const writes = renderHuman(
-    "dxs",
-    sampleEnvelope(diagnostics, outcome),
-    undefined,
-    environment,
-  );
+  const writes = renderHuman("dxs", sampleEnvelope(diagnostics, outcome));
   const line = writes.find((item) => item.text.startsWith("Diagnostics: "));
   if (!line) throw new Error("Expected a Diagnostics human line.");
   return line.text;
@@ -161,7 +155,7 @@ test("AC-03: the human line for capacity names the diagnostics folder, clarifies
   );
 }, 60_000);
 
-test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte-identical and resolves both XDG_STATE_HOME and HOME fallback for capacity", () => {
+test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte-identical and prints status.folder or the pathless fallback for capacity", () => {
   const baseFacts = {
     droppedRecords: 1,
     unflushedRecords: 0,
@@ -173,29 +167,27 @@ test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte
   expect(
     diagnosticsOutputLine(
       { status: "available", file: null, sinkFailure: null, ...baseFacts },
-      {},
       "failed",
     ),
   ).toBe("Diagnostics: no log file\n");
 
   for (const failure of ["setup", "write", "flush-timeout", "close"] as const)
     expect(
-      diagnosticsOutputLine(
-        { status: "available", file: null, sinkFailure: failure, ...baseFacts },
-        {},
-      ),
+      diagnosticsOutputLine({
+        status: "available",
+        file: null,
+        sinkFailure: failure,
+        ...baseFacts,
+      }),
     ).toBe(`Diagnostics: no log file (${failure})\n`);
 
   expect(
-    diagnosticsOutputLine(
-      {
-        status: "available",
-        file: "/var/tmp/run.jsonl",
-        sinkFailure: null,
-        ...baseFacts,
-      },
-      {},
-    ),
+    diagnosticsOutputLine({
+      status: "available",
+      file: "/var/tmp/run.jsonl",
+      sinkFailure: null,
+      ...baseFacts,
+    }),
   ).toBe("Diagnostics: /var/tmp/run.jsonl\n");
 
   for (const failure of [
@@ -206,57 +198,47 @@ test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte
     "close",
   ] as const)
     expect(
-      diagnosticsOutputLine(
-        {
-          status: "available",
-          file: "/var/tmp/run.jsonl",
-          sinkFailure: failure,
-          ...baseFacts,
-        },
-        {},
-      ),
+      diagnosticsOutputLine({
+        status: "available",
+        file: "/var/tmp/run.jsonl",
+        sinkFailure: failure,
+        ...baseFacts,
+      }),
     ).toBe(`Diagnostics: /var/tmp/run.jsonl (incomplete: ${failure})\n`);
 
   for (const reason of ["status-invalid", "status-unavailable"] as const) {
     expect(
-      diagnosticsOutputLine({ status: "unavailable", reason, trusted: {} }, {}),
+      diagnosticsOutputLine({ status: "unavailable", reason, trusted: {} }),
     ).toBe(`Diagnostics: unavailable (${reason})\n`);
     expect(
-      diagnosticsOutputLine(
-        {
-          status: "unavailable",
-          reason,
-          trusted: { file: "/var/tmp/run.jsonl" },
-        },
-        {},
-      ),
+      diagnosticsOutputLine({
+        status: "unavailable",
+        reason,
+        trusted: { file: "/var/tmp/run.jsonl" },
+      }),
     ).toBe(
       `Diagnostics: unavailable (${reason}); log file /var/tmp/run.jsonl\n`,
     );
   }
 
-  const capacityStatus: Diagnostics = {
+  const withFolderLine = diagnosticsOutputLine({
+    status: "available",
+    file: null,
+    folder: "/var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics",
+    sinkFailure: "capacity",
+    ...baseFacts,
+  });
+  expect(withFolderLine).toBe(
+    "Diagnostics: no log file (capacity: /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics.\n",
+  );
+
+  const withoutFolderLine = diagnosticsOutputLine({
     status: "available",
     file: null,
     sinkFailure: "capacity",
     ...baseFacts,
-  };
-  const xdgLine = diagnosticsOutputLine(capacityStatus, {
-    XDG_STATE_HOME: "/var/tmp/xdg-state",
   });
-  expect(xdgLine).toBe(
-    "Diagnostics: no log file (capacity: /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in /var/tmp/xdg-state/my-agent-dojo/dxs/diagnostics.\n",
-  );
-
-  const homeLine = diagnosticsOutputLine(capacityStatus, {
-    HOME: "/home/example",
-  });
-  expect(homeLine).toBe(
-    "Diagnostics: no log file (capacity: /home/example/.local/state/my-agent-dojo/dxs/diagnostics reached the log folder's own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in /home/example/.local/state/my-agent-dojo/dxs/diagnostics.\n",
-  );
-
-  const unknownEnvLine = diagnosticsOutputLine(capacityStatus, {});
-  expect(unknownEnvLine).toBe(
+  expect(withoutFolderLine).toBe(
     "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.\n",
   );
 });

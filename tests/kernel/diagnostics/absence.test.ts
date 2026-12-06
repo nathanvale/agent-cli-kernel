@@ -425,6 +425,22 @@ describe("D20 sole owner and pin", () => {
       contract.validate({ ...built.value, diagnostics });
     expect((await with_(available)).ok).toBe(true);
     expect(
+      (await with_({ ...available, folder: "/state/dxs/diagnostics" })).ok,
+    ).toBe(true);
+    expect((await with_({ ...available, folder: "relative/path" })).ok).toBe(
+      false,
+    );
+    expect((await with_({ ...available, folder: null })).ok).toBe(false);
+    expect(
+      (
+        await with_({
+          status: "unavailable",
+          reason: "status-invalid",
+          trusted: { folder: "/state/dxs/diagnostics" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
       (
         await with_({
           status: "unavailable",

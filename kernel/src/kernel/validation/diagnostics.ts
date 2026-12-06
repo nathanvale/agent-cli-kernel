@@ -9,16 +9,21 @@ const fields = [
   "countsComplete",
   "closed",
 ];
+const optionalFields = ["folder"];
+function absolutePath(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    value.trim().length > 1 &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+  );
+}
 function fact(name: string, value: unknown): boolean {
   switch (name) {
     case "file":
-      return (
-        value === null ||
-        (typeof value === "string" &&
-          value.startsWith("/") &&
-          value.trim().length > 1 &&
-          !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
-      );
+      return value === null || absolutePath(value);
+    case "folder":
+      return absolutePath(value);
     case "sinkFailure":
       return (
         value === null ||
@@ -45,7 +50,11 @@ function facts(
 ): value is Partial<DiagnosticFacts> {
   if (
     !record(value) ||
-    !keys(value, complete ? fields : [], complete ? [] : fields)
+    !keys(
+      value,
+      complete ? fields : [],
+      complete ? optionalFields : [...fields, ...optionalFields],
+    )
   )
     return false;
   if (!Object.entries(value).every(([name, entry]) => fact(name, entry)))
@@ -61,7 +70,10 @@ export function diagnostics(value: unknown): value is Diagnostics {
         value.reason === "status-unavailable") &&
       facts(value.trusted, false)
     );
-  if (value.status !== "available" || !keys(value, ["status", ...fields]))
+  if (
+    value.status !== "available" ||
+    !keys(value, ["status", ...fields], optionalFields)
+  )
     return false;
   const { status: _status, ...accounting } = value;
   void _status;
