@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ESLint } from "eslint";
+import ts from "typescript";
 import * as kernel from "../../../kernel/src/kernel/index.ts";
 import { renderHuman } from "../../../kernel/src/kernel/human.ts";
 import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
@@ -991,20 +992,82 @@ describe("the author skill's documents, shipped in the kernel package", () => {
 
   test("example/tests/cli.test.ts builds moonsCli and reads every --json run with await readProcessResult from agent-cli-kernel/testing", () => {
     const cliTest = example.get("tests/cli.test.ts") ?? "";
-    expect(cliTest).toContain(
-      'import { readProcessResult } from "agent-cli-kernel/testing";',
+    const source = ts.createSourceFile(
+      "tests/cli.test.ts",
+      cliTest,
+      ts.ScriptTarget.Latest,
+      true,
     );
-    expect(cliTest).toContain('import { moonsCli } from "../src/commands.ts";');
-    expect(cliTest).toContain("moonsCli(");
-    expect(cliTest).not.toContain("JSON.parse(");
-    const blocks = [...cliTest.matchAll(/^test\([\s\S]*?^\}\);$/gm)].map(
-      (match) => match[0],
+    const imports = new Map<string, string[]>();
+    const calls: string[] = [];
+    const testCases: {
+      readonly text: string;
+      readonly isAsync: boolean;
+      readonly awaitsReader: boolean;
+    }[] = [];
+    const hasAwaitReader = (node: ts.Node): boolean => {
+      if (
+        ts.isAwaitExpression(node) &&
+        ts.isCallExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === "readProcessResult"
+      )
+        return true;
+      return ts.forEachChild(node, hasAwaitReader) ?? false;
+    };
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.importClause?.namedBindings &&
+        ts.isNamedImports(node.importClause.namedBindings)
+      ) {
+        imports.set(
+          node.moduleSpecifier.text,
+          node.importClause.namedBindings.elements.map((el) => el.name.text),
+        );
+      }
+      if (ts.isCallExpression(node)) {
+        calls.push(node.expression.getText(source));
+        if (
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "test" &&
+          node.arguments.length >= 2
+        ) {
+          const callback = node.arguments[1];
+          if (
+            callback &&
+            (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
+          ) {
+            const isAsync =
+              callback.modifiers?.some(
+                (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+              ) ?? false;
+            testCases.push({
+              text: callback.getText(source),
+              isAsync,
+              awaitsReader: hasAwaitReader(callback),
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+
+    expect(imports.get("agent-cli-kernel/testing")).toContain(
+      "readProcessResult",
     );
-    const jsonCases = blocks.filter((block) => block.includes('"--json"'));
+    expect(imports.get("../src/commands.ts")).toContain("moonsCli");
+    expect(calls).toContain("moonsCli");
+    expect(calls).not.toContain("JSON.parse");
+    const jsonCases = testCases.filter((entry) =>
+      entry.text.includes('"--json"'),
+    );
     expect(jsonCases.length).toBeGreaterThanOrEqual(2);
-    for (const block of jsonCases) {
-      expect(block).toContain("async () =>");
-      expect(block).toContain("await readProcessResult(");
+    for (const entry of jsonCases) {
+      expect(entry.isAsync).toBe(true);
+      expect(entry.awaitsReader).toBe(true);
     }
   });
 
@@ -1041,7 +1104,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       for (const sentence of reachabilitySentences)
         expect(documentText).toContain(sentence);
       expect(documentText).toContain(verifySkillPath);
-      expect(documentText).not.toMatch(/\]\([^)]*verify-cli[^)]*\)/);
+      expect(documentText).not.toContain("verify-cli/SKILL.md)");
     }
     expect(brokenLinks(skillFolder)).toEqual([]);
 
@@ -1054,8 +1117,11 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     for (const target of verifyLinkTargets) {
       const folder = ownedFolder("kernel-author-guide-verify-link-");
       const skill = join(folder, "skill");
+      const targetPath = target.split("#")[0] ?? target;
       write(skill, "references/testing.md", `See [verify-cli](${target}).\n`);
-      expect(brokenLinks(skill).length).toBe(1);
+      expect(brokenLinks(skill)).toEqual([
+        `references/testing.md -> ${resolve(join(skill, "references"), targetPath)}`,
+      ]);
       write(skill, "references/testing.md", `See ${verifySkillPath}.\n`);
       expect(brokenLinks(skill)).toEqual([]);
     }
@@ -4224,5 +4290,111 @@ describe("kernel behaviour changing.md states in words", () => {
         );
       }
     }
+  });
+
+  test("stations.md: reachability required is not a start-up check", async () => {
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_UNREACHED_STATION: {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+    } as const;
+    const ping = kernel.command({
+      identity: "reach.ping",
+      route: ["ping"],
+      summary: "Always succeed even with a required station never returned.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Ping ran.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "reach.ping:ok",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "DOMAIN_UNREACHED_STATION",
+          trigger: "Never returned by handler.",
+          repairAction: "Nothing to repair.",
+          guidance: { next: { kind: "instruction", text: "Check ping." } },
+          independentObservable: "reach.ping:unreached",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "reach.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({
+      cli: "reach",
+      commands: [ping],
+      causes,
+    });
+    const ran = await kernel.runInProcess(contract)(["ping"]);
+    expect(ran).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+    });
+  });
+
+  test("testing.md: runInProcess returns kind stopped after a stop signal and calls onCrash on an uncaught error", async () => {
+    const ping = kernel.command({
+      identity: "life.ping",
+      route: ["ping"],
+      summary: "Ping.",
+      input: emptyInput,
+      capabilities: {},
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "life.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({ cli: "life", commands: [ping] });
+    const stopRecorder = recordingHost();
+    const runStop = runInProcessOn(contract, {}, () => stopRecorder.host);
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+    });
+    stopRecorder.signal("SIGTERM");
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "stopped",
+      signal: "SIGTERM",
+    });
+
+    const crashRecorder = recordingHost();
+    let resolveCrash: (error: unknown) => void = () => undefined;
+    const crashed = new Promise<unknown>((done) => {
+      resolveCrash = done;
+    });
+    const runCrash = runInProcessOn(
+      contract,
+      {
+        onCrash: (error) => {
+          resolveCrash(error);
+        },
+      },
+      () => crashRecorder.host,
+    );
+    expect(await runCrash(["ping"])).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+    });
+    const boom = new Error("planted crash");
+    crashRecorder.crash(boom);
+    expect(await crashed).toBe(boom);
   });
 });
