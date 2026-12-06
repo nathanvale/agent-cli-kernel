@@ -866,6 +866,29 @@ type Output = {
   readonly machine: "always" | "as-asked";
 };
 
+function stringTokens(argv: unknown): readonly string[] | undefined {
+  if (!Array.isArray(argv)) return undefined;
+  const tokens: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    if (!Object.hasOwn(argv, index)) return undefined;
+    const item: unknown = argv[index];
+    if (typeof item !== "string") return undefined;
+    tokens.push(item);
+  }
+  return tokens;
+}
+
+function redactionFor(run: Run, argv: unknown) {
+  const redaction = run.setup.publicRedaction;
+  if (!redaction) return undefined;
+  const tokens = stringTokens(argv);
+  return {
+    environment: redaction.environment,
+    ...(tokens === undefined ? {} : { argv: tokens }),
+    secrets: redaction.secrets,
+  };
+}
+
 async function deliver(
   run: Run,
   argv: unknown,
@@ -880,6 +903,7 @@ async function deliver(
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
     stopping: () => run.stopped !== undefined,
+    publicRedaction: redactionFor(run, argv),
   });
   const delivery = await route(run, resolution);
   if (!delivery) return 1;

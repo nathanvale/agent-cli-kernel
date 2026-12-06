@@ -1,3 +1,5 @@
+import { conceal, forms, secretValues } from "../shared/secrets.ts";
+import type { SecretSources } from "../shared/secrets.ts";
 import { fallbackText, unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
 import type { ValidatedPlain } from "./declarations.ts";
@@ -43,18 +45,93 @@ function withStatus(
 
 const encoder = new TextEncoder();
 
+export type WriterPublicRedaction = {
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly argv?: readonly string[];
+  readonly secrets: SecretSources;
+};
+
+type RedactionResult =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false };
+
+function isNavigation(cli: string, commandIdentity: string): boolean {
+  return (
+    commandIdentity === `${cli}.help` ||
+    commandIdentity === `${cli}.version` ||
+    commandIdentity === `${cli}.discovery` ||
+    commandIdentity === `${cli}.full-discovery` ||
+    commandIdentity === `${cli}.command-discovery`
+  );
+}
+
+function nullPrototypeRecord(): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  Object.setPrototypeOf(result, null);
+  return result;
+}
+
+function redactData(value: unknown, secretForms: readonly string[]): unknown {
+  if (typeof value === "string") return conceal(value, secretForms);
+  if (Array.isArray(value))
+    return value.map((item) => redactData(item, secretForms));
+  if (!record(value)) return value;
+  const redacted = nullPrototypeRecord();
+  for (const [key, entry] of Object.entries(value))
+    redacted[conceal(key, secretForms)] = redactData(entry, secretForms);
+  return redacted;
+}
+
+function redactEnvelope(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  const message =
+    typeof value.message === "string"
+      ? conceal(value.message, secretForms)
+      : value.message;
+  const result =
+    record(value.result) && Object.hasOwn(value.result, "data")
+      ? {
+          ...value.result,
+          data: redactData(value.result.data, secretForms),
+        }
+      : value.result;
+  return { ...value, message, result };
+}
+
 export function createWriter(options: {
   readonly host: ProcessHost;
   readonly runtime: ContractRuntime;
   readonly machine: boolean;
   readonly stopping: () => boolean;
+  readonly publicRedaction?: WriterPublicRedaction | undefined;
 }): Writer {
-  const { host, runtime, machine, stopping } = options;
+  const { host, runtime, machine, stopping, publicRedaction } = options;
   let used = false;
+
+  function applyPublicRedaction(
+    value: unknown,
+    trusted: TrustedRun,
+  ): RedactionResult {
+    if (!publicRedaction || isNavigation(runtime.cli, trusted.commandIdentity))
+      return { ok: true, value };
+    const values = secretValues(publicRedaction);
+    if (values === undefined) return { ok: false };
+    const secretForms = forms(values);
+    if (secretForms.length === 0) return { ok: true, value };
+    return {
+      ok: true,
+      value: redactEnvelope(JSON.parse(JSON.stringify(value)), secretForms),
+    };
+  }
 
   async function validateForWrite(value: unknown, trusted: TrustedRun) {
     if (!json(value)) return undefined;
-    const text = JSON.stringify(value);
+    const prepared = applyPublicRedaction(value, trusted);
+    if (!prepared.ok) return undefined;
+    const text = JSON.stringify(prepared.value);
     const checked = await runtime.validate(JSON.parse(text));
     if (
       !checked.ok ||
