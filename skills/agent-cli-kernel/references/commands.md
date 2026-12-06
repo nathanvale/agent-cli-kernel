@@ -118,7 +118,17 @@ const list = command({
 
 `input` always has all six keys. Import `emptyInput` from `agent-cli-kernel`
 and pass it directly, or spread it with the command's arguments, options,
-constraints or `deadlineSupported: true`.
+constraints or `deadlineSupported: true`. `emptyInput` sets each key to:
+
+- `arguments`: `[]`
+- `options`: `[]`
+- `constraints`: `[]`
+- `deadlineSupported`: `false`
+- `additionalArguments`: `false`
+- `additionalOptions`: `false`
+
+`additionalArguments` and `additionalOptions` accept only `false`: the kernel
+refuses any undeclared positional argument or undeclared option.
 
 - An argument is positional, in declared order. It has four keys: `name`,
   `summary`, `required` and `value`.
@@ -164,7 +174,15 @@ before the handler runs.
   alias. An `interface` compiles there only when it declares a string index
   signature of `JsonValue`.
 - `effects`: `unchangedEffects`, imported from `agent-cli-kernel`, because a
-  read-only command changes nothing.
+  read-only command changes nothing. An `effects` value has four fields, and
+  `unchangedEffects` sets them to:
+  - `completed`: sorted effect identifiers whose change was confirmed (`[]`).
+  - `remaining`: sorted declared effect identifiers that never started (`[]`).
+  - `uncertain`: sorted effect identifiers that started and were not confirmed
+    (`[]`).
+  - `inventoryComplete`: whether the three lists account for every effect the
+    command could have made (`true`; `false` only on an `unknown` transaction
+    state when the inventory is incomplete).
 
 ## Plain output
 
@@ -366,43 +384,4 @@ checks it.
 
 ## What the kernel's lint refuses
 
-The package exports its lint as `kernelLint` from `agent-cli-kernel/lint`.
-Where your repository uses it, it checks every file in `src/`, including
-`src/kernel/` and `src/addons/`, and the test folders you name, and it
-ignores inline `eslint-disable` comments. In `src/` it refuses:
-
-- A file that is not TypeScript: `.js`, `.mjs`, `.cjs`, `.jsx` or `.tsx`.
-  Write source as `.ts`, `.mts` or `.cts`.
-- `console`, `process.stdout` and `process.stderr`. Return `data` and let
-  the kernel write it.
-- `Bun.spawn`, `Bun.spawnSync`, `Bun.$` and `node:child_process`. Starting a
-  program belongs to the programs add-on.
-- The same streams and program starts by another route. From `Bun` and
-  `process`, read or import only allowlisted members such as `Bun.file(path)`,
-  `Bun.which`, `Bun.YAML`, `Bun.markdown`, `process.env`, `process.argv` and
-  `process.exit`, and call chainable `process` listener methods such as
-  `process.on` only when discarding the result; the lint refuses streams such
-  as `Bun.stdout` with the stream message, program starts with the
-  program-start message, and unlisted `Bun` or `process` members such as
-  `Bun.gc` or `process.emitWarning` as not on the kernel's runtime allowlist.
-  It also refuses a default, namespace or
-  side-effect import of `"bun"`, `node:process` or `node:console`, any
-  non-type import or re-export of `node:module`, `globalThis.process`,
-  `stdout` destructured from `process`, a dynamic `import()`, `require()`
-  or `import.meta.require()` of those modules or of `node:child_process`,
-  aliasing `require` or `import.meta.require`, computed keys on
-  `import.meta`, and `Bun`, `process` or `console` passed on as a value.
-  Type-only imports from `"bun"`, `node:process` and `node:module` pass.
-- The `in` operator on a key the type does not declare, such as
-  `"code" in error` in a `catch`. Read the value with `Object.hasOwn` and
-  `Reflect.get`.
-- A kernel cause code written as a free string, such as
-  `causeCode: "SUCCESS_UNCHANGED"`. Write
-  `"SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses`, so a renamed
-  or removed code fails the type check. Your own codes, such as
-  `DOMAIN_MOONS_UNKNOWN_PLANET`, need no change.
-
-In `src/` and in tests it refuses:
-
-- A type assertion with `as`, except `as const`.
-- `any`, a non-null `!`, and a type predicate (`value is T`).
+See [lint](lint.md).

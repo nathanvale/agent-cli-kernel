@@ -1109,6 +1109,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "references/commands.md",
       "references/example-tests.md",
       "references/example.md",
+      "references/lint.md",
       "references/menu.md",
       "references/source-layout.md",
       "references/stations.md",
@@ -1497,6 +1498,43 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     expect(stationsText).toContain("stationDefaults");
     expect(changingText).toContain("unchangedEffects");
     for (const name of importedExports) expect(exampleText).toContain(name);
+  });
+
+  test("references/commands.md names all six input keys beside emptyInput", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const inputSection =
+      commandsRaw.split("\n## Input\n")[1]?.split("\n## ")[0] ?? "";
+    const inputKeys = [
+      "arguments",
+      "options",
+      "constraints",
+      "deadlineSupported",
+      "additionalArguments",
+      "additionalOptions",
+    ] as const;
+    expect(inputSection).toContain("emptyInput");
+    for (const key of inputKeys) expect(inputSection).toContain(`\`${key}\``);
+  });
+
+  test("references/commands.md names all four effects fields beside unchangedEffects", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection =
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? "";
+    const effectsFields = [
+      "completed",
+      "remaining",
+      "uncertain",
+      "inventoryComplete",
+    ] as const;
+    expect(resultSection).toContain("unchangedEffects");
+    for (const field of effectsFields)
+      expect(resultSection).toContain(`\`${field}\``);
   });
 });
 
