@@ -28,9 +28,11 @@ is `false`).
 When opened, the log file lives under
 `$XDG_STATE_HOME/my-agent-dojo/<cli>/diagnostics/` (or
 `~/.local/state/my-agent-dojo/<cli>/diagnostics/` when `XDG_STATE_HOME` is
-unset or invalid). The folder is created with mode `0700` under trusted
-ancestors, and each run's log file is created with mode `0600` and receives a
-closed marker when cleanly closed.
+unset or invalid). The folder is created with mode `0700` under trusted ancestors, and each run's
+log file is created with mode `0600`. When the descriptor closes cleanly before
+freezing, the add-on attempts to create a closed marker beside the file; any
+marker-creation failure is ignored, so `closed` reports a clean descriptor
+close, not a confirmed marker.
 
 ## Recording
 
@@ -45,10 +47,14 @@ Inside a handler, call `context.diagnostics.record(event, facts, level?)`:
 
 `record` is synchronous (`void`) and never throws back to the handler. Never
 write diagnostic logs to stdout or stderr; send them to
-`context.diagnostics.record`. Each written JSONL line includes `time`, `seq`,
-`runId`, `command`, `elapsedMilliseconds`, `level`, `event` and `facts`.
-Records submitted after input closes or after `context.signal` aborts are
-dropped and counted in `droppedRecords`.
+`context.diagnostics.record`. A normal JSONL line includes the header fields
+`time`, `seq`, `runId`, `command`, `elapsedMilliseconds` and `level`, plus
+`event` and `facts`. When a serialized line exceeds the 64,000-byte limit, the
+shortened JSONL line replaces `event` and `facts` with `truncated` and
+`retainedPrefix` alongside the same header fields (or writes only `truncated`
+if even the header cannot fit within the limit). Records submitted after input
+closes or after `context.signal` aborts are dropped and counted in
+`droppedRecords`.
 
 ## Public redaction and sharing one `SecretSources`
 
@@ -56,13 +62,16 @@ dropped and counted in `droppedRecords`.
 `agent-cli-kernel/addons/diagnostics`. It declares where secret values come
 from on an invocation, with three optional string arrays:
 
-- `options`: option names whose values arrive as the next token (`--token val`)
-  or after `=` (`--token=val`).
-- `fileOptions`: option names whose values name a regular file (up to 65,536
-  bytes) whose raw and trimmed contents are secret.
+- `options`: exact option tokens whose values arrive as the next token
+  (`--token val`) or after `=` (`--token=val`).
+- `fileOptions`: exact option tokens whose values name a regular file (up to
+  65,536 bytes) whose raw and trimmed contents are secret.
 - `environment`: environment variable names whose string values are secret.
 
-Empty values are ignored.
+Option matching compares each `argv` token against the exact strings listed in
+`options` and `fileOptions`. List every accepted spelling of a secret option,
+each alias included (for example both `"--token"` and `"-t"`), or a value
+passed under an unlisted spelling is not redacted. Empty values are ignored.
 
 Pass `publicRedaction: { environment, secrets }` in `setup` to `runProcess` or
 `runInProcess` to redact public output. The kernel reads option and file-option
@@ -92,8 +101,9 @@ declare, and it does not redact state transaction facts or scope keys.
 The diagnostics add-on shares the same value redaction and `[REDACTED]` marker,
 also redacts matching scalar values (numbers, booleans and `null`), and applies
 LogTape's default field-name redaction. If a declared secret file cannot be
-read or exceeds 65,536 bytes, diagnostics fails setup (`sinkFailure: "setup"`)
-and drops records rather than writing unredacted values.
+read, is not a regular file or exceeds 65,536 bytes, diagnostics fails setup
+(`sinkFailure: "setup"`) and drops records rather than writing unredacted
+values.
 
 When a CLI uses both public redaction and diagnostics, construct one
 `SecretSources` value and pass that same value to both
@@ -146,8 +156,9 @@ diagnostics add-on is attached:
   - `truncatedRecords`: admitted records that were shortened or truncated.
   - `countsComplete`: `true` unless LogTape's redaction self-reported an
     exceeded limit or failure.
-  - `closed`: `true` when the log file was cleanly closed and marked before
-    freezing.
+  - `closed`: `true` when the log file descriptor was cleanly closed before
+    freezing (marker creation is attempted after closing, and a marker failure
+    does not clear `closed`).
 - When `status` is `"unavailable"`, it reports `reason` (`"status-invalid"` or
   `"status-unavailable"`) and `trusted` (the subset of fields still trusted,
   such as `file`, `sinkFailure`, `closed` and `countsComplete`).

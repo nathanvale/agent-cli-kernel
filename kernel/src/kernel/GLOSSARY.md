@@ -29,7 +29,7 @@ _Avoid_: formatter, output hook
 `--discover-all`: every command's `--discover-command` data, less station prose.
 
 **Public redaction**:
-Replacing each secret value a run setup declares with `[REDACTED]` in a result's message (including a usage refusal), data (strings and object keys), run bindings, idempotency key and rendered guidance (repair action, next step and handoff) before the kernel writes it. Built-in navigation envelopes are not redacted.
+Replacing each secret value a run setup declares with `[REDACTED]` in a result's message and data before the kernel writes it.
 
 ### Interactive runs
 

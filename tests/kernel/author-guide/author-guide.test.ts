@@ -1614,8 +1614,42 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? ""
     ).replaceAll(/\s+/g, " ");
     expect(resultSection).toContain(
-      "The kernel redacts the secrets your run setup declares (`publicRedaction`) from `message`, `data` (strings and object keys), `bindings`, `idempotencyKey`, rendered guidance (`repairAction`, `next` and `handoff`) and usage refusals, replacing each with `[REDACTED]` before validation and plain rendering. It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
+      "The kernel redacts the secrets your run setup declares from message and data. It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
     );
+  });
+
+  test("references/diagnostics.md states that option matching is exact and every alias of a secret option must be listed", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain(
+      "exact strings listed in `options` and `fileOptions`",
+    );
+    expect(redactionSection).toContain(
+      "every accepted spelling of a secret option, each alias included",
+    );
+    expect(redactionSection).toContain("is not redacted");
+  });
+
+  test("references/diagnostics.md describes normal JSONL lines separately from shortened lines carrying truncated and retainedPrefix", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const recordingSection = (
+      diagnosticsRaw.split("\n## Recording\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(recordingSection).toContain("normal JSONL line");
+    expect(recordingSection).toContain("`event` and `facts`");
+    expect(recordingSection).toContain("shortened JSONL line");
+    expect(recordingSection).toContain("`truncated`");
+    expect(recordingSection).toContain("`retainedPrefix`");
   });
 });
 
