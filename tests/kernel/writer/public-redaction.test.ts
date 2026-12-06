@@ -274,6 +274,42 @@ describe("public redaction on message and data", () => {
     },
     processWatchdog(1),
   );
+
+  test("sparse argv with an empty slot still redacts declared option secrets", async () => {
+    const token = "sk-PROBE-LEAK";
+    const cliContract = publicRedactionContract({});
+    const normalArgv = ["leak", "--token", token];
+    const normalSetup = publicRedactionSetup({
+      environment: {},
+      argv: normalArgv,
+      enabled: true,
+    });
+    const normal = await runInProcess(cliContract, normalSetup)(normalArgv);
+    expect(normal.kind).toBe("envelope");
+    if (normal.kind !== "envelope") return;
+    expect(normal.exitCode).toBe(0);
+    expect(JSON.stringify(normal.envelope)).not.toContain(token);
+    expect(normal.envelope.message).toBe("Used token [REDACTED]");
+
+    const sparseArgv = ["leak", "--token", token];
+    sparseArgv.length = 4;
+    const sparseSetup = publicRedactionSetup({
+      environment: {},
+      argv: sparseArgv,
+      enabled: true,
+    });
+    const sparse = await runInProcess(cliContract, sparseSetup)(sparseArgv);
+    expect(sparse.kind).toBe("envelope");
+    if (sparse.kind !== "envelope") return;
+    expect(sparse.exitCode).toBe(0);
+    const validated = await cliContract.validate(sparse.envelope);
+    expect(validated.ok).toBe(true);
+    const serialized = JSON.stringify(sparse.envelope);
+    expect(serialized).not.toContain(token);
+    expect(sparse.envelope.message).toBe("Used token [REDACTED]");
+    const data = sparse.envelope.result.data;
+    expect(record(data) ? data.token : undefined).toBe("[REDACTED]");
+  });
 });
 
 describe("AC-07: audit prototypes", () => {

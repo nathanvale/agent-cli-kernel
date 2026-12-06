@@ -1,5 +1,10 @@
-import { conceal, forms, secretValues } from "../shared/secrets.ts";
-import type { SecretSources } from "../shared/secrets.ts";
+import {
+  conceal,
+  forms,
+  nullPrototypeRecord,
+  secretValues,
+} from "../shared/secrets.ts";
+import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import { fallbackText, unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
 import type { ValidatedPlain } from "./declarations.ts";
@@ -46,21 +51,9 @@ function withStatus(
 
 const encoder = new TextEncoder();
 
-export type WriterPublicRedaction = {
-  readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly argv?: readonly string[];
-  readonly secrets: SecretSources;
-};
-
 type RedactionResult =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false };
-
-function nullPrototypeRecord(): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  Object.setPrototypeOf(result, null);
-  return result;
-}
 
 function redactData(value: unknown, secretForms: readonly string[]): unknown {
   if (typeof value === "string") return conceal(value, secretForms);
@@ -97,7 +90,7 @@ export function createWriter(options: {
   readonly runtime: ContractRuntime;
   readonly machine: boolean;
   readonly stopping: () => boolean;
-  readonly publicRedaction?: WriterPublicRedaction | undefined;
+  readonly publicRedaction?: SecretInputSnapshot | undefined;
 }): Writer {
   const { host, runtime, machine, stopping, publicRedaction } = options;
   let used = false;

@@ -75,7 +75,20 @@ export function publicRedactionContract(
     route: ["leak"],
     summary: "Echo a declared secret in message and data.",
     input: {
-      arguments: [],
+      arguments: [
+        {
+          name: "note",
+          summary: "Optional note.",
+          required: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 64,
+            choices: null,
+            pattern: null,
+          },
+        },
+      ],
       options: [
         {
           name: "--token",

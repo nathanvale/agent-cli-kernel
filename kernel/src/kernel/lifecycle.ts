@@ -1,3 +1,4 @@
+import { ownProperty, snapshotSecretInput } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
@@ -866,70 +867,14 @@ type Output = {
   readonly machine: "always" | "as-asked";
 };
 
-function stringTokens(argv: unknown): readonly string[] | undefined {
-  if (!Array.isArray(argv)) return undefined;
-  const tokens: string[] = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    if (!Object.hasOwn(argv, index)) return undefined;
-    const item: unknown = argv[index];
-    if (typeof item !== "string") return undefined;
-    tokens.push(item);
-  }
-  return tokens;
-}
-
-function copyStringList(items: readonly string[] | undefined): string[] {
-  if (!Array.isArray(items)) return [];
-  const copied: string[] = [];
-  for (let index = 0; index < items.length; index += 1) {
-    if (!Object.hasOwn(items, index)) continue;
-    const item: unknown = items[index];
-    if (typeof item === "string") copied.push(item);
-  }
-  return copied;
-}
-
-function snapshotEnvironment(
-  environment: Readonly<Record<string, string | undefined>> | undefined,
-  names: readonly string[],
-): Record<string, string | undefined> {
-  const snapshot: Record<string, string | undefined> = {};
-  if (environment === undefined) return snapshot;
-  for (const name of names) {
-    if (!Object.hasOwn(environment, name)) continue;
-    const value = environment[name];
-    if (typeof value === "string") snapshot[name] = value;
-  }
-  return snapshot;
-}
-
-function ownField<T extends object, K extends keyof T>(
-  value: T,
-  key: K,
-): T[K] | undefined {
-  return Object.hasOwn(value, key) ? value[key] : undefined;
-}
-
 function redactionFor(run: Run, argv: unknown) {
-  const redaction = ownField(run.setup, "publicRedaction");
+  const redaction = ownProperty(run.setup, "publicRedaction");
   if (!redaction) return undefined;
-  const secrets = ownField(redaction, "secrets");
-  const environmentNames = secrets
-    ? copyStringList(ownField(secrets, "environment"))
-    : [];
-  const options = secrets ? copyStringList(ownField(secrets, "options")) : [];
-  const fileOptions = secrets
-    ? copyStringList(ownField(secrets, "fileOptions"))
-    : [];
-  const tokens = stringTokens(argv);
-  return {
-    environment: snapshotEnvironment(
-      ownField(redaction, "environment"),
-      environmentNames,
-    ),
-    ...(tokens === undefined ? {} : { argv: tokens }),
-    secrets: { options, fileOptions, environment: environmentNames },
-  };
+  return snapshotSecretInput({
+    environment: ownProperty(redaction, "environment"),
+    argv,
+    secrets: ownProperty(redaction, "secrets"),
+  });
 }
 
 async function deliver(
