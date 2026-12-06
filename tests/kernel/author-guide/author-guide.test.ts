@@ -29,6 +29,7 @@ import {
 } from "../../../kernel/src/shared/rooted-file-entry.ts";
 import { xdgBaseFolder } from "../../../kernel/src/shared/xdg-base.ts";
 import {
+  callerProgramDisclosure,
   programDetails,
   programsAddon,
 } from "../../../kernel/src/addons/programs/index.ts";
@@ -1255,6 +1256,50 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       expect(brokenLinks(skill)).toEqual([]);
     }
   });
+
+  test("references/commands.md and references/stations.md hold the lazy set-up, load-time error, defaultCommand, stop signal, Programs and start-up throw rows", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const commandsText = commandsRaw.replaceAll(/\s+/g, " ");
+    const stationsRaw = readFileSync(
+      join(skillFolder, "references/stations.md"),
+      "utf8",
+    );
+
+    expect(commandsText).toContain(
+      "Build declarations without reading settings or opening providers. Check a setting, a path or a provider inside the handler that needs it, so a bad setting never breaks `--help` or another command.",
+    );
+    expect(commandsText).toContain(
+      "An error thrown while the module loads, before `runProcess` runs, prints a native error and no envelope. Keep module load free of checks that can fail.",
+    );
+    expect(commandsText).toContain(
+      "`defaultCommand` on `contractFor` names a command that runs when the CLI's name is typed alone in an interactive terminal; its summary must include `defaultCommandDisclosure`. A non-interactive or `--json` run with no words still refuses with `USAGE_INVALID_INVOCATION`.",
+    );
+    expect(commandsText).toContain(
+      "A stop request aborts `context.signal` even when the command sets no deadline; start no new work after it aborts.",
+    );
+
+    const programsSection =
+      commandsRaw.split("\n## Programs\n")[1]?.split("\n## ")[0] ?? "";
+    expect(programsSection).toContain("programs.inspect");
+    expect(programsSection).toContain("programs.supplied");
+    expect(programsSection).toContain("callerProgramDisclosure");
+    expect(programsSection).toContain("programStopCause");
+    expect(programsSection).toContain("exitCode");
+    expect(programsSection).toContain("terminationConfirmed");
+    expect(programsSection).toContain("outputTruncated");
+
+    const startUpThrows =
+      stationsRaw.split("## Start-up throws")[1]?.split("\n## ")[0] ?? "";
+    expect(startUpThrows).toContain(
+      'defaultCommand <identity> summary must include "Runs when the CLI\'s name is typed alone in a terminal.".',
+    );
+    expect(startUpThrows).toContain(
+      "<identity> runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
+    );
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {
@@ -1812,6 +1857,379 @@ describe("kernel behaviour the author skill states in words", () => {
       envelope: { result: { data: "first" } },
     });
   });
+
+  test("commands.md and stations.md: defaultCommand runs only on interactive non-json empty runs, requires defaultCommandDisclosure, and throws at start-up without it", async () => {
+    const homeCommand = (summary: string) =>
+      kernel.command({
+        identity: "guide.home",
+        route: ["home"],
+        summary,
+        input: emptyInput,
+        capabilities: {},
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "guide.home", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Home.", data: null, effects: unchanged },
+          ),
+      });
+    const undisclosed = homeCommand("Open the home view.");
+    expect(() =>
+      kernel.contractFor({
+        cli: "guide",
+        commands: [undisclosed],
+        defaultCommand: undisclosed,
+      }),
+    ).toThrow(
+      new Error(
+        'defaultCommand guide.home summary must include "Runs when the CLI\'s name is typed alone in a terminal.".',
+      ),
+    );
+
+    const disclosed = homeCommand(
+      `Open the home view. ${kernel.defaultCommandDisclosure}`,
+    );
+    const contract = kernel.contractFor({
+      cli: "guide",
+      commands: [disclosed],
+      defaultCommand: disclosed,
+    });
+
+    for (const interactive of [true, false]) {
+      for (const machine of [true, false]) {
+        const argv = machine ? ["--json"] : [];
+        const ran = await kernel.runInProcess(
+          contract,
+          interactive ? { terminal: kernel.scriptedTerminal([]) } : {},
+        )(argv);
+        if (interactive && !machine) {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+            envelope: {
+              result: {
+                commandIdentity: "guide.home",
+                causeCode: "SUCCESS_UNCHANGED",
+              },
+            },
+          });
+        } else {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 2,
+            envelope: {
+              result: { causeCode: "USAGE_INVALID_INVOCATION" },
+            },
+          });
+        }
+      }
+    }
+  });
+
+  test("commands.md: a stop request aborts context.signal even when deadlineSupported is false", async () => {
+    const entered = deferred();
+    const signalAborted = deferred();
+    const recorder = recordingHost();
+    const wait = kernel.command({
+      identity: "guide.wait",
+      route: ["wait"],
+      summary: "Wait for a stop signal without a deadline.",
+      input: emptyInput,
+      capabilities: {},
+      run: async (_input, context) => {
+        entered.resolve();
+        await aborted(context.signal);
+        if (context.signal.aborted) signalAborted.resolve();
+        return context.result(
+          { commandIdentity: "guide.wait", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Stopped.", data: null, effects: unchanged },
+        );
+      },
+    });
+    const contract = kernel.contractFor({ cli: "guide", commands: [wait] });
+    const run = runInProcessOn(contract, {}, () => recorder.host);
+    const pending = run(["wait"]);
+    await entered.promise;
+    recorder.signal("SIGTERM");
+    await signalAborted.promise;
+    await pending;
+  });
+
+  test("commands.md and stations.md: programs.inspect, programs.supplied with callerProgramDisclosure, programStopCause start-up throw, and ProgramResult fields work as documented", async () => {
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_GUIDE_PROGRAM_STOPPED: {
+        outcome: "failed",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "handoff",
+      },
+    } as const;
+    const deadlineInput = { ...emptyInput, deadlineSupported: true } as const;
+
+    expect(() =>
+      kernel.command({
+        identity: "guide.probe",
+        route: ["probe"],
+        summary: "Run a tool with a deadline.",
+        input: deadlineInput,
+        capabilities: { programs: true },
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "guide.probe", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Done.", data: null, effects: unchanged },
+          ),
+      }),
+    ).toThrow(
+      new Error(
+        "guide.probe runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
+      ),
+    );
+
+    const executable = kernel.boundary.path(process.execPath);
+    const limit = 16;
+    const programRequest = (args: readonly string[]) => ({
+      executable,
+      args,
+      timeoutMilliseconds: 3_000,
+      outputLimitBytes: limit,
+      shutdownMilliseconds: 500,
+    });
+    const inspectCmd = kernel.command({
+      identity: "guide.inspect-tool",
+      route: ["inspect-tool"],
+      summary: "Inspect tool output across sizes.",
+      input: deadlineInput,
+      capabilities: { programs: true },
+      programStopCause: "DOMAIN_GUIDE_PROGRAM_STOPPED",
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "guide.inspect-tool",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Inspection finished.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "guide.inspect-tool:ok",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "guide.inspect-tool",
+          causeCode: "DOMAIN_GUIDE_PROGRAM_STOPPED",
+          trigger: "Inspection stopped before finish.",
+          repairAction: "Inspect the stopped tool.",
+          guidance: {
+            handoff: {
+              owner: "operator",
+              reason: "Program stopped.",
+              inspect: [{ kind: "instruction", text: "Check logs." }],
+            },
+          },
+          independentObservable: "guide.inspect-tool:stopped",
+        }),
+      ],
+      run: async (_input, context) => {
+        const observations: {
+          readonly length: number;
+          readonly exitCode: number | null;
+          readonly terminationConfirmed: boolean;
+          readonly outputTruncated: boolean;
+        }[] = [];
+        for (const length of [0, 1, limit - 1, limit, limit + 1, limit * 2]) {
+          const ran = await context.programs.inspect(
+            programRequest([
+              "-e",
+              `process.stdout.write("x".repeat(${String(length)}))`,
+            ]),
+          );
+          observations.push({
+            length,
+            exitCode: ran.exitCode,
+            terminationConfirmed: ran.terminationConfirmed,
+            outputTruncated: ran.outputTruncated,
+          });
+        }
+        return context.result(
+          {
+            commandIdentity: "guide.inspect-tool",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          {
+            message: "Inspected.",
+            data: { observations },
+            effects: unchanged,
+          },
+        );
+      },
+    });
+
+    const suppliedUndisclosed = kernel.command({
+      identity: "guide.supplied-bad",
+      route: ["supplied-bad"],
+      summary: "Run a program without disclosure.",
+      input: emptyInput,
+      capabilities: { programs: true },
+      run: async (_input, context) => {
+        let rejected = "";
+        try {
+          await context.programs.supplied(programRequest(["-e", ""]));
+        } catch (error) {
+          rejected = error instanceof Error ? error.message : String(error);
+        }
+        return context.result(
+          {
+            commandIdentity: "guide.supplied-bad",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          { message: "Checked.", data: { rejected }, effects: unchanged },
+        );
+      },
+    });
+
+    const suppliedDisclosed = kernel.command({
+      identity: "guide.supplied-ok",
+      route: ["supplied-ok"],
+      summary: `Run a caller tool. ${callerProgramDisclosure}`,
+      input: emptyInput,
+      capabilities: { programs: true },
+      run: async (_input, context) => {
+        const ran = await context.programs.supplied(
+          programRequest(["-e", 'process.stdout.write("ok")']),
+        );
+        return context.result(
+          {
+            commandIdentity: "guide.supplied-ok",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          {
+            message: "Ran.",
+            data: {
+              stdout: ran.stdout,
+              exitCode: ran.exitCode,
+              terminationConfirmed: ran.terminationConfirmed,
+              outputTruncated: ran.outputTruncated,
+            },
+            effects: unchanged,
+          },
+        );
+      },
+    });
+
+    const contract = kernel.contractFor({
+      cli: "guide",
+      commands: [inspectCmd, suppliedUndisclosed, suppliedDisclosed],
+      causes,
+      installedAddons: ["programs"],
+    });
+    const run = kernel.runInProcess(contract, {
+      addons: { programs: programsAddon() },
+    });
+
+    const inspected = await run(["inspect-tool"]);
+    expect(inspected).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          causeCode: "SUCCESS_UNCHANGED",
+          data: {
+            observations: [
+              {
+                length: 0,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit - 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit + 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: true,
+              },
+              {
+                length: limit * 2,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: true,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const badSupplied = await run(["supplied-bad"]);
+    expect(badSupplied).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          data: {
+            rejected: "The command summary does not disclose caller programs.",
+          },
+        },
+      },
+    });
+
+    const okSupplied = await run(["supplied-ok"]);
+    expect(okSupplied).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          data: {
+            stdout: "ok",
+            exitCode: 0,
+            terminationConfirmed: true,
+            outputTruncated: false,
+          },
+        },
+      },
+    });
+  }, 30_000);
+
+  test("commands.md: an error thrown while the module loads before runProcess prints a native error on stderr and no envelope on stdout", async () => {
+    const folder = ownedFolder("kernel-author-guide-load-throw-");
+    const entry = join(folder, "entry.ts");
+    const kernelEntry = join(repository, "kernel/src/kernel/index.ts");
+    write(
+      folder,
+      "entry.ts",
+      [
+        `import { contractFor, runProcess } from ${JSON.stringify(kernelEntry)};`,
+        'throw new Error("bad load setting");',
+        'const contract = contractFor({ cli: "load-throw", commands: [] });',
+        "await runProcess(contract)(process.argv.slice(2));",
+        "",
+      ].join("\n"),
+    );
+    const ran = await spawnBounded([process.execPath, entry, "--json"], {
+      cwd: folder,
+      boundMilliseconds: 4_000,
+    });
+    expect(ran.exit).not.toBe(0);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain("bad load setting");
+  }, 10_000);
 });
 
 describe("kernel behaviour changing.md states in words", () => {
