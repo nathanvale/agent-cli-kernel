@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ESLint } from "eslint";
+import ts from "typescript";
 import * as kernel from "../../../kernel/src/kernel/index.ts";
 import { renderHuman } from "../../../kernel/src/kernel/human.ts";
 import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
@@ -45,7 +46,11 @@ import {
   unchanged,
 } from "../kernel-repair/shapes.ts";
 import { goneWithin } from "../lifecycle/harness.ts";
-import { recordingHost } from "../lifecycle/recording-host.ts";
+import {
+  aborted,
+  deferred,
+  recordingHost,
+} from "../lifecycle/recording-host.ts";
 import {
   exampleDocument,
   exampleDocumentPath,
@@ -987,6 +992,261 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       `SKILL.md -> ${join(skill, "references")}`,
       `SKILL.md -> ${join(folder, "x.md")}`,
     ]);
+  });
+
+  test("example/tests/cli.test.ts builds moonsCli and reads every --json run with await readProcessResult from agent-cli-kernel/testing", () => {
+    const cliTest = example.get("tests/cli.test.ts") ?? "";
+    const source = ts.createSourceFile(
+      "tests/cli.test.ts",
+      cliTest,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const imports = new Map<string, string[]>();
+    const calls: string[] = [];
+    const testCases: {
+      readonly text: string;
+      readonly isAsync: boolean;
+      readonly awaitsReader: boolean;
+    }[] = [];
+    const hasAwaitReader = (node: ts.Node): boolean => {
+      if (
+        ts.isAwaitExpression(node) &&
+        ts.isCallExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === "readProcessResult"
+      )
+        return true;
+      return ts.forEachChild(node, hasAwaitReader) ?? false;
+    };
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.importClause?.namedBindings &&
+        ts.isNamedImports(node.importClause.namedBindings)
+      ) {
+        imports.set(
+          node.moduleSpecifier.text,
+          node.importClause.namedBindings.elements.map((el) => el.name.text),
+        );
+      }
+      if (ts.isCallExpression(node)) {
+        calls.push(node.expression.getText(source));
+        if (
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "test" &&
+          node.arguments.length >= 2
+        ) {
+          const callback = node.arguments[1];
+          if (
+            callback &&
+            (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
+          ) {
+            const isAsync =
+              callback.modifiers?.some(
+                (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+              ) ?? false;
+            testCases.push({
+              text: callback.getText(source),
+              isAsync,
+              awaitsReader: hasAwaitReader(callback),
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+
+    expect(imports.get("agent-cli-kernel/testing")).toContain(
+      "readProcessResult",
+    );
+    expect(imports.get("../src/commands.ts")).toContain("moonsCli");
+    expect(calls).toContain("moonsCli");
+    expect(calls).not.toContain("JSON.parse");
+    const jsonCases = testCases.filter((entry) =>
+      entry.text.includes('"--json"'),
+    );
+    expect(jsonCases.length).toBeGreaterThanOrEqual(2);
+    for (const entry of jsonCases) {
+      expect(entry.isAsync).toBe(true);
+      expect(entry.awaitsReader).toBe(true);
+    }
+  });
+
+  test("references/testing.md declares contract before passing it to readProcessResult", () => {
+    const collectBindingNames = (
+      name: ts.BindingName,
+      target: Set<string>,
+    ): void => {
+      if (ts.isIdentifier(name)) {
+        target.add(name.text);
+        return;
+      }
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element))
+          collectBindingNames(element.name, target);
+      }
+    };
+    const undeclaredReaderContracts = (
+      blocks: readonly Block[],
+    ): { readonly calls: number; readonly undeclared: string[] } => {
+      const topLevelDeclared = new Set<string>();
+      const undeclared: string[] = [];
+      let calls = 0;
+      for (const block of blocks) {
+        if (block.language !== "ts") continue;
+        const source = ts.createSourceFile(
+          block.document,
+          block.lines.join("\n"),
+          ts.ScriptTarget.Latest,
+          true,
+        );
+        const visitVariableStatement = (
+          statement: ts.VariableStatement,
+          target: Set<string>,
+        ): void => {
+          for (const declaration of statement.declarationList.declarations) {
+            if (declaration.initializer) visit(declaration.initializer, target);
+            collectBindingNames(declaration.name, target);
+          }
+        };
+        const visit = (node: ts.Node, scoped: ReadonlySet<string>): void => {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === "readProcessResult"
+          ) {
+            calls += 1;
+            const first = node.arguments[0];
+            if (
+              first &&
+              ts.isIdentifier(first) &&
+              !topLevelDeclared.has(first.text) &&
+              !scoped.has(first.text)
+            )
+              undeclared.push(
+                `${block.document}:${String(block.line)}: ${first.text}`,
+              );
+          }
+          if (ts.isBlock(node)) {
+            const inner = new Set(scoped);
+            for (const statement of node.statements) {
+              if (ts.isVariableStatement(statement)) {
+                visitVariableStatement(statement, inner);
+                continue;
+              }
+              visit(statement, inner);
+            }
+            return;
+          }
+          ts.forEachChild(node, (child) => visit(child, scoped));
+        };
+        for (const statement of source.statements) {
+          if (ts.isVariableStatement(statement)) {
+            visitVariableStatement(statement, topLevelDeclared);
+            continue;
+          }
+          if (ts.isFunctionDeclaration(statement) && statement.name)
+            topLevelDeclared.add(statement.name.text);
+          visit(statement, topLevelDeclared);
+        }
+      }
+      return { calls, undeclared };
+    };
+
+    const missingContract: Block[] = [
+      {
+        document: "references/testing.md",
+        line: 1,
+        language: "ts",
+        lines: [
+          "function moonsIn(home: string) {",
+          "  const cli = moonsCli(home);",
+          "  return cli.contract;",
+          "}",
+        ],
+      },
+      {
+        document: "references/testing.md",
+        line: 10,
+        language: "ts",
+        lines: [
+          'test("show --json", async () => {',
+          '  const ran = invoke("show", "mars", "--json");',
+          "  await readProcessResult(contract, ran);",
+          "});",
+        ],
+      },
+    ];
+    expect(undeclaredReaderContracts(missingContract)).toEqual({
+      calls: 1,
+      undeclared: ["references/testing.md:10: contract"],
+    });
+
+    const testingBlocks = codeBlocks(
+      join(skillFolder, "references/testing.md"),
+    );
+    const checked = undeclaredReaderContracts(testingBlocks);
+    expect(checked.calls).toBeGreaterThanOrEqual(1);
+    expect(checked.undeclared).toEqual([]);
+  });
+
+  test("references/testing.md and references/stations.md hold the reader, reachability, held-open stdin and runInProcess sentences, and name verify-cli in backticks with no broken link", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+    const testingText = normalize("references/testing.md");
+    const stationsText = normalize("references/stations.md");
+    const verifySkillPath =
+      "`node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md`";
+    const reachabilitySentences = [
+      '`reachability: "required"` is a test duty, not a start-up check.',
+      "Prove it with verify-cli's `sweep` and `report`, which list every station still owed.",
+      "Discovery lists what a command can return, not what it did.",
+    ];
+
+    expect(testingText).toContain(
+      "Read a `--json` run with `await readProcessResult(...)`, then assert the literal cause, state and data the test expects.",
+    );
+    expect(testingText).not.toContain(
+      "Read `JSON.parse` output into a variable typed `unknown`",
+    );
+    expect(testingText).toContain(
+      "Test a command with held-open stdin through the real process",
+    );
+    expect(testingText).toContain(
+      '`runInProcess` returns `kind: "stopped"` after a stop signal, and `kind: "no-envelope"` when even the run\'s fallback failed to give a valid envelope.',
+    );
+    expect(testingText).toContain(
+      "`setup` also takes `onCrash` for crash-path tests. After an uncaught error or unhandled rejection, the kernel stops owned programs, writes an emergency record only when `setup.emergencyRecord` is supplied (without one nothing is written), and calls `onCrash` once with the error before exiting non-zero.",
+    );
+
+    for (const documentText of [testingText, stationsText]) {
+      for (const sentence of reachabilitySentences)
+        expect(documentText).toContain(sentence);
+      expect(documentText).toContain(verifySkillPath);
+      expect(documentText).not.toContain("verify-cli/SKILL.md)");
+    }
+    expect(brokenLinks(skillFolder)).toEqual([]);
+
+    const verifyLinkTargets = [
+      "../../verify-cli/SKILL.md",
+      "../verify-cli/SKILL.md",
+      "node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md",
+      "../../verify-cli/SKILL.md#sweep",
+    ];
+    for (const target of verifyLinkTargets) {
+      const folder = ownedFolder("kernel-author-guide-verify-link-");
+      const skill = join(folder, "skill");
+      const targetPath = target.split("#")[0] ?? target;
+      write(skill, "references/testing.md", `See [verify-cli](${target}).\n`);
+      expect(brokenLinks(skill)).toEqual([
+        `references/testing.md -> ${resolve(join(skill, "references"), targetPath)}`,
+      ]);
+      write(skill, "references/testing.md", `See ${verifySkillPath}.\n`);
+      expect(brokenLinks(skill)).toEqual([]);
+    }
   });
 });
 
@@ -4239,5 +4499,162 @@ describe("kernel behaviour changing.md states in words", () => {
         );
       }
     }
+  });
+
+  test("stations.md: reachability required is not a start-up check", async () => {
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_UNREACHED_STATION: {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+    } as const;
+    const ping = kernel.command({
+      identity: "reach.ping",
+      route: ["ping"],
+      summary: "Always succeed even with a required station never returned.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Ping ran.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "reach.ping:ok",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "DOMAIN_UNREACHED_STATION",
+          trigger: "Never returned by handler.",
+          repairAction: "Nothing to repair.",
+          guidance: { next: { kind: "instruction", text: "Check ping." } },
+          independentObservable: "reach.ping:unreached",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "reach.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({
+      cli: "reach",
+      commands: [ping],
+      causes,
+    });
+    const ran = await kernel.runInProcess(contract)(["ping"]);
+    expect(ran).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+    });
+  });
+
+  test("testing.md: runInProcess returns kind stopped after a stop signal, writes an emergency record only when setup.emergencyRecord is supplied, and calls onCrash on an uncaught error", async () => {
+    const ping = kernel.command({
+      identity: "life.ping",
+      route: ["ping"],
+      summary: "Ping.",
+      input: emptyInput,
+      capabilities: {},
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "life.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({ cli: "life", commands: [ping] });
+    const stopRecorder = recordingHost();
+    const runStop = runInProcessOn(contract, {}, () => stopRecorder.host);
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+    });
+    stopRecorder.signal("SIGTERM");
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "stopped",
+      signal: "SIGTERM",
+    });
+
+    const crashInFlight = async (options: {
+      readonly error: Error;
+      readonly emergencyRecord?: (facts: {
+        readonly commandIdentity: string | null;
+      }) => void;
+      readonly onEvent?: (event: string) => void;
+    }) => {
+      const entered = deferred();
+      const crashed = deferred();
+      const recorder = recordingHost();
+      const errors: unknown[] = [];
+      const hold = kernel.command({
+        identity: "life.hold",
+        route: ["hold"],
+        summary: "Hold until aborted.",
+        input: emptyInput,
+        capabilities: {},
+        run: async (_input, context) => {
+          entered.resolve();
+          await aborted(context.signal);
+          return context.result(
+            { commandIdentity: "life.hold", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Ok.", data: null, effects: unchanged },
+          );
+        },
+      });
+      const holdContract = kernel.contractFor({
+        cli: "life",
+        commands: [hold],
+      });
+      const runHold = runInProcessOn(
+        holdContract,
+        {
+          ...(options.emergencyRecord === undefined
+            ? {}
+            : { emergencyRecord: options.emergencyRecord }),
+          onCrash: (error) => {
+            options.onEvent?.("onCrash");
+            errors.push(error);
+            crashed.resolve();
+          },
+        },
+        () => recorder.host,
+      );
+      const pending = runHold(["hold"]);
+      await entered.promise;
+      recorder.crash(options.error);
+      await crashed.promise;
+      await pending;
+      return { errors, writes: recorder.writes };
+    };
+
+    const boomWithout = new Error("planted crash without hook");
+    const withoutResult = await crashInFlight({ error: boomWithout });
+    expect(withoutResult).toEqual({ errors: [boomWithout], writes: [] });
+
+    const events: string[] = [];
+    const recorded: (string | null)[] = [];
+    const boomWith = new Error("planted crash with hook");
+    const withResult = await crashInFlight({
+      error: boomWith,
+      emergencyRecord: (facts) => {
+        events.push("emergencyRecord");
+        recorded.push(facts.commandIdentity);
+      },
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    expect(withResult).toEqual({ errors: [boomWith], writes: [] });
+    expect(events).toEqual(["emergencyRecord", "onCrash"]);
+    expect(recorded).toEqual(["life.hold"]);
   });
 });
