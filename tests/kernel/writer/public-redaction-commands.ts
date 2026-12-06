@@ -35,6 +35,15 @@ const causes = {
     guidance: "next",
     carriesData: true,
   },
+  DOMAIN_HANDOFF_REFUSED: {
+    outcome: "refused",
+    transactionState: "unchanged",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "handoff",
+    carriesData: true,
+  },
 } as const;
 
 function nestedArrays(depth: number, leaf: JsonValue): JsonValue {
@@ -332,10 +341,356 @@ export function publicRedactionContract(
       ),
   });
 
+  const inspectToken = command({
+    identity: "redact.inspect-token",
+    route: ["inspect-token"],
+    summary: "Inspect a token identifier.",
+    input: {
+      arguments: [],
+      options: [
+        {
+          name: "--id",
+          aliases: [],
+          summary: "Token identifier.",
+          required: true,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 256,
+            choices: null,
+            pattern: null,
+          },
+        },
+      ],
+      constraints: [],
+      deadlineSupported: false,
+      additionalArguments: false,
+      additionalOptions: false,
+    },
+    capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.inspect-token",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "The token identifier was inspected.",
+        independentObservable: "redact.inspect-token:success",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+      }),
+    ],
+    run: (input, context) =>
+      context.result(
+        {
+          commandIdentity: "redact.inspect-token",
+          causeCode: "SUCCESS_UNCHANGED",
+        },
+        {
+          message: "Inspected token identifier.",
+          data: { id: String(input["--id"]) },
+          effects: unchangedEffects,
+        },
+      ),
+  });
+
+  const inspectStrict = command({
+    identity: "redact.inspect-strict",
+    route: ["inspect-strict"],
+    summary: "Inspect a strictly formatted lowercase token identifier.",
+    input: {
+      arguments: [],
+      options: [
+        {
+          name: "--id",
+          aliases: [],
+          summary: "Strict token identifier.",
+          required: true,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 64,
+            choices: null,
+            pattern: "^[a-z0-9-]+$",
+          },
+        },
+      ],
+      constraints: [],
+      deadlineSupported: false,
+      additionalArguments: false,
+      additionalOptions: false,
+    },
+    capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.inspect-strict",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "The strict token identifier was inspected.",
+        independentObservable: "redact.inspect-strict:success",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+      }),
+    ],
+    run: (input, context) =>
+      context.result(
+        {
+          commandIdentity: "redact.inspect-strict",
+          causeCode: "SUCCESS_UNCHANGED",
+        },
+        {
+          message: "Inspected strict token identifier.",
+          data: { id: String(input["--id"]) },
+          effects: unchangedEffects,
+        },
+      ),
+  });
+
+  const follow = command({
+    identity: "redact.follow",
+    route: ["follow"],
+    summary: "Return bindings, idempotencyKey and rendered guidance.",
+    input: {
+      arguments: [],
+      options: [
+        {
+          name: "--token",
+          aliases: [],
+          summary: "Secret token.",
+          required: false,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 4096,
+            choices: null,
+            pattern: null,
+          },
+        },
+        {
+          name: "--mode",
+          aliases: [],
+          summary: "Result mode.",
+          required: false,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 32,
+            choices: ["success", "refuse", "handoff"],
+            pattern: null,
+          },
+        },
+        {
+          name: "--prefix",
+          aliases: [],
+          summary: "Optional prefix for rendered fields.",
+          required: false,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 64,
+            choices: null,
+            pattern: null,
+          },
+        },
+      ],
+      constraints: [],
+      deadlineSupported: false,
+      additionalArguments: false,
+      additionalOptions: false,
+    },
+    capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.follow",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "The command succeeded with a next command step.",
+        independentObservable: "redact.follow:success",
+        repairAction: null,
+        guidance: {
+          next: {
+            kind: "command",
+            command: "redact.inspect-token",
+            args: ["--id", "{binding.target}"],
+          },
+        },
+      }),
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.follow",
+        causeCode: "DOMAIN_LEAK_REFUSED",
+        trigger: "The command refused with an idempotencyKey repair action.",
+        independentObservable: "redact.follow:refused",
+        repairAction: "Retry with idempotency key {idempotencyKey}.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Inspect key {idempotencyKey} before retrying.",
+          },
+        },
+      }),
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.follow",
+        causeCode: "DOMAIN_HANDOFF_REFUSED",
+        trigger: "The command refused and handed off to an operator.",
+        independentObservable: "redact.follow:handoff",
+        repairAction: "Hand off key {idempotencyKey} for operator review.",
+        guidance: {
+          handoff: {
+            owner: "operator",
+            reason: "Operator review needed for {idempotencyKey}.",
+            resource: {
+              kind: "token-{idempotencyKey}",
+              id: "{binding.target}",
+            },
+            inspect: [
+              {
+                kind: "command",
+                command: "redact.inspect-token",
+                args: ["--id", "{binding.target}"],
+              },
+              {
+                kind: "instruction",
+                text: "Check audit key {idempotencyKey}.",
+              },
+            ],
+          },
+        },
+      }),
+    ],
+    run: (input, context) => {
+      const secret = readSecretFromInput(input, environment);
+      const prefix =
+        typeof input["--prefix"] === "string" ? input["--prefix"] : "";
+      const keyValue = prefix.length > 0 ? `${prefix}-${secret}` : secret;
+      const mode = input["--mode"];
+      if (mode === "refuse")
+        return context.result(
+          {
+            commandIdentity: "redact.follow",
+            causeCode: "DOMAIN_LEAK_REFUSED",
+          },
+          {
+            message: `Refused for token ${secret}.`,
+            data: { token: secret, count: 42 },
+            idempotencyKey: keyValue,
+            effects: unchangedEffects,
+          },
+        );
+      if (mode === "handoff")
+        return context.result(
+          {
+            commandIdentity: "redact.follow",
+            causeCode: "DOMAIN_HANDOFF_REFUSED",
+          },
+          {
+            message: `Handoff for token ${secret}.`,
+            data: { token: secret },
+            bindings: { target: keyValue },
+            idempotencyKey: keyValue,
+            effects: unchangedEffects,
+          },
+        );
+      return context.result(
+        {
+          commandIdentity: "redact.follow",
+          causeCode: "SUCCESS_UNCHANGED",
+        },
+        {
+          message: `Followed token ${secret}.`,
+          data: {
+            token: secret,
+            nested: { deep: `prefix-${secret}-suffix` },
+            [`key-${secret}`]: `val-${secret}`,
+            count: 42,
+          },
+          bindings: { target: keyValue },
+          idempotencyKey: keyValue,
+          effects: unchangedEffects,
+        },
+      );
+    },
+  });
+
+  const followStrict = command({
+    identity: "redact.follow-strict",
+    route: ["follow-strict"],
+    summary: "Return a next step whose target rejects [REDACTED].",
+    input: {
+      arguments: [],
+      options: [
+        {
+          name: "--token",
+          aliases: [],
+          summary: "Secret token.",
+          required: false,
+          repeatable: false,
+          value: {
+            kind: "string",
+            minLength: 1,
+            maxLength: 4096,
+            choices: null,
+            pattern: null,
+          },
+        },
+      ],
+      constraints: [],
+      deadlineSupported: false,
+      additionalArguments: false,
+      additionalOptions: false,
+    },
+    capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationDefaults,
+        commandIdentity: "redact.follow-strict",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "The command succeeded with a strict next command step.",
+        independentObservable: "redact.follow-strict:success",
+        repairAction: null,
+        guidance: {
+          next: {
+            kind: "command",
+            command: "redact.inspect-strict",
+            args: ["--id", "{binding.target}"],
+          },
+        },
+      }),
+    ],
+    run: (input, context) => {
+      const secret = readSecretFromInput(input, environment);
+      return context.result(
+        {
+          commandIdentity: "redact.follow-strict",
+          causeCode: "SUCCESS_UNCHANGED",
+        },
+        {
+          message: `Strict follow for ${secret}.`,
+          data: { token: secret },
+          bindings: { target: secret },
+          effects: unchangedEffects,
+        },
+      );
+    },
+  });
+
   return contractFor({
     cli: "redact",
     version: "1.0.0",
-    commands: [leak, diagLeak, summary],
+    commands: [
+      leak,
+      diagLeak,
+      summary,
+      inspectToken,
+      inspectStrict,
+      follow,
+      followStrict,
+    ],
     causes,
     installedAddons: ["diagnostics"],
   });
