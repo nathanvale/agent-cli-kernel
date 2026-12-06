@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/process-runner.ts b/skills/verify-cli/process-runner.ts
+index f39009c8..d73ce01a 100644
+--- a/skills/verify-cli/process-runner.ts
++++ b/skills/verify-cli/process-runner.ts
+@@ -12,7 +12,7 @@ export type Limits = {
+ export const defaultLimits: Limits = {
+   probeMilliseconds: 60_000,
+   commandMilliseconds: 600_000,
+-  driveMilliseconds: scenarioTimeLimit * 2,
++  driveMilliseconds: scenarioTimeLimit,
+   graceMilliseconds: 10_000,
+   outputBytes: 8_388_608,
+ };

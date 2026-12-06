@@ -1,0 +1,7 @@
+{
+  "id": "316d7a51-drive-budget-below-scenario",
+  "patch": "tests/planted-faults/patches/316d7a51-drive-budget-below-scenario.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "the check gives drive more time than the longest scenario",
+  "source": "316d7a51 refactor(verify-cli): the check's drive budget follows the helper's scenario limit"
+}
