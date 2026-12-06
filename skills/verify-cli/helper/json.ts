@@ -1,4 +1,11 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+} from "node:fs";
 import type { Stats } from "node:fs";
 
 export function at(value: unknown, ...names: readonly string[]): unknown {
@@ -31,6 +38,43 @@ export type FileRead =
 
 function failureReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export function lstatSafe(
+  path: string,
+):
+  | { readonly kind: "ok"; readonly stats: Stats }
+  | { readonly kind: "missing" }
+  | { readonly kind: "error"; readonly reason: string } {
+  try {
+    return { kind: "ok", stats: lstatSync(path) };
+  } catch (error) {
+    return errorCode(error) === "ENOENT"
+      ? { kind: "missing" }
+      : { kind: "error", reason: failureReason(error) };
+  }
+}
+
+export function readRealDirectory(
+  label: string,
+  folder: string,
+):
+  | { readonly kind: "directory"; readonly stats: Stats }
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid"; readonly reason: string } {
+  const stat = lstatSafe(folder);
+  if (stat.kind === "missing") return { kind: "missing" };
+  if (stat.kind === "error")
+    return {
+      kind: "invalid",
+      reason: `Cannot stat ${folder}: ${stat.reason}`,
+    };
+  if (stat.stats.isSymbolicLink() || !stat.stats.isDirectory())
+    return {
+      kind: "invalid",
+      reason: `${label} ${folder} is not a real directory.`,
+    };
+  return { kind: "directory", stats: stat.stats };
 }
 
 function overLimit(path: string, limit: number): FileRead {

@@ -1,13 +1,12 @@
 diff --git a/skills/verify-cli/helper/place.ts b/skills/verify-cli/helper/place.ts
-index 169179dc..604d33d3 100644
 --- a/skills/verify-cli/helper/place.ts
 +++ b/skills/verify-cli/helper/place.ts
-@@ -274,7 +274,7 @@ export type StepEvidenceRead =
- function folderProblem(folder: string): string | undefined {
-   try {
-     const stats = lstatSync(folder);
--    return stats.isSymbolicLink() || !stats.isDirectory()
-+    return !stats.isSymbolicLink() && !stats.isDirectory()
-       ? `Evidence subdirectory ${folder} is not a real directory.`
-       : undefined;
-   } catch (error) {
+@@ -289,8 +289,6 @@ function folderEscape(
+   for (const part of directories) {
+     folder = join(folder, part);
+     const directory = readRealDirectory("Evidence subdirectory", folder);
+-    if (directory.kind !== "directory")
+-      return directory.kind === "invalid" ? directory.reason : undefined;
+   }
+   return undefined;
+ }

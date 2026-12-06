@@ -14,9 +14,11 @@ import { join } from "node:path";
 import {
   absoluteArgv,
   bound,
+  readIndex,
   runCommands,
   targetCommands,
 } from "../../../skills/verify-cli/helper/place.ts";
+import { stepDetails } from "../../../skills/verify-cli/helper/report.ts";
 import {
   compared,
   envelopeFailures,
@@ -58,6 +60,7 @@ import {
   helperEntry,
   installedCopy,
   makeFifo,
+  parsed,
   plantFault,
   rawFailIds,
   readOnlyScenario,
@@ -495,6 +498,56 @@ describe("evidence the check confirms", () => {
       ]);
     },
     watchdog(2),
+  );
+
+  test(
+    "a linked evidence folder is refused by the check and by report even when its files match",
+    async () => {
+      const at = world();
+      const { run } = await driven(at);
+      const place = verificationRun(run);
+      const initial = readIndex(place);
+      expect(initial.kind).toBe("read");
+      if (initial.kind !== "read") return;
+      expect(evidenceFailures(place)).toEqual([]);
+
+      const evidenceCopy = join(run, "evidence-copy");
+      cpSync(place.evidence, evidenceCopy, { recursive: true });
+      rmSync(place.evidence, { recursive: true });
+      symlinkSync(evidenceCopy, place.evidence);
+
+      const expectedReason = `Evidence folder ${place.evidence} is not a real directory.`;
+      expect(evidenceFailures(place)).toEqual([
+        { id: "evidence-mismatch", detail: expectedReason },
+      ]);
+      expect(stepDetails(place, initial.steps)).toEqual({
+        kind: "unreadable",
+        reason: expectedReason,
+      });
+
+      const checked = await viaKernelFreeCheck(at, ["report", run, "--json"]);
+      expect({
+        exit: checked.exit,
+        stdout: checked.stdout,
+        ids: rawFailIds(checked.stderr),
+        named: checked.stderr.includes(expectedReason),
+      }).toEqual({
+        exit: 70,
+        stdout: "",
+        ids: ["evidence-mismatch"],
+        named: true,
+      });
+
+      const reported = await helperAlone(at, ["report", run]);
+      expect({
+        cause: causeOf(reported),
+        message: field(parsed(reported.stdout), "message"),
+      }).toEqual({
+        cause: "DOMAIN_VERIFY_EVIDENCE_UNREADABLE",
+        message: expectedReason,
+      });
+    },
+    watchdog(2, 2),
   );
 
   test(
