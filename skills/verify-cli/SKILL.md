@@ -124,7 +124,9 @@ A scenario file:
   `stderr`; `result`, whose keys are fields of the envelope's result
   (`commandIdentity`, `causeCode`, `exitCode`, `outcome`,
   `transactionState`, `failureClass`, `retryable`, `effectClass`,
-  `effects`, `data`, `repairAction`, `next`, `runId`) or dotted paths into
+  `effects`, `data`, `repairAction`, `next`, `runId`, and when the
+  envelope has them `retryDelayMilliseconds`, `handoff`, `bindings`,
+  `idempotencyKey`, `attemptedEffect` and `superseded`) or dotted paths into
   them, including numeric list indices such as `data.unfinished.0.commandIdentity`
   and `length` for a list's size; `files`, each a `{scratch}/` path with exact
   `content` or `"absent": true`; and, on a `"runner": "bun"` step only,
@@ -215,10 +217,15 @@ for one `verify-forensics/1` JSON line on stdout; `verify.ts forensics --help`
 prints its targets.
 
 `<target>` is the target's entry file, such as `src/cli.ts`. Add `--json`
-for the helper's envelope, before any `--`. `verify.ts <command> --help`
-shows one command. The helper calls itself `verify-cli`; there is no
-command of that name, so read it as the `verify.ts` line above. Without
-`--json`, its messages already name that line.
+for the helper's envelope, before any `--`. Without it, a refusal prints
+only its message on stderr; the cause code, such as
+`DOMAIN_VERIFY_EXPECTATION_UNMET`, is in the `--json` envelope.
+`verify.ts <command> --help` shows one command. The helper calls itself
+`verify-cli`; there is no command of that name, so read it as the
+`verify.ts` line above. A message that names a command line gives the
+path Bun resolved for `verify.ts`. Under Bun's isolated install that is a
+store path such as `node_modules/.bun/agent-cli-kernel@github+.../verify.ts`;
+type the `node_modules/agent-cli-kernel/...` line above instead.
 
 What the helper cannot do yet: a step cannot run in another folder or with
 its own environment, a compiled target cannot be started, and a target

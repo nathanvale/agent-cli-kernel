@@ -11,15 +11,18 @@ and without writing, locking, or mutating any file.
   unmet steps, `contract.*` failures, repository drift, scratch presence,
   and the helper's `state/` folder.
 - `forensics-state` decodes a v1 or v2 `C3S1` state journal (`format`,
-  `coordination/`, `staging/`, `operations/`, `settled/`), checks private
-  permissions on the root and all subfolders, validates record shapes,
+  `coordination/`, `staging/`, `operations/`, `settled/`), checks that the
+  root and those four folders are private (owned by you, with no group or
+  other write; each case folder inside them is not checked), validates
+  record shapes,
   reports torn tails and their byte offsets, mid-line records hidden in torn
   tails, `delegate-admitted` boot identities, `leaseFilePresent` (file
   existence only; forensics never acquires or probes locks), `nextAction`
   for unresolved cases, and closure `journalRevision` matches.
 - `forensics-diagnostics` checks directory permissions and trusted
   ancestors, `.allocation-lock` owner PID/host, `.pending`/`.retiring`
-  residue, `.closed-*` marker matches or orphans, unclosed file counts, and
+  residue, `.closed-*` marker matches or orphans (each one that does not
+  match is listed in `mismatchedMarkers`), unclosed file counts, and
   bounded JSONL line summaries. Status precedence is `"issues"` (any
   problem), then `"unknown"` (no problems, but at least one unclosed file
   whose run may still be alive or may have crashed before closing, since
@@ -27,7 +30,9 @@ and without writing, locking, or mutating any file.
 - `forensics-approval` decodes `*.consumed` markers and grant, closure, or
   stop JSON records against kernel admission and shape rules (strict UTF-8,
   single link, 16 KiB limit, exact keys), flagging expired or malformed
-  entries.
+  entries. It reads one folder; the approval add-on keeps grants and
+  consumed markers in the two folders its store names, and closure or stop
+  records in their authority's folder, so run it once on each.
 
 ## How to get to it (user POV)
 
@@ -69,4 +74,14 @@ unreadable target path exits 3.
   verification run leaves every SHA-256 hash in `evidence/index.jsonl`
   unchanged so `report` still trusts the run afterward.
 - Directory listings cap at 1,024 entries and diagnostics JSONL scans cap at
-  2,048 lines per file; when a cap is hit, the report sets `truncated: true`.
+  2,048 lines per file; when a cap is hit, a `state`, `diagnostics` or
+  `approval` report sets `truncated: true`. A `run` report has no such
+  field; its `helperState` report does.
+- On a `consumed` approval entry, `operation` holds the run id the marker
+  records.
+- A diagnostics closed marker counts as `matched` only when its name gives
+  the log's current device, inode and size. The kernel also accepts a
+  marker whose device number differs when inode and size match, so a log
+  the kernel treats as closed can read as `mismatched`, with status
+  `"issues"`. Compare the marker's inode and size by hand before calling it
+  a crash.
