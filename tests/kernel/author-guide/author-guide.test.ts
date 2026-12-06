@@ -988,6 +988,73 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       `SKILL.md -> ${join(folder, "x.md")}`,
     ]);
   });
+
+  test("example/tests/cli.test.ts builds moonsCli and reads every --json run with await readProcessResult from agent-cli-kernel/testing", () => {
+    const cliTest = example.get("tests/cli.test.ts") ?? "";
+    expect(cliTest).toContain(
+      'import { readProcessResult } from "agent-cli-kernel/testing";',
+    );
+    expect(cliTest).toContain('import { moonsCli } from "../src/commands.ts";');
+    expect(cliTest).toContain("moonsCli(");
+    expect(cliTest).not.toContain("JSON.parse(");
+    const blocks = [...cliTest.matchAll(/^test\([\s\S]*?^\}\);$/gm)].map(
+      (match) => match[0],
+    );
+    const jsonCases = blocks.filter((block) => block.includes('"--json"'));
+    expect(jsonCases.length).toBeGreaterThanOrEqual(2);
+    for (const block of jsonCases) {
+      expect(block).toContain("async () =>");
+      expect(block).toContain("await readProcessResult(");
+    }
+  });
+
+  test("references/testing.md and references/stations.md hold the reader, reachability, held-open stdin and runInProcess sentences, and name verify-cli in backticks with no broken link", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+    const testingText = normalize("references/testing.md");
+    const stationsText = normalize("references/stations.md");
+    const verifySkillPath =
+      "`node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md`";
+    const reachabilitySentences = [
+      '`reachability: "required"` is a test duty, not a start-up check.',
+      "Prove it with verify-cli's `sweep` and `report`, which list every station still owed.",
+      "Discovery lists what a command can return, not what it did.",
+    ];
+
+    expect(testingText).toContain(
+      "Read a `--json` run with `await readProcessResult(...)`, then assert the literal cause, state and data the test expects.",
+    );
+    expect(testingText).not.toContain(
+      "Read `JSON.parse` output into a variable typed `unknown`",
+    );
+    expect(testingText).toContain("held-open stdin");
+    expect(testingText).toContain('`kind: "stopped"`');
+    expect(testingText).toContain('`kind: "no-envelope"`');
+    expect(testingText).toContain("`onCrash`");
+
+    for (const documentText of [testingText, stationsText]) {
+      for (const sentence of reachabilitySentences)
+        expect(documentText).toContain(sentence);
+      expect(documentText).toContain(verifySkillPath);
+      expect(documentText).not.toMatch(/\]\([^)]*verify-cli[^)]*\)/);
+    }
+    expect(brokenLinks(skillFolder)).toEqual([]);
+
+    const verifyLinkTargets = [
+      "../../verify-cli/SKILL.md",
+      "../verify-cli/SKILL.md",
+      "node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md",
+      "../../verify-cli/SKILL.md#sweep",
+    ];
+    for (const target of verifyLinkTargets) {
+      const folder = ownedFolder("kernel-author-guide-verify-link-");
+      const skill = join(folder, "skill");
+      write(skill, "references/testing.md", `See [verify-cli](${target}).\n`);
+      expect(brokenLinks(skill).length).toBe(1);
+      write(skill, "references/testing.md", `See ${verifySkillPath}.\n`);
+      expect(brokenLinks(skill)).toEqual([]);
+    }
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {

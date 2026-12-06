@@ -166,10 +166,15 @@ handoff's `reason`, its resource `kind` and `id`, and its `inspect` steps.
 
 ## Reachability
 
-`reachability: "required"` says a test must reach the station.
-`"declared-unreachable"`, with a reason in `unreachableRationale`, is only
-for a result that cannot happen. Unreachable means impossible, not
-untested. A result that is hard to reach stays `required`. See [testing](testing.md#reach-every-station).
+`reachability: "required"` is a test duty, not a start-up check. Prove it with
+verify-cli's `sweep` and `report`, which list every station still owed.
+Discovery lists what a command can return, not what it did. See
+`node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md` and
+[testing](testing.md#reach-every-station).
+
+`"declared-unreachable"`, with a reason in `unreachableRationale`, is only for
+a result that cannot happen. Unreachable means impossible, not untested. A
+result that is hard to reach stays `required`.
 
 ## Kernel stations
 
