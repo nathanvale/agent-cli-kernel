@@ -23,8 +23,10 @@ that blocks the next change to the same thing.
 - A command whose `--help` first line ends `(repository-local)` or
   `(external)`, such as `visit <planet>`.
 - The report command named under `result.data.ifNoResult` in
-  `bun src/cli.ts --discover-command <commandIdentity> --json`, such as
-  `pending`.
+  `bun src/cli.ts --discover-command <commandIdentity> --json`. It names
+  the command by identity, such as
+  `{"kind":"command","command":"moons.pending","args":[]}`; a user runs it
+  by its route, `pending`.
 
 ## Driving it with verify-cli
 
@@ -32,8 +34,15 @@ Preconditions: `verify.ts ready src/cli.ts` lists a command whose
 `effectClass` is not `inspect`, and a run folder from `launch`. The scenario
 below drives the author skill's example, `moons`: `visit <planet>` writes
 the planet's page under `MOONS_HOME`, then starts the program `MOONS_OPENER`
-names with that page. Here `MOONS_OPENER` names a test opener that exits 0
-at once, except for venus's page, where it waits.
+names with that page. Here `MOONS_OPENER` names an executable script at
+`<run folder>/scratch/opener` (`chmod +x <run folder>/scratch/opener`;
+`MOONS_OPENER` requires an absolute path) that exits 0 at once, except for
+venus's page, where it waits:
+
+```text
+#!/bin/sh
+case "$1" in */venus.txt) exec sleep 60 ;; esac
+```
 
 ```json
 {
@@ -147,10 +156,10 @@ at once, except for venus's page, where it waits.
 ```
 
 Without `--json`, each successful command prints its summary line followed
-by indented JSON data:
+by indented JSON data, left out here:
 
 ```text
-$ MOONS_HOME=<run folder>/scratch/moons MOONS_OPENER=<test opener> verify.ts drive <run folder> verify/scenarios/changing-command.json
+$ MOONS_HOME=<run folder>/scratch/moons MOONS_OPENER=<run folder>/scratch/opener verify.ts drive <run folder> verify/scenarios/changing-command.json
 7 steps met.
 ```
 
@@ -165,3 +174,11 @@ $ MOONS_HOME=<run folder>/scratch/moons MOONS_OPENER=<test opener> verify.ts dri
 - `143` is the kernel's exit for SIGTERM, which the time limit sends.
 - After the interrupted step, that change stays blocked in this run's
   target state. Use a new run folder for anything else on it.
+- A command whose state declaration sets `supersedeUnresolved: true` is not
+  blocked: its next run closes the unfinished case as outcome unknown and
+  lists it in `result.superseded`. It is refused instead when, for example,
+  the state root is not on a local filesystem that honours locks or a live
+  run still holds the case; the author skill's
+  [changing reference](../../agent-cli-kernel/references/changing.md) lists
+  every condition. moons does not set it, so its `interruption-blocks` step
+  holds.
