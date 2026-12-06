@@ -127,6 +127,30 @@ describe("ready", () => {
   );
 
   test(
+    "ready names a Bun that is not the devEngines pin when packageManager is absent",
+    async () => {
+      const at = world();
+      writePackage(at.repo, {
+        packageManager: undefined,
+        devEngines: {
+          packageManager: { name: "bun", version: "0.0.1", onFail: "error" },
+        },
+      });
+      const ran = await helper(at, ["ready", at.example]);
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        message: field(JSON.parse(ran.stdout), "message"),
+      }).toEqual({
+        exit: 3,
+        cause: "DOMAIN_VERIFY_FINDINGS",
+        message: "1 of 8 readiness checks failed: bun-matches-toolchain-pin.",
+      });
+    },
+    watchdog(1),
+  );
+
+  test(
     "each step starts in the repository root",
     async () => {
       const at = world();
@@ -196,7 +220,7 @@ describe("how ready judges its two probes", () => {
       readiness(
         usage,
         discovery,
-        { kind: "pinned", version: "1.4.4" },
+        { kind: "pinned", versions: ["1.4.4"] },
         "1.4.4",
       ),
     ).toMatchObject({
@@ -256,7 +280,7 @@ describe("how ready judges its two probes", () => {
     const at = world();
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      version: Bun.version,
+      versions: [Bun.version],
     });
     writePackage(at.repo, { packageManager: undefined });
     expect(toolchainBun(at.repo)).toEqual({ kind: "none" });
@@ -266,6 +290,52 @@ describe("how ready judges its two probes", () => {
     expect(unreadable.kind).toBe("unreadable");
     expect(readiness(usage, discovery, unreadable, Bun.version)).toMatchObject({
       failed: ["bun-matches-toolchain-pin"],
+    });
+  });
+
+  test("the toolchain pin drops a packageManager hash and reads every Bun entry of devEngines.packageManager", () => {
+    const at = world();
+    writePackage(at.repo, { packageManager: "bun@1.2.3+sha512.abc" });
+    expect(toolchainBun(at.repo)).toEqual({
+      kind: "pinned",
+      versions: ["1.2.3"],
+    });
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: { packageManager: { name: "bun", version: "1.2.3" } },
+    });
+    expect(toolchainBun(at.repo)).toEqual({
+      kind: "pinned",
+      versions: ["1.2.3"],
+    });
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: {
+        packageManager: [
+          { name: "npm", version: "9.0.0" },
+          { name: "bun", version: "1.2.3" },
+        ],
+      },
+    });
+    expect(toolchainBun(at.repo)).toEqual({
+      kind: "pinned",
+      versions: ["1.2.3"],
+    });
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: { packageManager: { name: "npm", version: "9.0.0" } },
+    });
+    expect(toolchainBun(at.repo)).toEqual({ kind: "none" });
+  });
+
+  test("the toolchain check holds only when every pinned Bun is the running Bun", () => {
+    const both = { kind: "pinned", versions: ["1.2.3", "1.2.4"] } as const;
+    expect(readiness(usage, discovery, both, "1.2.3")).toMatchObject({
+      failed: ["bun-matches-toolchain-pin"],
+    });
+    const same = { kind: "pinned", versions: ["1.2.3", "1.2.3"] } as const;
+    expect(readiness(usage, discovery, same, "1.2.3")).toMatchObject({
+      failed: [],
     });
   });
 });
