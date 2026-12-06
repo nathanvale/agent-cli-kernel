@@ -1,0 +1,7 @@
+{
+  "id": "b6b33448-declaration-checks",
+  "patch": "tests/planted-faults/patches/b6b33448-declaration-checks.patch",
+  "testFile": "tests/kernel/declaration-admission.test.ts",
+  "title": "contractFor refuses SUCCESS_BOOM on a failed domain row, banana on a refusal, and USAGE_SYNTHETIC on a domain row, while admitting commonCauses",
+  "source": "b6b33448 fix(kernel): refuse cause codes whose prefix disagrees with their row"
+}
