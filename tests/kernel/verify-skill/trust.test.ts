@@ -567,7 +567,7 @@ describe("the check's own steps, in process", () => {
       ["ready", "/t.ts"],
       ["ready", "/t.ts", "--json"],
     ]) {
-      const ran = await main(argv, "/", spawn);
+      const ran = await main(argv, "/", () => spawn);
       expect(ran.exit).toBe(70);
       expect(ran.writes.map((write) => write.stream)).toEqual([
         "stderr",
@@ -581,8 +581,10 @@ describe("the check's own steps, in process", () => {
   });
 
   test("the check reports its own failure", async () => {
-    const ran = await main(["ready", "/t.ts"], "/", () =>
-      Promise.reject(new Error("the spawn broke")),
+    const ran = await main(
+      ["ready", "/t.ts"],
+      "/",
+      () => () => Promise.reject(new Error("the spawn broke")),
     );
     expect(ran).toEqual({
       exit: 70,
@@ -609,7 +611,7 @@ describe("the check's own steps, in process", () => {
       const ran = await main(
         ["--help"],
         "/",
-        processRunner(process.env, limits).spawn,
+        processRunner(process.env, limits).spawnWith,
         limits,
       );
       expect(ran.exit).toBe(70);

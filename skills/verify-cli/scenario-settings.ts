@@ -5,6 +5,8 @@ import { at, parsedJson, readRegularFileNoFollow } from "./helper/json.ts";
 const settingsSchema = "verify-scenario-settings/1";
 const settingsBytesLimit = 1_048_576;
 export const ownedVariable = "XDG_STATE_HOME";
+const variableName = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const scenarioName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export type ScenarioEntry = {
   readonly name: string;
@@ -38,17 +40,21 @@ function environmentOf(
   if (value === undefined) return {};
   const given =
     record(value) ?? refuse(`${where}.environment is not an object.`);
-  const variables: Record<string, string> = {};
+  const variables: [string, string][] = [];
   for (const [name, text] of given) {
+    if (!variableName.test(name))
+      refuse(
+        `${where}.environment names ${JSON.stringify(name)}, which is not a variable name.`,
+      );
     if (name === ownedVariable)
       refuse(
         `${where}.environment sets ${ownedVariable}, which drive-scenarios sets itself for drive, report and cleanup.`,
       );
     if (typeof text !== "string")
       refuse(`${where}.environment.${name} is not a string.`);
-    variables[name] = text;
+    variables.push([name, text]);
   }
-  return variables;
+  return Object.fromEntries(variables);
 }
 
 function entryOf(name: string, value: unknown): Entry {
@@ -94,10 +100,18 @@ function scenarioNames(folder: string): readonly string[] {
       `The scenario folder ${folder} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  return names
+  const scenarios = names
     .filter((name) => name.endsWith(".json"))
     .map((name) => basename(name, ".json"))
     .toSorted();
+  const odd = scenarios.find(
+    (name) => !scenarioName.test(name) || name === "summary.json",
+  );
+  if (odd !== undefined)
+    refuse(
+      `The scenario file ${odd}.json in ${folder} has a name that cannot name a run folder. Rename it with letters, digits, dots, dashes and underscores, starting with a letter or digit.`,
+    );
+  return scenarios;
 }
 
 function settingsText(path: string): string {

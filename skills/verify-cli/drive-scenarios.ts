@@ -17,6 +17,8 @@ import type { Checked, Failure } from "./verify.ts";
 const scenariosSchema = "verify-scenarios/1";
 const summaryFile = "summary.json";
 
+export const scenarioConcurrency = 2;
+
 export type Check = (
   argv: readonly string[],
   environment: Environment,
@@ -39,6 +41,7 @@ export type Said = {
 };
 
 export type StationRow = {
+  readonly target: string;
   readonly command: string;
   readonly cause: string;
   readonly state: "swept" | "driven" | "owed";
@@ -51,13 +54,16 @@ export type FirstUnmet = {
   readonly evidence: string;
 };
 
-export type Verdict = "met" | "unmet" | "untrusted";
+export type Verdict = "met" | "unmet" | "refused" | "untrusted" | "stopped";
+
+export type HelperCommand = "launch" | "drive" | "report" | "cleanup";
 
 export type ScenarioOutcome = {
   readonly scenario: string;
   readonly target: string;
   readonly runFolder: string;
   readonly verdict: Verdict;
+  readonly refusedBy: HelperCommand | null;
   readonly launch: Said | null;
   readonly drive: Said | null;
   readonly report: Said | null;
@@ -68,6 +74,7 @@ export type ScenarioOutcome = {
 };
 
 export type CommandCount = {
+  readonly target: string;
   readonly command: string;
   readonly driven: number;
   readonly swept: number;
@@ -79,13 +86,24 @@ type Summary = {
   readonly runsFolder: string;
   readonly met: number;
   readonly unmet: number;
+  readonly refused: number;
   readonly untrusted: number;
+  readonly stopped: number;
   readonly scenarios: readonly ScenarioOutcome[];
   readonly stations: readonly StationRow[];
   readonly commands: readonly CommandCount[];
 };
 
+export type Hooks = {
+  readonly check: Check;
+  readonly stopped: () => boolean;
+  readonly untrustedExit: (failures: readonly Failure[]) => number;
+  readonly failureLine: (failure: Failure) => string;
+};
+
 const states = ["driven", "swept", "owed"] as const;
+const unmetCause =
+  "DOMAIN_VERIFY_EXPECTATION_UNMET" satisfies keyof typeof causes;
 
 function said(ran: Ran): Said {
   const envelope = parsedJson(ran.stdout.trimEnd());
@@ -102,7 +120,7 @@ function saidOf(ran: Ran | undefined): Said | null {
   return ran === undefined ? null : said(ran);
 }
 
-function stationRows(ran: Ran): readonly StationRow[] {
+function stationRows(target: string, ran: Ran): readonly StationRow[] {
   const rows = listOf(
     at(parsedJson(ran.stdout.trimEnd()), "result", "data", "stations"),
   );
@@ -114,7 +132,15 @@ function stationRows(ran: Ran): readonly StationRow[] {
     return typeof command === "string" &&
       typeof cause === "string" &&
       state !== undefined
-      ? [{ command, cause, state, by: typeof by === "string" ? by : null }]
+      ? [
+          {
+            target,
+            command,
+            cause,
+            state,
+            by: typeof by === "string" ? by : null,
+          },
+        ]
       : [];
   });
 }
@@ -144,64 +170,137 @@ function named(
   }));
 }
 
-async function driveOne(
+type Steps = {
+  readonly ran: Partial<Record<HelperCommand, Ran>>;
+  readonly failures: readonly Failure[];
+  readonly stopped: boolean;
+};
+
+async function runSteps(
   entry: ScenarioEntry,
   runFolder: string,
-  check: Check,
-): Promise<ScenarioOutcome> {
-  const failures: Failure[] = [];
+  hooks: Hooks,
+): Promise<Steps> {
+  const launchEnvironment = {
+    ...entry.environment,
+    [ownedVariable]: undefined,
+  };
   const stateEnvironment = {
     ...entry.environment,
     [ownedVariable]: join(runFolder, "scratch", "state"),
   };
-  const step = async (
-    command: string,
-    argv: readonly string[],
-    environment: Environment,
-  ): Promise<Ran | undefined> => {
-    const checked = await check([command, ...argv], environment);
-    if (checked.kind === "trusted") return checked.helper;
-    failures.push(...named(entry.name, command, checked.failures));
-    return undefined;
-  };
-  const outcome = {
+  const plan: readonly (readonly [
+    HelperCommand,
+    readonly string[],
+    Environment,
+  ])[] = [
+    ["launch", [runFolder, entry.target], launchEnvironment],
+    ["drive", [runFolder, entry.file], stateEnvironment],
+    ["report", [runFolder], stateEnvironment],
+    ["cleanup", [runFolder], stateEnvironment],
+  ];
+  const ran: Partial<Record<HelperCommand, Ran>> = {};
+  const failures: Failure[] = [];
+  for (const [command, argv, environment] of plan) {
+    if (hooks.stopped()) return { ran, failures, stopped: true };
+    const checked = await hooks.check([command, ...argv], environment);
+    if (hooks.stopped()) return { ran, failures, stopped: true };
+    if (checked.kind === "untrusted") {
+      failures.push(...named(entry.name, command, checked.failures));
+      if (command === "launch") break;
+      continue;
+    }
+    ran[command] = checked.helper;
+    if (command === "launch" && checked.helper.exitCode !== 0) break;
+  }
+  return { ran, failures, stopped: false };
+}
+
+function judged(steps: Steps): {
+  readonly verdict: Verdict;
+  readonly refusedBy: HelperCommand | null;
+} {
+  if (steps.stopped) return { verdict: "stopped", refusedBy: null };
+  if (steps.failures.length > 0)
+    return { verdict: "untrusted", refusedBy: null };
+  const refused = (["launch", "report", "cleanup"] as const).find(
+    (command) => steps.ran[command]?.exitCode !== 0,
+  );
+  const drive = steps.ran.drive;
+  if (steps.ran.launch?.exitCode !== 0)
+    return { verdict: "refused", refusedBy: "launch" };
+  if (drive?.exitCode !== 0)
+    return said(drive ?? emptyRan).causeCode === unmetCause
+      ? { verdict: "unmet", refusedBy: null }
+      : { verdict: "refused", refusedBy: "drive" };
+  return refused === undefined
+    ? { verdict: "met", refusedBy: null }
+    : { verdict: "refused", refusedBy: refused };
+}
+
+const emptyRan: Ran = {
+  exitCode: null,
+  signal: null,
+  stdout: "",
+  stderr: "",
+  timedOut: false,
+  truncated: false,
+};
+
+async function driveOne(
+  entry: ScenarioEntry,
+  runFolder: string,
+  hooks: Hooks,
+): Promise<ScenarioOutcome> {
+  const steps = await runSteps(entry, runFolder, hooks);
+  const { verdict, refusedBy } = judged(steps);
+  const report = steps.ran.report;
+  return {
     scenario: entry.name,
     target: entry.target,
     runFolder,
-    launch: null,
-    drive: null,
-    report: null,
-    cleanup: null,
-    firstUnmet: null,
-    stations: [],
-  };
-  const launch = await step(
-    "launch",
-    [runFolder, entry.target],
-    entry.environment,
-  );
-  if (launch?.exitCode !== 0)
-    return {
-      ...outcome,
-      verdict: launch === undefined ? "untrusted" : "unmet",
-      launch: saidOf(launch),
-      failures,
-    };
-  const drive = await step("drive", [runFolder, entry.file], stateEnvironment);
-  const report = await step("report", [runFolder], stateEnvironment);
-  const cleanup = await step("cleanup", [runFolder], stateEnvironment);
-  const met = drive?.exitCode === 0;
-  return {
-    ...outcome,
-    verdict: failures.length > 0 ? "untrusted" : met ? "met" : "unmet",
-    launch: said(launch),
-    drive: saidOf(drive),
+    verdict,
+    refusedBy,
+    launch: saidOf(steps.ran.launch),
+    drive: saidOf(steps.ran.drive),
     report: saidOf(report),
-    cleanup: saidOf(cleanup),
-    firstUnmet: met ? null : firstUnmet(runFolder),
-    failures,
-    stations: report?.exitCode === 0 ? stationRows(report) : [],
+    cleanup: saidOf(steps.ran.cleanup),
+    firstUnmet: verdict === "unmet" ? firstUnmet(runFolder) : null,
+    failures: steps.failures,
+    stations:
+      verdict !== "untrusted" && report?.exitCode === 0
+        ? stationRows(entry.target, report)
+        : [],
   };
+}
+
+async function inPool<T, R>(
+  items: readonly T[],
+  size: number,
+  work: (item: T) => Promise<R>,
+): Promise<readonly R[]> {
+  const results: R[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      const item = items[index];
+      if (item !== undefined) results[index] = await work(item);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(size, items.length) }, worker),
+  );
+  return results;
+}
+
+function stationKey(row: StationRow): string {
+  return `${row.target}\u0000${row.command}\u0000${row.cause}`;
+}
+
+function byKey(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 export function unionOf(
@@ -210,41 +309,46 @@ export function unionOf(
   const union = new Map<string, StationRow>();
   for (const outcome of outcomes)
     for (const row of outcome.stations) {
-      const key = `${row.command}\u0000${row.cause}`;
-      const held = union.get(key);
+      const held = union.get(stationKey(row));
       if (
         held === undefined ||
         states.indexOf(row.state) < states.indexOf(held.state)
       )
-        union.set(key, {
+        union.set(stationKey(row), {
           ...row,
           by:
-            row.state === "driven"
-              ? `${outcome.scenario}: ${String(row.by)}`
+            row.state === "driven" && row.by !== null
+              ? `${outcome.scenario}: ${row.by}`
               : row.by,
         });
     }
-  return [...union.values()].toSorted((left, right) => {
-    const key = (row: StationRow) => `${row.command}\u0000${row.cause}`;
-    return key(left) < key(right) ? -1 : key(left) > key(right) ? 1 : 0;
-  });
+  return [...union.values()].toSorted((left, right) =>
+    byKey(stationKey(left), stationKey(right)),
+  );
 }
 
 export function commandCounts(
   stations: readonly StationRow[],
 ): readonly CommandCount[] {
-  const commands = [...new Set(stations.map((row) => row.command))].toSorted();
-  return commands.map((command) => {
-    const rows = stations.filter((row) => row.command === command);
-    const count = (state: StationRow["state"]) =>
-      rows.filter((row) => row.state === state).length;
-    return {
-      command,
-      driven: count("driven"),
-      swept: count("swept"),
-      owed: count("owed"),
-    };
-  });
+  const groups = new Map<string, StationRow[]>();
+  for (const row of stations) {
+    const key = `${row.target}\u0000${row.command}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.entries()]
+    .toSorted(([left], [right]) => byKey(left, right))
+    .map(([, rows]) => {
+      const count = (state: StationRow["state"]) =>
+        rows.filter((row) => row.state === state).length;
+      const first = rows[0];
+      return {
+        target: first?.target ?? "",
+        command: first?.command ?? "",
+        driven: count("driven"),
+        swept: count("swept"),
+        owed: count("owed"),
+      };
+    });
 }
 
 function refusal(
@@ -266,6 +370,10 @@ function refusal(
   };
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function runsFolderProblem(folder: string): string | undefined {
   let entries: readonly string[];
   try {
@@ -273,9 +381,18 @@ function runsFolderProblem(folder: string): string | undefined {
     entries = readdirSync(folder);
   } catch (error) {
     if (at(error, "code") === "ENOENT") return undefined;
-    return `${folder} cannot be read: ${error instanceof Error ? error.message : String(error)}`;
+    return `${folder} cannot be read: ${errorText(error)}`;
   }
   return entries.length > 0 ? `${folder} is not empty.` : undefined;
+}
+
+function madeFolder(folder: string): string | undefined {
+  try {
+    mkdirSync(folder, { recursive: true });
+    return undefined;
+  } catch (error) {
+    return `${folder} cannot be made: ${errorText(error)}`;
+  }
 }
 
 function usage(self: string): string {
@@ -289,61 +406,25 @@ function arguments_(args: readonly string[]) {
   return { json, option, positionals: words };
 }
 
-function summaryLines(summary: Summary): readonly string[] {
-  return summary.scenarios.map((outcome) => {
-    if (outcome.verdict === "met")
-      return `met ${outcome.scenario}: ${outcome.drive?.message ?? ""}`;
-    if (outcome.verdict === "untrusted")
-      return `untrusted ${outcome.scenario}: ${outcome.failures.map((failure) => failure.id).join(", ")}`;
-    if (outcome.firstUnmet !== null)
-      return `unmet ${outcome.scenario}: first unmet step ${outcome.firstUnmet.step} at ${outcome.firstUnmet.unmet.join(", ")}. Evidence: ${outcome.firstUnmet.evidence}`;
-    const first = outcome.drive ?? outcome.launch;
-    return `unmet ${outcome.scenario}: ${first?.message ?? "the helper said nothing"}`;
-  });
+function outcomeLine(outcome: ScenarioOutcome): string {
+  const name = outcome.scenario;
+  if (outcome.verdict === "met")
+    return `met ${name}: ${outcome.drive?.message ?? ""}`;
+  if (outcome.verdict === "stopped") return `stopped ${name}`;
+  if (outcome.verdict === "untrusted")
+    return `untrusted ${name}: ${outcome.failures.map((failure) => failure.id).join(", ")}`;
+  if (outcome.verdict === "unmet" && outcome.firstUnmet !== null)
+    return `unmet ${name}: first unmet step ${outcome.firstUnmet.step} at ${outcome.firstUnmet.unmet.join(", ")}. Evidence: ${outcome.firstUnmet.evidence}`;
+  if (outcome.verdict === "unmet")
+    return `unmet ${name}: ${outcome.drive?.message ?? ""}`;
+  const by = outcome.refusedBy ?? "launch";
+  return `refused ${name}: ${by} said: ${outcome[by]?.message ?? "nothing"}`;
 }
 
 function counted(stations: readonly StationRow[]): string {
   const count = (state: StationRow["state"]) =>
     String(stations.filter((row) => row.state === state).length);
   return `Stations: ${count("swept")} swept, ${count("driven")} driven, ${count("owed")} owed.`;
-}
-
-export async function driveScenarios(
-  args: readonly string[],
-  cwd: string,
-  self: string,
-  check: Check,
-  untrustedExit: (failures: readonly Failure[]) => number,
-  failureLine: (failure: Failure) => string,
-): Promise<Ending> {
-  const given = arguments_(args);
-  if (given.option !== undefined || given.positionals.length !== 2)
-    return refusal(given.json, 2, "USAGE", usage(self));
-  const [settingsPath = "", runsPath = ""] = given.positionals;
-  const settings = scenarioSettings(settingsPath, cwd);
-  if (settings.kind === "refused")
-    return refusal(given.json, 3, "DOMAIN_VERIFY_SETTINGS", settings.message);
-  const runsFolder = resolve(cwd, runsPath);
-  const problem = runsFolderProblem(runsFolder);
-  if (problem !== undefined)
-    return refusal(
-      given.json,
-      3,
-      "DOMAIN_VERIFY_RUN_EXISTS",
-      `The runs folder must be new or empty: ${problem}`,
-    );
-  mkdirSync(runsFolder, { recursive: true });
-  const outcomes = await Promise.all(
-    settings.scenarios.map((entry) =>
-      driveOne(entry, join(runsFolder, entry.name), check),
-    ),
-  );
-  const summary = summarised(outcomes, runsFolder);
-  const summaryPath = join(runsFolder, summaryFile);
-  writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, {
-    flag: "wx",
-  });
-  return ended(summary, summaryPath, given.json, untrustedExit, failureLine);
 }
 
 function summarised(
@@ -358,30 +439,50 @@ function summarised(
     runsFolder,
     met: count("met"),
     unmet: count("unmet"),
+    refused: count("refused"),
     untrusted: count("untrusted"),
+    stopped: count("stopped"),
     scenarios: outcomes,
     stations,
     commands: commandCounts(stations),
   };
 }
 
+function written(path: string, summary: Summary): Failure[] {
+  try {
+    writeFileSync(path, `${JSON.stringify(summary, null, 2)}\n`, {
+      flag: "wx",
+    });
+    return [];
+  } catch (error) {
+    return [
+      {
+        id: "check-internal",
+        detail: `the summary ${path} could not be written: ${errorText(error)}`,
+      },
+    ];
+  }
+}
+
 function ended(
   summary: Summary,
   summaryPath: string,
   json: boolean,
-  untrustedExit: (failures: readonly Failure[]) => number,
-  failureLine: (failure: Failure) => string,
+  failures: readonly Failure[],
+  hooks: Hooks,
 ): Ending {
   const outcomes = summary.scenarios;
-  const failures = outcomes.flatMap((outcome) => outcome.failures);
+  const failed = summary.unmet + summary.refused > 0;
   const exit =
-    failures.length > 0 ? untrustedExit(failures) : summary.unmet > 0 ? 3 : 0;
+    failures.length > 0 ? hooks.untrustedExit(failures) : failed ? 3 : 0;
   const causeCode =
     failures.length > 0
       ? "UNTRUSTED"
-      : exit === 0
+      : !failed
         ? ("SUCCESS_COMPLETED" satisfies keyof typeof commonCauses)
-        : ("DOMAIN_VERIFY_EXPECTATION_UNMET" satisfies keyof typeof causes);
+        : summary.refused > 0
+          ? "DOMAIN_VERIFY_SCENARIO_REFUSED"
+          : unmetCause;
   const message = `${String(summary.met)} of ${String(outcomes.length)} scenarios met. ${counted(summary.stations)} Summary: ${summaryPath}.`;
   if (json)
     return {
@@ -393,15 +494,51 @@ function ended(
         },
       ],
     };
-  const lines = [...summaryLines(summary), message].join("\n");
+  const lines = [...outcomes.map(outcomeLine), message].join("\n");
   return {
     exit,
     writes: [
       ...failures.map((failure) => ({
         stream: "stderr" as const,
-        text: failureLine(failure),
+        text: hooks.failureLine(failure),
       })),
       { stream: exit === 0 ? "stdout" : "stderr", text: `${lines}\n` },
     ],
   };
+}
+
+export async function driveScenarios(
+  args: readonly string[],
+  cwd: string,
+  self: string,
+  hooks: Hooks,
+): Promise<Ending> {
+  const given = arguments_(args);
+  if (given.option !== undefined || given.positionals.length !== 2)
+    return refusal(given.json, 2, "USAGE", usage(self));
+  const [settingsPath = "", runsPath = ""] = given.positionals;
+  const settings = scenarioSettings(settingsPath, cwd);
+  if (settings.kind === "refused")
+    return refusal(given.json, 3, "DOMAIN_VERIFY_SETTINGS", settings.message);
+  const runsFolder = resolve(cwd, runsPath);
+  const problem = runsFolderProblem(runsFolder) ?? madeFolder(runsFolder);
+  if (problem !== undefined)
+    return refusal(
+      given.json,
+      3,
+      "DOMAIN_VERIFY_RUN_EXISTS",
+      `The runs folder must be new or empty: ${problem}`,
+    );
+  const outcomes = await inPool(
+    settings.scenarios,
+    scenarioConcurrency,
+    (entry) => driveOne(entry, join(runsFolder, entry.name), hooks),
+  );
+  const summary = summarised(outcomes, runsFolder);
+  const summaryPath = join(runsFolder, summaryFile);
+  const failures = [
+    ...outcomes.flatMap((outcome) => outcome.failures),
+    ...written(summaryPath, summary),
+  ];
+  return ended(summary, summaryPath, given.json, failures, hooks);
 }

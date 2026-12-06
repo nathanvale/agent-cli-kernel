@@ -43,11 +43,14 @@ that exits 0:
 ```
 
 Each scenario gets the run folder `<runs folder>/<scenario>`. `launch`
-runs with the scenario's environment; `drive`, `report` and `cleanup` run
-with it plus `XDG_STATE_HOME` set to the run's `scratch/state`. The
-example's state therefore lands in the run, and its visit page is the
-expected file `{scratch}/state/my-agent-dojo/moons/visits/mars.txt`.
-Scenarios run at the same time.
+runs with the scenario's environment and without `XDG_STATE_HOME`, even
+when your shell sets it; `drive`, `report` and `cleanup` run with the
+scenario's environment plus `XDG_STATE_HOME` set to the run's
+`scratch/state`. The example's state therefore lands in the run, and its
+visit page is the expected file
+`{scratch}/state/my-agent-dojo/moons/visits/mars.txt`. Two scenarios run
+at a time. A target path is read from the folder you run in, like every
+other path the helper takes.
 
 ```text
 $ RUNS="$(mktemp -d)/runs"
@@ -66,10 +69,18 @@ met read-only-command: 2 steps met.
 1 of 2 scenarios met. Stations: 1 swept, 2 driven, 10 owed. Summary: $RUNS/summary.json.
 ```
 
-`summary.json` in the runs folder holds, for each scenario, what `launch`,
+A scenario whose `launch`, `report` or `cleanup` is refused, or whose
+`drive` is refused for another cause than an unmet step, prints
+`refused <scenario>: <command> said: <message>` and also fails the call
+with exit 3. A run the kernel-free check cannot trust prints its
+`RAW FAIL` or `TARGET FAIL` line and `untrusted <scenario>`.
+
+`summary.json` in the runs folder holds, for each scenario, its verdict
+(`met`, `unmet`, `refused`, `untrusted` or `stopped`), what `launch`,
 `drive`, `report` and `cleanup` said (exit code, cause code, message), its
-first unmet step, and its stations; then the union of stations and the
-count of driven, swept and owed stations per command. With `--json` the
+first unmet step, and its stations; then the union of stations, each
+keyed by its target, and the count of driven, swept and owed stations per
+target and command. An untrusted run adds no station. With `--json` the
 same summary is the `data` of one `verify-scenarios/1` line on stdout.
 Upload the whole runs folder as the job's evidence: every run keeps its
 `evidence/` and `state/`.
@@ -79,6 +90,12 @@ Upload the whole runs folder as the job's evidence: every run keeps its
 - The runs folder must be new or empty, and outside every git work tree,
   like each run in it. Use `"$(mktemp -d)/runs"` or the hosted runner's
   temporary folder.
+- A scenario file's name names its run folder, so it starts with a letter
+  or digit and holds only letters, digits, dots, dashes and underscores.
+  An environment variable's name is letters, digits and underscores.
+- Ctrl-C or SIGTERM stops the call with 130 or 143 after the helper
+  commands already running stop; no scenario starts another command, and
+  `summary.json` marks those scenarios `stopped`.
 - Settings may not set `XDG_STATE_HOME`: `drive-scenarios` sets it for
   `drive`, `report` and `cleanup`, and keeps it off `launch`: with
   `XDG_STATE_HOME` inside the run folder, `launch` refuses that folder as

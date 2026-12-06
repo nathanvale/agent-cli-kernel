@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import {
   commandCounts,
   driveScenarios,
+  scenarioConcurrency,
   unionOf,
 } from "../../../skills/verify-cli/drive-scenarios.ts";
 import type {
@@ -21,8 +23,10 @@ import type {
 import type { Environment } from "../../../skills/verify-cli/process-runner.ts";
 import {
   failureLine,
+  main,
   untrustedExit,
 } from "../../../skills/verify-cli/verify.ts";
+import { defaultLimits } from "../../../skills/verify-cli/process-runner.ts";
 import type { Checked } from "../../../skills/verify-cli/verify.ts";
 import {
   field,
@@ -132,15 +136,14 @@ function drive(
   args: readonly string[],
   cwd: string,
   check: Check = refuseCheck,
+  stopped: () => boolean = () => false,
 ) {
-  return driveScenarios(
-    args,
-    cwd,
-    "bun verify.ts",
+  return driveScenarios(args, cwd, "bun verify.ts", {
     check,
+    stopped,
     untrustedExit,
     failureLine,
-  );
+  });
 }
 
 function stderrOf(ending: {
@@ -286,6 +289,16 @@ describe("drive-scenarios refusals", () => {
       "scenarios.first.target is not a non-empty string.",
     ],
     [
+      "settings that are not a JSON object",
+      "[]\n",
+      "The settings are not a JSON object.",
+    ],
+    [
+      "an environment variable that is not a variable name",
+      settingsFor({ first: { ...oneEntry, environment: { "A=B": "1" } } }),
+      'scenarios.first.environment names "A=B", which is not a variable name.',
+    ],
+    [
       "an environment that is not an object",
       settingsFor({ first: { ...oneEntry, environment: ["ON=1"] } }),
       "scenarios.first.environment is not an object.",
@@ -315,6 +328,80 @@ describe("drive-scenarios refusals", () => {
     const ended = await drive([at.settings, runs], at.folder);
     expect(ended.exit).toBe(3);
     expect(stderrOf(ended)).toContain(`${runs} is not a folder.`);
+  });
+
+  test("drive-scenarios refuses a scenario file whose name cannot name a run folder", async () => {
+    const at = consumer(
+      { first: readOnlyScenario, ".": readOnlyScenario },
+      settingsFor({ first: oneEntry, ".": oneEntry }),
+    );
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+    );
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain("The scenario file ..json in");
+  });
+
+  test("drive-scenarios refuses a runs folder it cannot read", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    writeFileSync(join(at.folder, "plain"), "a file\n");
+    const runs = join(at.folder, "plain", "runs");
+    const ended = await drive([at.settings, runs], at.folder);
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain(`${runs} cannot be read:`);
+  });
+
+  test("drive-scenarios refuses a runs folder it cannot make", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const locked = join(at.folder, "locked");
+    mkdirSync(locked, { mode: 0o500 });
+    const runs = join(locked, "runs");
+    try {
+      const ended = await drive([at.settings, runs], at.folder);
+      expect(ended.exit).toBe(3);
+      expect(stderrOf(ended)).toContain(`${runs} cannot be made:`);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
+  });
+
+  test("drive-scenarios gives a refusal as one JSON line with --json", async () => {
+    const at = consumer({ first: readOnlyScenario }, settingsFor({}));
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs"), "--json"],
+      at.folder,
+    );
+    expect(ended.exit).toBe(3);
+    expect(ended.writes).toHaveLength(1);
+    expect(ended.writes[0]?.stream).toBe("stdout");
+    expect(parsed(ended.writes[0]?.text ?? "")).toEqual({
+      schema: "verify-scenarios/1",
+      ok: false,
+      exitCode: 3,
+      causeCode: "DOMAIN_VERIFY_SETTINGS",
+      message:
+        "These scenarios have no settings: first. Add each to the settings' scenarios with its target.",
+      data: null,
+    });
+  });
+
+  test("drive-scenarios answers an unknown option with exit 2", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs"), "--fast"],
+      at.folder,
+    );
+    expect(ended.exit).toBe(2);
   });
 
   test("drive-scenarios refuses a missing scenario folder", async () => {
@@ -386,8 +473,12 @@ describe("drive-scenarios orchestration", () => {
     expect(ended.exit).toBe(0);
     const run = join(runs, "first");
     const state = join(run, "scratch", "state");
+    expect(Object.hasOwn(calls[0]?.environment ?? {}, "XDG_STATE_HOME")).toBe(
+      true,
+    );
+    expect(calls[0]?.environment["XDG_STATE_HOME"]).toBeUndefined();
     expect(calls.map((call) => [call.command, call.environment])).toEqual([
-      ["launch", { FLAG: "on" }],
+      ["launch", { FLAG: "on", XDG_STATE_HOME: undefined }],
       ["drive", { FLAG: "on", XDG_STATE_HOME: state }],
       ["report", { FLAG: "on", XDG_STATE_HOME: state }],
       ["cleanup", { FLAG: "on", XDG_STATE_HOME: state }],
@@ -420,7 +511,196 @@ describe("drive-scenarios orchestration", () => {
     );
     expect(ended.exit).toBe(3);
     expect(calls.map((call) => call.command)).toEqual(["launch"]);
-    expect(stderrOf(ended)).toContain("unmet first: The run folder is taken.");
+    expect(stderrOf(ended)).toContain(
+      "refused first: launch said: The run folder is taken.",
+    );
+  });
+
+  test.each(["report", "cleanup"])(
+    "drive-scenarios fails a scenario whose %s is refused",
+    async (refused) => {
+      const at = consumer(
+        { first: readOnlyScenario },
+        settingsFor({ first: oneEntry }),
+      );
+      const ended = await drive(
+        [at.settings, join(at.folder, "runs")],
+        at.folder,
+        fakeCheck((call) =>
+          call.command === refused
+            ? trusted(envelope("DOMAIN_VERIFY_RUN_MISSING", 3, "No run."), 3)
+            : metAnswer(call),
+        ),
+      );
+      expect(ended.exit).toBe(3);
+      expect(stderrOf(ended)).toContain(
+        `refused first: ${refused} said: No run.`,
+      );
+      expect(stderrOf(ended)).toContain("0 of 1 scenarios met.");
+    },
+  );
+
+  test("drive-scenarios fails a drive refused for another cause than an unmet step", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+      fakeCheck((call) =>
+        call.command === "drive"
+          ? trusted(envelope("DOMAIN_VERIFY_SCENARIO", 3, "Bad file."), 3)
+          : metAnswer(call),
+      ),
+    );
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain("refused first: drive said: Bad file.");
+  });
+
+  test("drive-scenarios does not drive a scenario whose launch is untrusted", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const calls: Call[] = [];
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+      fakeCheck(
+        () => ({
+          kind: "untrusted",
+          failures: [{ id: "target-timeout", detail: "slow." }],
+        }),
+        calls,
+      ),
+    );
+    expect(calls.map((call) => call.command)).toEqual(["launch"]);
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain(
+      "TARGET FAIL target-timeout: scenario first, launch: slow.",
+    );
+  });
+
+  test("drive-scenarios through main exits as a stopped run", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const ran = await main(
+      ["drive-scenarios", at.settings, join(at.folder, "runs")],
+      at.folder,
+      () => () => Promise.reject(new Error("no helper may start")),
+      defaultLimits,
+      () => "SIGINT",
+    );
+    expect(ran.exit).toBe(130);
+    expect(ran.writes.map((write) => write.text).join("")).toContain(
+      "stopped by SIGINT",
+    );
+  });
+
+  test("drive-scenarios stops starting helper commands once it is stopped", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const calls: Call[] = [];
+    let stop = false;
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs"), "--json"],
+      at.folder,
+      fakeCheck((call) => {
+        stop = true;
+        return metAnswer(call);
+      }, calls),
+      () => stop,
+    );
+    expect(calls.map((call) => call.command)).toEqual(["launch"]);
+    expect(field(parsed(ended.writes[0]?.text ?? ""), "data", "stopped")).toBe(
+      1,
+    );
+  });
+
+  test("drive-scenarios drives no more scenarios at once than its bound", async () => {
+    const names = ["a", "b", "c", "d", "e"];
+    const at = consumer(
+      Object.fromEntries(names.map((name) => [name, readOnlyScenario])),
+      settingsFor(Object.fromEntries(names.map((name) => [name, oneEntry]))),
+    );
+    let running = 0;
+    let most = 0;
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+      async (argv, environment) => {
+        running += 1;
+        most = Math.max(most, running);
+        for (const turn of [1, 2, 3]) await Promise.resolve(turn);
+        running -= 1;
+        return metAnswer({ command: argv[0] ?? "", argv, environment });
+      },
+    );
+    expect(ended.exit).toBe(0);
+    expect(most).toBe(scenarioConcurrency);
+  });
+
+  test("drive-scenarios ends untrusted when its summary cannot be written", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const runs = join(at.folder, "runs");
+    const ended = await drive(
+      [at.settings, runs],
+      at.folder,
+      fakeCheck((call) => {
+        if (call.command === "cleanup") mkdirSync(join(runs, "summary.json"));
+        return metAnswer(call);
+      }),
+    );
+    expect(ended.exit).toBe(70);
+    expect(stderrOf(ended)).toContain(
+      `RAW FAIL check-internal: the summary ${join(runs, "summary.json")} could not be written:`,
+    );
+  });
+
+  test("drive-scenarios keeps stations of each target apart and leaves out untrusted runs", async () => {
+    const at = consumer(
+      {
+        first: readOnlyScenario,
+        second: readOnlyScenario,
+        third: readOnlyScenario,
+      },
+      settingsFor({
+        first: oneEntry,
+        second: { target: "src/other.ts" },
+        third: oneEntry,
+      }),
+    );
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs"), "--json"],
+      at.folder,
+      fakeCheck((call) =>
+        call.command === "drive" && call.argv[1]?.endsWith("third") === true
+          ? {
+              kind: "untrusted",
+              failures: [{ id: "evidence-mismatch", detail: "moved." }],
+            }
+          : metAnswer(call),
+      ),
+    );
+    expect(ended.exit).toBe(70);
+    const stations = field(
+      parsed(ended.writes[0]?.text ?? ""),
+      "data",
+      "stations",
+    );
+    expect(
+      Array.isArray(stations)
+        ? stations.map((row) => field(row, "target"))
+        : stations,
+    ).toEqual([join(at.folder, "src/cli.ts"), join(at.folder, "src/other.ts")]);
   });
 
   test("drive-scenarios exits as the kernel-free check does when a helper run is untrusted", async () => {
@@ -452,7 +732,7 @@ describe("drive-scenarios orchestration", () => {
       command: string,
       cause: string,
       state: StationRow["state"],
-    ): StationRow => ({ command, cause, state, by: null });
+    ): StationRow => ({ target: "/t.ts", command, cause, state, by: null });
     const outcome = (
       scenario: string,
       stations: readonly StationRow[],
@@ -461,6 +741,7 @@ describe("drive-scenarios orchestration", () => {
       target: "t",
       runFolder: scenario,
       verdict: "met",
+      refusedBy: null,
       launch: null,
       drive: null,
       report: null,
@@ -486,8 +767,8 @@ describe("drive-scenarios orchestration", () => {
       { ...row("x.show", "SUCCESS_UNCHANGED", "driven"), by: "b: f/s" },
     ]);
     expect(commandCounts(union)).toEqual([
-      { command: "x.list", driven: 0, swept: 1, owed: 0 },
-      { command: "x.show", driven: 1, swept: 0, owed: 1 },
+      { target: "/t.ts", command: "x.list", driven: 0, swept: 1, owed: 0 },
+      { target: "/t.ts", command: "x.show", driven: 1, swept: 0, owed: 1 },
     ]);
   });
 });
@@ -580,6 +861,7 @@ describe("drive-scenarios through verify.ts", () => {
           : stations,
       ).toEqual([
         {
+          target: join(at.repo, "src/cli.ts"),
           command: "moons.show",
           cause: "SUCCESS_UNCHANGED",
           state: "driven",
@@ -587,7 +869,7 @@ describe("drive-scenarios through verify.ts", () => {
         },
       ]);
       for (const name of ["read-only", "with-environment"]) {
-        expect(lsTree(join(runs, name, "scratch"))).toEqual([]);
+        expect(existsSync(join(runs, name, "scratch"))).toBe(false);
         expect(lsTree(join(runs, name, "evidence"))).toContain("index.jsonl");
       }
     },

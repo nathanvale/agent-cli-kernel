@@ -151,9 +151,10 @@ does, write the scenario settings beside the scenario folder, at
 `verify/scenario-settings.json`, and run
 `drive-scenarios verify/scenario-settings.json <runs folder>`. Each
 scenario gets its own verification run in the runs folder, its own target
-and environment, and `launch`, `drive`, `report` and `cleanup` in turn.
-Exit 0 when every scenario is met; exit 3 names each unmet scenario, its
-first unmet step and that step's evidence file. `summary.json` in the
+and environment, and `launch`, `drive`, `report` and `cleanup` in turn,
+two scenarios at a time. Exit 0 when every scenario is met; exit 3 names
+each unmet scenario, its first unmet step and that step's evidence file,
+and each scenario a helper command refused. `summary.json` in the
 runs folder gives each scenario's results and the stations of all of them
 together. A scenario with no settings, or settings naming a scenario with
 no file, refuses the call before anything runs. See

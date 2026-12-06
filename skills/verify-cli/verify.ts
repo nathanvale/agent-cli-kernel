@@ -1,6 +1,7 @@
 import { join, relative } from "node:path";
 import { at, listOf, parsedJson } from "./helper/json.ts";
 import { driveScenarios } from "./drive-scenarios.ts";
+import type { Hooks } from "./drive-scenarios.ts";
 import { runForensics } from "./forensics.ts";
 import { defaultLimits, processRunner, stopExit } from "./process-runner.ts";
 import type {
@@ -475,27 +476,44 @@ export async function kernelFreeCheck(
 export async function main(
   argv: readonly string[],
   cwd: string,
-  spawn: Spawn,
+  spawnWith: (added: Environment) => Spawn,
   limits: Limits = defaultLimits,
   stopped: () => StopSignal | undefined = () => undefined,
-  spawnWith: (added: Environment) => Spawn = () => spawn,
 ): Promise<{ readonly exit: number; readonly writes: readonly Relayed[] }> {
   const self = `bun ${relative(cwd, import.meta.path)}`;
   if (argv[0] === "forensics") return runForensics(argv.slice(1), cwd, self);
   if (argv[0] === "drive-scenarios") {
-    const ending = await driveScenarios(
-      argv.slice(1),
-      cwd,
-      self,
-      (words, environment) =>
+    const ending = await guardedScenarios(argv.slice(1), cwd, self, {
+      check: (words, environment) =>
         guardedCheck(words, cwd, spawnWith(environment), limits),
+      stopped: () => stopped() !== undefined,
       untrustedExit,
       failureLine,
-    );
+    });
     return stoppedEnding(stopped()) ?? ending;
   }
-  const checked = await guardedCheck(argv, cwd, spawn, limits);
+  const checked = await guardedCheck(argv, cwd, spawnWith({}), limits);
   return stoppedEnding(stopped()) ?? checkedEnding(checked, argv, self);
+}
+
+async function guardedScenarios(
+  args: readonly string[],
+  cwd: string,
+  self: string,
+  hooks: Hooks,
+): Promise<Ending> {
+  try {
+    return await driveScenarios(args, cwd, self, hooks);
+  } catch (error) {
+    const failure = fail(
+      "check-internal",
+      `drive-scenarios threw: ${error instanceof Error ? firstLine(error.message) : String(error)}`,
+    );
+    return {
+      exit: kernelFaultExit,
+      writes: [{ stream: "stderr", text: failureLine(failure) }],
+    };
+  }
 }
 
 async function guardedCheck(
@@ -579,10 +597,9 @@ if (import.meta.main) {
   const { exit, writes } = await main(
     process.argv.slice(2),
     process.cwd(),
-    runner.spawn,
+    runner.spawnWith,
     defaultLimits,
     runner.stopped,
-    runner.spawnWith,
   );
   for (const write of writes) await written(write);
   process.exit(exit);

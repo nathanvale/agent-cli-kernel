@@ -1,4 +1,5 @@
 import type { Subprocess } from "bun";
+import type { Environment } from "./helper/cli.ts";
 import { scenarioTimeLimit } from "./helper/place.ts";
 
 export type Limits = {
@@ -36,7 +37,7 @@ export type Spawn = (
 
 export type StopSignal = "SIGTERM" | "SIGINT";
 
-export type Environment = Readonly<Record<string, string | undefined>>;
+export type { Environment };
 
 export type ProcessRunner = {
   readonly spawn: Spawn;
