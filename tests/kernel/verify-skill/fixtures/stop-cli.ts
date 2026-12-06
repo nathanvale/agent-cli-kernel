@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  bunSpawn,
   defaultLimits,
-  forwardStops,
-} from "../../../../skills/verify-cli/verify.ts";
+  processRunner,
+} from "../../../../skills/verify-cli/process-runner.ts";
 
 const ledger = process.argv[2] ?? "stop-ledger";
 const limits = { ...defaultLimits, graceMilliseconds: 300 };
-forwardStops(limits);
+const runner = processRunner(process.env, limits);
+runner.forwardStops();
 const started = performance.now();
-const running = bunSpawn(process.env, limits)(
+const running = runner.spawn(
   [join(import.meta.dir, "stubborn-cli.ts"), ledger],
   import.meta.dir,
   60_000,

@@ -1,0 +1,161 @@
+import type { Subprocess } from "bun";
+
+export type Limits = {
+  readonly probeMilliseconds: number;
+  readonly commandMilliseconds: number;
+  readonly driveMilliseconds: number;
+  readonly graceMilliseconds: number;
+  readonly outputBytes: number;
+};
+
+export const defaultLimits: Limits = {
+  probeMilliseconds: 60_000,
+  commandMilliseconds: 600_000,
+  driveMilliseconds: 7_200_000,
+  graceMilliseconds: 10_000,
+  outputBytes: 8_388_608,
+};
+
+export type Ran = {
+  readonly exitCode: number | null;
+  readonly signal: string | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+  readonly truncated: boolean;
+};
+
+export type Spawn = (
+  args: readonly string[],
+  cwd: string,
+  milliseconds: number,
+  outputBytes?: number,
+  graceMilliseconds?: number,
+) => Promise<Ran>;
+
+export type StopSignal = "SIGTERM" | "SIGINT";
+
+export type ProcessRunner = {
+  readonly spawn: Spawn;
+  readonly forwardStops: (
+    listen?: (signal: NodeJS.Signals, stop: () => void) => unknown,
+  ) => void;
+  readonly stopped: () => StopSignal | undefined;
+};
+
+async function capped(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+  done: Promise<unknown>,
+) {
+  const reader = stream.getReader();
+  const kept: Uint8Array[] = [];
+  let size = 0;
+  void done.then(() => reader.cancel().catch(() => undefined));
+  for (;;) {
+    const next = await reader.read().catch(() => undefined);
+    if (next === undefined || next.done) break;
+    const room = limit - size;
+    if (room > 0) kept.push(next.value.slice(0, room));
+    size += next.value.byteLength;
+  }
+  return {
+    text: new TextDecoder().decode(Buffer.concat(kept)),
+    truncated: size > limit,
+  };
+}
+
+function afterDelay(milliseconds: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const passed = new Promise<void>((done) => {
+    timer = setTimeout(done, milliseconds);
+  });
+  return { passed, cancel: () => clearTimeout(timer) };
+}
+
+function signalGroup(child: Subprocess, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
+
+const emptyRan: Ran = {
+  exitCode: null,
+  signal: null,
+  stdout: "",
+  stderr: "",
+  timedOut: false,
+  truncated: false,
+};
+
+export function stopExit(signal: StopSignal | undefined): number | undefined {
+  return signal === "SIGTERM" ? 143 : signal === "SIGINT" ? 130 : undefined;
+}
+
+export function processRunner(
+  env: Readonly<Record<string, string | undefined>>,
+  limits: Limits = defaultLimits,
+): ProcessRunner {
+  const running = new Set<Subprocess>();
+  let received: StopSignal | undefined;
+  const spawn: Spawn = async (args, cwd, ms, outputBytes, graceMs) => {
+    if (received !== undefined) return emptyRan;
+    const grace = graceMs ?? limits.graceMilliseconds;
+    const child = Bun.spawn([process.execPath, ...args], {
+      cwd,
+      env: { ...env },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      detached: true,
+    });
+    running.add(child);
+    let timedOut = false;
+    const term = afterDelay(ms);
+    const kill = afterDelay(ms + grace);
+    void term.passed.then(() => {
+      timedOut = true;
+      signalGroup(child, "SIGTERM");
+    });
+    void kill.passed.then(() => {
+      signalGroup(child, "SIGKILL");
+    });
+    const drain = child.exited.then(() => afterDelay(grace));
+    const drained = drain.then((delay) => delay.passed);
+    const [stdout, stderr] = await Promise.all([
+      capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
+      capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
+    ]);
+    await child.exited;
+    signalGroup(child, "SIGKILL");
+    (await drain).cancel();
+    term.cancel();
+    kill.cancel();
+    running.delete(child);
+    return {
+      exitCode: child.exitCode,
+      signal: child.signalCode === null ? null : String(child.signalCode),
+      stdout: stdout.text,
+      stderr: stderr.text,
+      timedOut,
+      truncated: stdout.truncated || stderr.truncated,
+    };
+  };
+  const forwardStops: ProcessRunner["forwardStops"] = (
+    listen = (signal, stop) => {
+      process.on(signal, stop);
+    },
+  ) => {
+    for (const signal of ["SIGTERM", "SIGINT"] as const)
+      listen(signal, () => {
+        received ??= signal;
+        for (const child of running) signalGroup(child, "SIGTERM");
+        setTimeout(() => {
+          for (const child of running) signalGroup(child, "SIGKILL");
+        }, limits.graceMilliseconds).unref();
+      });
+  };
+  return { spawn, forwardStops, stopped: () => received };
+}

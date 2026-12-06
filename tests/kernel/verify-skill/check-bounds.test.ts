@@ -1,10 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
-  bunSpawn,
   defaultLimits,
-  forwardStops,
-} from "../../../skills/verify-cli/verify.ts";
+  processRunner,
+} from "../../../skills/verify-cli/process-runner.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { goneWithin } from "../lifecycle/harness.ts";
 import {
@@ -62,10 +61,10 @@ describe("the check's own bounds", () => {
   test(
     "a child's output is kept up to the check's output limit, and output past it is flagged truncated",
     async () => {
-      const spawn = bunSpawn(process.env, {
+      const spawn = processRunner(process.env, {
         ...defaultLimits,
         outputBytes: 10,
-      });
+      }).spawn;
       const seen = async (bytes: number) => {
         const ran = await spawn(
           ["-e", `process.stdout.write('x'.repeat(${String(bytes)}))`],
@@ -99,10 +98,14 @@ describe("the check's own bounds", () => {
       const ledger = join(at.folder, "holder-ledger");
       const started = performance.now();
       try {
-        const ran = await bunSpawn(at.env, {
+        const ran = await processRunner(at.env, {
           ...defaultLimits,
           graceMilliseconds: 300,
-        })([join(fixtures, "holder-cli.ts"), ledger], fixtures, helperBound);
+        }).spawn(
+          [join(fixtures, "holder-cli.ts"), ledger],
+          fixtures,
+          helperBound,
+        );
         expect({ exitCode: ran.exitCode, timedOut: ran.timedOut }).toEqual({
           exitCode: 0,
           timedOut: false,
@@ -136,10 +139,10 @@ describe("the check's own bounds", () => {
     async () => {
       const at = world();
       const ledger = join(at.folder, "hanging-ledger");
-      const ran = await bunSpawn(at.env, {
+      const ran = await processRunner(at.env, {
         ...defaultLimits,
         graceMilliseconds: 300,
-      })([join(fixtures, "hanging-cli.ts"), ledger], fixtures, 1_000);
+      }).spawn([join(fixtures, "hanging-cli.ts"), ledger], fixtures, 1_000);
       const pid = ledgeredPid(ledger);
       const gone = await goneWithin(pid, 2_000);
       if (!gone) process.kill(pid, "SIGKILL");
@@ -169,7 +172,9 @@ describe("the check's own bounds", () => {
 
   test("the check listens for SIGTERM and SIGINT, and for nothing else", () => {
     const heard: string[] = [];
-    forwardStops(defaultLimits, (signal) => heard.push(signal));
+    processRunner(process.env, defaultLimits).forwardStops((signal) =>
+      heard.push(signal),
+    );
     expect(heard).toEqual(["SIGTERM", "SIGINT"]);
   });
 });

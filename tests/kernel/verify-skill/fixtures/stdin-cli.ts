@@ -1,6 +1,6 @@
-import { bunSpawn } from "../../../../skills/verify-cli/verify.ts";
+import { processRunner } from "../../../../skills/verify-cli/process-runner.ts";
 
-const ran = await bunSpawn(process.env)(
+const ran = await processRunner(process.env).spawn(
   [
     "-e",
     "const seen = require('node:fs').fstatSync(0); process.stdout.write(seen.isFIFO() ? 'pipe' : seen.isCharacterDevice() ? 'device' : 'other');",

@@ -1,11 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import {
-  defaultLimits,
-  kernelFreeCheck,
-} from "../../../skills/verify-cli/verify.ts";
-import type { Ran, Spawn } from "../../../skills/verify-cli/verify.ts";
+import { kernelFreeCheck } from "../../../skills/verify-cli/verify.ts";
+import { defaultLimits } from "../../../skills/verify-cli/process-runner.ts";
+import type { Ran, Spawn } from "../../../skills/verify-cli/process-runner.ts";
 import {
   causeOf,
   helper,

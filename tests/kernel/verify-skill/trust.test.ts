@@ -18,9 +18,7 @@ import {
   targetCommands,
 } from "../../../skills/verify-cli/helper/place.ts";
 import {
-  bunSpawn,
   compared,
-  defaultLimits,
   envelopeFailures,
   evidenceFailures,
   failureLine,
@@ -30,15 +28,16 @@ import {
   main,
   probeFailures,
   relayed,
-  stopExit,
   timeoutFailure,
   untrustedExit,
 } from "../../../skills/verify-cli/verify.ts";
-import type {
-  FailureId,
-  Ran,
-  Spawn,
-} from "../../../skills/verify-cli/verify.ts";
+import type { FailureId } from "../../../skills/verify-cli/verify.ts";
+import {
+  defaultLimits,
+  processRunner,
+  stopExit,
+} from "../../../skills/verify-cli/process-runner.ts";
+import type { Ran, Spawn } from "../../../skills/verify-cli/process-runner.ts";
 import {
   probeResult,
   sha256,
@@ -529,6 +528,7 @@ type Call = {
   readonly cwd: string;
   readonly milliseconds: number;
   readonly outputBytes: number | undefined;
+  readonly graceMilliseconds: number | undefined;
 };
 
 function fake(answers: (args: readonly string[]) => Partial<Ran>): {
@@ -541,9 +541,9 @@ function fake(answers: (args: readonly string[]) => Partial<Ran>): {
   return {
     calls,
     made,
-    spawn: (args, cwd, milliseconds, outputBytes) => {
+    spawn: (args, cwd, milliseconds, outputBytes, graceMilliseconds) => {
       calls.push(args);
-      made.push({ args, cwd, milliseconds, outputBytes });
+      made.push({ args, cwd, milliseconds, outputBytes, graceMilliseconds });
       return Promise.resolve({
         exitCode: 0,
         signal: null,
@@ -609,7 +609,7 @@ describe("the check's own steps, in process", () => {
       const ran = await main(
         ["--help"],
         "/",
-        bunSpawn(process.env, limits),
+        processRunner(process.env, limits).spawn,
         limits,
       );
       expect(ran.exit).toBe(70);
@@ -627,7 +627,7 @@ describe("the check's own steps, in process", () => {
       const ledger = join(at.folder, "stubborn-ledger");
       const limits = { ...defaultLimits, graceMilliseconds: 300 };
       const started = performance.now();
-      const ran = await bunSpawn(at.env, limits)(
+      const ran = await processRunner(at.env, limits).spawn(
         [join(fixtures, "stubborn-cli.ts"), ledger],
         fixtures,
         1_000,
@@ -824,13 +824,19 @@ describe("the check's own steps, in process", () => {
     expect(raw.length).toBeGreaterThan(0);
     expect(
       new Set(
-        raw.map((call) => [call.milliseconds, call.outputBytes].join(" ")),
+        raw.map((call) =>
+          [call.milliseconds, call.outputBytes, call.graceMilliseconds].join(
+            " ",
+          ),
+        ),
       ),
     ).toEqual(
       new Set([
-        [targetLimits.timeoutMilliseconds, targetLimits.outputLimitBytes].join(
-          " ",
-        ),
+        [
+          targetLimits.timeoutMilliseconds,
+          targetLimits.outputLimitBytes,
+          targetLimits.shutdownMilliseconds,
+        ].join(" "),
       ]),
     );
     expect(new Set(made.slice(1).map((call) => call.cwd))).toEqual(
@@ -917,10 +923,26 @@ describe("the check's own steps, in process", () => {
         : { exitCode: null, timedOut: true, stdout: "" },
     );
     expect(
-      (await probeFailures(stopped.spawn, "/t.ts", "/", defaultLimits)).map(
-        (failure) => failure.id,
+      await probeFailures(stopped.spawn, "/t.ts", "/", defaultLimits),
+    ).toEqual(
+      [["--verify-cli-undeclared-option"], ["--discover", "--json"]].map(
+        (argv) => ({
+          id: "target-timeout",
+          detail: `a raw run of the target with ${JSON.stringify(argv)} ran past its limit of ${String(targetLimits.timeoutMilliseconds)} ms, so the helper's observation cannot be confirmed.`,
+        }),
       ),
-    ).toEqual(["observation-mismatch", "observation-mismatch"]);
+    );
+    expect(stopped.calls).toHaveLength(3);
+    const slowButSame = fake((args) =>
+      args.includes("probe")
+        ? { stdout: helperSaw(empty) }
+        : args.includes("--discover")
+          ? { exitCode: 0, timedOut: true }
+          : { exitCode: 2, stderr: "" },
+    );
+    expect(
+      await probeFailures(slowButSame.spawn, "/t.ts", "/", defaultLimits),
+    ).toEqual([]);
   });
 
   test("a target that runs past the helper's own limit on a probe is the helper's to judge, not a timeout of the check", async () => {
@@ -947,7 +969,7 @@ describe("the check's own steps, in process", () => {
     expect(await probeFailures(spawn, "/t.ts", "/", defaultLimits)).toEqual([]);
   });
 
-  test("a target that is not repeatable exits 3, and any other failure with it exits 70", () => {
+  test("a target that is not repeatable or runs past its limit exits 3, and any other failure with it exits 70", () => {
     const line = (id: FailureId) => failureLine({ id, detail: "d." });
     expect(line("target-not-repeatable")).toMatch(
       /^verify-cli: TARGET FAIL target-not-repeatable: d\. Repair: .+\n$/,
@@ -955,6 +977,10 @@ describe("the check's own steps, in process", () => {
     expect(untrustedExit([{ id: "target-not-repeatable", detail: "" }])).toBe(
       3,
     );
+    expect(line("target-timeout")).toMatch(
+      /^verify-cli: TARGET FAIL target-timeout: d\. Repair: .+\n$/,
+    );
+    expect(untrustedExit([{ id: "target-timeout", detail: "" }])).toBe(3);
     expect(
       untrustedExit([
         { id: "target-not-repeatable", detail: "" },
@@ -1073,7 +1099,12 @@ describe("the check's own steps, in process", () => {
     expect(timeoutFailure({ ...ran, timedOut: false }, "a probe", 5)).toEqual(
       [],
     );
-    expect(stopExit()).toBeUndefined();
+    expect(processRunner(process.env).stopped()).toBeUndefined();
+    expect([
+      stopExit(undefined),
+      stopExit("SIGTERM"),
+      stopExit("SIGINT"),
+    ]).toEqual([undefined, 143, 130]);
   });
 
   test(
