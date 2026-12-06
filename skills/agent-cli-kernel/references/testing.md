@@ -231,16 +231,21 @@ Its scenario runs a first change, a second run, an empty report, a run
 stopped by its time limit, the refusal and the listing it leaves, and a
 change to another scope.
 
-A fast `repository-local` command finishes before a time limit can interrupt
-it. To reach `transactionState: "unknown"` without a test seam in `src/`, set
-up a real filesystem condition in `{scratch}` with a `"runner": "bun"` step:
+A fast `repository-local` command with no external program finishes before a
+step time limit can interrupt it. To reach `transactionState: "unknown"` and
+an unresolved case without a test seam in `src/`, prepare a real filesystem
+condition in `{scratch}` with a `"runner": "bun"` setup step before running
+the command:
 
-- Direct write: symlink the destination to `/dev/null` so `readBack` returns
-  `false`.
-- Atomic write-and-rename: keep the target readable for pre-transaction
-  look-ups and set its parent folder to mode `0o555` so creating the temp file
-  or renaming throws `EACCES` inside `transaction.record`. The state add-on
-  records `effect-unconfirmed`, returns `transactionState: "unknown"`, and
-  leaves an unresolved case blocking that scope while another scope in a
-  separate writable folder succeeds. Restore `0o755` in a later step so
-  `verify-cli cleanup` can remove `{scratch}`.
+- For a direct file write, symlink the destination file to `/dev/null` so
+  `readBack` returns `false`.
+- For an atomic write-and-rename (which replaces a symlink), keep the
+  existing target file readable so pre-transaction look-ups pass, and set
+  the target's parent folder to mode `0o555` so creating the temp file or
+  renaming throws `EACCES` inside `transaction.record`. When `operation`
+  throws after `transaction.record` starts, the state add-on records
+  `effect-unconfirmed`, returns `transactionState: "unknown"`, and leaves
+  an unresolved case that blocks the next run on that scope while another
+  scope in a separate writable folder succeeds (a second scope in the
+  `0o555` folder fails too). Restore mode `0o755` in a later `"runner":
+  "bun"` step so `verify-cli cleanup` can remove `{scratch}`.

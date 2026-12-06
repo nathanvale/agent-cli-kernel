@@ -252,14 +252,20 @@ editor:
   editor's window can appear seconds after its opener returns.
 - Start the opener through the programs add-on, inside the record:
   `context.programs.domain(recorded).start(request)`.
-- Read back from a clean, non-timed-out exit: `!context.signal.aborted`,
-  `result.exitCode !== null`, `result.terminationConfirmed`, and
-  `programDetails(result)` defined with `!details.timedOut` (a timed-out launch
-  is not clean even if the opener traps SIGTERM and exits 0). Then pick
-  `SUCCESS_COMPLETED` for exit 0, or `DOMAIN_MOONS_VISIT_NOT_OPENED`
-  (`failed`, `completed`, with a handoff) for any non-zero exit, leaving no
-  unresolved case. Any other case (unconfirmed stop, signal kill, timeout,
-  missing details, or mid-launch stop) leaves `viewer.launch` unresolved.
+- Read back from whether the launcher exited on its own without timing out
+  and stopped cleanly (`!context.signal.aborted`, `result.exitCode !== null`,
+  `result.terminationConfirmed`, and `programDetails(result)` defined with
+  `!details.timedOut`), observed by the programs add-on. A timed-out launch
+  is not a clean stop even when the opener traps the timeout's SIGTERM and
+  exits 0, and `undefined` details are not confirmed. Then pick the station
+  from `launched.exitCode`: exit 0 is `SUCCESS_COMPLETED`; any non-zero exit
+  returns `DOMAIN_MOONS_VISIT_NOT_OPENED` (`failed`, `completed`, with a
+  handoff) and leaves no unresolved case, so the next visit simply runs.
+- An unresolved case is left for `viewer.launch` only if the launcher
+  cannot be seen to stop (`terminationConfirmed` is false), is killed by a
+  signal (`result.exitCode === null`), times out (`details.timedOut` is true,
+  or `programDetails(result)` is `undefined`), or the run is stopped in
+  mid-launch (`context.signal.aborted`).
 
 The record:
 
@@ -360,29 +366,39 @@ const declaration: Declaration = {
 };
 ```
 
-Setting `supersedeUnresolved: true` promises that repeating alongside a
-leftover earlier program is safe (idempotent, or a visible acceptable
-duplicate). The kernel never stops that program. For effects that create
-something new, derive names or keys from inputs rather than `operationId` so
-the remote side can deduplicate late requests.
+Setting `supersedeUnresolved: true` is the author's promise that running again
+alongside a leftover earlier program is safe: the effect is idempotent, or a
+duplicate is visible and acceptable to the person (for example, a second editor
+window). The kernel never tries to stop that leftover program. An effect that
+creates something new is safe to repeat only when its name or key comes from
+inputs, not the fresh `operationId`; an earlier run's request can still arrive
+after the new run's, so only the remote side can deduplicate it with an
+input-derived key.
 
-When set, the declaration is read once and uses the kernel's attached command
-identity, not `declaration.command`. On conflicting unresolved cases, the run
-checks local filesystem locks, takes each prior case's `owner.lease` directly
-(live run refuses held-lock; unreadable lease refuses `lease-unreadable`),
-confirms on re-read under that lease that the case is still unresolved, intact,
-same command identity, and its declared resources and invariants are a subset
-of the new declaration (unknown scope refuses), consumes approval, publishes
-the new intent first, links an `outcome-unknown` closure with qualification
-label `superseded-owner-lease-free`, moves settled cases to `settled`, and
-carries on. Cleared runs stay in history as `outcome-unknown`, and every result
-lists cleared ids in `result.superseded` (omitted when empty). Same-boot
-`delegate-admitted` records may clear on this path; unflagged commands and
-`state.close` keep their existing refusals.
+When set, the declaration is read once into plain data and the command identity
+comes from the kernel's attached command, not `declaration.command`. The store
+is scanned once for conflicting unresolved cases. When any conflict, the next
+run checks that the state root sits on a local filesystem that honours locks,
+takes and holds each prior case's `owner.lease` directly with no probe (a live
+run refuses with the held-lock station; an unreadable lease refuses
+`lease-unreadable`), confirms on re-read under that lease that the case is still
+unresolved, intact, unchanged, under the same kernel command identity, and
+covered by the new declaration's declared resources (the dead case's recorded
+declared resources and invariants are a subset of the new declaration's; unknown
+scope on either side refuses), consumes approval, publishes the new run's intent
+first, and only then links an `outcome-unknown` closure with no authority, empty
+evidence, and working qualification label `superseded-owner-lease-free` (never
+claiming completion), recording each closed id at the link commit point, moves
+settled cases to `settled`, and carries on. Cleared runs stay in history as
+`outcome-unknown`, and every result path of the new run lists every cleared
+operation id in `result.superseded` (omitted when empty). Same-boot
+`delegate-admitted` records may clear on this flagged path; unflagged commands
+and `state.close` keep their existing paths and refusals.
 
-Never set `supersedeUnresolved: true` unless repeating after a kill is safe
-(not payments, pushes, or deletions): the journal can only record the earlier
-run as `outcome-unknown`.
+Never set `supersedeUnresolved: true` unless repeating alongside a leftover
+earlier program is safe. After a kill, the next run repeats the effect unchecked
+(a second payment, push, or deletion), and the journal can only record that the
+earlier run's outcome was unknown.
 
 ## Choosing the scope
 

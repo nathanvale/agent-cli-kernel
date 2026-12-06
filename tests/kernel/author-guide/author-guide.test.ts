@@ -4854,6 +4854,44 @@ describe("kernel behaviour changing.md states in words", () => {
     });
   });
 
+  test("changing.md and testing.md: keep full prose for launch read-back, supersedeUnresolved, and fast repository-local testing", () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain(
+      "and `undefined` details are not confirmed",
+    );
+    expect(readBackSection).toContain(
+      "An unresolved case is left for `viewer.launch` only if the launcher cannot be seen to stop",
+    );
+
+    const healingSection = (
+      changing
+        .split("## Healing an unresolved case on the next run")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(healingSection).toContain("honours locks");
+    expect(healingSection).toContain(
+      "recording each closed id at the link commit point",
+    );
+
+    const testing = readFileSync(
+      join(skillFolder, "references/testing.md"),
+      "utf8",
+    );
+    const testingSection = (
+      testing.split("## Testing a changing command")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(testingSection).toContain("(which replaces a symlink)");
+    expect(testingSection).toContain(
+      "(a second scope in the `0o555` folder fails too)",
+    );
+  });
+
   test("stations.md: reachability required is not a start-up check", async () => {
     const causes = {
       ...kernel.commonCauses,
