@@ -880,6 +880,31 @@ test("contractFor refuses SUCCESS_BOOM on a failed domain row, banana on a refus
   expect(
     contractFor({ cli: "specimen", commands: [], causes: commonCauses }).cli,
   ).toBe("specimen");
+  const exampleCauses = {
+    ...commonCauses,
+    DOMAIN_MOONS_UNKNOWN_PLANET: domainRefusalRow,
+    DOMAIN_MOONS_VISIT_HELD: refusedHandoff,
+    DOMAIN_MOONS_VISIT_UNRESOLVED: refusedHandoff,
+    DOMAIN_MOONS_VISIT_UNAVAILABLE: refusedHandoff,
+    DOMAIN_MOONS_VISIT_NOT_OPENED: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "completed",
+    },
+    DOMAIN_MOONS_VISIT_PARTIAL: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "partially-completed",
+    },
+    DOMAIN_MOONS_VISIT_UNCONFIRMED: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "unknown",
+    },
+  } as const;
+  expect(
+    contractFor({ cli: "moons", commands: [], causes: exampleCauses }).cli,
+  ).toBe("moons");
   for (const code of ["banana", "SUCCESS_BOOM"]) {
     expect(() => {
       admitCauses({
