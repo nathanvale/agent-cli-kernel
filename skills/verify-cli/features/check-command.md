@@ -53,4 +53,7 @@ $ verify.ts drive <run folder> verify/scenarios/check-command.json
   example's `"\n 0 fail\n"` is the summary of `bun test` run directly. A
   check that runs its tests through Turbo with `--output-logs=errors-only`
   hides that summary, so the step is unmet although the check passed; expect
-  Turbo's summary instead, with `"stdoutIncludes": ["Tasks:"]`.
+  Turbo's summary instead, with `"stdoutIncludes": ["Tasks:"]`. Because
+  Turbo prints `Tasks:` whether tasks pass or fail, `exitCode: 0` is what
+  detects a failed check and the include only confirms that Turbo's output
+  was produced.

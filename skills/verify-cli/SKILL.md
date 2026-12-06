@@ -124,9 +124,10 @@ A scenario file:
   `stderr`; `result`, whose keys are fields of the envelope's result
   (`commandIdentity`, `causeCode`, `exitCode`, `outcome`,
   `transactionState`, `failureClass`, `retryable`, `effectClass`,
-  `effects`, `data`, `repairAction`, `next`, `runId`, and when the
-  envelope has them `retryDelayMilliseconds`, `handoff`, `bindings`,
-  `idempotencyKey`, `attemptedEffect` and `superseded`) or dotted paths into
+  `effects`, `data`, `repairAction`, `runId`, and when the envelope has
+  them `next`, `handoff`, `retryDelayMilliseconds`, `bindings`,
+  `idempotencyKey`, `attemptedEffect` and `superseded`, with `next` omitted
+  when `handoff` is present) or dotted paths into
   them, including numeric list indices such as `data.unfinished.0.commandIdentity`
   and `length` for a list's size; `files`, each a `{scratch}/` path with exact
   `content` or `"absent": true`; and, on a `"runner": "bun"` step only,
