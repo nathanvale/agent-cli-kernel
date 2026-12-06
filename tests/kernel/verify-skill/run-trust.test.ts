@@ -237,6 +237,7 @@ function answering(
         stdout: "",
         stderr: "",
         timedOut: false,
+        truncated: false,
         ...answer(args),
       });
     },
@@ -296,6 +297,31 @@ describe("the check's steps on a run, in process", () => {
           ? checked.failures.map((failure) => failure.id)
           : [],
       ).toEqual(["evidence-mismatch"]);
+    },
+    watchdog(2),
+  );
+
+  test(
+    "a helper reply cut at the check's output limit is refused as truncated, not read",
+    async () => {
+      const at = world();
+      const run = await driven(at);
+      const { spawn } = answering(at.example, (args) =>
+        args[2] === "report" ? { truncated: true } : {},
+      );
+      const checked = await kernelFreeCheck(
+        ["report", run],
+        at.repo,
+        spawn,
+        limits,
+      );
+      expect(checked.kind === "untrusted" ? checked.failures : []).toEqual([
+        {
+          id: "helper-output-truncated",
+          detail:
+            "the helper's report command wrote more than the check keeps of one stream, so its envelope was cut.",
+        },
+      ]);
     },
     watchdog(2),
   );

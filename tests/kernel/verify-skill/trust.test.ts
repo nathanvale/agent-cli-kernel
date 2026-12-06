@@ -485,6 +485,7 @@ function fake(answers: (args: readonly string[]) => Partial<Ran>): {
         stdout: "",
         stderr: "",
         timedOut: false,
+        truncated: false,
         ...answers(args),
       });
     },
@@ -899,6 +900,7 @@ describe("the check's own steps, in process", () => {
       stdout: envelope(0),
       stderr: "",
       timedOut: false,
+      truncated: false,
     };
     expect(envelopeFailures(ok, "x").failures).toEqual([]);
     expect(
@@ -938,6 +940,7 @@ describe("the check's own steps, in process", () => {
       stdout: `${JSON.stringify({ message: "Said.", result: { exitCode, data } })}\n`,
       stderr: "",
       timedOut: false,
+      truncated: false,
     });
     expect(relayed(ran(0, { a: 1 }), true, "bun v.ts")).toEqual({
       stream: "stdout",
@@ -964,6 +967,7 @@ describe("the check's own steps, in process", () => {
       stdout: "",
       stderr: "",
       timedOut: true,
+      truncated: false,
     };
     expect(timeoutFailure(ran, "a probe", 5)).toEqual([
       {
@@ -1057,6 +1061,7 @@ describe("the check's own steps, in process", () => {
       stdout: `${JSON.stringify({ message: "No command was given. Run verify-cli --help to list the commands.", result: { exitCode: 2, data: null } })}\n`,
       stderr: "",
       timedOut: false,
+      truncated: false,
     };
     expect(relayed(ran, false, "bun x/verify.ts")).toEqual({
       stream: "stderr",

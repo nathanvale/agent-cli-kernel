@@ -49,6 +49,7 @@ export type Ran = {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut: boolean;
+  readonly truncated: boolean;
 };
 
 export type Spawn = (
@@ -67,7 +68,8 @@ export type FailureId =
   | "target-not-repeatable"
   | "evidence-mismatch"
   | "check-internal"
-  | "child-timeout";
+  | "child-timeout"
+  | "helper-output-truncated";
 
 export type Failure = { readonly id: FailureId; readonly detail: string };
 
@@ -88,6 +90,8 @@ const repairs: Readonly<Record<FailureId, string>> = {
   "check-internal": `Report this line to ${cli}'s owner.`,
   "child-timeout":
     "Find what held the child past its limit, then run the command again.",
+  "helper-output-truncated":
+    "Make the target print less in the output the helper quotes, such as its discovery and its refusals, or split the scenario, then run the command again.",
 };
 
 export function failureLine(failure: Failure): string {
@@ -185,8 +189,22 @@ export function envelopeFailures(
   return { failures: [], envelope };
 }
 
+export function truncationFailure(ran: Ran, what: string): Failure[] {
+  return ran.truncated
+    ? [
+        fail(
+          "helper-output-truncated",
+          `${what} wrote more than the check keeps of one stream, so its envelope was cut.`,
+        ),
+      ]
+    : [];
+}
+
 function judgedRun(ran: Ran, what: string, milliseconds: number) {
-  const late = timeoutFailure(ran, what, milliseconds);
+  const late = [
+    ...timeoutFailure(ran, what, milliseconds),
+    ...truncationFailure(ran, what),
+  ];
   return late.length > 0
     ? { failures: late, envelope: undefined }
     : envelopeFailures(ran, what);
@@ -472,7 +490,10 @@ async function capped(
     if (room > 0) kept.push(next.value.slice(0, room));
     size += next.value.byteLength;
   }
-  return new TextDecoder().decode(Buffer.concat(kept));
+  return {
+    text: new TextDecoder().decode(Buffer.concat(kept)),
+    truncated: size > limit,
+  };
 }
 
 function afterDelay(milliseconds: number) {
@@ -497,6 +518,7 @@ const emptyRan: Ran = {
   stdout: "",
   stderr: "",
   timedOut: false,
+  truncated: false,
 };
 
 export function bunSpawn(
@@ -539,9 +561,10 @@ export function bunSpawn(
     return {
       exitCode: child.exitCode,
       signal: child.signalCode === null ? null : String(child.signalCode),
-      stdout,
-      stderr,
+      stdout: stdout.text,
+      stderr: stderr.text,
       timedOut,
+      truncated: stdout.truncated || stderr.truncated,
     };
   };
 }

@@ -60,19 +60,33 @@ describe("the check's own bounds", () => {
   );
 
   test(
-    "a child's output is kept up to the check's output limit",
+    "a child's output is kept up to the check's output limit, and output past it is flagged truncated",
     async () => {
-      const ran = await bunSpawn(process.env, {
+      const spawn = bunSpawn(process.env, {
         ...defaultLimits,
         outputBytes: 10,
-      })(
-        ["-e", "process.stdout.write('x'.repeat(100))"],
-        fixtures,
-        helperBound,
-      );
-      expect({ exitCode: ran.exitCode, stdout: ran.stdout }).toEqual({
+      });
+      const seen = async (bytes: number) => {
+        const ran = await spawn(
+          ["-e", `process.stdout.write('x'.repeat(${String(bytes)}))`],
+          fixtures,
+          helperBound,
+        );
+        return {
+          exitCode: ran.exitCode,
+          stdout: ran.stdout,
+          truncated: ran.truncated,
+        };
+      };
+      expect(await seen(10)).toEqual({
         exitCode: 0,
         stdout: "x".repeat(10),
+        truncated: false,
+      });
+      expect(await seen(11)).toEqual({
+        exitCode: 0,
+        stdout: "x".repeat(10),
+        truncated: true,
       });
     },
     watchdog(1),
