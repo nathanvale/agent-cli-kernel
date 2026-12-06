@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -41,7 +42,7 @@ type Settings = Record<string, unknown>;
 
 function consumer(
   scenarios: Readonly<Record<string, unknown>>,
-  settings: Settings,
+  settings: Settings | string | undefined,
 ): { readonly folder: string; readonly settings: string } {
   const folder = realpathSync(ownedFolder("kernel-drive-scenarios-"));
   const verify = join(folder, "verify");
@@ -52,7 +53,11 @@ function consumer(
       `${JSON.stringify(scenario)}\n`,
     );
   const path = join(verify, "scenario-settings.json");
-  writeFileSync(path, `${JSON.stringify(settings)}\n`);
+  if (settings !== undefined)
+    writeFileSync(
+      path,
+      typeof settings === "string" ? settings : `${JSON.stringify(settings)}\n`,
+    );
   return { folder, settings: path };
 }
 
@@ -242,6 +247,86 @@ describe("drive-scenarios refusals", () => {
     expect(ended.exit).toBe(3);
     expect(stderrOf(ended)).toContain(
       "scenarios.first.environment.ON is not a string.",
+    );
+  });
+
+  const malformed: readonly (readonly [
+    string,
+    Settings | string | undefined,
+    string,
+  ])[] = [
+    [
+      "a missing settings file",
+      undefined,
+      "scenario-settings.json is missing.",
+    ],
+    [
+      "settings that are not JSON",
+      "{\n",
+      "scenario-settings.json is not JSON.",
+    ],
+    [
+      "an unknown field in the settings",
+      { ...settingsFor({ first: oneEntry }), extra: 1 },
+      "The settings have the unknown field extra.",
+    ],
+    [
+      "scenarios that are not an object",
+      { schema: "verify-scenario-settings/1", scenarios: [] },
+      "The settings' scenarios is not an object.",
+    ],
+    [
+      "a scenario entry that is not an object",
+      settingsFor({ first: "src/cli.ts" }),
+      "scenarios.first is not an object.",
+    ],
+    [
+      "a scenario entry without a target",
+      settingsFor({ first: { environment: {} } }),
+      "scenarios.first.target is not a non-empty string.",
+    ],
+    [
+      "an environment that is not an object",
+      settingsFor({ first: { ...oneEntry, environment: ["ON=1"] } }),
+      "scenarios.first.environment is not an object.",
+    ],
+  ];
+
+  test.each(malformed)(
+    "drive-scenarios refuses %s",
+    async (_, settings, said) => {
+      const at = consumer({ first: readOnlyScenario }, settings);
+      const ended = await drive(
+        [at.settings, join(at.folder, "runs")],
+        at.folder,
+      );
+      expect(ended.exit).toBe(3);
+      expect(stderrOf(ended)).toContain(said);
+    },
+  );
+
+  test("drive-scenarios refuses a runs folder that is a file", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const runs = join(at.folder, "runs");
+    writeFileSync(runs, "a file\n");
+    const ended = await drive([at.settings, runs], at.folder);
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain(`${runs} is not a folder.`);
+  });
+
+  test("drive-scenarios refuses a missing scenario folder", async () => {
+    const at = consumer({}, settingsFor({ first: oneEntry }));
+    rmSync(join(at.folder, "verify", "scenarios"), { recursive: true });
+    const ended = await drive(
+      [at.settings, join(at.folder, "runs")],
+      at.folder,
+    );
+    expect(ended.exit).toBe(3);
+    expect(stderrOf(ended)).toContain(
+      `The scenario folder ${join(at.folder, "verify", "scenarios")} cannot be read:`,
     );
   });
 
