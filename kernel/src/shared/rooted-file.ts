@@ -276,10 +276,18 @@ function readBounded(
   fd: number,
   originalPath: string,
   limitBytes: number,
+  openedSize: number,
 ): Uint8Array | RootedRefusal {
-  const buffer = new Uint8Array(limitBytes + 1);
+  const maxCapacity = limitBytes + 1;
+  let buffer = new Uint8Array(Math.min(openedSize, limitBytes) + 1);
   let length = 0;
   for (;;) {
+    if (length === buffer.length) {
+      const nextCapacity = Math.min(buffer.length * 2, maxCapacity);
+      const grown = new Uint8Array(nextCapacity);
+      grown.set(buffer);
+      buffer = grown;
+    }
     const bytesRead = readSync(
       fd,
       buffer,
@@ -296,7 +304,7 @@ function readBounded(
         `${originalPath} exceeded the ${String(limitBytes)} byte limit while reading. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
       );
   }
-  return buffer.subarray(0, length);
+  return buffer.slice(0, length);
 }
 
 function resolveRootedTarget(
@@ -362,7 +370,7 @@ export function readRootedFile(
       path,
     );
     if (rechecked.kind !== "ok") return rechecked;
-    const bytes = readBounded(opened.fd, path, limitBytes);
+    const bytes = readBounded(opened.fd, path, limitBytes, checked.status.size);
     if (!(bytes instanceof Uint8Array)) return bytes;
     const { dev, ino, uid, gid, mode, size, mtimeMs } = checked.status;
     return {
