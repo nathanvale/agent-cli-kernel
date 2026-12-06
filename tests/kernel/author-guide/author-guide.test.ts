@@ -1425,6 +1425,38 @@ describe("the author skill's documents, shipped in the kernel package", () => {
     );
   });
 
+  function namedValueImportsFrom(
+    sourceText: string,
+    moduleName: string,
+  ): Set<string> {
+    const sourceFile = ts.createSourceFile(
+      "src/commands.ts",
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const names = new Set<string>();
+    for (const statement of sourceFile.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== moduleName
+      )
+        continue;
+      const clause = statement.importClause;
+      if (
+        clause === undefined ||
+        clause.isTypeOnly ||
+        clause.namedBindings === undefined ||
+        !ts.isNamedImports(clause.namedBindings)
+      )
+        continue;
+      for (const element of clause.namedBindings.elements)
+        names.add(element.name.text);
+    }
+    return names;
+  }
+
   test("the author skill and example import emptyInput, unchangedEffects and stationDefaults instead of declaring noInput, nothingChanged or stationWords", () => {
     const retiredTerms = ["noInput", "nothingChanged", "stationWords"] as const;
     const importedExports = [
@@ -1448,27 +1480,10 @@ describe("the author skill's documents, shipped in the kernel package", () => {
         expect(text).not.toMatch(new RegExp(`\\b${term}\\b`));
     }
 
-    const exampleCommands = example.get("src/commands.ts") ?? "";
-    const sourceFile = ts.createSourceFile(
-      "src/commands.ts",
-      exampleCommands,
-      ts.ScriptTarget.Latest,
-      true,
+    const kernelImports = namedValueImportsFrom(
+      example.get("src/commands.ts") ?? "",
+      packageName,
     );
-    const kernelImports = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (
-        ts.isImportDeclaration(statement) &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        statement.moduleSpecifier.text === packageName &&
-        statement.importClause?.namedBindings &&
-        ts.isNamedImports(statement.importClause.namedBindings) &&
-        !statement.importClause.isTypeOnly
-      ) {
-        for (const element of statement.importClause.namedBindings.elements)
-          kernelImports.add(element.name.text);
-      }
-    }
     for (const name of importedExports)
       expect(kernelImports.has(name)).toBe(true);
 
