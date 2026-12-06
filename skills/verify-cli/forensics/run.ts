@@ -1,14 +1,14 @@
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { at, evidenceBytesLimit, listOf, parsedJson } from "../helper/json.ts";
+import { resolve } from "node:path";
+import { at, listOf, parsedJson } from "../helper/json.ts";
 import {
   cli,
-  runRowOf,
+  readIndex,
+  readStepEvidence,
   sha256,
-  stepRowOf,
   stepSchema,
   verificationRun,
 } from "../helper/place.ts";
-import type { IndexRead, RunRow, StepRow } from "../helper/place.ts";
+import type { RunRow, StepRow, VerificationRun } from "../helper/place.ts";
 import { inspectApprovalFolder, inspectDiagnosticsFolder } from "./addons.ts";
 import {
   forensicsSchema,
@@ -16,7 +16,6 @@ import {
   lstatSafe,
   openListedDirectory,
   openRealDirectory,
-  readBytesNoFollow,
 } from "./io.ts";
 import { inspectStateRoot } from "./state.ts";
 import type { StateForensicsReport } from "./state.ts";
@@ -75,8 +74,8 @@ function boolOrNull(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null;
 }
 
-function readStepOnce(stepPath: string, row: StepRow) {
-  const raw = readBytesNoFollow(stepPath, evidenceBytesLimit);
+function readStepOnce(place: VerificationRun, row: StepRow) {
+  const raw = readStepEvidence(place, row);
   if (raw.kind !== "read")
     return {
       hashMatches: false,
@@ -84,7 +83,9 @@ function readStepOnce(stepPath: string, row: StepRow) {
       problems: [
         raw.kind === "missing"
           ? `evidence file missing: ${row.file}`
-          : `evidence file unreadable (${row.file}): ${raw.reason}`,
+          : raw.kind === "escapes"
+            ? `evidence file escapes run folder (${row.file}): ${raw.reason}`
+            : `evidence file unreadable (${row.file}): ${raw.reason}`,
       ],
     };
   const hashMatches = sha256(raw.bytes) === row.sha256;
@@ -130,50 +131,12 @@ function stepDocProblems(
   ];
 }
 
-function containedStepPath(
-  evidenceDir: string,
-  file: string,
-):
-  | { readonly ok: true; readonly path: string }
-  | { readonly ok: false; readonly reason: string } {
-  if (file.length === 0 || isAbsolute(file) || file.includes("\\"))
-    return { ok: false, reason: "step path must be relative inside evidence/" };
-  const segments = file.split("/");
-  if (segments.some((part) => part === "" || part === "." || part === ".."))
-    return {
-      ok: false,
-      reason: "step path contains traversal or empty segments",
-    };
-  let current = evidenceDir;
-  for (const part of segments.slice(0, -1)) {
-    current = join(current, part);
-    const stat = lstatSafe(current);
-    if (stat.kind === "missing") continue;
-    const checked = openRealDirectory("Evidence subdirectory", current);
-    if (!checked.ok) return checked;
-  }
-  const candidate = resolve(evidenceDir, file);
-  const rel = relative(evidenceDir, candidate);
-  if (rel.length === 0 || isAbsolute(rel) || rel.startsWith(".."))
-    return { ok: false, reason: "step path resolves outside evidence/" };
-  return { ok: true, path: candidate };
-}
-
 function inspectStepEvidence(
-  evidenceDir: string,
+  place: VerificationRun,
   run: RunRow,
   row: StepRow,
 ): { readonly step: RunStepForensics; readonly problems: readonly string[] } {
-  const target = containedStepPath(evidenceDir, row.file);
-  const checked = target.ok
-    ? readStepOnce(target.path, row)
-    : {
-        hashMatches: false,
-        doc: undefined,
-        problems: [
-          `evidence file escapes run folder (${row.file}): ${target.reason}`,
-        ],
-      };
+  const checked = readStepOnce(place, row);
   const { doc } = checked;
   const unmet = listOf(at(doc, "unmet")).flatMap((item) =>
     typeof item === "string" ? [item] : [],
@@ -215,42 +178,13 @@ function inspectStepEvidence(
   };
 }
 
-function readIndexNoFollow(indexPath: string): IndexRead {
-  const file = readBytesNoFollow(indexPath);
-  if (file.kind !== "read") return file;
-  const lines = lenientDecoder.decode(file.bytes).split("\n");
-  if (lines.pop() !== "")
-    return {
-      kind: "unreadable",
-      reason: `${indexPath} does not end with a line feed`,
-    };
-  const run = runRowOf(parsedJson(lines[0] ?? ""));
-  if (run === undefined)
-    return {
-      kind: "unreadable",
-      reason: `${indexPath} does not start with a run row`,
-    };
-  const steps: StepRow[] = [];
-  for (const [number, line] of lines.slice(1).entries()) {
-    const row = stepRowOf(parsedJson(line));
-    if (row === undefined)
-      return {
-        kind: "unreadable",
-        reason: `line ${String(number + 2)} of ${indexPath} is not a step row`,
-      };
-    steps.push(row);
-  }
-  return { kind: "read", run, steps };
-}
-
-function inspectEvidencePart(
-  evidenceDir: string,
-  indexPath: string,
-): {
+function inspectEvidencePart(place: VerificationRun): {
   readonly runMeta: RunForensicsReport["run"];
   readonly steps: readonly RunStepForensics[];
   readonly problems: readonly string[];
 } {
+  const evidenceDir = place.evidence;
+  const indexPath = place.index;
   const evidenceStat = lstatSafe(evidenceDir);
   if (evidenceStat.kind === "missing")
     return {
@@ -265,7 +199,7 @@ function inspectEvidencePart(
       steps: [],
       problems: [`evidence folder invalid: ${openedEvidence.reason}`],
     };
-  const index = readIndexNoFollow(indexPath);
+  const index = readIndex(place);
   if (index.kind === "missing")
     return {
       runMeta: null,
@@ -290,7 +224,7 @@ function inspectEvidencePart(
   const steps: RunStepForensics[] = [];
   const problems: string[] = [];
   for (const row of index.steps) {
-    const checked = inspectStepEvidence(evidenceDir, index.run, row);
+    const checked = inspectStepEvidence(place, index.run, row);
     steps.push(checked.step);
     problems.push(...checked.problems);
   }
@@ -331,7 +265,7 @@ export function inspectRunFolder(
   const place = verificationRun(folder);
   const scratchStat = lstatSafe(place.scratch);
   const scratchPresent = scratchStat.kind === "ok";
-  const evidence = inspectEvidencePart(place.evidence, place.index);
+  const evidence = inspectEvidencePart(place);
   const stateInspect = inspectStateRoot(place.state);
   const helperState = stateInspect.ok ? stateInspect.report : null;
   const problems = [

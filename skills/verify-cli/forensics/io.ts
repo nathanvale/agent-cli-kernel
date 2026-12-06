@@ -1,15 +1,8 @@
 import { createHash } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readSync,
-} from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import type { Stats } from "node:fs";
-import { at, parsedJson } from "../helper/json.ts";
+import { at, parsedJson, readRegularFileNoFollow } from "../helper/json.ts";
+import type { FileRead } from "../helper/json.ts";
 
 export const forensicsSchema = "verify-forensics/1";
 
@@ -91,97 +84,11 @@ export function formatMode(stats: Stats): string {
   return `0o${(stats.mode & 0o7777).toString(8).padStart(4, "0")}`;
 }
 
-function statUnreadable(
-  stats: Stats,
-  path: string,
-  limit: number,
-): string | undefined {
-  if (!stats.isFile()) return `${path} is not a regular file`;
-  return stats.size > limit
-    ? `${path} is ${String(stats.size)} bytes, over ${String(limit)}`
-    : undefined;
-}
-
-function readBounded(
-  descriptor: number,
-  path: string,
-  expectedSize: number,
-  limit: number,
-):
-  | { readonly ok: true; readonly bytes: Uint8Array }
-  | { readonly ok: false; readonly reason: string } {
-  const cap = limit + 1;
-  const target = Math.min(Math.max(expectedSize, 0) + 1, cap);
-  const buffer = Buffer.alloc(target);
-  let filled = 0;
-  for (;;) {
-    if (filled > limit)
-      return {
-        ok: false,
-        reason: `${path} exceeded ${String(limit)} bytes while reading`,
-      };
-    if (filled === buffer.byteLength) {
-      const extra = Buffer.alloc(cap - filled);
-      const got = readSync(descriptor, extra, 0, extra.byteLength, null);
-      if (got === 0) return { ok: true, bytes: buffer.subarray(0, filled) };
-      if (filled + got > limit)
-        return {
-          ok: false,
-          reason: `${path} exceeded ${String(limit)} bytes while reading`,
-        };
-      return {
-        ok: true,
-        bytes: Buffer.concat([
-          buffer.subarray(0, filled),
-          extra.subarray(0, got),
-        ]),
-      };
-    }
-    const got = readSync(
-      descriptor,
-      buffer,
-      filled,
-      buffer.byteLength - filled,
-      null,
-    );
-    if (got === 0) return { ok: true, bytes: buffer.subarray(0, filled) };
-    filled += got;
-  }
-}
-
 export function readBytesNoFollow(
   path: string,
   limit: number = forensicsLimits.maxFileBytes,
-):
-  | { readonly kind: "read"; readonly bytes: Uint8Array; readonly stats: Stats }
-  | { readonly kind: "missing" }
-  | { readonly kind: "unreadable"; readonly reason: string } {
-  const noFollow = constants.O_NOFOLLOW ?? 0;
-  let descriptor: number;
-  try {
-    descriptor = openSync(
-      path,
-      constants.O_RDONLY | constants.O_NONBLOCK | noFollow,
-    );
-  } catch (error) {
-    const code = at(error, "code");
-    if (code === "ENOENT") return { kind: "missing" };
-    if (code === "ELOOP")
-      return { kind: "unreadable", reason: `${path} is a symbolic link` };
-    return { kind: "unreadable", reason: errorText(error) };
-  }
-  try {
-    const stats = fstatSync(descriptor);
-    const problem = statUnreadable(stats, path, limit);
-    if (problem !== undefined) return { kind: "unreadable", reason: problem };
-    const loaded = readBounded(descriptor, path, stats.size, limit);
-    if (!loaded.ok) return { kind: "unreadable", reason: loaded.reason };
-    return { kind: "read", bytes: loaded.bytes, stats };
-  } catch (error) {
-    return { kind: "unreadable", reason: errorText(error) };
-  } finally {
-    closeSync(descriptor);
-  }
+): FileRead {
+  return readRegularFileNoFollow(path, limit);
 }
 
 export function openListedDirectory(

@@ -1,4 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import type { Stats } from "node:fs";
 
 export function at(value: unknown, ...names: readonly string[]): unknown {
   return names.reduce<unknown>(
@@ -25,11 +26,18 @@ export const evidenceBytesLimit = 134_217_728;
 
 export type FileRead =
   | { readonly kind: "missing" }
-  | { readonly kind: "read"; readonly bytes: Buffer }
+  | { readonly kind: "read"; readonly bytes: Buffer; readonly stats: Stats }
   | { readonly kind: "unreadable"; readonly reason: string };
 
 function failureReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function overLimit(path: string, limit: number): FileRead {
+  return {
+    kind: "unreadable",
+    reason: `${path} exceeded ${String(limit)} bytes while reading`,
+  };
 }
 
 function readOpened(descriptor: number, path: string, limit: number): FileRead {
@@ -41,28 +49,40 @@ function readOpened(descriptor: number, path: string, limit: number): FileRead {
       kind: "unreadable",
       reason: `${path} is ${String(stats.size)} bytes, over ${String(limit)}`,
     };
-  const bytes = Buffer.alloc(stats.size);
+  let buffer = Buffer.alloc(Math.min(stats.size, limit) + 1);
   let filled = 0;
-  while (filled < bytes.byteLength) {
-    const read = readSync(
+  for (;;) {
+    if (filled === buffer.byteLength) {
+      if (filled > limit) return overLimit(path, limit);
+      const grown = Buffer.alloc(limit + 1);
+      buffer.copy(grown, 0, 0, filled);
+      buffer = grown;
+    }
+    const got = readSync(
       descriptor,
-      bytes,
+      buffer,
       filled,
-      bytes.byteLength - filled,
-      filled,
+      buffer.byteLength - filled,
+      null,
     );
-    if (read === 0) break;
-    filled += read;
+    if (got === 0)
+      return { kind: "read", bytes: buffer.subarray(0, filled), stats };
+    filled += got;
   }
-  return { kind: "read", bytes: bytes.subarray(0, filled) };
 }
 
-export function readRegularFile(path: string, limit: number): FileRead {
+function readFile(path: string, limit: number, follow: boolean): FileRead {
+  const noFollow = follow ? 0 : (constants.O_NOFOLLOW ?? 0);
   let descriptor: number;
   try {
-    descriptor = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    descriptor = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NONBLOCK | noFollow,
+    );
   } catch (error) {
     if (errorCode(error) === "ENOENT") return { kind: "missing" };
+    if (!follow && errorCode(error) === "ELOOP")
+      return { kind: "unreadable", reason: `${path} is a symbolic link` };
     return { kind: "unreadable", reason: failureReason(error) };
   }
   try {
@@ -72,6 +92,14 @@ export function readRegularFile(path: string, limit: number): FileRead {
   } finally {
     closeSync(descriptor);
   }
+}
+
+function readRegularFile(path: string, limit: number): FileRead {
+  return readFile(path, limit, true);
+}
+
+export function readRegularFileNoFollow(path: string, limit: number): FileRead {
+  return readFile(path, limit, false);
 }
 
 export type JsonRead =

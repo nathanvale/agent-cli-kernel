@@ -1,12 +1,6 @@
 import { join, relative } from "node:path";
 import type { Subprocess } from "bun";
-import {
-  at,
-  evidenceBytesLimit,
-  listOf,
-  parsedJson,
-  readRegularFile,
-} from "./helper/json.ts";
+import { at, listOf, parsedJson } from "./helper/json.ts";
 import { runForensics } from "./forensics.ts";
 import {
   absoluteArgv,
@@ -15,6 +9,7 @@ import {
   probeResult,
   probeArgvs,
   readIndex,
+  readStepEvidence,
   sha256,
   targetArgs,
   targetCommands,
@@ -371,20 +366,23 @@ export function evidenceFailures(place: VerificationRun): Failure[] {
     return [fail("evidence-mismatch", read.reason)];
   const failures: Failure[] = [];
   for (const row of read.steps) {
-    const path = join(place.evidence, row.file);
-    const file = readRegularFile(path, evidenceBytesLimit);
-    if (file.kind !== "read")
+    const file = readStepEvidence(place, row);
+    if (file.kind === "missing")
+      failures.push(fail("evidence-mismatch", `${file.path} is missing.`));
+    else if (file.kind === "escapes")
       failures.push(
         fail(
           "evidence-mismatch",
-          file.kind === "missing" ? `${path} is missing.` : file.reason,
+          `${file.path} is not a file inside the evidence folder: ${file.reason}`,
         ),
       );
+    else if (file.kind === "unreadable")
+      failures.push(fail("evidence-mismatch", file.reason));
     else if (sha256(file.bytes) !== row.sha256)
       failures.push(
         fail(
           "evidence-mismatch",
-          `${path} no longer matches the hash its index row recorded.`,
+          `${file.path} no longer matches the hash its index row recorded.`,
         ),
       );
   }

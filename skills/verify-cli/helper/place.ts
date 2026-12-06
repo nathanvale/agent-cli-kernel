@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { at, parsedJson, readRegularFile } from "./json.ts";
+import { existsSync, lstatSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  at,
+  evidenceBytesLimit,
+  parsedJson,
+  readRegularFileNoFollow,
+} from "./json.ts";
 
 export const cli = "verify-cli";
 export const indexSchema = "verify-index/1";
@@ -224,7 +229,7 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
 const indexBytesLimit = 16_777_216;
 
 export function readIndex(place: VerificationRun): IndexRead {
-  const file = readRegularFile(place.index, indexBytesLimit);
+  const file = readRegularFileNoFollow(place.index, indexBytesLimit);
   if (file.kind !== "read") return file;
   const content = file.bytes.toString("utf8");
   const lines = content.split("\n");
@@ -250,6 +255,61 @@ export function readIndex(place: VerificationRun): IndexRead {
     steps.push(row);
   }
   return { kind: "read", run, steps };
+}
+
+export type StepEvidenceRead =
+  | { readonly kind: "read"; readonly path: string; readonly bytes: Buffer }
+  | { readonly kind: "missing"; readonly path: string }
+  | {
+      readonly kind: "unreadable";
+      readonly path: string;
+      readonly reason: string;
+    }
+  | {
+      readonly kind: "escapes";
+      readonly path: string;
+      readonly reason: string;
+    };
+
+function folderProblem(folder: string): string | undefined {
+  try {
+    const stats = lstatSync(folder);
+    return stats.isSymbolicLink() || !stats.isDirectory()
+      ? `Evidence subdirectory ${folder} is not a real directory.`
+      : undefined;
+  } catch (error) {
+    return at(error, "code") === "ENOENT"
+      ? undefined
+      : `Cannot stat ${folder}: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+function escapeReason(evidence: string, file: string): string | undefined {
+  if (file.length === 0 || isAbsolute(file) || file.includes("\\"))
+    return "step path must be relative inside evidence/";
+  const segments = file.split("/");
+  if (segments.some((part) => part === "" || part === "." || part === ".."))
+    return "step path contains traversal or empty segments";
+  let folder = evidence;
+  for (const part of segments.slice(0, -1)) {
+    folder = join(folder, part);
+    const problem = folderProblem(folder);
+    if (problem !== undefined) return problem;
+  }
+  return undefined;
+}
+
+export function readStepEvidence(
+  place: VerificationRun,
+  row: StepRow,
+): StepEvidenceRead {
+  const path = join(place.evidence, row.file);
+  const escapes = escapeReason(place.evidence, row.file);
+  if (escapes !== undefined) return { kind: "escapes", path, reason: escapes };
+  const file = readRegularFileNoFollow(path, evidenceBytesLimit);
+  return file.kind === "read"
+    ? { kind: "read", path, bytes: file.bytes }
+    : { ...file, path };
 }
 
 export const targetCommands = ["ready", "probe", "sweep", "findings"];

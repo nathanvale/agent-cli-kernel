@@ -1,8 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  copyFileSync,
+  cpSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -427,6 +431,66 @@ describe("evidence the check confirms", () => {
         {
           id: "evidence-mismatch",
           detail: `${file} is ${String(evidenceBytesLimit + 1)} bytes, over ${String(evidenceBytesLimit)}`,
+        },
+      ]);
+    },
+    watchdog(2),
+  );
+
+  test(
+    "evidence reached through a link, or named outside the evidence folder, is refused even when its bytes match",
+    async () => {
+      const at = world();
+      const { run, file } = await driven(at);
+      const place = verificationRun(run);
+      const feature = join(place.evidence, "read-only-command");
+      expect(evidenceFailures(place)).toEqual([]);
+
+      const outside = join(run, "outside.json");
+      copyFileSync(file, outside);
+      renameSync(file, `${file}.kept`);
+      symlinkSync(outside, file);
+      expect(evidenceFailures(place)).toEqual([
+        { id: "evidence-mismatch", detail: `${file} is a symbolic link` },
+      ]);
+      rmSync(file);
+      renameSync(`${file}.kept`, file);
+
+      const index = readFileSync(place.index, "utf8");
+      writeFileSync(
+        place.index,
+        index.replace(
+          '"file":"read-only-command/show-known-planet.json"',
+          '"file":"../outside.json"',
+        ),
+      );
+      expect(evidenceFailures(place)).toEqual([
+        {
+          id: "evidence-mismatch",
+          detail: `${outside} is not a file inside the evidence folder: step path contains traversal or empty segments`,
+        },
+      ]);
+      writeFileSync(place.index, index);
+
+      cpSync(feature, join(run, "feature-copy"), { recursive: true });
+      rmSync(feature, { recursive: true });
+      symlinkSync(join(run, "feature-copy"), feature);
+      expect(evidenceFailures(place)).toEqual(
+        ["show-known-planet.json", "show-unknown-planet.json"].map((name) => ({
+          id: "evidence-mismatch",
+          detail: `${join(feature, name)} is not a file inside the evidence folder: Evidence subdirectory ${feature} is not a real directory.`,
+        })),
+      );
+      rmSync(feature);
+      renameSync(join(run, "feature-copy"), feature);
+
+      copyFileSync(place.index, join(run, "index-copy.jsonl"));
+      rmSync(place.index);
+      symlinkSync(join(run, "index-copy.jsonl"), place.index);
+      expect(evidenceFailures(place)).toEqual([
+        {
+          id: "evidence-mismatch",
+          detail: `${place.index} is a symbolic link`,
         },
       ]);
     },
