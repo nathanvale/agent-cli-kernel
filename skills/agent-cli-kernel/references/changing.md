@@ -195,6 +195,24 @@ or the kernel refuses the result:
   (`DOMAIN_MOONS_VISIT_UNAVAILABLE`), for when the work stopped before any
   effect started.
 
+The transaction's proof covers only what you record with `transaction.record`.
+Writing before it, or to a resource outside the declared scope, is not in the
+proof, and the state add-on gives no atomic replacement or rollback. For one
+file, call `writeRootedFile` inside the record.
+
+Approval is opt-in. A CLI lists `"approval"` beside `"state"` in
+`installedAddons`, and its setup's `addons.approval` is a run add-on whose
+`attach(run)` calls
+`approval({ operation: run.commandIdentity, runId: run.runId, store })`,
+because `approval(...)` builds one run's `{ runtime, capability }` and is not
+an add-on itself; a command that needs it declares
+`capabilities: { approval: true }` and an
+`approval: (input) => ApprovalRequest` callback, and passes
+`runtime(state.descriptor)` and its request into `state.transaction`, so the
+grant is used once under the coordination lock; `attach(run)` keeps
+`runtime(state.descriptor)` for the handler, because `context.approval`
+exposes only `check`.
+
 ## Read-back
 
 A read-back answers "is the change there now?" from the real resource. A
@@ -203,6 +221,10 @@ read-back that returns `false` or throws leaves its effect uncertain:
 transaction state `unknown`, and the case stays unresolved for its scope.
 The `report` command lists it, and the next change to that scope is refused
 with the unresolved-case station.
+
+A read-back must read the real resource and compare it with what you meant to
+write; one that returns `true` without looking confirms a change that may
+never have happened; for one file, read it back with `readRootedFile`.
 
 A file: read it back and compare, and gate the next effect on that
 confirmation so the opener never runs on an unconfirmed page:
@@ -391,60 +413,4 @@ while `work` runs.
 
 ## Testing
 
-Build the contract in a function, as [testing](testing.md#in-process)
-shows, so each test passes its own state folder and opener. Prove that a
-non-zero opener fails with a handoff, leaves nothing pending, and lets the
-next visit to that planet run:
-
-```ts
-test("a non-zero opener fails with a handoff and leaves nothing pending, so the next visit runs", async () => {
-  const home = newHome();
-  const failing = moonsIn(home, "/usr/bin/false");
-  expect(await failing(["visit", "earth"])).toMatchObject({
-    exitCode: 3,
-    outcome: "failed",
-    causeCode: "DOMAIN_MOONS_VISIT_NOT_OPENED",
-    transactionState: "completed",
-    effects: { completed: ["planet.record", "viewer.launch"] },
-    handoff: { owner: "human" },
-  });
-  expect(await failing(["pending"])).toMatchObject({
-    data: { unfinished: [] },
-  });
-  expect(
-    await moonsIn(home, "/usr/bin/true")(["visit", "earth"]),
-  ).toMatchObject({
-    causeCode: "SUCCESS_COMPLETED",
-  });
-});
-```
-
-A second test in [example tests](example-tests.md) symlinks `earth.txt` to
-`/dev/null` so the page read-back returns false: the opener does not run,
-`pending` lists `earth` by planet, a second visit to `earth` is refused as
-unresolved, and a visit to `mars` succeeds.
-
-Then drive the real CLI with verify-cli's changing-command feature, in
-`node_modules/agent-cli-kernel/skills/verify-cli/features/changing-command.md`.
-Its scenario runs a first change, a second run, an empty report, a run
-stopped by its time limit, the refusal and the listing it leaves, and a
-change to another scope.
-
-A fast `repository-local` command with no external program finishes before a
-step time limit can interrupt it. To reach `transactionState: "unknown"` and
-an unresolved case without a test seam in `src/`, prepare a real filesystem
-condition in `{scratch}` with a `"runner": "bun"` setup step before running
-the command:
-
-- For a direct file write, symlink the destination file to `/dev/null` so
-  `readBack` returns `false`.
-- For an atomic write-and-rename (which replaces a symlink), keep the
-  existing target file readable so pre-transaction look-ups pass, and set
-  the target's parent folder to mode `0o555` so creating the temp file or
-  renaming throws `EACCES` inside `transaction.record`. When `operation`
-  throws after `transaction.record` starts, the state add-on records
-  `effect-unconfirmed`, returns `transactionState: "unknown"`, and leaves
-  an unresolved case that blocks the next run on that scope while another
-  scope in a separate writable folder succeeds (a second scope in the
-  `0o555` folder fails too). Restore mode `0o755` in a later `"runner":
-  "bun"` step so `verify-cli cleanup` can remove `{scratch}`.
+See [testing a changing command](testing.md#testing-a-changing-command).
