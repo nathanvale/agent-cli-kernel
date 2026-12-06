@@ -23,6 +23,11 @@
       },
       {
         "command": "moons.visit",
+        "cause": "DOMAIN_MOONS_OPENER_INVALID",
+        "state": "owed"
+      },
+      {
+        "command": "moons.visit",
         "cause": "DOMAIN_MOONS_VISIT_NOT_OPENED",
         "state": "owed"
       },

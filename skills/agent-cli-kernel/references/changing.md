@@ -294,12 +294,28 @@ const launched = await transaction.record(
 exitCode = launched.exitCode;
 ```
 
-The executable is an absolute path. `moonsCli` checks it once the contract
-is built, so a relative path throws `Expected absolute path.` when the CLI
-starts:
+The executable is an absolute path. `visit` checks `opener` with
+`boundary.path` inside its handler, before the transaction opens, and refuses
+with `DOMAIN_MOONS_OPENER_INVALID` when the path is invalid, so `--help`,
+`list` and `show` still work:
 
 ```ts
-const viewer = contract.boundary.path(opener);
+let viewer: ParsedPath;
+try {
+  viewer = boundary.path(opener);
+} catch {
+  return context.result(
+    {
+      commandIdentity: "moons.visit",
+      causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+    },
+    {
+      message: "The opener must be a valid absolute path.",
+      data: null,
+      effects: nothingChanged,
+    },
+  );
+}
 ```
 
 Keep the page write and the launch as two effects. If the page is not
