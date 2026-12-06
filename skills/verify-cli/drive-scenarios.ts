@@ -98,6 +98,10 @@ function said(ran: Ran): Said {
   };
 }
 
+function saidOf(ran: Ran | undefined): Said | null {
+  return ran === undefined ? null : said(ran);
+}
+
 function stationRows(ran: Ran): readonly StationRow[] {
   const rows = listOf(
     at(parsedJson(ran.stdout.trimEnd()), "result", "data", "stations"),
@@ -180,7 +184,7 @@ async function driveOne(
     return {
       ...outcome,
       verdict: launch === undefined ? "untrusted" : "unmet",
-      launch: launch === undefined ? null : said(launch),
+      launch: saidOf(launch),
       failures,
     };
   const drive = await step("drive", [runFolder, entry.file], stateEnvironment);
@@ -191,9 +195,9 @@ async function driveOne(
     ...outcome,
     verdict: failures.length > 0 ? "untrusted" : met ? "met" : "unmet",
     launch: said(launch),
-    drive: drive === undefined ? null : said(drive),
-    report: report === undefined ? null : said(report),
-    cleanup: cleanup === undefined ? null : said(cleanup),
+    drive: saidOf(drive),
+    report: saidOf(report),
+    cleanup: saidOf(cleanup),
     firstUnmet: met ? null : firstUnmet(runFolder),
     failures,
     stations: report?.exitCode === 0 ? stationRows(report) : [],
@@ -334,10 +338,22 @@ export async function driveScenarios(
       driveOne(entry, join(runsFolder, entry.name), check),
     ),
   );
+  const summary = summarised(outcomes, runsFolder);
+  const summaryPath = join(runsFolder, summaryFile);
+  writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, {
+    flag: "wx",
+  });
+  return ended(summary, summaryPath, given.json, untrustedExit, failureLine);
+}
+
+function summarised(
+  outcomes: readonly ScenarioOutcome[],
+  runsFolder: string,
+): Summary {
   const stations = unionOf(outcomes);
   const count = (verdict: Verdict) =>
     outcomes.filter((outcome) => outcome.verdict === verdict).length;
-  const summary: Summary = {
+  return {
     schema: scenariosSchema,
     runsFolder,
     met: count("met"),
@@ -347,10 +363,16 @@ export async function driveScenarios(
     stations,
     commands: commandCounts(stations),
   };
-  const summaryPath = join(runsFolder, summaryFile);
-  writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, {
-    flag: "wx",
-  });
+}
+
+function ended(
+  summary: Summary,
+  summaryPath: string,
+  json: boolean,
+  untrustedExit: (failures: readonly Failure[]) => number,
+  failureLine: (failure: Failure) => string,
+): Ending {
+  const outcomes = summary.scenarios;
   const failures = outcomes.flatMap((outcome) => outcome.failures);
   const exit =
     failures.length > 0 ? untrustedExit(failures) : summary.unmet > 0 ? 3 : 0;
@@ -360,8 +382,8 @@ export async function driveScenarios(
       : exit === 0
         ? ("SUCCESS_COMPLETED" satisfies keyof typeof commonCauses)
         : ("DOMAIN_VERIFY_EXPECTATION_UNMET" satisfies keyof typeof causes);
-  const message = `${String(summary.met)} of ${String(outcomes.length)} scenarios met. ${counted(stations)} Summary: ${summaryPath}.`;
-  if (given.json)
+  const message = `${String(summary.met)} of ${String(outcomes.length)} scenarios met. ${counted(summary.stations)} Summary: ${summaryPath}.`;
+  if (json)
     return {
       exit,
       writes: [
