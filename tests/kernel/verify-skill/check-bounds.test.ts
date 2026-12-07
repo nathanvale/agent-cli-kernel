@@ -1,12 +1,18 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultLimits,
   processRunner,
 } from "../../../skills/verify-cli/process-runner.ts";
-import { scenarioTimeLimit } from "../../../skills/verify-cli/helper/place.ts";
-import { listenForStops } from "../../../skills/verify-cli/verify.ts";
+import {
+  scenarioTimeLimit,
+  targetLimits,
+} from "../../../skills/verify-cli/helper/place.ts";
+import {
+  listenForStops,
+  probeFailures,
+} from "../../../skills/verify-cli/verify.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { goneWithin, processGroup } from "../lifecycle/harness.ts";
 import {
@@ -31,6 +37,28 @@ afterAll(releaseWorlds);
 const pipeCapacity = 65_536;
 const readAfterCheckWaitsOrExits =
   'mkfifo "$4" && "$0" --preload "$3" "$1" findings "$2" --json 3>"$4" | { read -r _ <"$4"; cat; }';
+
+function ledgeredValue(ledger: string, prefix: string): number | undefined {
+  try {
+    const line = readFileSync(ledger, "utf8")
+      .split("\n")
+      .find((entry) => entry.startsWith(prefix));
+    const pid = Number(line?.slice(prefix.length));
+    return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function killInGroup(pid: number | undefined, group: number | undefined): void {
+  if (pid === undefined || group === undefined || processGroup(pid) !== group)
+    return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (field(error, "code") !== "ESRCH") throw error;
+  }
+}
 
 describe("the check's own bounds", () => {
   test(
@@ -105,7 +133,27 @@ describe("the check's own bounds", () => {
         truncated: false,
       });
     },
-    watchdog(1),
+    watchdog(4),
+  );
+
+  test(
+    "a raw probe whose output splits a multibyte character at the target output limit matches the helper's capture",
+    async () => {
+      const at = world();
+      const target = join(at.repo, "split-character-cli.ts");
+      writeFileSync(
+        target,
+        `process.stdout.write("x".repeat(${String(targetLimits.outputLimitBytes - 1)}) + "\\u20ac");\n`,
+      );
+      const failures = await probeFailures(
+        processRunner(at.env).spawn,
+        target,
+        at.repo,
+        { ...defaultLimits, commandMilliseconds: helperBound },
+      );
+      expect(failures).toEqual([]);
+    },
+    watchdog(2, 1),
   );
 
   test(
@@ -129,7 +177,8 @@ describe("the check's own bounds", () => {
         });
         expect(performance.now() - started).toBeLessThan(10_000);
       } finally {
-        process.kill(ledgeredPid(ledger), "SIGKILL");
+        const pid = ledgeredValue(ledger, "pid ");
+        killInGroup(pid, pid);
       }
     },
     watchdog(1),
@@ -150,7 +199,8 @@ describe("the check's own bounds", () => {
           timedOut: false,
         });
       } finally {
-        process.kill(ledgeredPid(ledger), "SIGKILL");
+        const pid = ledgeredValue(ledger, "pid ");
+        killInGroup(pid, pid);
       }
     },
     watchdog(1),
@@ -217,18 +267,30 @@ describe("the check's own bounds", () => {
         ...defaultLimits,
         graceMilliseconds: 300,
       }).spawn([join(fixtures, "group-cli.ts"), ledger], fixtures, 2_000);
-      await ledgerHolds(ledger, "ready", helperBound);
-      const pid = ledgeredPid(ledger);
-      const grandchild = Number(
-        readFileSync(ledger, "utf8").split("grandchild ")[1]?.split("\n")[0],
-      );
-      const group = processGroup(pid);
-      const ran = await running;
-      expect({
-        group,
-        timedOut: ran.timedOut,
-        grandchildGone: await goneWithin(grandchild, 2_000),
-      }).toEqual({ group: pid, timedOut: true, grandchildGone: true });
+      let pid: number | undefined;
+      let grandchild: number | undefined;
+      let group: number | undefined;
+      try {
+        await ledgerHolds(ledger, "ready", helperBound);
+        pid = ledgeredPid(ledger);
+        grandchild = ledgeredValue(ledger, "grandchild ");
+        group = processGroup(pid);
+        const ran = await running;
+        expect({
+          group,
+          timedOut: ran.timedOut,
+          grandchildGone:
+            grandchild !== undefined && (await goneWithin(grandchild, 2_000)),
+        }).toEqual({ group: pid, timedOut: true, grandchildGone: true });
+      } finally {
+        await running.catch(() => undefined);
+        const recordedPid = pid ?? ledgeredValue(ledger, "pid ");
+        const recordedGrandchild =
+          grandchild ?? ledgeredValue(ledger, "grandchild ");
+        const expectedGroup = group ?? recordedPid;
+        killInGroup(recordedGrandchild, expectedGroup);
+        killInGroup(recordedPid, expectedGroup);
+      }
     },
     watchdog(1),
   );

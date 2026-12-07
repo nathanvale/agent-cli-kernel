@@ -1,0 +1,7 @@
+{
+  "id": "d1e14982-report",
+  "patch": "tests/planted-faults/patches/d1e14982-report.patch",
+  "testFile": "tests/kernel/verify-skill/report.test.ts",
+  "title": "the report refuses malformed JSON in a step file as a parse error and keeps the schema refusal for valid JSON",
+  "source": "d1e14982 fix(verify-cli): report malformed step JSON as a parse error before schema check"
+}

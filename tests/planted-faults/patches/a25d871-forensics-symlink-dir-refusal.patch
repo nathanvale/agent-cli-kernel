@@ -1,11 +1,12 @@
-diff --git a/skills/verify-cli/forensics/io.ts b/skills/verify-cli/forensics/io.ts
---- a/skills/verify-cli/forensics/io.ts
-+++ b/skills/verify-cli/forensics/io.ts
-@@ -56,7 +56,7 @@ export function openRealDirectory(
-   if (stat.kind === "error")
-     return { ok: false, reason: `Cannot stat ${folder}: ${stat.reason}` };
+diff --git a/skills/verify-cli/helper/json.ts b/skills/verify-cli/helper/json.ts
+--- a/skills/verify-cli/helper/json.ts
++++ b/skills/verify-cli/helper/json.ts
+@@ -71,7 +71,7 @@ export function readRealDirectory(
+       kind: "invalid",
+       reason: `Cannot stat ${folder}: ${stat.reason}`,
+     };
 -  if (stat.stats.isSymbolicLink() || !stat.stats.isDirectory())
 +  if (!stat.stats.isSymbolicLink() && !stat.stats.isDirectory())
-     return { ok: false, reason: `${label} ${folder} is not a real directory.` };
-   return { ok: true, stats: stat.stats };
- }
+     return {
+       kind: "invalid",
+       reason: `${label} ${folder} is not a real directory.`,

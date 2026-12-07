@@ -15,7 +15,7 @@ import {
   unchangedSuccess,
   unreadableStation,
 } from "./causes.ts";
-import { at, listOf, parsedJson } from "./json.ts";
+import { at, listOf, parseJson } from "./json.ts";
 import {
   readIndex,
   readStepEvidence,
@@ -80,7 +80,9 @@ export function stepDetails(
         kind: "unreadable",
         reason: read.kind === "missing" ? `${path} is missing` : read.reason,
       };
-    const value = parsedJson(read.bytes.toString("utf8"));
+    const parsed = parseJson(path, read.bytes.toString("utf8"));
+    if (parsed.kind !== "read") return parsed;
+    const { value } = parsed;
     const listed = at(value, "unmet");
     if (
       at(value, "schema") !== stepSchema ||

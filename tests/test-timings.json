@@ -82,6 +82,7 @@
     "tests/kernel/menu/menu.test.ts": 279,
     "tests/kernel/menu/startup.test.ts": 45,
     "tests/kernel/menu/terminal.test.ts": 964,
+    "tests/kernel/menu/transaction.test.ts": 150,
     "tests/kernel/navigation-data.test.ts": 24,
     "tests/kernel/option-equals-form.test.ts": 45,
     "tests/kernel/pinned-commit.test.ts": 7201,

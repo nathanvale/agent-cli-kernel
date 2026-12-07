@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
   at,
   evidenceBytesLimit,
   parsedJson,
+  readRealDirectory,
   readRegularFileNoFollow,
 } from "./json.ts";
 
@@ -231,6 +232,10 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
 const indexBytesLimit = 16_777_216;
 
 export function readIndex(place: VerificationRun): IndexRead {
+  const evidence = readRealDirectory("Evidence folder", place.evidence);
+  if (evidence.kind === "missing") return { kind: "missing" };
+  if (evidence.kind === "invalid")
+    return { kind: "unreadable", reason: evidence.reason };
   const file = readRegularFileNoFollow(place.index, indexBytesLimit);
   if (file.kind !== "read") return file;
   const content = file.bytes.toString("utf8");
@@ -273,17 +278,21 @@ export type StepEvidenceRead =
       readonly reason: string;
     };
 
-function folderProblem(folder: string): string | undefined {
-  try {
-    const stats = lstatSync(folder);
-    return stats.isSymbolicLink() || !stats.isDirectory()
-      ? `Evidence subdirectory ${folder} is not a real directory.`
-      : undefined;
-  } catch (error) {
-    return at(error, "code") === "ENOENT"
-      ? undefined
-      : `Cannot stat ${folder}: ${error instanceof Error ? error.message : String(error)}`;
+function folderEscape(
+  evidence: string,
+  directories: readonly string[],
+): string | undefined {
+  const root = readRealDirectory("Evidence folder", evidence);
+  if (root.kind !== "directory")
+    return root.kind === "invalid" ? root.reason : undefined;
+  let folder = evidence;
+  for (const part of directories) {
+    folder = join(folder, part);
+    const directory = readRealDirectory("Evidence subdirectory", folder);
+    if (directory.kind !== "directory")
+      return directory.kind === "invalid" ? directory.reason : undefined;
   }
+  return undefined;
 }
 
 function escapeReason(evidence: string, file: string): string | undefined {
@@ -292,13 +301,7 @@ function escapeReason(evidence: string, file: string): string | undefined {
   const segments = file.split("/");
   if (segments.some((part) => part === "" || part === "." || part === ".."))
     return "step path contains traversal or empty segments";
-  let folder = evidence;
-  for (const part of segments.slice(0, -1)) {
-    folder = join(folder, part);
-    const problem = folderProblem(folder);
-    if (problem !== undefined) return problem;
-  }
-  return undefined;
+  return folderEscape(evidence, segments.slice(0, -1));
 }
 
 export function readStepEvidence(
@@ -362,7 +365,10 @@ export function bound(argv: readonly string[]): Bound {
   const place = verificationRun(first);
   const read = readIndex(place);
   if (read.kind !== "read")
-    return { ...emptyBound, run: existsSync(place.index) ? place : undefined };
+    return {
+      ...emptyBound,
+      run: read.kind === "unreadable" ? place : undefined,
+    };
   return {
     root: existsSync(read.run.repository) ? read.run.repository : undefined,
     target: ["drive", "report"].includes(name)

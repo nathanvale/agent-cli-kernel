@@ -27,12 +27,15 @@ export type Ran = {
   readonly truncated: boolean;
 };
 
+export type OutputCut = "character" | "bytes";
+
 export type Spawn = (
   args: readonly string[],
   cwd: string,
   milliseconds: number,
   outputBytes?: number,
   graceMilliseconds?: number,
+  cut?: OutputCut,
 ) => Promise<Ran>;
 
 export type StopSignal = "SIGTERM" | "SIGINT";
@@ -65,6 +68,7 @@ async function capped(
   stream: ReadableStream<Uint8Array>,
   limit: number,
   done: Promise<unknown>,
+  cut: OutputCut,
 ) {
   const reader = stream.getReader();
   const kept: Uint8Array[] = [];
@@ -80,7 +84,9 @@ async function capped(
   const truncated = size > limit;
   const bytes = Buffer.concat(kept);
   return {
-    text: new TextDecoder().decode(truncated ? wholeCharacters(bytes) : bytes),
+    text: new TextDecoder().decode(
+      truncated && cut === "character" ? wholeCharacters(bytes) : bytes,
+    ),
     truncated,
   };
 }
@@ -122,7 +128,14 @@ export function processRunner(
   let received: StopSignal | undefined;
   const spawnIn = async (
     added: Environment,
-    ...[args, cwd, ms, outputBytes, graceMs]: Parameters<Spawn>
+    ...[
+      args,
+      cwd,
+      ms,
+      outputBytes,
+      graceMs,
+      cut = "character",
+    ]: Parameters<Spawn>
   ): Promise<Ran> => {
     if (received !== undefined) return emptyRan;
     const grace = graceMs ?? limits.graceMilliseconds;
@@ -152,8 +165,8 @@ export function processRunner(
     const drain = child.exited.then(() => afterDelay(grace));
     const drained = drain.then((delay) => delay.passed);
     const [stdout, stderr] = await Promise.all([
-      capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
-      capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
+      capped(child.stdout, outputBytes ?? limits.outputBytes, drained, cut),
+      capped(child.stderr, outputBytes ?? limits.outputBytes, drained, cut),
     ]);
     await child.exited;
     signalGroup(child, "SIGKILL");

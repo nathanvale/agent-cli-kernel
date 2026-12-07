@@ -1,8 +1,16 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import type { Stats } from "node:fs";
-import { at, parsedJson, readRegularFileNoFollow } from "../helper/json.ts";
+import {
+  at,
+  lstatSafe,
+  parsedJson,
+  readRealDirectory,
+  readRegularFileNoFollow,
+} from "../helper/json.ts";
 import type { FileRead } from "../helper/json.ts";
+
+export { lstatSafe };
 
 export const forensicsSchema = "verify-forensics/1";
 
@@ -24,35 +32,22 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function lstatSafe(
-  path: string,
-):
-  | { readonly kind: "ok"; readonly stats: Stats }
-  | { readonly kind: "missing" }
-  | { readonly kind: "error"; readonly reason: string } {
-  try {
-    return { kind: "ok", stats: lstatSync(path) };
-  } catch (error) {
-    return at(error, "code") === "ENOENT"
-      ? { kind: "missing" }
-      : { kind: "error", reason: errorText(error) };
-  }
-}
-
 export function openRealDirectory(
   label: string,
   folder: string,
 ):
   | { readonly ok: true; readonly stats: Stats }
   | { readonly ok: false; readonly reason: string } {
-  const stat = lstatSafe(folder);
-  if (stat.kind === "missing")
-    return { ok: false, reason: `${label} ${folder} does not exist.` };
-  if (stat.kind === "error")
-    return { ok: false, reason: `Cannot stat ${folder}: ${stat.reason}` };
-  if (stat.stats.isSymbolicLink() || !stat.stats.isDirectory())
-    return { ok: false, reason: `${label} ${folder} is not a real directory.` };
-  return { ok: true, stats: stat.stats };
+  const directory = readRealDirectory(label, folder);
+  if (directory.kind === "directory")
+    return { ok: true, stats: directory.stats };
+  return {
+    ok: false,
+    reason:
+      directory.kind === "missing"
+        ? `${label} ${folder} does not exist.`
+        : directory.reason,
+  };
 }
 
 function listDirectoryBounded(path: string):

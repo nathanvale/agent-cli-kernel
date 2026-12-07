@@ -101,7 +101,7 @@ describe("the check on a run already launched", () => {
       );
       expect(existsSync(join(run, "scratch"))).toBe(true);
     },
-    watchdog(2, 3),
+    watchdog(0, 5),
   );
 
   test(
@@ -137,7 +137,7 @@ describe("the check on a run already launched", () => {
         ]),
       ).toEqual(untrusted("evidence-mismatch"));
     },
-    watchdog(2, 1),
+    watchdog(0, 3),
   );
 
   test(
@@ -160,7 +160,7 @@ describe("the check on a run already launched", () => {
         untrusted("evidence-mismatch"),
       );
     },
-    watchdog(2, 1),
+    watchdog(0, 3),
   );
 });
 
@@ -185,7 +185,7 @@ describe("a run whose repository has moved", () => {
       }
       expect(existsSync(join(run, "scratch"))).toBe(false);
     },
-    watchdog(2, 3),
+    watchdog(0, 5),
   );
 });
 
@@ -268,7 +268,7 @@ describe("the check's steps on a run, in process", () => {
         ).toBe(milliseconds);
       }
     },
-    watchdog(2),
+    watchdog(0, 2),
   );
 
   test(
@@ -296,7 +296,7 @@ describe("the check's steps on a run, in process", () => {
           : [],
       ).toEqual(["evidence-mismatch"]);
     },
-    watchdog(2),
+    watchdog(0, 2),
   );
 
   test(
@@ -321,6 +321,6 @@ describe("the check's steps on a run, in process", () => {
         },
       ]);
     },
-    watchdog(2),
+    watchdog(0, 2),
   );
 });

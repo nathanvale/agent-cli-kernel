@@ -25,6 +25,7 @@ import type { CommandDeclaration } from "./declarations.ts";
 import { notInteractiveCauseOf, plainRendererOf } from "./declarations.ts";
 import type { ValidatedPlain } from "./declarations.ts";
 import { programStopOf } from "./program-stop.ts";
+import { hasOpenTransaction } from "./state-seam.ts";
 import type { StateObservation } from "./state-seam.ts";
 import {
   deadlineCause,
@@ -442,6 +443,7 @@ function control(run: Run, command: CommandDeclaration): RunControl {
     signal: run.controller.signal,
     now: run.host.now,
     ...(run.terminal === undefined ? {} : { terminal: run.terminal }),
+    transactionOpen: () => hasOpenTransaction(run.runId),
   };
 }
 

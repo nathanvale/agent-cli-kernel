@@ -1,4 +1,11 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+} from "node:fs";
 import type { Stats } from "node:fs";
 
 export function at(value: unknown, ...names: readonly string[]): unknown {
@@ -33,6 +40,43 @@ function failureReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function lstatSafe(
+  path: string,
+):
+  | { readonly kind: "ok"; readonly stats: Stats }
+  | { readonly kind: "missing" }
+  | { readonly kind: "error"; readonly reason: string } {
+  try {
+    return { kind: "ok", stats: lstatSync(path) };
+  } catch (error) {
+    return errorCode(error) === "ENOENT"
+      ? { kind: "missing" }
+      : { kind: "error", reason: failureReason(error) };
+  }
+}
+
+export function readRealDirectory(
+  label: string,
+  folder: string,
+):
+  | { readonly kind: "directory"; readonly stats: Stats }
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid"; readonly reason: string } {
+  const stat = lstatSafe(folder);
+  if (stat.kind === "missing") return { kind: "missing" };
+  if (stat.kind === "error")
+    return {
+      kind: "invalid",
+      reason: `Cannot stat ${folder}: ${stat.reason}`,
+    };
+  if (stat.stats.isSymbolicLink() || !stat.stats.isDirectory())
+    return {
+      kind: "invalid",
+      reason: `${label} ${folder} is not a real directory.`,
+    };
+  return { kind: "directory", stats: stat.stats };
+}
+
 function overLimit(path: string, limit: number): FileRead {
   return {
     kind: "unreadable",
@@ -40,7 +84,12 @@ function overLimit(path: string, limit: number): FileRead {
   };
 }
 
-function readOpened(descriptor: number, path: string, limit: number): FileRead {
+function readOpened(
+  descriptor: number,
+  path: string,
+  limit: number,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
   const stats = fstatSync(descriptor);
   if (!stats.isFile())
     return { kind: "unreadable", reason: `${path} is not a regular file` };
@@ -49,6 +98,7 @@ function readOpened(descriptor: number, path: string, limit: number): FileRead {
       kind: "unreadable",
       reason: `${path} is ${String(stats.size)} bytes, over ${String(limit)}`,
     };
+  seam?.afterStat?.();
   let buffer = Buffer.alloc(Math.min(stats.size, limit) + 1);
   let filled = 0;
   for (;;) {
@@ -71,7 +121,12 @@ function readOpened(descriptor: number, path: string, limit: number): FileRead {
   }
 }
 
-function readFile(path: string, limit: number, follow: boolean): FileRead {
+function readFile(
+  path: string,
+  limit: number,
+  follow: boolean,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
   const noFollow = follow ? 0 : (constants.O_NOFOLLOW ?? 0);
   let descriptor: number;
   try {
@@ -86,7 +141,7 @@ function readFile(path: string, limit: number, follow: boolean): FileRead {
     return { kind: "unreadable", reason: failureReason(error) };
   }
   try {
-    return readOpened(descriptor, path, limit);
+    return readOpened(descriptor, path, limit, seam);
   } catch (error) {
     return { kind: "unreadable", reason: failureReason(error) };
   } finally {
@@ -98,8 +153,12 @@ function readRegularFile(path: string, limit: number): FileRead {
   return readFile(path, limit, true);
 }
 
-export function readRegularFileNoFollow(path: string, limit: number): FileRead {
-  return readFile(path, limit, false);
+export function readRegularFileNoFollow(
+  path: string,
+  limit: number,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
+  return readFile(path, limit, false, seam);
 }
 
 export type JsonRead =
@@ -111,22 +170,29 @@ function errorCode(error: unknown): unknown {
   return at(error, "code");
 }
 
-export function readJsonFile(
-  path: string,
-  limit = evidenceBytesLimit,
-): JsonRead {
-  const file = readRegularFile(path, limit);
-  if (file.kind !== "read") return file;
-  const text = file.bytes.toString("utf8");
+export type JsonParse =
+  | { readonly kind: "read"; readonly value: unknown }
+  | { readonly kind: "unreadable"; readonly reason: string };
+
+export function parseJson(path: string, text: string): JsonParse {
   try {
     const value: unknown = JSON.parse(text);
     return { kind: "read", value };
   } catch (error) {
     return {
       kind: "unreadable",
-      reason: `${path} is not JSON: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `${path} is not JSON: ${failureReason(error)}`,
     };
   }
+}
+
+export function readJsonFile(
+  path: string,
+  limit = evidenceBytesLimit,
+): JsonRead {
+  const file = readRegularFile(path, limit);
+  if (file.kind !== "read") return file;
+  return parseJson(path, file.bytes.toString("utf8"));
 }
 
 export function listOf(value: unknown): readonly unknown[] {

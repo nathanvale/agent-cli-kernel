@@ -1,18 +1,17 @@
 diff --git a/skills/verify-cli/helper/place.ts b/skills/verify-cli/helper/place.ts
-index 169179dc..43479b14 100644
 --- a/skills/verify-cli/helper/place.ts
 +++ b/skills/verify-cli/helper/place.ts
 @@ -1,5 +1,5 @@
  import { createHash } from "node:crypto";
--import { existsSync, lstatSync } from "node:fs";
-+import { existsSync, lstatSync, realpathSync } from "node:fs";
+-import { existsSync } from "node:fs";
++import { existsSync, realpathSync } from "node:fs";
  import { dirname, isAbsolute, join, resolve } from "node:path";
  import {
    at,
-@@ -229,7 +229,10 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
- const indexBytesLimit = 16_777_216;
- 
- export function readIndex(place: VerificationRun): IndexRead {
+@@ -234,7 +234,10 @@ export function readIndex(place: VerificationRun): IndexRead {
+   if (evidence.kind === "missing") return { kind: "missing" };
+   if (evidence.kind === "invalid")
+     return { kind: "unreadable", reason: evidence.reason };
 -  const file = readRegularFileNoFollow(place.index, indexBytesLimit);
 +  const file = readRegularFileNoFollow(
 +    existsSync(place.index) ? realpathSync(place.index) : place.index,
