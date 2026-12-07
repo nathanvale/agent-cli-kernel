@@ -1,12 +1,22 @@
 diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
-index f6349ce7..34fac0be 100644
 --- a/skills/verify-cli/verify.ts
 +++ b/skills/verify-cli/verify.ts
-@@ -331,7 +331,6 @@ export async function probeFailures(
-         ]
-       : [],
+@@ -340,18 +340,10 @@ export async function probeFailures(
+     compared(first.helper[index], raw),
    );
--  if (late.length > 0) return late;
+   if (mismatches.every((found) => found.length === 0)) return [];
+-  const onlyTimeouts = mismatches.every(
+-    (found, index) => found.length === 0 || first.rawTimedOut[index] === true,
+-  );
+-  if (onlyTimeouts)
+-    return mismatches.flatMap((found, index) =>
+-      found.length > 0 ? [targetTimeout(index)] : [],
+-    );
    const second = await probeRound(spawn, target, root, limits);
    if (second.kind === "failed") return second.failures;
    return mismatches.flatMap((found, index) => {
+     if (found.length === 0) return [];
+-    if (first.rawTimedOut[index] === true) return [targetTimeout(index)];
+     const helperSteady = steady(first.helper[index], second.helper[index]);
+     const rawSteady = steady(first.raw[index], second.raw[index]);
+     if (helperSteady && rawSteady) return found;
