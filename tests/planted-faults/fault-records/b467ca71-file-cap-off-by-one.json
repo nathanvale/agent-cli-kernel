@@ -1,0 +1,7 @@
+{
+  "id": "b467ca71-file-cap-off-by-one",
+  "patch": "tests/planted-faults/patches/b467ca71-file-cap-off-by-one.patch",
+  "testFile": "tests/kernel/verify-skill/in-process.test.ts",
+  "title": "a step may check 32 files, and not 33",
+  "source": "b467ca71 fix(verify-cli): drive reads a step's expected files one at a time, sized to each file"
+}

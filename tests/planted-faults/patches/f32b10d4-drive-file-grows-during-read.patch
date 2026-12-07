@@ -1,0 +1,11 @@
+diff --git a/skills/verify-cli/helper/drive.ts b/skills/verify-cli/helper/drive.ts
+--- a/skills/verify-cli/helper/drive.ts
++++ b/skills/verify-cli/helper/drive.ts
+@@ -139,7 +139,6 @@ async function openedFile(
+   if (info.size > fileReadLimit) return notFile("too-large");
+   const buffer = Buffer.alloc(info.size + 1);
+   const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
+-  if (bytesRead > info.size) return notFile("unreadable");
+   return {
+     kind: "file",
+     content: buffer.subarray(0, bytesRead).toString("utf8"),

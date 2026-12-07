@@ -1,0 +1,7 @@
+{
+  "id": "d00e7de4-child-shares-check-group",
+  "patch": "tests/planted-faults/patches/d00e7de4-child-shares-check-group.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "a detached child leads its own process group",
+  "source": "d00e7de4 test(verify-cli): pin the Bun behaviour the check relies on"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "85135c8a-route-table-lists-every-command",
+  "patch": "tests/planted-faults/patches/85135c8a-route-table-lists-every-command.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "the check binds exactly the commands the helper declares",
+  "source": "85135c8a refactor(verify-cli): one table of the helper's target and run commands"
+}

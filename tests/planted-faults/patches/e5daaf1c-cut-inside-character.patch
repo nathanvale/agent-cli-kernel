@@ -1,0 +1,14 @@
+diff --git a/skills/verify-cli/process-runner.ts b/skills/verify-cli/process-runner.ts
+--- a/skills/verify-cli/process-runner.ts
++++ b/skills/verify-cli/process-runner.ts
+@@ -80,9 +80,7 @@ async function capped(
+   const truncated = size > limit;
+   const bytes = Buffer.concat(kept);
+   return {
+-    text: new TextDecoder().decode(
+-      truncated && cut === "character" ? wholeCharacters(bytes) : bytes,
+-    ),
++    text: new TextDecoder().decode(bytes),
+     truncated,
+   };
+ }

@@ -1,0 +1,7 @@
+{
+  "id": "0c22afbd-forensics-forwards-stops",
+  "patch": "tests/planted-faults/patches/0c22afbd-forensics-forwards-stops.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "only a command other than forensics forwards a stop",
+  "source": "0c22afbd fix(verify-cli): forensics keeps the default stop, and a closed stdout pipe is pinned"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "1ec4ff34-evidence-path-leaves-folder",
+  "patch": "tests/planted-faults/patches/1ec4ff34-evidence-path-leaves-folder.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "evidence reached through a link, or named outside the evidence folder, is refused even when its bytes match",
+  "source": "1ec4ff34 fix(verify-cli): one reader for run evidence, refusing links and paths outside it"
+}

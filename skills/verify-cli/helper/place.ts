@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { at, parsedJson, readRegularFile } from "./json.ts";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  at,
+  evidenceBytesLimit,
+  parsedJson,
+  readRealDirectory,
+  readRegularFileNoFollow,
+} from "./json.ts";
 
 export const cli = "verify-cli";
 export const indexSchema = "verify-index/1";
@@ -14,6 +20,8 @@ export const probeArgvs: readonly (readonly string[])[] = [
   usageProbe,
   discoveryProbe,
 ];
+
+export const scenarioTimeLimit = 3_600_000;
 
 export const targetLimits = {
   timeoutMilliseconds: 20_000,
@@ -224,7 +232,11 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
 const indexBytesLimit = 16_777_216;
 
 export function readIndex(place: VerificationRun): IndexRead {
-  const file = readRegularFile(place.index, indexBytesLimit);
+  const evidence = readRealDirectory("Evidence folder", place.evidence);
+  if (evidence.kind === "missing") return { kind: "missing" };
+  if (evidence.kind === "invalid")
+    return { kind: "unreadable", reason: evidence.reason };
+  const file = readRegularFileNoFollow(place.index, indexBytesLimit);
   if (file.kind !== "read") return file;
   const content = file.bytes.toString("utf8");
   const lines = content.split("\n");
@@ -250,4 +262,118 @@ export function readIndex(place: VerificationRun): IndexRead {
     steps.push(row);
   }
   return { kind: "read", run, steps };
+}
+
+export type StepEvidenceRead =
+  | { readonly kind: "read"; readonly path: string; readonly bytes: Buffer }
+  | { readonly kind: "missing"; readonly path: string }
+  | {
+      readonly kind: "unreadable";
+      readonly path: string;
+      readonly reason: string;
+    }
+  | {
+      readonly kind: "escapes";
+      readonly path: string;
+      readonly reason: string;
+    };
+
+function folderEscape(
+  evidence: string,
+  directories: readonly string[],
+): string | undefined {
+  const root = readRealDirectory("Evidence folder", evidence);
+  if (root.kind !== "directory")
+    return root.kind === "invalid" ? root.reason : undefined;
+  let folder = evidence;
+  for (const part of directories) {
+    folder = join(folder, part);
+    const directory = readRealDirectory("Evidence subdirectory", folder);
+    if (directory.kind !== "directory")
+      return directory.kind === "invalid" ? directory.reason : undefined;
+  }
+  return undefined;
+}
+
+function escapeReason(evidence: string, file: string): string | undefined {
+  if (file.length === 0 || isAbsolute(file) || file.includes("\\"))
+    return "step path must be relative inside evidence/";
+  const segments = file.split("/");
+  if (segments.some((part) => part === "" || part === "." || part === ".."))
+    return "step path contains traversal or empty segments";
+  return folderEscape(evidence, segments.slice(0, -1));
+}
+
+export function readStepEvidence(
+  place: VerificationRun,
+  row: StepRow,
+): StepEvidenceRead {
+  const path = join(place.evidence, row.file);
+  const escapes = escapeReason(place.evidence, row.file);
+  if (escapes !== undefined) return { kind: "escapes", path, reason: escapes };
+  const file = readRegularFileNoFollow(path, evidenceBytesLimit);
+  return file.kind === "read"
+    ? { kind: "read", path, bytes: file.bytes }
+    : { ...file, path };
+}
+
+export const targetCommands = ["ready", "probe", "sweep", "findings"];
+export const runCommands = ["launch", "drive", "report", "cleanup", "pending"];
+
+export function absoluteArgv(
+  argv: readonly string[],
+  cwd: string,
+): readonly string[] {
+  const name = argv[0] ?? "";
+  if (!targetCommands.includes(name) && !runCommands.includes(name))
+    return argv;
+  return argv.map((word, index) =>
+    index === 0 || word.startsWith("-") ? word : resolve(cwd, word),
+  );
+}
+
+function positional(argv: readonly string[], index: number) {
+  return argv.filter((word) => !word.startsWith("-"))[index];
+}
+
+export type Bound = {
+  readonly root: string | undefined;
+  readonly target: string | undefined;
+  readonly run: VerificationRun | undefined;
+};
+
+const emptyBound: Bound = {
+  root: undefined,
+  target: undefined,
+  run: undefined,
+};
+
+export function bound(argv: readonly string[]): Bound {
+  const name = argv[0] ?? "";
+  const first = positional(argv, 1);
+  if (targetCommands.includes(name) && first !== undefined)
+    return { root: repositoryRoot(first), target: first, run: undefined };
+  if (name === "launch") {
+    const target = positional(argv, 2);
+    return {
+      root: target === undefined ? undefined : repositoryRoot(target),
+      target,
+      run: undefined,
+    };
+  }
+  if (!runCommands.includes(name) || first === undefined) return emptyBound;
+  const place = verificationRun(first);
+  const read = readIndex(place);
+  if (read.kind !== "read")
+    return {
+      ...emptyBound,
+      run: read.kind === "unreadable" ? place : undefined,
+    };
+  return {
+    root: existsSync(read.run.repository) ? read.run.repository : undefined,
+    target: ["drive", "report"].includes(name)
+      ? join(read.run.repository, read.run.target)
+      : undefined,
+    run: place,
+  };
 }

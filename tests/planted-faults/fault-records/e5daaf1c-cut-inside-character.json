@@ -1,0 +1,7 @@
+{
+  "id": "e5daaf1c-cut-inside-character",
+  "patch": "tests/planted-faults/patches/e5daaf1c-cut-inside-character.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "cut on a whole character",
+  "source": "e5daaf1c fix(verify-cli): the process runner names a stop signal, ends its timers with the child, and cuts on a whole character"
+}

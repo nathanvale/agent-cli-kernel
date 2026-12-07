@@ -129,7 +129,7 @@ A scenario file:
   `idempotencyKey`, `attemptedEffect` and `superseded`, with `next` omitted
   when `handoff` is present) or dotted paths into
   them, including numeric list indices such as `data.unfinished.0.commandIdentity`
-  and `length` for a list's size; `files`, each a `{scratch}/` path with exact
+  and `length` for a list's size; `files`, up to 32, each a `{scratch}/` path with exact
   `content` or `"absent": true`; and, on a `"runner": "bun"` step only,
   `stdoutIncludes` and `stderrIncludes`, for output with timings. An empty
   `result`, `files` or includes list does not count, and an empty string in
@@ -195,6 +195,13 @@ Run from the repository root; relative paths are read from the folder you run in
 ```text
 bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts <command> <arguments> [--json]
 ```
+
+`verify.ts` starts the helper and its kernel import with `--no-env-file`,
+so a `.env` file in that folder does not reach them; the target's own runs
+still read it, as yours do. Bun reads that `.env` into `verify.ts` itself
+unless you start it with `bun --no-env-file`, and every child inherits what
+it read: add the flag when your `.env` sets `PATH`, `XDG_STATE_HOME` or a
+`BUN_` variable.
 
 | Command                              | What it does                                                                     |
 | ------------------------------------ | -------------------------------------------------------------------------------- |

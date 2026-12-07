@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index b79637ea..82864861 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -28,7 +28,7 @@ const kernelFaultExit = 70;
+ const targetFaultExit = 3;
+ const helperEntry = join(import.meta.dir, "helper", "cli.ts");
+ const undeclaredCommand = "verify-cli-undeclared-command";
+-const helperFlags = ["--no-install", "--no-env-file"];
++const helperFlags = ["--no-install"];
+ 
+ export type FailureId =
+   | "kernel-import"

@@ -1,23 +1,25 @@
-import { existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import type { Subprocess } from "bun";
-import {
-  at,
-  evidenceBytesLimit,
-  listOf,
-  parsedJson,
-  readRegularFile,
-} from "./helper/json.ts";
+import { join, relative } from "node:path";
+import { at, listOf, parsedJson } from "./helper/json.ts";
 import { runForensics } from "./forensics.ts";
+import { defaultLimits, processRunner, stopExit } from "./process-runner.ts";
+import type {
+  Limits,
+  ProcessRunner,
+  Ran,
+  Spawn,
+  StopSignal,
+} from "./process-runner.ts";
 import {
+  absoluteArgv,
+  bound,
   cli,
   probeResult,
   probeArgvs,
   readIndex,
-  repositoryRoot,
-  verificationRun,
+  readStepEvidence,
   sha256,
   targetArgs,
+  targetCommands,
   targetLimits,
 } from "./helper/place.ts";
 import type { ProbeResult, VerificationRun } from "./helper/place.ts";
@@ -26,37 +28,7 @@ const kernelFaultExit = 70;
 const targetFaultExit = 3;
 const helperEntry = join(import.meta.dir, "helper", "cli.ts");
 const undeclaredCommand = "verify-cli-undeclared-command";
-
-export type Limits = {
-  readonly probeMilliseconds: number;
-  readonly commandMilliseconds: number;
-  readonly driveMilliseconds: number;
-  readonly graceMilliseconds: number;
-  readonly outputBytes: number;
-};
-
-export const defaultLimits: Limits = {
-  probeMilliseconds: 60_000,
-  commandMilliseconds: 600_000,
-  driveMilliseconds: 7_200_000,
-  graceMilliseconds: 10_000,
-  outputBytes: 8_388_608,
-};
-
-export type Ran = {
-  readonly exitCode: number | null;
-  readonly signal: string | null;
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly timedOut: boolean;
-};
-
-export type Spawn = (
-  args: readonly string[],
-  cwd: string,
-  milliseconds: number,
-  outputBytes?: number,
-) => Promise<Ran>;
+const helperFlags = ["--no-install", "--no-env-file"];
 
 export type FailureId =
   | "kernel-import"
@@ -65,9 +37,11 @@ export type FailureId =
   | "helper-usage-exit"
   | "observation-mismatch"
   | "target-not-repeatable"
+  | "target-timeout"
   | "evidence-mismatch"
   | "check-internal"
-  | "child-timeout";
+  | "child-timeout"
+  | "helper-output-truncated";
 
 export type Failure = { readonly id: FailureId; readonly detail: string };
 
@@ -83,81 +57,30 @@ const repairs: Readonly<Record<FailureId, string>> = {
   "observation-mismatch": kernelRepair,
   "target-not-repeatable":
     "Keep what changes between runs, such as a process id, out of the target's usage refusal and discovery, then run the command again.",
+  "target-timeout":
+    "Make the target answer its usage refusal and discovery within the limit, then run the command again.",
   "evidence-mismatch":
     "Keep this run's folder as it is for review, and launch a new run in another folder.",
   "check-internal": `Report this line to ${cli}'s owner.`,
   "child-timeout":
     "Find what held the child past its limit, then run the command again.",
+  "helper-output-truncated":
+    "Make the target print less in the output the helper quotes, such as its discovery and its refusals, or split the scenario, then run the command again.",
 };
 
+function targetFault(failure: Failure): boolean {
+  return (
+    failure.id === "target-not-repeatable" || failure.id === "target-timeout"
+  );
+}
+
 export function failureLine(failure: Failure): string {
-  const kind =
-    failure.id === "target-not-repeatable" ? "TARGET FAIL" : "RAW FAIL";
+  const kind = targetFault(failure) ? "TARGET FAIL" : "RAW FAIL";
   return `${cli}: ${kind} ${failure.id}: ${failure.detail} Repair: ${repairs[failure.id]}\n`;
 }
 
 export function untrustedExit(failures: readonly Failure[]): number {
-  return failures.every((failure) => failure.id === "target-not-repeatable")
-    ? targetFaultExit
-    : kernelFaultExit;
-}
-
-const targetCommands = ["ready", "probe", "sweep", "findings"];
-const runCommands = ["launch", "drive", "report", "cleanup", "pending"];
-
-export function absoluteArgv(
-  argv: readonly string[],
-  cwd: string,
-): readonly string[] {
-  const name = argv[0] ?? "";
-  if (!targetCommands.includes(name) && !runCommands.includes(name))
-    return argv;
-  return argv.map((word, index) =>
-    index === 0 || word.startsWith("-") ? word : resolve(cwd, word),
-  );
-}
-
-function positional(argv: readonly string[], index: number) {
-  return argv.filter((word) => !word.startsWith("-"))[index];
-}
-
-export type Bound = {
-  readonly root: string | undefined;
-  readonly target: string | undefined;
-  readonly run: VerificationRun | undefined;
-};
-
-const emptyBound: Bound = {
-  root: undefined,
-  target: undefined,
-  run: undefined,
-};
-
-export function bound(argv: readonly string[]): Bound {
-  const name = argv[0] ?? "";
-  const first = positional(argv, 1);
-  if (targetCommands.includes(name) && first !== undefined)
-    return { root: repositoryRoot(first), target: first, run: undefined };
-  if (name === "launch") {
-    const target = positional(argv, 2);
-    return {
-      root: target === undefined ? undefined : repositoryRoot(target),
-      target,
-      run: undefined,
-    };
-  }
-  if (!runCommands.includes(name) || first === undefined) return emptyBound;
-  const place = verificationRun(first);
-  const read = readIndex(place);
-  if (read.kind !== "read")
-    return { ...emptyBound, run: existsSync(place.index) ? place : undefined };
-  return {
-    root: existsSync(read.run.repository) ? read.run.repository : undefined,
-    target: ["drive", "report"].includes(name)
-      ? join(read.run.repository, read.run.target)
-      : undefined,
-    run: place,
-  };
+  return failures.every(targetFault) ? targetFaultExit : kernelFaultExit;
 }
 
 function firstLine(text: string) {
@@ -194,7 +117,7 @@ export async function kernelImport(
   limits: Limits,
 ): Promise<Failure[]> {
   const ran = await spawn(
-    ["--no-install", "-e", 'await import("agent-cli-kernel");'],
+    [...helperFlags, "-e", 'await import("agent-cli-kernel");'],
     skillFolder,
     limits.probeMilliseconds,
   );
@@ -209,9 +132,15 @@ export async function kernelImport(
     : [
         fail(
           "kernel-import",
-          `importing agent-cli-kernel from ${skillFolder} exited ${String(ran.exitCode)}: ${firstLine(ran.stderr)}`,
+          `importing agent-cli-kernel from ${skillFolder} ${ended(ran)}: ${firstLine(ran.stderr)}`,
         ),
       ];
+}
+
+function ended(ran: Ran): string {
+  return ran.signal === null
+    ? `exited ${String(ran.exitCode)}`
+    : `was stopped by ${ran.signal}`;
 }
 
 export function envelopeFailures(
@@ -225,7 +154,7 @@ export function envelopeFailures(
       failures: [
         fail(
           "helper-no-envelope",
-          `${what} exited ${String(ran.exitCode)} without exactly one envelope on stdout. stderr: ${firstLine(ran.stderr)}`,
+          `${what} ${ended(ran)} without exactly one envelope on stdout. stderr: ${firstLine(ran.stderr)}`,
         ),
       ],
       envelope,
@@ -235,7 +164,7 @@ export function envelopeFailures(
       failures: [
         fail(
           "helper-exit-mismatch",
-          `${what}'s envelope says exit ${String(said)}, but its process exited ${String(ran.exitCode)}.`,
+          `${what}'s envelope says exit ${String(said)}, but its process ${ended(ran)}.`,
         ),
       ],
       envelope,
@@ -243,8 +172,22 @@ export function envelopeFailures(
   return { failures: [], envelope };
 }
 
+function truncationFailure(ran: Ran, what: string): Failure[] {
+  return ran.truncated
+    ? [
+        fail(
+          "helper-output-truncated",
+          `${what} wrote more than the check keeps of one stream, so its envelope was cut.`,
+        ),
+      ]
+    : [];
+}
+
 function judgedRun(ran: Ran, what: string, milliseconds: number) {
-  const late = timeoutFailure(ran, what, milliseconds);
+  const late = [
+    ...timeoutFailure(ran, what, milliseconds),
+    ...truncationFailure(ran, what),
+  ];
   return late.length > 0
     ? { failures: late, envelope: undefined }
     : envelopeFailures(ran, what);
@@ -256,7 +199,7 @@ export async function helperProbe(
   limits: Limits,
 ): Promise<Failure[]> {
   const ran = await spawn(
-    ["--no-install", helperEntry, undeclaredCommand, "--json"],
+    [...helperFlags, helperEntry, undeclaredCommand, "--json"],
     cwd,
     limits.probeMilliseconds,
   );
@@ -327,6 +270,7 @@ type Round =
       kind: "seen";
       helper: readonly (ProbeResult | undefined)[];
       raw: readonly ProbeResult[];
+      rawTimedOut: readonly boolean[];
     };
 
 async function probeRound(
@@ -336,7 +280,7 @@ async function probeRound(
   limits: Limits,
 ): Promise<Round> {
   const ran = await spawn(
-    ["--no-install", helperEntry, "probe", target, "--json"],
+    [...helperFlags, helperEntry, "probe", target, "--json"],
     root,
     limits.commandMilliseconds,
   );
@@ -349,22 +293,24 @@ async function probeRound(
     return { kind: "failed", failures: judged.failures };
   const seen = listOf(at(judged.envelope, "result", "data", "probes"));
   const raw: ProbeResult[] = [];
-  for (const argv of probeArgvs)
-    raw.push(
-      probeResult(
-        argv,
-        await spawn(
-          targetArgs(target, argv),
-          root,
-          targetLimits.timeoutMilliseconds,
-          targetLimits.outputLimitBytes,
-        ),
-      ),
+  const rawTimedOut: boolean[] = [];
+  for (const argv of probeArgvs) {
+    const ran = await spawn(
+      targetArgs(target, argv),
+      root,
+      targetLimits.timeoutMilliseconds,
+      targetLimits.outputLimitBytes,
+      targetLimits.shutdownMilliseconds,
+      "bytes",
     );
+    raw.push(probeResult(argv, ran));
+    rawTimedOut.push(ran.timedOut);
+  }
   return {
     kind: "seen",
     helper: probeArgvs.map((_, index) => probeResultOf(seen[index])),
     raw,
+    rawTimedOut,
   };
 }
 
@@ -374,6 +320,13 @@ function steady(
 ): boolean {
   if (first === undefined || second === undefined) return first === second;
   return compared(first, second).length === 0;
+}
+
+function targetTimeout(index: number): Failure {
+  return fail(
+    "target-timeout",
+    `a raw run of the target with ${JSON.stringify(probeArgvs[index])} ran past its limit of ${String(targetLimits.timeoutMilliseconds)} ms, so the helper's observation cannot be confirmed.`,
+  );
 }
 
 export async function probeFailures(
@@ -388,10 +341,18 @@ export async function probeFailures(
     compared(first.helper[index], raw),
   );
   if (mismatches.every((found) => found.length === 0)) return [];
+  const onlyTimeouts = mismatches.every(
+    (found, index) => found.length === 0 || first.rawTimedOut[index] === true,
+  );
+  if (onlyTimeouts)
+    return mismatches.flatMap((found, index) =>
+      found.length > 0 ? [targetTimeout(index)] : [],
+    );
   const second = await probeRound(spawn, target, root, limits);
   if (second.kind === "failed") return second.failures;
   return mismatches.flatMap((found, index) => {
     if (found.length === 0) return [];
+    if (first.rawTimedOut[index] === true) return [targetTimeout(index)];
     const helperSteady = steady(first.helper[index], second.helper[index]);
     const rawSteady = steady(first.raw[index], second.raw[index]);
     if (helperSteady && rawSteady) return found;
@@ -411,20 +372,23 @@ export function evidenceFailures(place: VerificationRun): Failure[] {
     return [fail("evidence-mismatch", read.reason)];
   const failures: Failure[] = [];
   for (const row of read.steps) {
-    const path = join(place.evidence, row.file);
-    const file = readRegularFile(path, evidenceBytesLimit);
-    if (file.kind !== "read")
+    const file = readStepEvidence(place, row);
+    if (file.kind === "missing")
+      failures.push(fail("evidence-mismatch", `${file.path} is missing.`));
+    else if (file.kind === "escapes")
       failures.push(
         fail(
           "evidence-mismatch",
-          file.kind === "missing" ? `${path} is missing.` : file.reason,
+          `${file.path} is not a file inside the evidence folder: ${file.reason}`,
         ),
       );
+    else if (file.kind === "unreadable")
+      failures.push(fail("evidence-mismatch", file.reason));
     else if (sha256(file.bytes) !== row.sha256)
       failures.push(
         fail(
           "evidence-mismatch",
-          `${path} no longer matches the hash its index row recorded.`,
+          `${file.path} no longer matches the hash its index row recorded.`,
         ),
       );
   }
@@ -492,7 +456,7 @@ export async function kernelFreeCheck(
     name === "drive" ? limits.driveMilliseconds : limits.commandMilliseconds;
   const helper = await spawn(
     [
-      "--no-install",
+      ...helperFlags,
       helperEntry,
       ...beforeLiteral(argv),
       "--json",
@@ -511,127 +475,12 @@ export async function kernelFreeCheck(
     : { kind: "trusted", helper };
 }
 
-const running = new Set<Subprocess>();
-let received: "SIGTERM" | "SIGINT" | undefined;
-
-async function capped(
-  stream: ReadableStream<Uint8Array>,
-  limit: number,
-  done: Promise<unknown>,
-) {
-  const reader = stream.getReader();
-  const kept: Uint8Array[] = [];
-  let size = 0;
-  void done.then(() => reader.cancel().catch(() => undefined));
-  for (;;) {
-    const next = await reader.read().catch(() => undefined);
-    if (next === undefined || next.done) break;
-    const room = limit - size;
-    if (room > 0) kept.push(next.value.slice(0, room));
-    size += next.value.byteLength;
-  }
-  return new TextDecoder().decode(Buffer.concat(kept));
-}
-
-function afterDelay(milliseconds: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const passed = new Promise<void>((done) => {
-    timer = setTimeout(done, milliseconds);
-  });
-  return { passed, cancel: () => clearTimeout(timer) };
-}
-
-function signalGroup(child: Subprocess, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    child.kill(signal);
-  }
-}
-
-const emptyRan: Ran = {
-  exitCode: null,
-  signal: null,
-  stdout: "",
-  stderr: "",
-  timedOut: false,
-};
-
-export function bunSpawn(
-  env: Readonly<Record<string, string | undefined>>,
-  limits: Limits = defaultLimits,
-): Spawn {
-  return async (args, cwd, ms, outputBytes) => {
-    if (received !== undefined) return emptyRan;
-    const child = Bun.spawn([process.execPath, ...args], {
-      cwd,
-      env: { ...env },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      detached: true,
-    });
-    running.add(child);
-    let timedOut = false;
-    const term = afterDelay(ms);
-    const kill = afterDelay(ms + limits.graceMilliseconds);
-    void term.passed.then(() => {
-      timedOut = true;
-      signalGroup(child, "SIGTERM");
-    });
-    void kill.passed.then(() => {
-      signalGroup(child, "SIGKILL");
-    });
-    const drain = child.exited.then(() => afterDelay(limits.graceMilliseconds));
-    const drained = drain.then((delay) => delay.passed);
-    const [stdout, stderr] = await Promise.all([
-      capped(child.stdout, outputBytes ?? limits.outputBytes, drained),
-      capped(child.stderr, outputBytes ?? limits.outputBytes, drained),
-    ]);
-    await child.exited;
-    signalGroup(child, "SIGKILL");
-    (await drain).cancel();
-    term.cancel();
-    kill.cancel();
-    running.delete(child);
-    return {
-      exitCode: child.exitCode,
-      signal: child.signalCode === null ? null : String(child.signalCode),
-      stdout,
-      stderr,
-      timedOut,
-    };
-  };
-}
-
-export function forwardStops(
-  limits = defaultLimits,
-  listen: (signal: NodeJS.Signals, stop: () => void) => unknown = (
-    signal,
-    stop,
-  ) => {
-    process.on(signal, stop);
-  },
-): void {
-  for (const signal of ["SIGTERM", "SIGINT"] as const)
-    listen(signal, () => {
-      received ??= signal;
-      for (const child of running) signalGroup(child, "SIGTERM");
-      setTimeout(() => {
-        for (const child of running) signalGroup(child, "SIGKILL");
-      }, limits.graceMilliseconds).unref();
-    });
-}
-
-export function stopExit(): number | undefined {
-  return received === "SIGTERM" ? 143 : received === "SIGINT" ? 130 : undefined;
-}
-
 export async function main(
   argv: readonly string[],
   cwd: string,
   spawn: Spawn,
   limits: Limits = defaultLimits,
+  stopped: () => StopSignal | undefined = () => undefined,
 ): Promise<{ readonly exit: number; readonly writes: readonly Relayed[] }> {
   const self = `bun ${relative(cwd, import.meta.path)}`;
   if (argv[0] === "forensics") return runForensics(argv.slice(1), cwd, self);
@@ -649,14 +498,15 @@ export async function main(
       ],
     };
   }
-  const stopped = stopExit();
-  if (stopped !== undefined)
+  const signal = stopped();
+  const stopCode = stopExit(signal);
+  if (stopCode !== undefined)
     return {
-      exit: stopped,
+      exit: stopCode,
       writes: [
         {
           stream: "stderr",
-          text: `${cli}: stopped by ${String(received)}; the helper stopped its children first.\n`,
+          text: `${cli}: stopped by ${String(signal)}; the helper stopped its children first.\n`,
         },
       ],
     };
@@ -676,7 +526,14 @@ export async function main(
   };
 }
 
-function written(write: Relayed) {
+export function listenForStops(
+  argv: readonly string[],
+  runner: Pick<ProcessRunner, "forwardStops">,
+): void {
+  if (argv[0] !== "forensics") runner.forwardStops();
+}
+
+export function written(write: Relayed) {
   return new Promise<void>((done) => {
     (write.stream === "stdout" ? process.stdout : process.stderr).write(
       write.text,
@@ -686,11 +543,14 @@ function written(write: Relayed) {
 }
 
 if (import.meta.main) {
-  forwardStops();
+  const runner = processRunner(process.env);
+  listenForStops(process.argv.slice(2), runner);
   const { exit, writes } = await main(
     process.argv.slice(2),
     process.cwd(),
-    bunSpawn(process.env),
+    runner.spawn,
+    defaultLimits,
+    runner.stopped,
   );
   for (const write of writes) await written(write);
   process.exit(exit);

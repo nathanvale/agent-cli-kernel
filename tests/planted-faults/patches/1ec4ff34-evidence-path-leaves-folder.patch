@@ -1,0 +1,14 @@
+diff --git a/skills/verify-cli/helper/place.ts b/skills/verify-cli/helper/place.ts
+index 169179dc..a42c1626 100644
+--- a/skills/verify-cli/helper/place.ts
++++ b/skills/verify-cli/helper/place.ts
+@@ -288,8 +288,7 @@ function escapeReason(evidence: string, file: string): string | undefined {
+   if (file.length === 0 || isAbsolute(file) || file.includes("\\"))
+     return "step path must be relative inside evidence/";
+   const segments = file.split("/");
+-  if (segments.some((part) => part === "" || part === "." || part === ".."))
+-    return "step path contains traversal or empty segments";
++
+   let folder = evidence;
+   for (const part of segments.slice(0, -1)) {
+     folder = join(folder, part);

@@ -1,0 +1,7 @@
+{
+  "id": "203d19c1-ready-reads-devengines-pin",
+  "patch": "tests/planted-faults/patches/203d19c1-ready-reads-devengines-pin.patch",
+  "testFile": "tests/kernel/verify-skill/ready.test.ts",
+  "title": "ready names a Bun that is not the devEngines pin when packageManager is absent",
+  "source": "203d19c1 fix(verify-cli): ready checks a Bun pin given in devEngines.packageManager"
+}

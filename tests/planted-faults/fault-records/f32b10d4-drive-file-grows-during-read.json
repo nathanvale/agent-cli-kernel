@@ -1,0 +1,7 @@
+{
+  "id": "f32b10d4-drive-file-grows-during-read",
+  "patch": "tests/planted-faults/patches/f32b10d4-drive-file-grows-during-read.patch",
+  "testFile": "tests/kernel/verify-skill/in-process.test.ts",
+  "title": "fileSeen refuses a file that grows between stat and read",
+  "source": "f32b10d4 test(verify-cli): cover growing-file refusals in drive and json readers"
+}

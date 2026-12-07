@@ -1,0 +1,7 @@
+{
+  "id": "203d19c1-ready-checks-every-pin",
+  "patch": "tests/planted-faults/patches/203d19c1-ready-checks-every-pin.patch",
+  "testFile": "tests/kernel/verify-skill/ready.test.ts",
+  "title": "the toolchain check holds only when every pinned Bun is the running Bun",
+  "source": "203d19c1 fix(verify-cli): ready checks a Bun pin given in devEngines.packageManager"
+}

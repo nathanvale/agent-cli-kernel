@@ -1,0 +1,7 @@
+{
+  "id": "f1f98c3a-verify",
+  "patch": "tests/planted-faults/patches/f1f98c3a-verify.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "a raw probe whose output splits a multibyte character at the target output limit matches the helper's capture",
+  "source": "f1f98c3a fix(verify-cli): decode raw probe output by bytes to match helper capture"
+}

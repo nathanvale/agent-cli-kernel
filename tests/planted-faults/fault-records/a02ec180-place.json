@@ -1,0 +1,7 @@
+{
+  "id": "a02ec180-place",
+  "patch": "tests/planted-faults/patches/a02ec180-place.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "a linked evidence folder is refused by the check and by report even when its files match",
+  "source": "a02ec180 fix(verify-cli): refuse a linked evidence folder in index and step reads"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "5b6f8cda-truncated-at-limit",
+  "patch": "tests/planted-faults/patches/5b6f8cda-truncated-at-limit.patch",
+  "testFile": "tests/kernel/verify-skill/check-bounds.test.ts",
+  "title": "output past it is flagged truncated",
+  "source": "5b6f8cda fix(verify-cli): a helper reply cut at the output limit is refused as truncated"
+}

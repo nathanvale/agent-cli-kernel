@@ -1,0 +1,7 @@
+{
+  "id": "ea61188d-target-timeout-exits-70",
+  "patch": "tests/planted-faults/patches/ea61188d-target-timeout-exits-70.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "a target that is not repeatable or runs past its limit exits 3",
+  "source": "ea61188d fix(verify-cli): a raw probe gets the target's grace, and its timeout is the target's fault"
+}
