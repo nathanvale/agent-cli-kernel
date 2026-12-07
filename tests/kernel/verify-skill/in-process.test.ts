@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  appendFileSync,
   linkSync,
   mkdirSync,
   readFileSync,
@@ -26,7 +27,10 @@ import {
   stepArgs,
 } from "../../../skills/verify-cli/helper/drive.ts";
 import { launchRefusal } from "../../../skills/verify-cli/helper/launch.ts";
-import { readJsonFile } from "../../../skills/verify-cli/helper/json.ts";
+import {
+  readJsonFile,
+  readRegularFileNoFollow,
+} from "../../../skills/verify-cli/helper/json.ts";
 import {
   refusalOf,
   unfinishedChange,
@@ -809,6 +813,38 @@ describe("the run's folder and its index", () => {
     expect(readJsonFile(path).kind).toBe("unreadable");
     expect(readJsonFile(at.folder).kind).toBe("unreadable");
   });
+
+  test("readRegularFileNoFollow refuses a file that grows past its limit while reading", () => {
+    const at = world();
+    const limit = 6;
+    const within = join(at.folder, "within.txt");
+    writeFileSync(within, "abcd");
+    let grewWithin = false;
+    const ok = readRegularFileNoFollow(within, limit, {
+      afterStat: () => {
+        grewWithin = true;
+        appendFileSync(within, "ef");
+      },
+    });
+    expect(grewWithin).toBe(true);
+    expect(ok.kind).toBe("read");
+    if (ok.kind === "read") expect(ok.bytes.toString("utf8")).toBe("abcdef");
+
+    const over = join(at.folder, "over.txt");
+    writeFileSync(over, "abcd");
+    let grewOver = false;
+    const refused = readRegularFileNoFollow(over, limit, {
+      afterStat: () => {
+        grewOver = true;
+        appendFileSync(over, "efg");
+      },
+    });
+    expect(grewOver).toBe(true);
+    expect(refused).toEqual({
+      kind: "unreadable",
+      reason: `${over} exceeded ${String(limit)} bytes while reading`,
+    });
+  });
 });
 
 describe("how the state add-on's outcomes map to the helper's causes", () => {
@@ -1508,6 +1544,27 @@ describe("how drive runs and keeps a step", () => {
     },
     watchdog(4),
   );
+
+  test("fileSeen refuses a file that grows between stat and read", async () => {
+    const at = world();
+    const scratch = join(at.folder, "scratch-grow");
+    mkdirSync(scratch, { recursive: true });
+    const target = join(scratch, "growing.txt");
+    writeFileSync(target, "here");
+    expect(await fileSeen(target, scratch)).toEqual({
+      kind: "file",
+      content: "here",
+    });
+    let grew = false;
+    const seen = await fileSeen(target, scratch, {
+      afterOpen: () => {
+        grew = true;
+        appendFileSync(target, "more");
+      },
+    });
+    expect(grew).toBe(true);
+    expect(seen).toEqual({ kind: "unreadable", content: null });
+  });
 
   test("an expected file holds only as a file, and an absent one only when nothing stands there", () => {
     const step: ScenarioStep = {

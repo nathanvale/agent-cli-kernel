@@ -84,7 +84,12 @@ function overLimit(path: string, limit: number): FileRead {
   };
 }
 
-function readOpened(descriptor: number, path: string, limit: number): FileRead {
+function readOpened(
+  descriptor: number,
+  path: string,
+  limit: number,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
   const stats = fstatSync(descriptor);
   if (!stats.isFile())
     return { kind: "unreadable", reason: `${path} is not a regular file` };
@@ -93,6 +98,7 @@ function readOpened(descriptor: number, path: string, limit: number): FileRead {
       kind: "unreadable",
       reason: `${path} is ${String(stats.size)} bytes, over ${String(limit)}`,
     };
+  seam?.afterStat?.();
   let buffer = Buffer.alloc(Math.min(stats.size, limit) + 1);
   let filled = 0;
   for (;;) {
@@ -115,7 +121,12 @@ function readOpened(descriptor: number, path: string, limit: number): FileRead {
   }
 }
 
-function readFile(path: string, limit: number, follow: boolean): FileRead {
+function readFile(
+  path: string,
+  limit: number,
+  follow: boolean,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
   const noFollow = follow ? 0 : (constants.O_NOFOLLOW ?? 0);
   let descriptor: number;
   try {
@@ -130,7 +141,7 @@ function readFile(path: string, limit: number, follow: boolean): FileRead {
     return { kind: "unreadable", reason: failureReason(error) };
   }
   try {
-    return readOpened(descriptor, path, limit);
+    return readOpened(descriptor, path, limit, seam);
   } catch (error) {
     return { kind: "unreadable", reason: failureReason(error) };
   } finally {
@@ -142,8 +153,12 @@ function readRegularFile(path: string, limit: number): FileRead {
   return readFile(path, limit, true);
 }
 
-export function readRegularFileNoFollow(path: string, limit: number): FileRead {
-  return readFile(path, limit, false);
+export function readRegularFileNoFollow(
+  path: string,
+  limit: number,
+  seam?: { readonly afterStat?: () => void },
+): FileRead {
+  return readFile(path, limit, false, seam);
 }
 
 export type JsonRead =
