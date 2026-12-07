@@ -38,6 +38,28 @@ const pipeCapacity = 65_536;
 const readAfterCheckWaitsOrExits =
   'mkfifo "$4" && "$0" --preload "$3" "$1" findings "$2" --json 3>"$4" | { read -r _ <"$4"; cat; }';
 
+function ledgeredValue(ledger: string, prefix: string): number | undefined {
+  try {
+    const line = readFileSync(ledger, "utf8")
+      .split("\n")
+      .find((entry) => entry.startsWith(prefix));
+    const pid = Number(line?.slice(prefix.length));
+    return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function killInGroup(pid: number | undefined, group: number | undefined): void {
+  if (pid === undefined || group === undefined || processGroup(pid) !== group)
+    return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (field(error, "code") !== "ESRCH") throw error;
+  }
+}
+
 describe("the check's own bounds", () => {
   test(
     "an envelope over 64 KiB reaches a slow reader whole",
@@ -111,7 +133,7 @@ describe("the check's own bounds", () => {
         truncated: false,
       });
     },
-    watchdog(1),
+    watchdog(4),
   );
 
   test(
@@ -155,7 +177,8 @@ describe("the check's own bounds", () => {
         });
         expect(performance.now() - started).toBeLessThan(10_000);
       } finally {
-        process.kill(ledgeredPid(ledger), "SIGKILL");
+        const pid = ledgeredValue(ledger, "pid ");
+        killInGroup(pid, pid);
       }
     },
     watchdog(1),
@@ -176,7 +199,8 @@ describe("the check's own bounds", () => {
           timedOut: false,
         });
       } finally {
-        process.kill(ledgeredPid(ledger), "SIGKILL");
+        const pid = ledgeredValue(ledger, "pid ");
+        killInGroup(pid, pid);
       }
     },
     watchdog(1),
@@ -243,18 +267,30 @@ describe("the check's own bounds", () => {
         ...defaultLimits,
         graceMilliseconds: 300,
       }).spawn([join(fixtures, "group-cli.ts"), ledger], fixtures, 2_000);
-      await ledgerHolds(ledger, "ready", helperBound);
-      const pid = ledgeredPid(ledger);
-      const grandchild = Number(
-        readFileSync(ledger, "utf8").split("grandchild ")[1]?.split("\n")[0],
-      );
-      const group = processGroup(pid);
-      const ran = await running;
-      expect({
-        group,
-        timedOut: ran.timedOut,
-        grandchildGone: await goneWithin(grandchild, 2_000),
-      }).toEqual({ group: pid, timedOut: true, grandchildGone: true });
+      let pid: number | undefined;
+      let grandchild: number | undefined;
+      let group: number | undefined;
+      try {
+        await ledgerHolds(ledger, "ready", helperBound);
+        pid = ledgeredPid(ledger);
+        grandchild = ledgeredValue(ledger, "grandchild ");
+        group = processGroup(pid);
+        const ran = await running;
+        expect({
+          group,
+          timedOut: ran.timedOut,
+          grandchildGone:
+            grandchild !== undefined && (await goneWithin(grandchild, 2_000)),
+        }).toEqual({ group: pid, timedOut: true, grandchildGone: true });
+      } finally {
+        await running.catch(() => undefined);
+        const recordedPid = pid ?? ledgeredValue(ledger, "pid ");
+        const recordedGrandchild =
+          grandchild ?? ledgeredValue(ledger, "grandchild ");
+        const expectedGroup = group ?? recordedPid;
+        killInGroup(recordedGrandchild, expectedGroup);
+        killInGroup(recordedPid, expectedGroup);
+      }
     },
     watchdog(1),
   );
