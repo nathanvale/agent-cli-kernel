@@ -301,6 +301,7 @@ async function probeRound(
       targetLimits.timeoutMilliseconds,
       targetLimits.outputLimitBytes,
       targetLimits.shutdownMilliseconds,
+      "bytes",
     );
     raw.push(probeResult(argv, ran));
     rawTimedOut.push(ran.timedOut);

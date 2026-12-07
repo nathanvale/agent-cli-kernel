@@ -1,12 +1,18 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultLimits,
   processRunner,
 } from "../../../skills/verify-cli/process-runner.ts";
-import { scenarioTimeLimit } from "../../../skills/verify-cli/helper/place.ts";
-import { listenForStops } from "../../../skills/verify-cli/verify.ts";
+import {
+  scenarioTimeLimit,
+  targetLimits,
+} from "../../../skills/verify-cli/helper/place.ts";
+import {
+  listenForStops,
+  probeFailures,
+} from "../../../skills/verify-cli/verify.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { goneWithin, processGroup } from "../lifecycle/harness.ts";
 import {
@@ -106,6 +112,26 @@ describe("the check's own bounds", () => {
       });
     },
     watchdog(1),
+  );
+
+  test(
+    "a raw probe whose output splits a multibyte character at the target output limit matches the helper's capture",
+    async () => {
+      const at = world();
+      const target = join(at.repo, "split-character-cli.ts");
+      writeFileSync(
+        target,
+        `process.stdout.write("x".repeat(${String(targetLimits.outputLimitBytes - 1)}) + "\\u20ac");\n`,
+      );
+      const failures = await probeFailures(
+        processRunner(at.env).spawn,
+        target,
+        at.repo,
+        { ...defaultLimits, commandMilliseconds: helperBound },
+      );
+      expect(failures).toEqual([]);
+    },
+    watchdog(2, 1),
   );
 
   test(
