@@ -1,13 +1,12 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..a06fb1b5 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -383,7 +383,7 @@ function runsFolderProblem(folder: string): string | undefined {
-     if (at(error, "code") === "ENOENT") return undefined;
-     return `${folder} cannot be read: ${errorText(error)}`;
+@@ -404,7 +404,7 @@ function runsFolderProblem(folder: string): FolderProblem | undefined {
+       message: `The runs folder ${folder} cannot be read: ${errorText(error)}`,
+     };
    }
--  return entries.length > 0 ? `${folder} is not empty.` : undefined;
-+  return entries.length > 1 ? `${folder} is not empty.` : undefined;
- }
- 
- function madeFolder(folder: string): string | undefined {
+-  return entries.length > 0
++  return entries.length > 1
+     ? {
+         causeCode: existsCause,
+         message: `The runs folder must be new or empty: ${folder} is not empty.`,

@@ -1,13 +1,12 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..38a7c5e4 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -380,7 +380,7 @@ function runsFolderProblem(folder: string): string | undefined {
-     if (!lstatSync(folder).isDirectory()) return `${folder} is not a folder.`;
+@@ -398,7 +398,7 @@ function runsFolderProblem(folder: string): FolderProblem | undefined {
+       };
      entries = readdirSync(folder);
    } catch (error) {
 -    if (at(error, "code") === "ENOENT") return undefined;
 +    if (at(error, "code") !== "EACCES") return undefined;
-     return `${folder} cannot be read: ${errorText(error)}`;
-   }
-   return entries.length > 0 ? `${folder} is not empty.` : undefined;
+     return {
+       causeCode: preconditionCause,
+       message: `The runs folder ${folder} cannot be read: ${errorText(error)}`,

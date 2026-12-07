@@ -8,6 +8,7 @@ import {
   readIndex,
   readStepEvidence,
   verificationRun,
+  workTreeAbove,
 } from "./helper/place.ts";
 import type { Environment, Ran } from "./process-runner.ts";
 import { ownedVariable, scenarioSettings } from "./scenario-settings.ts";
@@ -104,6 +105,11 @@ export type Hooks = {
 const states = ["driven", "swept", "owed"] as const;
 const unmetCause =
   "DOMAIN_VERIFY_EXPECTATION_UNMET" satisfies keyof typeof causes;
+const existsCause = "DOMAIN_VERIFY_RUN_EXISTS" satisfies keyof typeof causes;
+const workTreeCause =
+  "DOMAIN_VERIFY_RUN_IN_WORK_TREE" satisfies keyof typeof causes;
+const preconditionCause =
+  "DOMAIN_PRECONDITION_UNMET" satisfies keyof typeof commonCauses;
 
 function said(ran: Ran): Said {
   const envelope = parsedJson(ran.stdout.trimEnd());
@@ -268,7 +274,7 @@ async function driveOne(
     firstUnmet: verdict === "unmet" ? firstUnmet(runFolder) : null,
     failures: steps.failures,
     stations:
-      verdict !== "untrusted" && report?.exitCode === 0
+      steps.failures.length === 0 && report?.exitCode === 0
         ? stationRows(entry.target, report)
         : [],
   };
@@ -374,24 +380,57 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function runsFolderProblem(folder: string): string | undefined {
+type FolderProblem = {
+  readonly causeCode:
+    | typeof existsCause
+    | typeof workTreeCause
+    | typeof preconditionCause;
+  readonly message: string;
+};
+
+function runsFolderProblem(folder: string): FolderProblem | undefined {
   let entries: readonly string[];
   try {
-    if (!lstatSync(folder).isDirectory()) return `${folder} is not a folder.`;
+    if (!lstatSync(folder).isDirectory())
+      return {
+        causeCode: existsCause,
+        message: `The runs folder must be new or empty: ${folder} is not a folder.`,
+      };
     entries = readdirSync(folder);
   } catch (error) {
     if (at(error, "code") === "ENOENT") return undefined;
-    return `${folder} cannot be read: ${errorText(error)}`;
+    return {
+      causeCode: preconditionCause,
+      message: `The runs folder ${folder} cannot be read: ${errorText(error)}`,
+    };
   }
-  return entries.length > 0 ? `${folder} is not empty.` : undefined;
+  return entries.length > 0
+    ? {
+        causeCode: existsCause,
+        message: `The runs folder must be new or empty: ${folder} is not empty.`,
+      }
+    : undefined;
 }
 
-function madeFolder(folder: string): string | undefined {
+function workTreeProblem(folder: string): FolderProblem | undefined {
+  const tree = workTreeAbove(folder);
+  return tree === undefined
+    ? undefined
+    : {
+        causeCode: workTreeCause,
+        message: `The runs folder must sit outside every git work tree: ${folder} is inside the git work tree at ${tree}.`,
+      };
+}
+
+function madeFolder(folder: string): FolderProblem | undefined {
   try {
     mkdirSync(folder, { recursive: true });
     return undefined;
   } catch (error) {
-    return `${folder} cannot be made: ${errorText(error)}`;
+    return {
+      causeCode: preconditionCause,
+      message: `The runs folder ${folder} cannot be made: ${errorText(error)}`,
+    };
   }
 }
 
@@ -521,14 +560,12 @@ export async function driveScenarios(
   if (settings.kind === "refused")
     return refusal(given.json, 3, "DOMAIN_VERIFY_SETTINGS", settings.message);
   const runsFolder = resolve(cwd, runsPath);
-  const problem = runsFolderProblem(runsFolder) ?? madeFolder(runsFolder);
+  const problem =
+    runsFolderProblem(runsFolder) ??
+    workTreeProblem(runsFolder) ??
+    madeFolder(runsFolder);
   if (problem !== undefined)
-    return refusal(
-      given.json,
-      3,
-      "DOMAIN_VERIFY_RUN_EXISTS",
-      `The runs folder must be new or empty: ${problem}`,
-    );
+    return refusal(given.json, 3, problem.causeCode, problem.message);
   const outcomes = await inPool(
     settings.scenarios,
     scenarioConcurrency,

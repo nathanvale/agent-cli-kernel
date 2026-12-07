@@ -1,13 +1,12 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..25e39a06 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -377,7 +377,7 @@ function errorText(error: unknown): string {
- function runsFolderProblem(folder: string): string | undefined {
+@@ -391,7 +391,7 @@ type FolderProblem = {
+ function runsFolderProblem(folder: string): FolderProblem | undefined {
    let entries: readonly string[];
    try {
--    if (!lstatSync(folder).isDirectory()) return `${folder} is not a folder.`;
-+    if (lstatSync(folder).isSymbolicLink()) return `${folder} is not a folder.`;
-     entries = readdirSync(folder);
-   } catch (error) {
-     if (at(error, "code") === "ENOENT") return undefined;
+-    if (!lstatSync(folder).isDirectory())
++    if (lstatSync(folder).isSymbolicLink())
+       return {
+         causeCode: existsCause,
+         message: `The runs folder must be new or empty: ${folder} is not a folder.`,

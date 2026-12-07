@@ -104,12 +104,17 @@ function scenarioNames(folder: string): readonly string[] {
     .filter((name) => name.endsWith(".json"))
     .map((name) => basename(name, ".json"))
     .toSorted();
-  const odd = scenarios.find(
-    (name) => !scenarioName.test(name) || name === "summary.json",
-  );
+  const odd = scenarios.find((name) => !scenarioName.test(name));
   if (odd !== undefined)
     refuse(
       `The scenario file ${odd}.json in ${folder} has a name that cannot name a run folder. Rename it with letters, digits, dots, dashes and underscores, starting with a letter or digit.`,
+    );
+  const reserved = scenarios.find(
+    (name) => name === "summary" || name === "summary.json",
+  );
+  if (reserved !== undefined)
+    refuse(
+      `The scenario file ${reserved}.json in ${folder} uses a reserved name. Rename it so it does not collide with summary.json.`,
     );
   return scenarios;
 }

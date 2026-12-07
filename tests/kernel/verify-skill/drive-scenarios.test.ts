@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -343,6 +344,55 @@ describe("drive-scenarios refusals", () => {
     expect(stderrOf(ended)).toContain("The scenario file ..json in");
   });
 
+  test.each(["summary", "summary.json"])(
+    "drive-scenarios refuses a scenario file named %s.json",
+    async (reserved) => {
+      const at = consumer(
+        { first: readOnlyScenario, [reserved]: readOnlyScenario },
+        settingsFor({ first: oneEntry, [reserved]: oneEntry }),
+      );
+      const runs = join(at.folder, "runs");
+      const ended = await drive([at.settings, runs], at.folder);
+      expect(ended.exit).toBe(3);
+      expect(stderrOf(ended)).toContain(
+        `The scenario file ${reserved}.json in`,
+      );
+      expect(existsSync(runs)).toBe(false);
+    },
+  );
+
+  test("drive-scenarios refuses a runs folder inside a git work tree before creating it", async () => {
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const tree = join(at.folder, "work-tree");
+    mkdirSync(join(tree, ".git"), { recursive: true });
+    const link = join(at.folder, "alias");
+    symlinkSync(tree, link);
+    for (const runs of [join(tree, "runs"), join(link, "runs")]) {
+      const plain = await drive([at.settings, runs], at.folder);
+      expect(plain.exit).toBe(3);
+      expect(stderrOf(plain)).toContain(
+        `${runs} is inside the git work tree at ${tree}.`,
+      );
+      expect(existsSync(runs)).toBe(false);
+      const json = await drive([at.settings, runs, "--json"], at.folder);
+      expect(json.exit).toBe(3);
+      expect(json.writes).toHaveLength(1);
+      expect(json.writes[0]?.stream).toBe("stdout");
+      expect(parsed(json.writes[0]?.text ?? "")).toEqual({
+        schema: "verify-scenarios/1",
+        ok: false,
+        exitCode: 3,
+        causeCode: "DOMAIN_VERIFY_RUN_IN_WORK_TREE",
+        message: `The runs folder must sit outside every git work tree: ${runs} is inside the git work tree at ${tree}.`,
+        data: null,
+      });
+      expect(existsSync(runs)).toBe(false);
+    }
+  });
+
   test("drive-scenarios refuses a runs folder it cannot read", async () => {
     const at = consumer(
       { first: readOnlyScenario },
@@ -353,6 +403,17 @@ describe("drive-scenarios refusals", () => {
     const ended = await drive([at.settings, runs], at.folder);
     expect(ended.exit).toBe(3);
     expect(stderrOf(ended)).toContain(`${runs} cannot be read:`);
+    const json = await drive([at.settings, runs, "--json"], at.folder);
+    expect(json.exit).toBe(3);
+    expect(json.writes).toHaveLength(1);
+    expect(json.writes[0]?.stream).toBe("stdout");
+    const envelope = parsed(json.writes[0]?.text ?? "");
+    expect(field(envelope, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
+    expect(field(envelope, "ok")).toBe(false);
+    expect(field(envelope, "exitCode")).toBe(3);
+    expect(String(field(envelope, "message"))).toContain(
+      `${runs} cannot be read:`,
+    );
   });
 
   test("drive-scenarios refuses a runs folder it cannot make", async () => {
@@ -367,6 +428,17 @@ describe("drive-scenarios refusals", () => {
       const ended = await drive([at.settings, runs], at.folder);
       expect(ended.exit).toBe(3);
       expect(stderrOf(ended)).toContain(`${runs} cannot be made:`);
+      const json = await drive([at.settings, runs, "--json"], at.folder);
+      expect(json.exit).toBe(3);
+      expect(json.writes).toHaveLength(1);
+      expect(json.writes[0]?.stream).toBe("stdout");
+      const envelope = parsed(json.writes[0]?.text ?? "");
+      expect(field(envelope, "causeCode")).toBe("DOMAIN_PRECONDITION_UNMET");
+      expect(field(envelope, "ok")).toBe(false);
+      expect(field(envelope, "exitCode")).toBe(3);
+      expect(String(field(envelope, "message"))).toContain(
+        `${runs} cannot be made:`,
+      );
     } finally {
       chmodSync(locked, 0o700);
     }
@@ -712,6 +784,43 @@ describe("drive-scenarios orchestration", () => {
     expect(field(summary, "stopped")).toBe(1);
     expect(field(summary, "refused")).toBe(0);
     expect(field(first, "verdict")).toBe("stopped");
+  });
+
+  test("drive-scenarios leaves out stations when a stop ends cleanup after an untrusted drive", async () => {
+    const trustedStopped = await stoppedSummary("cleanup", metAnswer);
+    expect(field(trustedStopped.first, "verdict")).toBe("stopped");
+    expect(field(trustedStopped.summary, "stations")).toHaveLength(1);
+
+    const at = consumer(
+      { first: readOnlyScenario },
+      settingsFor({ first: oneEntry }),
+    );
+    const runs = join(at.folder, "runs");
+    let stop = false;
+    const ended = await drive(
+      [at.settings, runs, "--json"],
+      at.folder,
+      fakeCheck((call) => {
+        if (call.command === "drive")
+          return {
+            kind: "untrusted",
+            failures: [{ id: "evidence-mismatch", detail: "moved." }],
+          };
+        if (call.command === "cleanup") {
+          stop = true;
+          return trusted(envelope("STOPPED", 130, "stopped."), 130);
+        }
+        return metAnswer(call);
+      }),
+      () => stop,
+    );
+    expect(ended.exit).toBe(70);
+    const summary = parsed(readFileSync(join(runs, "summary.json"), "utf8"));
+    const scenarios = field(summary, "scenarios");
+    const first: unknown = Array.isArray(scenarios) ? scenarios[0] : undefined;
+    expect(field(first, "verdict")).toBe("stopped");
+    expect(field(first, "stations")).toEqual([]);
+    expect(field(summary, "stations")).toEqual([]);
   });
 
   const helperSteps = ["launch", "drive", "report", "cleanup"] as const;

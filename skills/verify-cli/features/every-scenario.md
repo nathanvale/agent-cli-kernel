@@ -91,7 +91,8 @@ Upload the whole runs folder as the job's evidence: every run keeps its
   like each run in it. Use `"$(mktemp -d)/runs"` or the hosted runner's
   temporary folder.
 - A scenario file's name names its run folder, so it starts with a letter
-  or digit and holds only letters, digits, dots, dashes and underscores.
+  or digit and holds only letters, digits, dots, dashes and underscores;
+  `summary` and `summary.json` are reserved for `summary.json`.
   An environment variable's name is letters, digits and underscores.
 - Ctrl-C or SIGTERM stops the call with 130 or 143 after the helper
   commands already running stop; no scenario starts another command, and

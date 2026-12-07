@@ -1,13 +1,16 @@
 diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
-index be2d705c..05fec730 100644
 --- a/skills/verify-cli/drive-scenarios.ts
 +++ b/skills/verify-cli/drive-scenarios.ts
-@@ -391,7 +391,7 @@ function madeFolder(folder: string): string | undefined {
+@@ -427,9 +427,10 @@ function madeFolder(folder: string): FolderProblem | undefined {
      mkdirSync(folder, { recursive: true });
      return undefined;
    } catch (error) {
--    return `${folder} cannot be made: ${errorText(error)}`;
-+    return errorText(error) === "" ? "" : undefined;
+-    return {
+-      causeCode: preconditionCause,
+-      message: `The runs folder ${folder} cannot be made: ${errorText(error)}`,
+-    };
++    return errorText(error) === ""
++      ? { causeCode: preconditionCause, message: "" }
++      : undefined;
    }
  }
- 
