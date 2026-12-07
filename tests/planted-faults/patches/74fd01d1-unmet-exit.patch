@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..bc1b6850 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -472,7 +472,7 @@ function ended(
+   hooks: Hooks,
+ ): Ending {
+   const outcomes = summary.scenarios;
+-  const failed = summary.unmet + summary.refused > 0;
++  const failed = summary.unmet + summary.refused > 1;
+   const exit =
+     failures.length > 0 ? hooks.untrustedExit(failures) : failed ? 3 : 0;
+   const causeCode =

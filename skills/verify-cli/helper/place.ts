@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
   at,
   evidenceBytesLimit,
@@ -82,6 +82,37 @@ export function repositoryRoot(path: string): string | undefined {
     if (parent === folder) return undefined;
     folder = parent;
   }
+}
+
+export function physical(folder: string): string {
+  let existing = folder;
+  const rest: string[] = [];
+  while (!existsSync(existing)) {
+    const parent = dirname(existing);
+    if (parent === existing) break;
+    rest.unshift(basename(existing));
+    existing = parent;
+  }
+  return join(realpathSync(existing), ...rest);
+}
+
+export function nearestAbove(
+  folder: string,
+  holds: (candidate: string) => boolean,
+): string | undefined {
+  let current = physical(folder);
+  for (;;) {
+    if (holds(current)) return current;
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+export function workTreeAbove(folder: string): string | undefined {
+  return nearestAbove(folder, (candidate) =>
+    existsSync(join(candidate, ".git")),
+  );
 }
 
 export type VerificationRun = {

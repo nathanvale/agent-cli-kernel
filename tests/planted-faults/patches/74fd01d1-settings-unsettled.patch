@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 28e438c9..e0bc9f1a 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -127,7 +127,7 @@ function matched(
+ ): readonly ScenarioEntry[] {
+   const names = scenarioNames(folder);
+   const unsettled = names.filter((name) => !entries.has(name));
+-  if (unsettled.length > 0)
++  if (unsettled.length > 1)
+     refuse(
+       `These scenarios have no settings: ${unsettled.join(", ")}. Add each to the settings' scenarios with its target.`,
+     );

@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..e94c15d7 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -514,7 +514,7 @@ export async function driveScenarios(
+   hooks: Hooks,
+ ): Promise<Ending> {
+   const given = arguments_(args);
+-  if (given.option !== undefined || given.positionals.length !== 2)
++  if (given.positionals.filter((word) => !word.startsWith("-")).length !== 2)
+     return refusal(given.json, 2, "USAGE", usage(self));
+   const [settingsPath = "", runsPath = ""] = given.positionals;
+   const settings = scenarioSettings(settingsPath, cwd);

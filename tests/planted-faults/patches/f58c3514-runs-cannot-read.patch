@@ -1,0 +1,12 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -398,7 +398,7 @@ function runsFolderProblem(folder: string): FolderProblem | undefined {
+       };
+     entries = readdirSync(folder);
+   } catch (error) {
+-    if (at(error, "code") === "ENOENT") return undefined;
++    if (at(error, "code") !== "EACCES") return undefined;
+     return {
+       causeCode: preconditionCause,
+       message: `The runs folder ${folder} cannot be read: ${errorText(error)}`,

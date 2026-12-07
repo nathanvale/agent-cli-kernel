@@ -1,0 +1,7 @@
+{
+  "id": "b3c64f64-stopped-untrusted-stations",
+  "patch": "tests/planted-faults/patches/b3c64f64-stopped-untrusted-stations.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios leaves out stations when a stop ends cleanup after an untrusted drive",
+  "source": "b3c64f64 fix(verify-cli): guard summary name, work tree, station failures, and folder causes"
+}

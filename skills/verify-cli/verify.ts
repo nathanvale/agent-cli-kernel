@@ -1,8 +1,11 @@
 import { join, relative } from "node:path";
 import { at, listOf, parsedJson } from "./helper/json.ts";
+import { driveScenarios } from "./drive-scenarios.ts";
+import type { Hooks } from "./drive-scenarios.ts";
 import { runForensics } from "./forensics.ts";
 import { defaultLimits, processRunner, stopExit } from "./process-runner.ts";
 import type {
+  Environment,
   Limits,
   ProcessRunner,
   Ran,
@@ -478,17 +481,56 @@ export async function kernelFreeCheck(
 export async function main(
   argv: readonly string[],
   cwd: string,
-  spawn: Spawn,
+  spawnWith: (added: Environment) => Spawn,
   limits: Limits = defaultLimits,
   stopped: () => StopSignal | undefined = () => undefined,
 ): Promise<{ readonly exit: number; readonly writes: readonly Relayed[] }> {
   const self = `bun ${relative(cwd, import.meta.path)}`;
   if (argv[0] === "forensics") return runForensics(argv.slice(1), cwd, self);
-  let checked: Checked;
+  if (argv[0] === "drive-scenarios") {
+    const ending = await guardedScenarios(argv.slice(1), cwd, self, {
+      check: (words, environment) =>
+        guardedCheck(words, cwd, spawnWith(environment), limits),
+      stopped: () => stopped() !== undefined,
+      untrustedExit,
+      failureLine,
+    });
+    return stoppedEnding(stopped()) ?? ending;
+  }
+  const checked = await guardedCheck(argv, cwd, spawnWith({}), limits);
+  return stoppedEnding(stopped()) ?? checkedEnding(checked, argv, self);
+}
+
+async function guardedScenarios(
+  args: readonly string[],
+  cwd: string,
+  self: string,
+  hooks: Hooks,
+): Promise<Ending> {
   try {
-    checked = await kernelFreeCheck(argv, cwd, spawn, limits);
+    return await driveScenarios(args, cwd, self, hooks);
   } catch (error) {
-    checked = {
+    const failure = fail(
+      "check-internal",
+      `drive-scenarios threw: ${error instanceof Error ? firstLine(error.message) : String(error)}`,
+    );
+    return {
+      exit: kernelFaultExit,
+      writes: [{ stream: "stderr", text: failureLine(failure) }],
+    };
+  }
+}
+
+async function guardedCheck(
+  argv: readonly string[],
+  cwd: string,
+  spawn: Spawn,
+  limits: Limits,
+): Promise<Checked> {
+  try {
+    return await kernelFreeCheck(argv, cwd, spawn, limits);
+  } catch (error) {
+    return {
       kind: "untrusted",
       failures: [
         fail(
@@ -498,18 +540,30 @@ export async function main(
       ],
     };
   }
-  const signal = stopped();
+}
+
+type Ending = { readonly exit: number; readonly writes: readonly Relayed[] };
+
+function stoppedEnding(signal: StopSignal | undefined): Ending | undefined {
   const stopCode = stopExit(signal);
-  if (stopCode !== undefined)
-    return {
-      exit: stopCode,
-      writes: [
-        {
-          stream: "stderr",
-          text: `${cli}: stopped by ${String(signal)}; the helper stopped its children first.\n`,
-        },
-      ],
-    };
+  return stopCode === undefined
+    ? undefined
+    : {
+        exit: stopCode,
+        writes: [
+          {
+            stream: "stderr",
+            text: `${cli}: stopped by ${String(signal)}; the helper stopped its children first.\n`,
+          },
+        ],
+      };
+}
+
+function checkedEnding(
+  checked: Checked,
+  argv: readonly string[],
+  self: string,
+): Ending {
   if (checked.kind === "untrusted")
     return {
       exit: untrustedExit(checked.failures),
@@ -548,7 +602,7 @@ if (import.meta.main) {
   const { exit, writes } = await main(
     process.argv.slice(2),
     process.cwd(),
-    runner.spawn,
+    runner.spawnWith,
     defaultLimits,
     runner.stopped,
   );

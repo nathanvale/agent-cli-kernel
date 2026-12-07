@@ -1,8 +1,15 @@
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scenarioOf } from "../../../skills/verify-cli/helper/scenario.ts";
-import { repository, skill } from "./harness.ts";
+import { scenarioSettings } from "../../../skills/verify-cli/scenario-settings.ts";
+import {
+  field,
+  ownedFolder,
+  releaseWorlds,
+  repository,
+  skill,
+} from "./harness.ts";
 
 const commands = [
   "ready",
@@ -15,6 +22,7 @@ const commands = [
   "cleanup",
   "pending",
   "forensics",
+  "drive-scenarios",
 ];
 
 function text(path: string): string {
@@ -34,6 +42,8 @@ function featureFiles(): string[] {
   );
 }
 
+afterAll(releaseWorlds);
+
 describe("the skill document", () => {
   test("the skill document has pstack's shape", () => {
     const document = text("SKILL.md");
@@ -52,6 +62,7 @@ describe("the skill document", () => {
       "changing-command.md",
       "approval-without-state.md",
       "check-command.md",
+      "every-scenario.md",
       "forensics.md",
     ]);
     for (const file of featureFiles()) {
@@ -72,7 +83,7 @@ describe("the skill document", () => {
       "features/README.md",
       ...featureFiles().map((file) => join("features", file)),
     ].flatMap((path) =>
-      [...text(path).matchAll(/(?:verify\.ts|^\| `)\s*([a-z]+)\b/gm)].map(
+      [...text(path).matchAll(/(?:verify\.ts|^\| `)\s*([a-z][a-z-]*)\b/gm)].map(
         (match) => match[1] ?? "",
       ),
     );
@@ -81,14 +92,44 @@ describe("the skill document", () => {
   });
 
   test("every scenario a feature file shows is a valid scenario", () => {
-    const blocks = featureFiles().flatMap((file) =>
-      [...text(join("features", file)).matchAll(/```json\n([\s\S]*?)```/g)].map(
-        (match) => match[1] ?? "",
-      ),
-    );
+    const blocks = featureFiles()
+      .flatMap((file) =>
+        [
+          ...text(join("features", file)).matchAll(/```json\n([\s\S]*?)```/g),
+        ].map((match) => match[1] ?? ""),
+      )
+      .filter((block) => block.includes('"verify-scenario/1"'));
     expect(blocks).toHaveLength(3);
     for (const block of blocks)
       expect(() => scenarioOf(JSON.parse(block))).not.toThrow();
+  });
+
+  test("every scenario settings a feature file shows are valid settings", () => {
+    const blocks = featureFiles()
+      .flatMap((file) =>
+        [
+          ...text(join("features", file)).matchAll(/```json\n([\s\S]*?)```/g),
+        ].map((match) => match[1] ?? ""),
+      )
+      .filter((block) => block.includes('"verify-scenario-settings/1"'));
+    expect(blocks).toHaveLength(1);
+    for (const block of blocks) {
+      const folder = ownedFolder("kernel-settings-document-");
+      mkdirSync(join(folder, "scenarios"));
+      const scenarios = field(JSON.parse(block), "scenarios");
+      const names =
+        typeof scenarios === "object" && scenarios !== null
+          ? Object.keys(scenarios)
+          : [];
+      for (const name of names)
+        writeFileSync(join(folder, "scenarios", `${name}.json`), "{}\n");
+      writeFileSync(join(folder, "scenario-settings.json"), block);
+      const read = scenarioSettings(
+        join(folder, "scenario-settings.json"),
+        folder,
+      );
+      expect(read.kind === "refused" ? read.message : read.kind).toBe("read");
+    }
   });
 
   test("AGENTS.md points agents to the forensics command under Checks", () => {

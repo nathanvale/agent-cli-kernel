@@ -1,0 +1,7 @@
+{
+  "id": "74fd01d1-untrusted-exit",
+  "patch": "tests/planted-faults/patches/74fd01d1-untrusted-exit.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios exits as the kernel-free check does when a helper run is untrusted",
+  "source": "74fd01d1 feat(verify-cli): drive every scenario of a repository in one call"
+}

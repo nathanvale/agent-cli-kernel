@@ -1,0 +1,7 @@
+{
+  "id": "b3c64f64-runs-cannot-make-cause",
+  "patch": "tests/planted-faults/patches/b3c64f64-runs-cannot-make-cause.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios refuses a runs folder it cannot make",
+  "source": "b3c64f64 fix(verify-cli): guard summary name, work tree, station failures, and folder causes"
+}

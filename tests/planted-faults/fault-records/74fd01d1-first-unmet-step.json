@@ -1,0 +1,7 @@
+{
+  "id": "74fd01d1-first-unmet-step",
+  "patch": "tests/planted-faults/patches/74fd01d1-first-unmet-step.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios names each unmet scenario, its first unmet step and its evidence",
+  "source": "74fd01d1 feat(verify-cli): drive every scenario of a repository in one call"
+}

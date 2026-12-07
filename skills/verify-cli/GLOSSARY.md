@@ -65,6 +65,13 @@ One feature's steps, in a scenario file, each with exact expectations its
 author wrote from what the feature must do, never from the target's
 discovery.
 
+**Scenario settings**:
+The file beside a repository's scenario folder, `verify/scenario-settings.json`,
+that gives each scenario file its target and the environment its steps
+need. `drive-scenarios` reads it and refuses a scenario it does not name.
+The scenario format stays closed; the settings are its sidecar.
+_Avoid_: scenario config (in a name)
+
 **Sweep**:
 The checks the target's own discovery implies for every command: help,
 usage refusals, exit codes and streams. It trusts the declarations.

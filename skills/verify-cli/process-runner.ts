@@ -1,4 +1,5 @@
 import type { Subprocess } from "bun";
+import type { Environment } from "./helper/cli.ts";
 import { scenarioTimeLimit } from "./helper/place.ts";
 
 export type Limits = {
@@ -39,8 +40,11 @@ export type Spawn = (
 
 export type StopSignal = "SIGTERM" | "SIGINT";
 
+export type { Environment };
+
 export type ProcessRunner = {
   readonly spawn: Spawn;
+  readonly spawnWith: (added: Environment) => Spawn;
   readonly forwardStops: (
     listen?: (signal: NodeJS.Signals, stop: () => void) => unknown,
   ) => void;
@@ -117,24 +121,27 @@ export function stopExit(signal: StopSignal | undefined): number | undefined {
 }
 
 export function processRunner(
-  env: Readonly<Record<string, string | undefined>>,
+  env: Environment,
   limits: Limits = defaultLimits,
 ): ProcessRunner {
   const running = new Set<Subprocess>();
   let received: StopSignal | undefined;
-  const spawn: Spawn = async (
-    args,
-    cwd,
-    ms,
-    outputBytes,
-    graceMs,
-    cut = "character",
-  ) => {
+  const spawnIn = async (
+    added: Environment,
+    ...[
+      args,
+      cwd,
+      ms,
+      outputBytes,
+      graceMs,
+      cut = "character",
+    ]: Parameters<Spawn>
+  ): Promise<Ran> => {
     if (received !== undefined) return emptyRan;
     const grace = graceMs ?? limits.graceMilliseconds;
     const child = Bun.spawn([process.execPath, ...args], {
       cwd,
-      env: { ...env },
+      env: { ...env, ...added },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -176,6 +183,11 @@ export function processRunner(
       truncated: stdout.truncated || stderr.truncated,
     };
   };
+  const spawnWith =
+    (added: Environment): Spawn =>
+    (...given) =>
+      spawnIn(added, ...given);
+  const spawn = spawnWith({});
   const forwardStops: ProcessRunner["forwardStops"] = (
     listen = (signal, stop) => {
       process.on(signal, stop);
@@ -190,5 +202,5 @@ export function processRunner(
         }, limits.graceMilliseconds).unref();
       });
   };
-  return { spawn, forwardStops, stopped: () => received };
+  return { spawn, spawnWith, forwardStops, stopped: () => received };
 }

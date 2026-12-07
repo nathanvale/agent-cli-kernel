@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-launch-inherits-state",
+  "patch": "tests/planted-faults/patches/f58c3514-launch-inherits-state.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios launches without XDG_STATE_HOME and drives and reports with it",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}
