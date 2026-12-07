@@ -1,0 +1,24 @@
+diff --git a/skills/verify-cli/helper/report.ts b/skills/verify-cli/helper/report.ts
+index 8e2b8a04..e0d29ad3 100644
+--- a/skills/verify-cli/helper/report.ts
++++ b/skills/verify-cli/helper/report.ts
+@@ -15,7 +15,7 @@ import {
+   unchangedSuccess,
+   unreadableStation,
+ } from "./causes.ts";
+-import { at, listOf, parseJson } from "./json.ts";
++import { at, listOf, parsedJson } from "./json.ts";
+ import {
+   readIndex,
+   readStepEvidence,
+@@ -80,9 +80,7 @@ export function stepDetails(
+         kind: "unreadable",
+         reason: read.kind === "missing" ? `${path} is missing` : read.reason,
+       };
+-    const parsed = parseJson(path, read.bytes.toString("utf8"));
+-    if (parsed.kind !== "read") return parsed;
+-    const { value } = parsed;
++    const value = parsedJson(read.bytes.toString("utf8"));
+     const listed = at(value, "unmet");
+     if (
+       at(value, "schema") !== stepSchema ||
