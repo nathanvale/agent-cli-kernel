@@ -1,0 +1,11 @@
+diff --git a/skills/verify-cli/helper/json.ts b/skills/verify-cli/helper/json.ts
+--- a/skills/verify-cli/helper/json.ts
++++ b/skills/verify-cli/helper/json.ts
+@@ -103,7 +103,6 @@ function readOpened(
+   let filled = 0;
+   for (;;) {
+     if (filled === buffer.byteLength) {
+-      if (filled > limit) return overLimit(path, limit);
+       const grown = Buffer.alloc(limit + 1);
+       buffer.copy(grown, 0, 0, filled);
+       buffer = grown;

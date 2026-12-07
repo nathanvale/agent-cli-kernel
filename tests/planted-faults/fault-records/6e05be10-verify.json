@@ -1,0 +1,7 @@
+{
+  "id": "6e05be10-verify",
+  "patch": "tests/planted-faults/patches/6e05be10-verify.patch",
+  "testFile": "tests/kernel/verify-skill/trust.test.ts",
+  "title": "a raw probe timeout beside a steady observation mismatch keeps both failures and exits 70",
+  "source": "6e05be10 fix(verify-cli): keep observation mismatch beside raw probe timeout"
+}
