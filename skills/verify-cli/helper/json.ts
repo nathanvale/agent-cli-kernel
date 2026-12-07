@@ -170,22 +170,29 @@ function errorCode(error: unknown): unknown {
   return at(error, "code");
 }
 
-export function readJsonFile(
-  path: string,
-  limit = evidenceBytesLimit,
-): JsonRead {
-  const file = readRegularFile(path, limit);
-  if (file.kind !== "read") return file;
-  const text = file.bytes.toString("utf8");
+export type JsonParse =
+  | { readonly kind: "read"; readonly value: unknown }
+  | { readonly kind: "unreadable"; readonly reason: string };
+
+export function parseJson(path: string, text: string): JsonParse {
   try {
     const value: unknown = JSON.parse(text);
     return { kind: "read", value };
   } catch (error) {
     return {
       kind: "unreadable",
-      reason: `${path} is not JSON: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `${path} is not JSON: ${failureReason(error)}`,
     };
   }
+}
+
+export function readJsonFile(
+  path: string,
+  limit = evidenceBytesLimit,
+): JsonRead {
+  const file = readRegularFile(path, limit);
+  if (file.kind !== "read") return file;
+  return parseJson(path, file.bytes.toString("utf8"));
 }
 
 export function listOf(value: unknown): readonly unknown[] {

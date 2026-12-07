@@ -423,6 +423,24 @@ describe("what the report reads", () => {
       reason: `Evidence folder ${place.evidence} is not a real directory.`,
     });
   });
+
+  test("the report refuses malformed JSON in a step file as a parse error and keeps the schema refusal for valid JSON", () => {
+    const at = world();
+    const place = verificationRun(runFolder(at, "r1"));
+    mkdirSync(join(place.evidence, "f"), { recursive: true });
+    const evidence = join(place.evidence, "f", "ended.json");
+    writeFileSync(evidence, "{not json");
+    const malformed = stepDetails(place, [row("ended", "met", null, null)]);
+    expect(malformed.kind).toBe("unreadable");
+    expect(malformed.kind === "unreadable" ? malformed.reason : "").toContain(
+      `${evidence} is not JSON:`,
+    );
+    writeFileSync(evidence, JSON.stringify({ schema: "other/1", unmet: [] }));
+    expect(stepDetails(place, [row("ended", "met", null, null)])).toEqual({
+      kind: "unreadable",
+      reason: `${evidence} is not a verify-step/1 evidence file that agrees with its index row`,
+    });
+  });
 });
 
 describe("the helper's own state, one folder for each run", () => {
