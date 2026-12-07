@@ -1,0 +1,12 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index 3d702518..0bd5a39a 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -301,7 +301,6 @@ async function probeRound(
+       targetLimits.timeoutMilliseconds,
+       targetLimits.outputLimitBytes,
+       targetLimits.shutdownMilliseconds,
+-      "bytes",
+     );
+     raw.push(probeResult(argv, ran));
+     rawTimedOut.push(ran.timedOut);
