@@ -989,6 +989,94 @@ describe("the check's own steps, in process", () => {
     ).toEqual([]);
   });
 
+  test("a raw probe timeout beside a steady observation mismatch keeps both failures and exits 70", async () => {
+    const empty =
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    const helperSaw = envelope(0, {
+      probes: [
+        {
+          argv: ["--verify-cli-undeclared-option"],
+          exitCode: 2,
+          stdoutBytes: 0,
+          stdoutSha256: empty,
+          stderrSha256: empty,
+        },
+        {
+          argv: ["--discover", "--json"],
+          exitCode: 0,
+          stdoutBytes: 0,
+          stdoutSha256: empty,
+          stderrSha256: empty,
+        },
+      ],
+    });
+    const allTimedOut = fake((args) => {
+      if (args.includes("-e")) return { exitCode: 0 };
+      if (args.includes("verify-cli-undeclared-command"))
+        return { exitCode: 2, stdout: envelope(2) };
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return { exitCode: null, timedOut: true, stdout: "" };
+    });
+    const onlyTimeoutRun = await main(
+      ["ready", "/t.ts"],
+      "/",
+      allTimedOut.spawn,
+      defaultLimits,
+    );
+    expect(onlyTimeoutRun.exit).toBe(3);
+
+    const mixedFirstTimeout = fake((args) => {
+      if (args.includes("-e")) return { exitCode: 0 };
+      if (args.includes("verify-cli-undeclared-command"))
+        return { exitCode: 2, stdout: envelope(2) };
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return args.includes("--discover")
+        ? { exitCode: 0, stderr: "differ\n" }
+        : { exitCode: null, timedOut: true, stdout: "" };
+    });
+    const mixedFailures = await probeFailures(
+      mixedFirstTimeout.spawn,
+      "/t.ts",
+      "/",
+      defaultLimits,
+    );
+    expect(mixedFailures.map((failure) => failure.id)).toEqual([
+      "target-timeout",
+      "observation-mismatch",
+    ]);
+    const mixedRun = await main(
+      ["ready", "/t.ts"],
+      "/",
+      mixedFirstTimeout.spawn,
+      defaultLimits,
+    );
+    expect(mixedRun.exit).toBe(70);
+    expect(mixedRun.writes.map((write) => write.text).join("")).toContain(
+      "TARGET FAIL target-timeout",
+    );
+    expect(mixedRun.writes.map((write) => write.text).join("")).toContain(
+      "RAW FAIL observation-mismatch",
+    );
+
+    const mixedSecondTimeout = fake((args) => {
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return args.includes("--discover")
+        ? { exitCode: null, timedOut: true, stdout: "" }
+        : { exitCode: 2, stderr: "differ\n" };
+    });
+    const reversedFailures = await probeFailures(
+      mixedSecondTimeout.spawn,
+      "/t.ts",
+      "/",
+      defaultLimits,
+    );
+    expect(reversedFailures.map((failure) => failure.id)).toEqual([
+      "observation-mismatch",
+      "target-timeout",
+    ]);
+    expect(untrustedExit(reversedFailures)).toBe(70);
+  });
+
   test("a target that runs past the helper's own limit on a probe is the helper's to judge, not a timeout of the check", async () => {
     const empty =
       "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";

@@ -321,6 +321,13 @@ function steady(
   return compared(first, second).length === 0;
 }
 
+function targetTimeout(index: number): Failure {
+  return fail(
+    "target-timeout",
+    `a raw run of the target with ${JSON.stringify(probeArgvs[index])} ran past its limit of ${String(targetLimits.timeoutMilliseconds)} ms, so the helper's observation cannot be confirmed.`,
+  );
+}
+
 export async function probeFailures(
   spawn: Spawn,
   target: string,
@@ -333,21 +340,18 @@ export async function probeFailures(
     compared(first.helper[index], raw),
   );
   if (mismatches.every((found) => found.length === 0)) return [];
-  const late = mismatches.flatMap((found, index) =>
-    found.length > 0 && first.rawTimedOut[index] === true
-      ? [
-          fail(
-            "target-timeout",
-            `a raw run of the target with ${JSON.stringify(probeArgvs[index])} ran past its limit of ${String(targetLimits.timeoutMilliseconds)} ms, so the helper's observation cannot be confirmed.`,
-          ),
-        ]
-      : [],
+  const onlyTimeouts = mismatches.every(
+    (found, index) => found.length === 0 || first.rawTimedOut[index] === true,
   );
-  if (late.length > 0) return late;
+  if (onlyTimeouts)
+    return mismatches.flatMap((found, index) =>
+      found.length > 0 ? [targetTimeout(index)] : [],
+    );
   const second = await probeRound(spawn, target, root, limits);
   if (second.kind === "failed") return second.failures;
   return mismatches.flatMap((found, index) => {
     if (found.length === 0) return [];
+    if (first.rawTimedOut[index] === true) return [targetTimeout(index)];
     const helperSteady = steady(first.helper[index], second.helper[index]);
     const rawSteady = steady(first.raw[index], second.raw[index]);
     if (helperSteady && rawSteady) return found;
