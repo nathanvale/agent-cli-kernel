@@ -3,7 +3,9 @@ import {
   chmodSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -393,6 +395,32 @@ describe("what the report reads", () => {
     expect(stepDetails(place, [row("ended", "met", null, null)])).toEqual({
       kind: "unreadable",
       reason: `${join(place.evidence, "f", "ended.json")} is not a regular file`,
+    });
+  });
+
+  test("the report refuses step files under a linked evidence folder even when the files are valid", () => {
+    const at = world();
+    const run = runFolder(at, "r1");
+    const place = verificationRun(run);
+    mkdirSync(join(place.evidence, "f"), { recursive: true });
+    writeFileSync(
+      join(place.evidence, "f", "ended.json"),
+      JSON.stringify({
+        schema: "verify-step/1",
+        unmet: [],
+        observed: { terminationConfirmed: true },
+      }),
+    );
+    expect(stepDetails(place, [row("ended", "met", null, null)])).toEqual({
+      kind: "read",
+      steps: [{ step: "f/ended", unmet: [], terminationConfirmed: true }],
+    });
+    const evidenceCopy = join(run, "evidence-copy");
+    renameSync(place.evidence, evidenceCopy);
+    symlinkSync(evidenceCopy, place.evidence);
+    expect(stepDetails(place, [row("ended", "met", null, null)])).toEqual({
+      kind: "unreadable",
+      reason: `Evidence folder ${place.evidence} is not a real directory.`,
     });
   });
 });

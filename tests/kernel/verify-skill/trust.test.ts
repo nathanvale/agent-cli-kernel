@@ -14,11 +14,9 @@ import { join } from "node:path";
 import {
   absoluteArgv,
   bound,
-  readIndex,
   runCommands,
   targetCommands,
 } from "../../../skills/verify-cli/helper/place.ts";
-import { stepDetails } from "../../../skills/verify-cli/helper/report.ts";
 import {
   compared,
   envelopeFailures,
@@ -506,9 +504,6 @@ describe("evidence the check confirms", () => {
       const at = world();
       const { run } = await driven(at);
       const place = verificationRun(run);
-      const initial = readIndex(place);
-      expect(initial.kind).toBe("read");
-      if (initial.kind !== "read") return;
       expect(evidenceFailures(place)).toEqual([]);
 
       const evidenceCopy = join(run, "evidence-copy");
@@ -520,10 +515,6 @@ describe("evidence the check confirms", () => {
       expect(evidenceFailures(place)).toEqual([
         { id: "evidence-mismatch", detail: expectedReason },
       ]);
-      expect(stepDetails(place, initial.steps)).toEqual({
-        kind: "unreadable",
-        reason: expectedReason,
-      });
 
       const checked = await viaKernelFreeCheck(at, ["report", run, "--json"]);
       expect({
