@@ -1,12 +1,11 @@
 diff --git a/skills/verify-cli/helper/place.ts b/skills/verify-cli/helper/place.ts
-index 597a0f89..a9cf264e 100644
 --- a/skills/verify-cli/helper/place.ts
 +++ b/skills/verify-cli/helper/place.ts
 @@ -1,11 +1,10 @@
  import { createHash } from "node:crypto";
--import { existsSync } from "node:fs";
-+import { existsSync, lstatSync } from "node:fs";
- import { dirname, isAbsolute, join, resolve } from "node:path";
+-import { existsSync, realpathSync } from "node:fs";
++import { existsSync, lstatSync, realpathSync } from "node:fs";
+ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
  import {
    at,
    evidenceBytesLimit,
@@ -15,7 +14,7 @@ index 597a0f89..a9cf264e 100644
    readRegularFileNoFollow,
  } from "./json.ts";
  
-@@ -232,10 +231,6 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
+@@ -263,10 +262,6 @@ export function indexText(rows: readonly (RunRow | StepRow)[]): string {
  const indexBytesLimit = 16_777_216;
  
  export function readIndex(place: VerificationRun): IndexRead {
@@ -26,7 +25,7 @@ index 597a0f89..a9cf264e 100644
    const file = readRegularFileNoFollow(place.index, indexBytesLimit);
    if (file.kind !== "read") return file;
    const content = file.bytes.toString("utf8");
-@@ -278,21 +273,17 @@ export type StepEvidenceRead =
+@@ -309,21 +304,17 @@ export type StepEvidenceRead =
        readonly reason: string;
      };
  
@@ -58,7 +57,7 @@ index 597a0f89..a9cf264e 100644
  }
  
  function escapeReason(evidence: string, file: string): string | undefined {
-@@ -301,7 +292,13 @@ function escapeReason(evidence: string, file: string): string | undefined {
+@@ -332,7 +323,13 @@ function escapeReason(evidence: string, file: string): string | undefined {
    const segments = file.split("/");
    if (segments.some((part) => part === "" || part === "." || part === ".."))
      return "step path contains traversal or empty segments";
@@ -73,7 +72,7 @@ index 597a0f89..a9cf264e 100644
  }
  
  export function readStepEvidence(
-@@ -365,10 +362,7 @@ export function bound(argv: readonly string[]): Bound {
+@@ -396,10 +393,7 @@ export function bound(argv: readonly string[]): Bound {
    const place = verificationRun(first);
    const read = readIndex(place);
    if (read.kind !== "read")

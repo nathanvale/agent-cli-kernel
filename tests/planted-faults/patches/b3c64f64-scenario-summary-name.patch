@@ -1,0 +1,12 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -110,7 +110,7 @@ function scenarioNames(folder: string): readonly string[] {
+       `The scenario file ${odd}.json in ${folder} has a name that cannot name a run folder. Rename it with letters, digits, dots, dashes and underscores, starting with a letter or digit.`,
+     );
+   const reserved = scenarios.find(
+-    (name) => name === "summary" || name === "summary.json",
++    (name) => name === "summary.json",
+   );
+   if (reserved !== undefined)
+     refuse(
