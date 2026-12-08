@@ -27,6 +27,7 @@ type HelpSection = {
 type HelpView = {
   readonly usage: string;
   readonly summary: string;
+  readonly agentStart: NonEmpty<string> | undefined;
   readonly commands: readonly HelpCommand[];
   readonly options: readonly HelpRow[];
 };
@@ -95,9 +96,15 @@ function parseHelpView(data: unknown): HelpView {
       summary: texts(item, "summary"),
     };
   });
+  const agentStart = toNonEmpty(
+    list(data, "agentStart")
+      .flatMap((item) => (typeof item === "string" ? [oneLine(item)] : []))
+      .filter((item) => item.length > 0),
+  );
   return {
     usage: texts(data, "usage"),
     summary: texts(data, "summary"),
+    agentStart,
     commands,
     options,
   };
@@ -280,10 +287,26 @@ function formatSection(
   ];
 }
 
+function formatAgentStart(
+  entries: NonEmpty<string>,
+  columns: Columns,
+): readonly string[] {
+  const indent = " ".repeat(helpIndent);
+  const width = Math.max(1, columns - helpIndent);
+  return [
+    "Start here (for AI agents):",
+    ...entries.flatMap((entry) =>
+      wrapText(entry, width).map((line) => `${indent}${line}`),
+    ),
+  ];
+}
+
 function help(data: unknown, columns: Columns): string[] {
   const view = parseHelpView(data);
   const lines: string[] = [`Usage: ${view.usage}`];
   if (view.summary.length > 0) lines.push(...wrapText(view.summary, columns));
+  if (view.agentStart !== undefined)
+    lines.push("", ...formatAgentStart(view.agentStart, columns));
   for (const section of groupCommands(view.commands))
     lines.push("", ...formatSection(section, columns));
   const options = toNonEmpty(view.options);

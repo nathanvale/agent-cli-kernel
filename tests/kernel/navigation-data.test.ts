@@ -452,3 +452,241 @@ test("help group is validated on command() and changing(), exposed only in help 
     }).toThrow(message);
   }
 });
+
+test("contractFor help validates summary and agentStart strictly, exposes them only in help data, and leaves CommandSummary unchanged", async () => {
+  const maxSummary = "S".repeat(240);
+  const maxEntries = Array.from({ length: 8 }, (_, index) =>
+    index === 0 ? "A".repeat(160) : `Step ${String(index + 1)}: run specimen.`,
+  );
+  const helpSpecCli = contractFor({
+    cli: "specimen",
+    help: {
+      summary: maxSummary,
+      agentStart: maxEntries,
+    },
+    commands: [read],
+  });
+
+  const valid = helpSpecCli.help();
+  expect(Object.keys(valid).sort()).toEqual([
+    "agentStart",
+    "commands",
+    "options",
+    "summary",
+    "usage",
+  ]);
+  expect(valid.summary).toBe(maxSummary);
+  expect<unknown>(valid.agentStart).toEqual(maxEntries);
+  expect(
+    (await helpSpecCli.validate(envelope("specimen.help", valid))).ok,
+  ).toBe(true);
+
+  const invalidHelpData = [
+    { ...valid, summary: "Commands for specimen." },
+    {
+      usage: valid.usage,
+      summary: valid.summary,
+      commands: valid.commands,
+      options: valid.options,
+    },
+    { ...valid, agentStart: [...maxEntries].reverse() },
+    { ...valid, agentStart: maxEntries.slice(0, 7) },
+    { ...valid, agentStart: [...maxEntries, "Extra line."] },
+  ];
+  expect(invalidHelpData).toHaveLength(5);
+  for (const data of invalidHelpData)
+    expect(
+      (await helpSpecCli.validate(envelope("specimen.help", data))).ok,
+    ).toBe(false);
+
+  const summaryOnlyCli = contractFor({
+    cli: "specimen",
+    help: { summary: "Custom summary only." },
+    commands: [read],
+  });
+  const summaryOnlyHelp = summaryOnlyCli.help();
+  expect(summaryOnlyHelp.summary).toBe("Custom summary only.");
+  expect(Object.hasOwn(summaryOnlyHelp, "agentStart")).toBe(false);
+  expect(
+    (
+      await summaryOnlyCli.validate(
+        envelope("specimen.help", {
+          ...summaryOnlyHelp,
+          agentStart: ["Invented."],
+        }),
+      )
+    ).ok,
+  ).toBe(false);
+
+  const emptyHelpCli = contractFor({
+    cli: "specimen",
+    help: {},
+    commands: [read],
+  });
+  expect(emptyHelpCli.help()).toEqual(helpCli.help());
+  expect(Object.hasOwn(emptyHelpCli.help(), "agentStart")).toBe(false);
+
+  for (const entry of helpSpecCli.discover().commands)
+    expect(Object.keys(entry).sort()).toEqual([
+      "commandIdentity",
+      "effectClass",
+      "route",
+      "summary",
+    ]);
+  for (const entry of helpSpecCli.discoverAll().commands)
+    expect(Object.keys(entry.command).sort()).toEqual([
+      "commandIdentity",
+      "effectClass",
+      "route",
+      "summary",
+    ]);
+  const one = helpSpecCli.discoverCommand("specimen.read");
+  expect(one && Object.keys(one.command).sort()).toEqual([
+    "commandIdentity",
+    "effectClass",
+    "route",
+    "summary",
+  ]);
+
+  const helpGetter = { cli: "specimen", commands: [read] };
+  Object.defineProperty(helpGetter, "help", {
+    enumerable: true,
+    get() {
+      return { summary: "Getter." };
+    },
+  });
+  expect(() => {
+    Reflect.apply(contractFor, undefined, [helpGetter]);
+  }).toThrow("help must be an own data property.");
+
+  const summaryGetter = {};
+  Object.defineProperty(summaryGetter, "summary", {
+    enumerable: true,
+    get() {
+      return "Getter.";
+    },
+  });
+  const agentStartGetter = {};
+  Object.defineProperty(agentStartGetter, "agentStart", {
+    enumerable: true,
+    get() {
+      return ["Getter."];
+    },
+  });
+  const elementGetter: unknown[] = ["Valid."];
+  Object.defineProperty(elementGetter, "0", {
+    enumerable: true,
+    get() {
+      return "Getter.";
+    },
+  });
+  const sparseAgentStart: unknown[] = [];
+  sparseAgentStart.length = 1;
+  const extraPropAgentStart = ["Valid."];
+  Object.defineProperty(extraPropAgentStart, "extra", {
+    enumerable: true,
+    value: true,
+  });
+  const customProtoHelp: unknown = Object.create({ summary: "Proto." });
+
+  const invalidHelpInputs: readonly (readonly [unknown, string])[] = [
+    [null, "help must be a plain object, or be left undefined."],
+    ["text", "help must be a plain object, or be left undefined."],
+    [[], "help must be a plain object, or be left undefined."],
+    [customProtoHelp, "help must be a plain object, or be left undefined."],
+    [{ unknown: "x" }, "help has unknown key unknown."],
+    [summaryGetter, "help.summary must be an own data property."],
+    [agentStartGetter, "help.agentStart must be an own data property."],
+    [{ summary: 42 }, "help.summary must be a string, or be left undefined."],
+    [{ summary: "" }, "help.summary must be trimmed and non-empty."],
+    [{ summary: "   " }, "help.summary must be trimmed and non-empty."],
+    [{ summary: " Leading" }, "help.summary must be trimmed and non-empty."],
+    [{ summary: "Trailing " }, "help.summary must be trimmed and non-empty."],
+    [
+      { summary: "S".repeat(241) },
+      "help.summary must be at most 240 characters.",
+    ],
+    [
+      { summary: "Bad\nSummary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u200BSummary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u2028Summary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u2029Summary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: "not-an-array" },
+      "help.agentStart must be an array of strings, or be left undefined.",
+    ],
+    [{ agentStart: [] }, "help.agentStart must contain at least one entry."],
+    [
+      {
+        agentStart: Array.from(
+          { length: 9 },
+          (_, index) => `Line ${String(index + 1)}.`,
+        ),
+      },
+      "help.agentStart must contain at most 8 entries.",
+    ],
+    [
+      { agentStart: sparseAgentStart },
+      "help.agentStart must be a dense array with no extra properties.",
+    ],
+    [
+      { agentStart: extraPropAgentStart },
+      "help.agentStart must be a dense array with no extra properties.",
+    ],
+    [
+      { agentStart: elementGetter },
+      "help.agentStart[0] must be an own data property.",
+    ],
+    [{ agentStart: [123] }, "help.agentStart[0] must be a string."],
+    [
+      { agentStart: ["Valid.", ""] },
+      "help.agentStart[1] must be trimmed and non-empty.",
+    ],
+    [
+      { agentStart: ["  Leading"] },
+      "help.agentStart[0] must be trimmed and non-empty.",
+    ],
+    [
+      { agentStart: ["Trailing  "] },
+      "help.agentStart[0] must be trimmed and non-empty.",
+    ],
+    [
+      { agentStart: ["A".repeat(161)] },
+      "help.agentStart[0] must be at most 160 characters.",
+    ],
+    [
+      { agentStart: ["Bad\u0007Line"] },
+      "help.agentStart[0] cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: ["Bad\u200BLine"] },
+      "help.agentStart[0] cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: ["Bad\u2028Line"] },
+      "help.agentStart[0] cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: ["Bad\u2029Line"] },
+      "help.agentStart[0] cannot contain control or format characters.",
+    ],
+  ];
+  for (const [badHelp, message] of invalidHelpInputs) {
+    expect(() => {
+      Reflect.apply(contractFor, undefined, [
+        { cli: "specimen", help: badHelp, commands: [read] },
+      ]);
+    }).toThrow(message);
+  }
+});

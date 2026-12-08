@@ -8,9 +8,11 @@ import {
   signalExits,
   summary,
 } from "../navigation.ts";
+import type { HelpCommandEntry } from "../navigation.ts";
 import type { DeclaredStation } from "../stations.ts";
 import { freeze } from "../stations.ts";
 import type { WireResult } from "../types.ts";
+import type { ValidatedContractHelp } from "./help.ts";
 import { record } from "./primitives.ts";
 import { sameJson } from "./json-equality.ts";
 import { contractVersion } from "./version.ts";
@@ -42,19 +44,35 @@ function withoutProse(station: ReturnType<typeof publicStation>) {
   return rest;
 }
 
+export type HelpData = {
+  readonly usage: string;
+  readonly summary: string;
+  readonly agentStart?: readonly string[];
+  readonly commands: readonly HelpCommandEntry[];
+  readonly options: readonly {
+    readonly name: string;
+    readonly valueName: string | null;
+    readonly summary: string;
+  }[];
+};
+
 export function navigationData(
   cli: string,
   commands: readonly CommandDeclaration[],
   stations: ReadonlyMap<string, readonly DeclaredStation[]>,
   cliVersion: string | null = null,
+  cliHelp?: ValidatedContractHelp,
 ) {
   const builtinIdentities = new Set(
     builtins(cli).map((item) => item.commandIdentity),
   );
-  function help() {
+  function help(): HelpData {
     return {
       usage: `${cli} <command> [options]`,
-      summary: `Commands for ${cli}.`,
+      summary: cliHelp?.summary ?? `Commands for ${cli}.`,
+      ...(cliHelp?.agentStart === undefined
+        ? {}
+        : { agentStart: [...cliHelp.agentStart] }),
       commands: commands.flatMap((command) =>
         builtinIdentities.has(command.commandIdentity)
           ? []

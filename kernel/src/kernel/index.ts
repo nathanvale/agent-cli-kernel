@@ -38,6 +38,8 @@ import { classifyVersion, contractVersion } from "./validation/version.ts";
 import { validateEnvelope } from "./validation/envelope.ts";
 import { renderGuidance } from "./guidance.ts";
 import { wireResult } from "./validation/result.ts";
+import { validateContractHelp } from "./validation/help.ts";
+import type { ContractHelpInput } from "./validation/help.ts";
 import { record, text } from "./validation/primitives.ts";
 
 export { command, changing } from "./declarations.ts";
@@ -102,12 +104,14 @@ export function contractFor<
 >(spec: {
   readonly cli: Cli;
   readonly version?: string;
+  readonly help?: ContractHelpInput;
   readonly commands: D & ValidatedCommands<D, Cli>;
   readonly defaultCommand?: NoInfer<D[number]>;
   readonly state?: StateAddonDescriptor;
   readonly causes?: CauseTable;
   readonly installedAddons?: readonly AddonName[];
 }) {
+  const cliHelp = validateContractHelp(spec);
   freeze(spec);
   const cliVersion = validateVersion(spec.version);
   const installed = spec.installedAddons ?? [];
@@ -175,7 +179,13 @@ export function contractFor<
   );
   const acceptedResults = new WeakSet<object>();
   const forgetters = new WeakMap<Enter, () => void>();
-  const navigation = navigationData(spec.cli, commands, stationMap, cliVersion);
+  const navigation = navigationData(
+    spec.cli,
+    commands,
+    stationMap,
+    cliVersion,
+    cliHelp,
+  );
   async function validate(value: unknown) {
     const checked = await validateEnvelope(
       spec.cli,
@@ -691,3 +701,4 @@ export type {
 } from "./command-result.ts";
 export type { InputTable } from "./future-input.ts";
 export type { SecretSources } from "../shared/secrets.ts";
+export type { ContractHelpInput } from "./validation/help.ts";

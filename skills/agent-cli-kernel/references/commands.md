@@ -32,9 +32,12 @@ import type { CauseTable, ParsedPath } from "agent-cli-kernel";
   repository).
 - `station(causes, {...})` declares one result a command can produce. See
   [stations](stations.md).
-- `contractFor({ cli, version?, commands, causes })` checks every declaration
-  when the CLI starts, and throws on the first fault; `version` is an optional
-  non-empty string reported by `--version`.
+- `contractFor({ cli, version?, help?, commands, causes })` checks every
+  declaration when the CLI starts, and throws on the first fault; `version` is
+  an optional non-empty string reported by `--version`, and `help` accepts an
+  optional `summary` (trimmed, 1 to 240 characters) and **Agent start block**
+  (`agentStart`, 1 to 8 trimmed lines of 1 to 160 characters each) printed
+  after `Usage:` in plain `--help` and carried in `--help --json`.
 - `contractFor().boundary` is the contract boundary. Its `authority`, `resource`
   and `path` constructors validate authority identities, resource identities
   and absolute paths.
@@ -109,6 +112,9 @@ const list = command({
   singular word for the thing (as in `family`). When the CLI's own name is the
   thing, the route may be the action alone (`doorway start`).
 - `summary` is the line that help prints for the command.
+- `group` is an optional **Help group** (trimmed, 1 to 64 characters, no
+  control or format characters) that groups the command under a named heading
+  in plain `--help` and exposes `group` in `--help --json`.
 - `capabilities` is `{}` unless an add-on's guidance says otherwise.
 - `stations` is optional. Without it the command has one result, the success
   `SUCCESS_UNCHANGED`.
@@ -296,6 +302,11 @@ A CLI of read-only commands needs neither: it exports
   `defaultCommandDisclosure`. Any other empty invocation without `--json` or
   `--deadline-ms` prints plain help and exits 0, while `--json` alone still
   refuses with `USAGE_INVALID_INVOCATION`.
+- `help` on `contractFor` accepts optional `summary` (replacing the default
+  `Commands for <cli>.` line) and optional `agentStart` (printed under
+  `Start here (for AI agents):` right after `Usage:` and `summary`, before
+  command groups). Both are validated at start-up, carried in `--help --json`,
+  and omitted from `--discover`, `--discover-all`, and `--discover-command`.
 
 ## Choose add-ons
 
