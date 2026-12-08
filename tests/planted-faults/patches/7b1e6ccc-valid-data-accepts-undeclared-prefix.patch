@@ -1,0 +1,17 @@
+diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
+--- a/kernel/src/kernel/validation/discovery.ts
++++ b/kernel/src/kernel/validation/discovery.ts
+@@ -246,12 +246,7 @@
+   function validData(result: WireResult): boolean {
+     if (result.outcome !== "success") return true;
+     if (result.commandIdentity === `${cli}.help`)
+-      return (
+-        sameHelpData(result.data, help()) ||
+-        declaredPrefixes.some((prefix) =>
+-          sameHelpData(result.data, buildHelp({ kind: "prefix", prefix })),
+-        )
+-      );
++      return record(result.data);
+     if (result.commandIdentity === `${cli}.version`)
+       return sameProjection(result.data, version());
+     if (result.commandIdentity === `${cli}.discovery`)

@@ -1,10 +1,12 @@
 diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
 --- a/kernel/src/kernel/validation/discovery.ts
 +++ b/kernel/src/kernel/validation/discovery.ts
-@@ -99,5 +99,5 @@ export function navigationData(
-     return {
-       usage: `${cli} <command> [options]`,
--      summary: cliHelp?.summary ?? `Commands for ${cli}.`,
-+      summary: `Commands for ${cli}.`,
-       ...(cliHelp?.agentStart === undefined
-         ? {}
+@@ -155,7 +155,7 @@ export function navigationData(
+       case "root":
+         return {
+           usage: rootHelpUsage(cli),
+-          summary: cliHelp?.summary ?? `Commands for ${cli}.`,
++          summary: `Commands for ${cli}.`,
+           ...(cliHelp?.agentStart === undefined
+             ? {}
+             : { agentStart: projectAgentStart(cliHelp.agentStart) }),

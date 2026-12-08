@@ -3,6 +3,7 @@ import type { CommandDeclaration } from "./declarations.ts";
 import type { DeclaredStation } from "./stations.ts";
 import type { StateObservation } from "./state-seam.ts";
 import type { Effects, Envelope, JsonValue, Validation } from "./types.ts";
+import type { RoutePrefix } from "./validation/help.ts";
 
 export type Resolution =
   | {
@@ -20,6 +21,7 @@ export type Resolution =
         readonly input: Readonly<Record<string, unknown>>;
         readonly args: readonly string[];
         readonly deadlineMilliseconds?: number;
+        readonly routePrefix?: RoutePrefix;
       };
     };
 
@@ -42,7 +44,10 @@ export type ContractRuntime = {
     facts?: { readonly interactive?: boolean },
   ) => Promise<Resolution>;
   readonly navigation: {
-    readonly help: () => JsonValue;
+    readonly help: {
+      (): JsonValue;
+      (prefix: readonly string[]): JsonValue | undefined;
+    };
     readonly version: () => JsonValue;
     readonly discover: () => JsonValue;
     readonly discoverAll: () => JsonValue;

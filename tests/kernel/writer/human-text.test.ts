@@ -814,4 +814,191 @@ describe("plain help width resolution, wrapping, and grouping", () => {
       }
     }
   });
+
+  test("scoped plain help prints scoped usage and summary, omits agentStart, keeps declared Help groups, and coalesces other commands under Commands without a redundant subject heading", async () => {
+    const contract = contractFor({
+      cli: "wiki",
+      help: {
+        summary: "Manage a local wiki.",
+        agentStart: {
+          note: "Start at root.",
+          commands: [
+            { command: "wiki --discover --json", summary: "List commands." },
+          ],
+        },
+      },
+      commands: [
+        makeHelpCommand({
+          identity: "wiki.family.check",
+          route: ["family", "check"],
+          summary: "Check family links.",
+          group: "Validation",
+        }),
+        makeHelpCommand({
+          identity: "wiki.family.list",
+          route: ["family", "list"],
+          summary: "List families.",
+        }),
+        makeHelpCommand({
+          identity: "wiki.family.member.add",
+          route: ["family", "member", "add"],
+          summary: "Add a family member.",
+        }),
+        makeHelpCommand({
+          identity: "wiki.status",
+          route: ["status"],
+          summary: "Show status.",
+        }),
+      ],
+    });
+    const scoped = await runPlainHelp(contract, ["family", "--help"]);
+    expect(scoped.code).toBe(0);
+    expect(scoped.stderr).toBe("");
+    expect(scoped.stdout).toBe(
+      [
+        "Usage: wiki family <command> [options]",
+        "Commands for wiki family.",
+        "",
+        "Validation:",
+        "  family check  Check family links.",
+        "",
+        "Commands:",
+        "  family list        List families.",
+        "  family member add  Add a family member.",
+        "",
+        "Options:",
+        "  --json                         Emit one machine-readable result.",
+        "  --help                         Show help.",
+        "  --version                      Show the version.",
+        "  --discover                     Discover commands.",
+        "  --discover-all                 Discover all commands.",
+        "  --discover-command <identity>  Discover one command.",
+        "",
+      ].join("\n"),
+    );
+    expect(scoped.stdout.includes("Start here (for AI agents):")).toBe(false);
+    expect(scoped.stdout.includes("Family:")).toBe(false);
+    expect(scoped.stdout.includes("status")).toBe(false);
+  });
+
+  test("scoped plain help merges undeclared commands into a declared Commands Help group without a duplicate heading", async () => {
+    const contract = contractFor({
+      cli: "wiki",
+      commands: [
+        makeHelpCommand({
+          identity: "wiki.family.check",
+          route: ["family", "check"],
+          summary: "Check family links.",
+          group: "Commands",
+        }),
+        makeHelpCommand({
+          identity: "wiki.family.list",
+          route: ["family", "list"],
+          summary: "List families.",
+        }),
+      ],
+    });
+    const scoped = await runPlainHelp(contract, ["family", "--help"]);
+    expect(scoped.code).toBe(0);
+    expect(scoped.stderr).toBe("");
+    const headings = scoped.stdout
+      .split("\n")
+      .filter(
+        (line) =>
+          line.length > 0 && !line.startsWith(" ") && line.endsWith(":"),
+      );
+    expect(headings).toEqual(["Commands:", "Options:"]);
+    expect(scoped.stdout).toBe(
+      [
+        "Usage: wiki family <command> [options]",
+        "Commands for wiki family.",
+        "",
+        "Commands:",
+        "  family check  Check family links.",
+        "  family list   List families.",
+        "",
+        "Options:",
+        "  --json                         Emit one machine-readable result.",
+        "  --help                         Show help.",
+        "  --version                      Show the version.",
+        "  --discover                     Discover commands.",
+        "  --discover-all                 Discover all commands.",
+        "  --discover-command <identity>  Discover one command.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("renderHuman omits Start here for a scoped help envelope even when data carries agentStart", () => {
+    const agentStart = {
+      note: "Start at root.",
+      commands: [
+        { command: "wiki --discover --json", summary: "List commands." },
+      ],
+    };
+    const makeEnvelope = (usage: string) =>
+      ({
+        contractVersion: "3.0.0",
+        message: "Help.",
+        availablePaths: ["wiki.help"],
+        result: {
+          runId: "help-run",
+          commandIdentity: "wiki.help",
+          outcome: "success",
+          effectClass: "inspect",
+          transactionState: "unchanged",
+          causeCode: "SUCCESS_UNCHANGED",
+          failureClass: null,
+          exitCode: 0,
+          data: {
+            usage,
+            summary: "Commands for wiki family.",
+            agentStart,
+            commands: [
+              {
+                commandIdentity: "wiki.family.list",
+                route: ["family", "list"],
+                summary: "List families.",
+                effectClass: "inspect",
+              },
+            ],
+            options: [],
+          },
+          retryable: false,
+          repairAction: null,
+          effects: {
+            completed: [],
+            remaining: [],
+            uncertain: [],
+            inventoryComplete: true,
+          },
+          next: { kind: "done" },
+        },
+      }) as const;
+
+    const rootWrites = renderHuman(
+      "wiki",
+      makeEnvelope("wiki <command> [options]"),
+    );
+    expect(rootWrites[0]?.text).toContain("Start here (for AI agents):");
+
+    const scopedWrites = renderHuman(
+      "wiki",
+      makeEnvelope("wiki family <command> [options]"),
+    );
+    expect(scopedWrites).toEqual([
+      {
+        stream: "stdout",
+        text: [
+          "Usage: wiki family <command> [options]",
+          "Commands for wiki family.",
+          "",
+          "Commands:",
+          "  family list  List families.",
+          "",
+        ].join("\n"),
+      },
+    ]);
+    expect(scopedWrites[0]?.text).not.toContain("Start here (for AI agents):");
+  });
 });

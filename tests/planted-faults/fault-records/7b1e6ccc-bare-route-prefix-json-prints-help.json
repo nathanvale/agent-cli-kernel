@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-bare-route-prefix-json-prints-help",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-bare-route-prefix-json-prints-help.patch",
+  "testFile": "tests/kernel/unknown-route.test.ts",
+  "title": "^an unknown route is refused with or without --help a bare route prefix with --json refuses exit 2 and suggests the first matching command in canonical order$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}

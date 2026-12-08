@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -221,8 +221,7 @@
+   const rows: HelpRow[] = [];
+   for (const item of undeclared) {
+     const row: HelpRow = { label: item.route, summary: item.summary };
+-    if (declared.has("Commands")) pushGrouped(declared, "Commands", row);
+-    else rows.push(row);
++    rows.push(row);
+   }
+   const fallback = sortedSection("Commands", rows);
+   return fallback === undefined ? [] : [fallback];

@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-route-prefix-help-falls-back-to-root",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-route-prefix-help-falls-back-to-root.patch",
+  "testFile": "tests/kernel/unknown-route.test.ts",
+  "title": "^an unknown route is refused with or without --help a route prefix with --help or -h, before or after it, prints scoped help with exit 0$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}

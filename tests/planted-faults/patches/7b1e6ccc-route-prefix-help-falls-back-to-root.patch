@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -303,7 +303,7 @@
+       words,
+     );
+     if (prefix)
+-      return resolveHelp(cli, commands, machine, deadlineMilliseconds, prefix);
++      return resolveHelp(cli, commands, machine, deadlineMilliseconds);
+     return refuseUnmatched(cli, commands, words, machine);
+   }
+   const asked = askedNavigation(cli, commands, tokens, flag);

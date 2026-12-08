@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-exact-command-loses-to-prefix",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-exact-command-loses-to-prefix.patch",
+  "testFile": "tests/kernel/unknown-route.test.ts",
+  "title": "^an unknown route is refused with or without --help an exact or shorter parent command route always wins over a route prefix$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}

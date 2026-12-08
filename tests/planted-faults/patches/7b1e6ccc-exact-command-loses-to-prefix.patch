@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -38,6 +38,4 @@
+   commands: readonly CommandDeclaration[],
+   words: readonly [string, ...string[]],
+ ): words is RoutePrefix {
+-  if (commands.some((command) => isLeadingRoute(command.route, words)))
+-    return false;
+   return commands.some((command) => hasStrictRoutePrefix(command.route, words));
+ }
+ 

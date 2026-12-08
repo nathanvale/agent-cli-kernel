@@ -413,8 +413,13 @@ async function kernelResult(
 function builtin(run: Run, value: Resolved) {
   const { cli, navigation } = run.runtime;
   switch (value.commandIdentity) {
-    case `${cli}.help`:
-      return { message: messages.help, data: navigation.help() };
+    case `${cli}.help`: {
+      const data =
+        value.routePrefix === undefined
+          ? navigation.help()
+          : navigation.help(value.routePrefix);
+      return { message: messages.help, data: data ?? null };
+    }
     case `${cli}.version`:
       return { message: messages.version, data: navigation.version() };
     case `${cli}.discovery`:

@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-scoped-help-leaks-agent-start",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-scoped-help-leaks-agent-start.patch",
+  "testFile": "tests/kernel/navigation-data.test.ts",
+  "title": "^scoped contract\\.help\\(prefix\\) returns filtered HelpData without agentStart, includes --deadline-ms only when matched, and validates strictly$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}
