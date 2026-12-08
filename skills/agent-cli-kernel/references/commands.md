@@ -32,12 +32,14 @@ import type { CauseTable, ParsedPath } from "agent-cli-kernel";
   repository).
 - `station(causes, {...})` declares one result a command can produce. See
   [stations](stations.md).
-- `contractFor({ cli, version?, help?, commands, causes })` checks every
-  declaration when the CLI starts, and throws on the first fault; `version` is
-  an optional non-empty string reported by `--version`, and `help` accepts an
-  optional `summary` (trimmed, 1 to 240 characters) and **Agent start block**
-  (`agentStart`, 1 to 8 trimmed lines of 1 to 160 characters each) printed
-  after `Usage:` in plain `--help` and carried in `--help --json`.
+- `contractFor({ cli, version?, help?, commands, causes })` checks declarations
+  at start-up and throws on the first fault; `version` is an optional non-empty
+  string for `--version`, and `help` takes optional `summary` (1 to 240 chars)
+  and **Agent start block** (`agentStart`,
+  `{ note?, commands: [{ command, summary }] }`: `note` 1 to 240, 1 to 8
+  `commands` with `command` 1 to 120 and `summary` 1 to 160; all trimmed, no
+  control or format characters), shown after `Usage:` and `summary` in `--help`
+  and in `--help --json`.
 - `contractFor().boundary` is the contract boundary. Its `authority`, `resource`
   and `path` constructors validate authority identities, resource identities
   and absolute paths.

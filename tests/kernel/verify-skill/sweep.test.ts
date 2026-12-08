@@ -136,7 +136,7 @@ describe("sweep", () => {
         owed: [],
       });
     },
-    watchdog(1),
+    watchdog(0, 1),
   );
 
   test(
