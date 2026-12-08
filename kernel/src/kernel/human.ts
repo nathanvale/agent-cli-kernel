@@ -56,7 +56,9 @@ function texts(value: unknown, key: string): string {
 }
 
 function list(value: unknown, key: string): readonly unknown[] {
-  return record(value) && Array.isArray(value[key]) ? value[key] : [];
+  if (!record(value) || !Object.hasOwn(value, key)) return [];
+  const entry: unknown = value[key];
+  return Array.isArray(entry) ? entry : [];
 }
 
 function route(value: unknown): string {

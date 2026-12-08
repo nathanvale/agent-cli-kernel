@@ -502,24 +502,55 @@ describe("plain help width resolution, wrapping, and grouping", () => {
       "Read skills/wiki/SKILL.md before running write commands in this workspace.",
       "Run wiki --discover --json to list every command and its effect class.",
     ];
+    const listCommand = makeHelpCommand({
+      identity: "wiki.list",
+      route: ["list"],
+      summary: "List notes.",
+    });
+    const noteCommand = makeHelpCommand({
+      identity: "wiki.note.read",
+      route: ["note", "read"],
+      summary: "Read a note.",
+      group: "Notes",
+    });
     const contract = contractFor({
       cli: "wiki",
       help: {
         summary: customSummary,
         agentStart,
       },
-      commands: [
-        makeHelpCommand({
-          identity: "wiki.list",
-          route: ["list"],
-          summary: "List notes.",
-        }),
-      ],
+      commands: [listCommand, noteCommand],
     });
 
     const at100 = await runPlainHelp(contract, ["--help"]);
     expect(at100.code).toBe(0);
     expect(at100.stderr).toBe("");
+    const jsonHelp = await runPlainHelp(contract, ["--help", "--json"]);
+    expect(jsonHelp.code).toBe(0);
+    expect(jsonHelp.stderr).toBe("");
+    expect(JSON.parse(jsonHelp.stdout)).toMatchObject({
+      result: {
+        commandIdentity: "wiki.help",
+        causeCode: "SUCCESS_UNCHANGED",
+        data: contract.help(),
+      },
+    });
+    const inProcessHelp = await runInProcessOn(
+      contract,
+      {},
+      () => recordingHost().host,
+    )(["--help", "--json"]);
+    expect(inProcessHelp).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          commandIdentity: "wiki.help",
+          causeCode: "SUCCESS_UNCHANGED",
+          data: contract.help(),
+        },
+      },
+    });
     expect(at100.stdout).toBe(
       [
         "Usage: wiki <command> [options]",
@@ -528,6 +559,9 @@ describe("plain help width resolution, wrapping, and grouping", () => {
         "Start here (for AI agents):",
         `  ${agentStart[0]}`,
         `  ${agentStart[1]}`,
+        "",
+        "Notes:",
+        "  note read  Read a note.",
         "",
         "Commands:",
         "  list  List notes.",
@@ -550,10 +584,10 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     const lines60 = at60.stdout.trimEnd().split("\n");
     expect(lines60[0]).toBe("Usage: wiki <command> [options]");
     const startIndex = lines60.indexOf("Start here (for AI agents):");
-    const commandsIndex = lines60.indexOf("Commands:");
+    const notesIndex = lines60.indexOf("Notes:");
     expect(startIndex).toBeGreaterThan(1);
-    expect(commandsIndex).toBeGreaterThan(startIndex + 2);
-    for (const line of lines60.slice(startIndex + 1, commandsIndex - 1)) {
+    expect(notesIndex).toBeGreaterThan(startIndex + 2);
+    for (const line of lines60.slice(startIndex + 1, notesIndex - 1)) {
       expect(line.startsWith("  ")).toBe(true);
       expect(line.length).toBeLessThanOrEqual(60);
     }
@@ -562,13 +596,7 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     const summaryOnlyContract = contractFor({
       cli: "wiki",
       help: { summary: "Personal wiki CLI." },
-      commands: [
-        makeHelpCommand({
-          identity: "wiki.list",
-          route: ["list"],
-          summary: "List notes.",
-        }),
-      ],
+      commands: [listCommand],
     });
     const summaryOnly = await runPlainHelp(summaryOnlyContract, ["--help"]);
     expect(summaryOnly.stdout).not.toContain("Start here (for AI agents):");
@@ -577,13 +605,7 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     const startOnlyContract = contractFor({
       cli: "wiki",
       help: { agentStart: ["Run wiki --discover --json first."] },
-      commands: [
-        makeHelpCommand({
-          identity: "wiki.list",
-          route: ["list"],
-          summary: "List notes.",
-        }),
-      ],
+      commands: [listCommand],
     });
     const startOnly = await runPlainHelp(startOnlyContract, ["--help"]);
     expect(startOnly.stdout.split("\n").slice(0, 5)).toEqual([

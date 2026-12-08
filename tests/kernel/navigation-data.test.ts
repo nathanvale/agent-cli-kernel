@@ -518,6 +518,14 @@ test("contractFor help validates summary and agentStart strictly, exposes them o
     ).ok,
   ).toBe(false);
 
+  const minHelpCli = contractFor({
+    cli: "specimen",
+    help: { summary: "A", agentStart: ["B"] },
+    commands: [read],
+  });
+  expect(minHelpCli.help().summary).toBe("A");
+  expect<unknown>(minHelpCli.help().agentStart).toEqual(["B"]);
+
   const emptyHelpCli = contractFor({
     cli: "specimen",
     help: {},
