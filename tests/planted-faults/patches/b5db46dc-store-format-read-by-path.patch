@@ -16,11 +16,15 @@ index 11555e84..8bcdbc4a 100644
  const journals = { one: "contract3.state", two: "contract3.state.2" } as const;
  type Journal = (typeof journals)[keyof typeof journals];
  
-@@ -84,6 +86,7 @@ export function ensureStore(root: string): RootedStore | undefined {
+@@ -148,6 +150,7 @@ export function ensureStore(root: string): EnsureStoreResult {
+     for (const directory of [
+       storePaths.coordination,
+       storePaths.operations,
+       storePaths.staging,
      ]) {
-       if (store.makeFolder(directory).kind === "refused") return undefined;
+       const made = store.makeFolder(directory);
+       if (made.kind === "refused") return refusalUnavailable(made);
      }
 +    if (formatReadByPathCheck) readFileSync(storePaths.format);
-     const format = store.openRead(storePaths.format);
-     if (format.kind === "refused") return undefined;
-     if (format.kind === "missing") {
+     const format = readFormat(store);
+     if (format.kind === "refused") return refusalUnavailable(format);

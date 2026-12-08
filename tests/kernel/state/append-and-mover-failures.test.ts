@@ -188,8 +188,9 @@ supportingTest(
   () => {
     for (const mode of ["write", "flush"] as const) {
       const root = stateRoot();
-      const raw = ensureStore(root);
-      if (!raw) throw new Error("Expected store.");
+      const ensured = ensureStore(root);
+      if (ensured.kind !== "ready") throw new Error("Expected store.");
+      const raw = ensured.store;
       const gate = unflaggedWriteGate();
       const id = `op-${"a".repeat(32)}`;
       const staged = stageOperation(
