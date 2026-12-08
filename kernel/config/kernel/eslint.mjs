@@ -179,6 +179,40 @@ const declaredAddons = Object.keys(declaration.addons);
 const ts = "**/*.{ts,mts,cts}";
 
 const text = (value) => typeof value === "string" && value !== "";
+const globPattern = /[*?[\]{}()|!+@]/;
+const invalidSegments = new Set(["", ".", ".."]);
+const secretPathRules = [
+  [text, () => "allowBunSecrets entries must be non-empty strings"],
+  [
+    (entry) => !entry.startsWith("/") && !isAbsolute(entry),
+    (entry) =>
+      `allowBunSecrets entry "${entry}" must be a relative path, not absolute`,
+  ],
+  [
+    (entry) => !entry.includes("\\"),
+    (entry) => `allowBunSecrets entry "${entry}" must use forward slashes only`,
+  ],
+  [
+    (entry) => !globPattern.test(entry),
+    (entry) =>
+      `allowBunSecrets entry "${entry}" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @)`,
+  ],
+  [
+    (entry) =>
+      entry.split("/").every((segment) => !invalidSegments.has(segment)),
+    (entry) =>
+      `allowBunSecrets entry "${entry}" must not contain empty, ".", or ".." path segments`,
+  ],
+  [
+    (entry, srcDir) => entry.startsWith(`${srcDir}/`),
+    (entry, srcDir) =>
+      `allowBunSecrets entry "${entry}" must be under "${srcDir}/"`,
+  ],
+  [
+    (entry) => entry.endsWith(".ts"),
+    (entry) => `allowBunSecrets entry "${entry}" must end with ".ts"`,
+  ],
+];
 const settingRules = {
   rootDir: [
     (value) => text(value) && isAbsolute(value),
@@ -198,8 +232,50 @@ const settingRules = {
   ],
 };
 
+function checkSecretPath(entry, srcDir, seen, repair) {
+  for (const [holds, describe] of secretPathRules)
+    if (!holds(entry, srcDir))
+      throw new Error(`kernelLint: ${describe(entry, srcDir)}. ${repair}`);
+  if (seen.has(entry))
+    throw new Error(
+      `kernelLint: allowBunSecrets entry "${entry}" is duplicated. ${repair}`,
+    );
+}
+
+const isNonEmptyArray = (value) => Array.isArray(value) && value.length > 0;
+
+function validateAllowBunSecrets(value, srcDir) {
+  if (value === undefined) return Object.freeze([]);
+  const repair = `Repair: pass a non-empty array of unique exact relative .ts file paths under "${srcDir}/" (for example ["${srcDir}/adapters/keychain-adapter.ts"]).`;
+  if (!isNonEmptyArray(value))
+    throw new Error(
+      `kernelLint: allowBunSecrets must be a non-empty array of exact .ts file paths under "${srcDir}/". ${repair}`,
+    );
+  const seen = new Set();
+  for (const entry of value) {
+    checkSecretPath(entry, srcDir, seen, repair);
+    seen.add(entry);
+  }
+  return Object.freeze([...seen]);
+}
+
+function bunSecretsBlocks(allowBunSecrets, repository) {
+  if (allowBunSecrets.length === 0) return [];
+  return [
+    {
+      files: [...allowBunSecrets],
+      linterOptions: { noInlineConfig: true },
+      plugins: { repository },
+      rules: {
+        "repository/no-process-reach": ["error", { allowBunSecrets: true }],
+      },
+    },
+  ];
+}
+
 function settingsOf(options = {}) {
-  const { rootDir, srcDir, testDirs, addons, plugin } = options;
+  const { rootDir, srcDir, testDirs, addons, plugin, allowBunSecrets } =
+    options;
   const given = { rootDir, srcDir, testDirs, addons };
 
   for (const [name, [holds, what]] of Object.entries(settingRules))
@@ -219,11 +295,17 @@ function settingsOf(options = {}) {
     throw new Error(
       `kernelLint: the plugin must hold the kernel's own ${replaced} rule. Spread the kernel's rules after your own.`,
     );
-  return { ...given, addons: selected, repository };
+  return {
+    ...given,
+    addons: selected,
+    repository,
+    allowBunSecrets: validateAllowBunSecrets(allowBunSecrets, srcDir),
+  };
 }
 
 export function kernelLint(options) {
-  const { rootDir, srcDir, testDirs, addons, repository } = settingsOf(options);
+  const { rootDir, srcDir, testDirs, addons, repository, allowBunSecrets } =
+    settingsOf(options);
   const own = holdsKernelSource(resolve(rootDir, srcDir));
   const selected = (name) => own && addons.includes(name);
   const kernelOnly = (...blocks) => (own ? blocks : []);
@@ -283,6 +365,7 @@ export function kernelLint(options) {
         ],
       },
     },
+    ...bunSecretsBlocks(allowBunSecrets, repository),
     {
       files: [source],
       ignores: kernelPaths(
