@@ -1,8 +1,11 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { loadFallowTargets } from "../../config/comment-directives.mjs";
+import { testFolder } from "../support/test-folder.ts";
 import {
   commentRefusalCases,
   fullCommentMessage,
@@ -2825,4 +2828,282 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
   expect(excluded.sort()).toEqual(
     [...new Set([...qualified, ...pinnedOwners])].sort(),
   );
+});
+
+const bunSecretsCases = [
+  'export const secret = () => Bun.secrets.get({ service: "app", name: "token" });',
+  "const { secrets } = Bun; export const secret = secrets;",
+  'import { secrets } from "bun"; export const secret = secrets;',
+  'export const secret = () => Bun["secrets"].get({ service: "app", name: "token" });',
+  'export const secret = () => Bun[`secrets`].get({ service: "app", name: "token" });',
+] as const;
+
+const kernelEslintUrl = pathToFileURL(
+  resolve(root, "kernel/config/kernel/eslint.mjs"),
+).href;
+const kernelRulesUrl = pathToFileURL(
+  resolve(root, "kernel/config/kernel/eslint-rules.mjs"),
+).href;
+const loadedKernelEslint: unknown = await import(kernelEslintUrl);
+const kernelLintExport: unknown =
+  typeof loadedKernelEslint === "object" && loadedKernelEslint !== null
+    ? Reflect.get(loadedKernelEslint, "kernelLint")
+    : undefined;
+
+function invokeKernelLint(options: Readonly<Record<string, unknown>>): unknown {
+  if (typeof kernelLintExport !== "function")
+    throw new Error("kernelLint export is missing.");
+  const result: unknown = Reflect.apply(kernelLintExport, undefined, [options]);
+  return result;
+}
+
+const secretConfigFolders: string[] = [];
+
+afterAll(async () => {
+  for (const folder of secretConfigFolders)
+    await rm(folder, { recursive: true, force: true });
+});
+
+async function writeTempConfig(body: string): Promise<string> {
+  const folder = testFolder("kernel-lint-secrets-");
+  secretConfigFolders.push(folder);
+  const file = join(folder, "eslint.config.mjs");
+  await writeFile(file, body);
+  return file;
+}
+
+test(
+  "no-process-reach refuses Bun.secrets by default in every spelling",
+  async () => {
+    const filePath = "kernel/src/addons/menu/index.ts";
+    for (const code of [...bunSecretsCases, 'export { secrets } from "bun";'])
+      expect(await runtimeHits(filePath, code)).toEqual([
+        unlisted("Bun.secrets"),
+      ]);
+  },
+  runtimeLintBound,
+);
+
+test(
+  "kernelLint allowBunSecrets admits Bun.secrets only in the listed exact file and still refuses export, sibling, and other Bun members",
+  async () => {
+    const optedIn = "kernel/src/addons/menu/index.ts";
+    const sibling = "kernel/src/addons/menu/list.ts";
+    const configFile = await writeTempConfig(
+      [
+        `import { kernelLint } from ${JSON.stringify(kernelEslintUrl)};`,
+        "export default kernelLint({",
+        `  rootDir: ${JSON.stringify(root)},`,
+        '  srcDir: "kernel/src",',
+        "  testDirs: [],",
+        '  addons: "all",',
+        `  allowBunSecrets: [${JSON.stringify(optedIn)}],`,
+        "});",
+        "",
+      ].join("\n"),
+    );
+    const scopedEslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: configFile,
+    });
+    const scopedHits = async (filePath: string, code: string) => {
+      const [result] = await scopedEslint.lintText(code, { filePath });
+      return (result?.messages ?? [])
+        .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
+        .map(({ ruleId, message }) => `${ruleId}: ${message}`);
+    };
+
+    for (const code of bunSecretsCases)
+      expect(await scopedHits(optedIn, code)).toEqual([]);
+
+    expect(await scopedHits(optedIn, 'export { secrets } from "bun";')).toEqual(
+      [unlisted("Bun.secrets")],
+    );
+    expect(await scopedHits(optedIn, "export const run = Bun.spawn;")).toEqual([
+      restricted("Bun.spawn"),
+    ]);
+    expect(
+      await scopedHits(optedIn, "export const run = Bun.spawnSync;"),
+    ).toEqual([restricted("Bun.spawnSync")]);
+    expect(
+      await scopedHits(optedIn, "const { $ } = Bun; export const run = $;"),
+    ).toEqual([restricted("Bun.$")]);
+    expect(
+      await scopedHits(optedIn, "export const run = Bun.openInEditor;"),
+    ).toEqual([program]);
+    expect(
+      await scopedHits(optedIn, "export const run = () => Bun.gc();"),
+    ).toEqual([unlisted("Bun.gc")]);
+
+    expect(
+      await scopedHits(
+        optedIn,
+        "/* eslint-disable repository/no-process-reach */\nexport const run = Bun.openInEditor;",
+      ),
+    ).toEqual([program]);
+
+    for (const code of bunSecretsCases)
+      expect(await scopedHits(sibling, code)).toEqual([
+        unlisted("Bun.secrets"),
+      ]);
+  },
+  runtimeLintBound,
+);
+
+const invalidAllowBunSecretsCases: readonly (readonly [string, unknown])[] = [
+  ["non-array string", "kernel/src/addons/menu/index.ts"],
+  ["non-array null", null],
+  ["non-array number", 123],
+  ["non-array object", { file: "kernel/src/addons/menu/index.ts" }],
+  ["empty array", []],
+  ["non-string element", [42]],
+  ["empty string element", [""]],
+  ["glob star", ["kernel/src/addons/menu/*.ts"]],
+  ["glob double-star", ["kernel/src/**/*.ts"]],
+  ["glob question mark", ["kernel/src/addons/menu/ind?x.ts"]],
+  ["glob character class", ["kernel/src/addons/menu/[a].ts"]],
+  ["glob brace expansion", ["kernel/src/addons/menu/{a,b}.ts"]],
+  ["parent traversal segment", ["kernel/src/addons/../menu/index.ts"]],
+  ["absolute path", ["/kernel/src/addons/menu/index.ts"]],
+  ["backslash separator", ["kernel/src\\addons\\menu\\index.ts"]],
+  ["empty path segment", ["kernel/src//addons/menu/index.ts"]],
+  ["dot path segment", ["kernel/src/./addons/menu/index.ts"]],
+  ["path outside srcDir", ["tests/kernel/lint-rules.test.ts"]],
+  ["sibling prefix outside srcDir", ["kernel/src-extra/adapter.ts"]],
+  ["non-.ts file (.js)", ["kernel/src/addons/menu/index.js"]],
+  ["non-.ts file (.mts)", ["kernel/src/addons/menu/index.mts"]],
+  ["non-.ts file (.tsx)", ["kernel/src/addons/menu/index.tsx"]],
+  [
+    "duplicate entry",
+    ["kernel/src/addons/menu/index.ts", "kernel/src/addons/menu/index.ts"],
+  ],
+];
+
+for (const [label, value] of invalidAllowBunSecretsCases)
+  test(`kernelLint allowBunSecrets rejects ${label} with repair guidance`, () => {
+    expect(() =>
+      invokeKernelLint({
+        rootDir: root,
+        srcDir: "kernel/src",
+        testDirs: [],
+        addons: "all",
+        allowBunSecrets: value,
+      }),
+    ).toThrow(/allowBunSecrets.*Repair:/);
+  });
+
+test("kernelLint allowBunSecrets rejects generated invalid paths across the invalid-path class", () => {
+  const dirs = ["src/adapters", "src/keychain/macos"];
+  const names = ["keychain-adapter", "store"];
+  const globs = ["*", "**", "?", "[a]", "{a,b}"];
+  const nonTsExtensions = [".js", ".mjs", ".cjs", ".mts", ".cts", ".tsx", ""];
+  const invalidLists: readonly (readonly string[])[] = [
+    ...dirs.flatMap((dir) =>
+      globs.map((glob) => [`${dir}/${glob}.ts`] as const),
+    ),
+    ...dirs.flatMap((dir) =>
+      names.flatMap((name) => [
+        [`${dir}/../${name}.ts`] as const,
+        [`/${dir}/${name}.ts`] as const,
+        [`${dir.replaceAll("/", "\\")}\\${name}.ts`] as const,
+        [`${dir}//${name}.ts`] as const,
+        [`${dir}/./${name}.ts`] as const,
+        [`other/${name}.ts`] as const,
+        [`src-other/${name}.ts`] as const,
+        [`${dir}/${name}.ts`, `${dir}/${name}.ts`] as const,
+        ...nonTsExtensions.map((ext) => [`${dir}/${name}${ext}`] as const),
+      ]),
+    ),
+  ];
+
+  expect(invalidLists.length).toBeGreaterThan(40);
+  for (const list of invalidLists)
+    expect(() =>
+      invokeKernelLint({
+        rootDir: root,
+        srcDir: "src",
+        testDirs: [],
+        addons: [],
+        allowBunSecrets: list,
+      }),
+    ).toThrow(/allowBunSecrets/);
+});
+
+test(
+  "kernelLint allowBunSecrets ignores post-call mutation of the caller array",
+  async () => {
+    const optedIn = "kernel/src/addons/menu/index.ts";
+    const sibling = "kernel/src/addons/menu/list.ts";
+    const configFile = await writeTempConfig(
+      [
+        `import { kernelLint } from ${JSON.stringify(kernelEslintUrl)};`,
+        `const allowed = [${JSON.stringify(optedIn)}];`,
+        "const config = kernelLint({",
+        `  rootDir: ${JSON.stringify(root)},`,
+        '  srcDir: "kernel/src",',
+        "  testDirs: [],",
+        '  addons: "all",',
+        "  allowBunSecrets: allowed,",
+        "});",
+        `allowed.push(${JSON.stringify(sibling)});`,
+        "export default config;",
+        "",
+      ].join("\n"),
+    );
+    const scopedEslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: configFile,
+    });
+    const code =
+      'export const secret = () => Bun.secrets.get({ service: "app", name: "token" });';
+    const [optedResult] = await scopedEslint.lintText(code, {
+      filePath: optedIn,
+    });
+    expect(
+      (optedResult?.messages ?? []).filter(({ ruleId }) =>
+        runtimeGates.has(String(ruleId)),
+      ),
+    ).toEqual([]);
+    const [siblingResult] = await scopedEslint.lintText(code, {
+      filePath: sibling,
+    });
+    expect(
+      (siblingResult?.messages ?? [])
+        .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
+        .map(({ ruleId, message }) => `${ruleId}: ${message}`),
+    ).toEqual([unlisted("Bun.secrets")]);
+  },
+  runtimeLintBound,
+);
+
+test("no-process-reach schema rejects unknown or non-boolean options", async () => {
+  for (const [badOption, expected] of [
+    [{ allowBunSecrets: "yes" }, /should be boolean/],
+    [{ unknownFlag: true }, /should NOT have additional properties/],
+  ] as const) {
+    const configFile = await writeTempConfig(
+      [
+        `import repository from ${JSON.stringify(kernelRulesUrl)};`,
+        "export default [{",
+        '  files: ["**/*.ts"],',
+        "  plugins: { repository },",
+        `  rules: { "repository/no-process-reach": ["error", ${JSON.stringify(badOption)}] },`,
+        "}];",
+        "",
+      ].join("\n"),
+    );
+    const bare = new ESLint({
+      cwd: root,
+      overrideConfigFile: configFile,
+    });
+    let refusal = "";
+    try {
+      await bare.lintText("export const ok = 1;", {
+        filePath: "kernel/src/addons/menu/index.ts",
+      });
+    } catch (error) {
+      refusal = String(error);
+    }
+    expect(refusal).toMatch(expected);
+  }
 });

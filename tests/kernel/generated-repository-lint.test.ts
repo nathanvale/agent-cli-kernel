@@ -283,6 +283,62 @@ describe("kernelLint in a host layout", () => {
   );
 
   test(
+    "allowBunSecrets opts in only the exact adapter file in a host layout with noInlineConfig",
+    async () => {
+      const tree = await hostTree([], []);
+      await mkdir(join(tree, "src/adapters"), { recursive: true });
+      await writeFile(
+        join(tree, "src/adapters/keychain-adapter.ts"),
+        [
+          'import { secrets } from "bun";',
+          "const { secrets: bunSecrets } = Bun;",
+          "export const read = async (): Promise<readonly (string | null)[]> => [",
+          '  await Bun.secrets.get({ service: "app", name: "a" }),',
+          '  await bunSecrets.get({ service: "app", name: "b" }),',
+          '  await secrets.get({ service: "app", name: "c" }),',
+          "];",
+          "",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(tree, "src/adapters/other.ts"),
+        'export const read = () => Bun.secrets.get({ service: "app", name: "a" });\n',
+      );
+      await writeFile(
+        join(tree, "secrets.config.mjs"),
+        [
+          'import { kernelLint } from "./config/kernel/eslint.mjs";',
+          "export default kernelLint({",
+          "  rootDir: import.meta.dirname,",
+          '  srcDir: "src",',
+          "  testDirs: [],",
+          "  addons: [],",
+          '  allowBunSecrets: ["src/adapters/keychain-adapter.ts"],',
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const results = await new ESLint({
+        cwd: tree,
+        overrideConfigFile: "secrets.config.mjs",
+      }).lintFiles([
+        "src/adapters/keychain-adapter.ts",
+        "src/adapters/other.ts",
+      ]);
+      expect(
+        results.map((result) => [
+          relative(tree, result.filePath),
+          result.messages.map(({ ruleId }) => ruleId),
+        ]),
+      ).toEqual([
+        ["src/adapters/keychain-adapter.ts", []],
+        ["src/adapters/other.ts", ["repository/no-process-reach"]],
+      ]);
+    },
+    lintBound,
+  );
+
+  test(
     "a run from a subfolder fails loudly instead of switching cause-literal-owner off",
     async () => {
       const tree = await hostTree(["state"], ["state"]);
