@@ -3003,6 +3003,21 @@ const invalidAllowBunSecretsCases: readonly (readonly [
     /without glob metacharacters.*Repair:/,
   ],
   [
+    "extglob alternation",
+    ["kernel/src/addons/menu/@(index|list).ts"],
+    /without glob metacharacters or extglob characters.*Repair:/,
+  ],
+  [
+    "extglob negation",
+    ["kernel/src/addons/menu/!(nothing).ts"],
+    /without glob metacharacters or extglob characters.*Repair:/,
+  ],
+  [
+    "extglob one-or-more",
+    ["kernel/src/addons/menu/+(index|list).ts"],
+    /without glob metacharacters or extglob characters.*Repair:/,
+  ],
+  [
     "parent traversal segment",
     ["kernel/src/addons/../menu/index.ts"],
     /must not contain empty, "\.", or "\.\." path segments.*Repair:/,
@@ -3075,7 +3090,16 @@ for (const [label, value, expected] of invalidAllowBunSecretsCases)
 test("kernelLint allowBunSecrets rejects generated invalid paths across the invalid-path class", () => {
   const dirs = ["src/adapters", "src/keychain/macos"];
   const names = ["keychain-adapter", "store"];
-  const globs = ["*", "**", "?", "[a]", "{a,b}"];
+  const globs = [
+    "*",
+    "**",
+    "?",
+    "[a]",
+    "{a,b}",
+    "@(index|list)",
+    "!(nothing)",
+    "+(index|list)",
+  ];
   const nonTsExtensions = [".js", ".mjs", ".cjs", ".mts", ".cts", ".tsx", ""];
   const invalidLists: readonly (readonly string[])[] = [
     ...dirs.flatMap((dir) =>

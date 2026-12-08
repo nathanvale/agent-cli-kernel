@@ -179,7 +179,7 @@ const declaredAddons = Object.keys(declaration.addons);
 const ts = "**/*.{ts,mts,cts}";
 
 const text = (value) => typeof value === "string" && value !== "";
-const globPattern = /[*?[\]{}]/;
+const globPattern = /[*?[\]{}()|!+@]/;
 const invalidSegments = new Set(["", ".", ".."]);
 const secretPathRules = [
   [text, () => "allowBunSecrets entries must be non-empty strings"],
@@ -195,7 +195,7 @@ const secretPathRules = [
   [
     (entry) => !globPattern.test(entry),
     (entry) =>
-      `allowBunSecrets entry "${entry}" must be an exact file path without glob metacharacters (* ? [ ] { })`,
+      `allowBunSecrets entry "${entry}" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @)`,
   ],
   [
     (entry) =>
