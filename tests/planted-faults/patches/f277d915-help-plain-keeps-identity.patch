@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -86,7 +86,7 @@ function parseHelpView(data: unknown): HelpView {
+ function parseHelpView(data: unknown): HelpView {
+   const commands: HelpCommand[] = list(data, "commands").map((item) => ({
+-    route: route(item),
++    route: `${route(item)} (${texts(item, "commandIdentity")})`,
+     summary: texts(item, "summary"),
+     group: optionalText(item, "group"),
+   }));

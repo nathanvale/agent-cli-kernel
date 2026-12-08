@@ -1,0 +1,27 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -183,16 +183,10 @@ function groupCommands(
+ function groupCommands(
+   commands: readonly HelpCommand[],
+ ): readonly HelpSection[] {
+-  const declared = new Map<string, HelpRow[]>();
+-  const undeclared: HelpCommand[] = [];
+-  for (const item of commands) {
+-    if (item.group !== undefined)
+-      pushGrouped(declared, item.group, {
+-        label: item.route,
+-        summary: item.summary,
+-      });
+-    else undeclared.push(item);
+-  }
+-  return [
+-    ...sectionsFromMap(declared, (heading) => heading),
+-    ...groupUndeclared(undeclared),
+-  ];
++  const flat = sortedSection(
++    "Commands",
++    commands.map((item) => ({ label: item.route, summary: item.summary })),
++  );
++  return flat === undefined ? [] : [flat];
+ }

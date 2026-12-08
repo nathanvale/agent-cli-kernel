@@ -1,0 +1,9 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -54,5 +54,5 @@ function validateHelpGroup(
+-  if (group.length > maxHelpGroupLength)
++  if (group.length >= maxHelpGroupLength)
+     throw new Error(
+       `${identity}: group must be at most ${String(maxHelpGroupLength)} characters.`,
+     );

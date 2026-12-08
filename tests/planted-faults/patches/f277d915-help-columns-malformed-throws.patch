@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -60,5 +60,7 @@ export function resolveColumns(
+   const raw = env?.COLUMNS?.trim();
++  if (raw !== undefined && !positiveIntegerPattern.test(raw))
++    throw new Error("Invalid COLUMNS.");
+   if (raw !== undefined && positiveIntegerPattern.test(raw)) {
+     const parsed = Number(raw);
+     if (Number.isSafeInteger(parsed) && parsed > 0) return clampColumns(parsed);
+   }

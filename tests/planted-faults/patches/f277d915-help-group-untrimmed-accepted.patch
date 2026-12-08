@@ -1,0 +1,7 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -52,3 +52,3 @@ function validateHelpGroup(
+-  if (group.length === 0 || group !== group.trim())
++  if (group.length === 0)
+     throw new Error(`${identity}: group must be trimmed and non-empty.`);

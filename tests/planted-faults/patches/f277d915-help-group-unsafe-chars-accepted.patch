@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -58,7 +58,4 @@ function validateHelpGroup(
+-  if (unsafeGroupCharacters.test(group))
+-    throw new Error(
+-      `${identity}: group cannot contain control or format characters.`,
+-    );
+   if (!isHelpGroup(group))
+     throw new Error(`${identity}: group is not a valid help group.`);
+   return group;
