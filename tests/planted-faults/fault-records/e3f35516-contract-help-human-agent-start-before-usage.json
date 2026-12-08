@@ -1,0 +1,7 @@
+{
+  "id": "e3f35516-contract-help-human-agent-start-before-usage",
+  "patch": "tests/planted-faults/patches/e3f35516-contract-help-human-agent-start-before-usage.patch",
+  "testFile": "tests/kernel/verify-skill/sweep.test.ts",
+  "title": "sweep passes a CLI that declares help summary and agentStart because Usage stays on line 1",
+  "source": "e3f35516 feat(kernel): add optional help summary and agent start block on contractFor"
+}

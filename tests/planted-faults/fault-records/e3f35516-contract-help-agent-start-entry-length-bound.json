@@ -1,0 +1,7 @@
+{
+  "id": "e3f35516-contract-help-agent-start-entry-length-bound",
+  "patch": "tests/planted-faults/patches/e3f35516-contract-help-agent-start-entry-length-bound.patch",
+  "testFile": "tests/kernel/navigation-data.test.ts",
+  "title": "contractFor help validates summary and agentStart strictly, exposes them only in help data, and leaves CommandSummary unchanged",
+  "source": "e3f35516 feat(kernel): add optional help summary and agent start block on contractFor"
+}

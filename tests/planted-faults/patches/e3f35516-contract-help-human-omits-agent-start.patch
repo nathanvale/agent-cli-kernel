@@ -1,0 +1,9 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -306,6 +306,4 @@ function help(data: unknown, columns: Columns): string[] {
+   const lines: string[] = [`Usage: ${view.usage}`];
+   if (view.summary.length > 0) lines.push(...wrapText(view.summary, columns));
+-  if (view.agentStart !== undefined)
+-    lines.push("", ...formatAgentStart(view.agentStart, columns));
+   for (const section of groupCommands(view.commands))

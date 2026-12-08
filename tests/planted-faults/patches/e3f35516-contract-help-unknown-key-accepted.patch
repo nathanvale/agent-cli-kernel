@@ -1,0 +1,9 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -218,5 +218,5 @@ function readHelpFields(rawHelp: Record<string, unknown>): {
+   for (const key of Reflect.ownKeys(rawHelp)) {
+     if (typeof key !== "string" || (key !== "summary" && key !== "agentStart"))
+-      throw new Error(`help has unknown key ${String(key)}.`);
++      continue;
+     const descriptor = Object.getOwnPropertyDescriptor(rawHelp, key);

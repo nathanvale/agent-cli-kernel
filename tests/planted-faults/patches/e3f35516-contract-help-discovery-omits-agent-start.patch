@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
+--- a/kernel/src/kernel/validation/discovery.ts
++++ b/kernel/src/kernel/validation/discovery.ts
+@@ -71,7 +71,4 @@ export function navigationData(
+       usage: `${cli} <command> [options]`,
+       summary: cliHelp?.summary ?? `Commands for ${cli}.`,
+-      ...(cliHelp?.agentStart === undefined
+-        ? {}
+-        : { agentStart: [...cliHelp.agentStart] }),
+       commands: commands.flatMap((command) =>

@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -234,6 +234,4 @@ export function validateContractHelp(
+   const descriptor = Object.getOwnPropertyDescriptor(spec, "help");
+   if (descriptor === undefined) return undefined;
+-  if (!descriptor.enumerable || !Object.hasOwn(descriptor, "value"))
+-    throw new Error("help must be an own data property.");
+-  const rawHelp: unknown = descriptor.value;
++  const rawHelp: unknown = Reflect.get(spec, "help");
+   if (rawHelp === undefined) return undefined;
