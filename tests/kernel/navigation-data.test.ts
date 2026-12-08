@@ -1086,3 +1086,126 @@ test("contractFor help validates summary and agentStart strictly, exposes them o
     }).toThrow(message);
   }
 });
+
+test("scoped contract.help(prefix) returns filtered HelpData without agentStart, includes --deadline-ms only when matched, and validates strictly", async () => {
+  const familyCheck = command({
+    identity: "specimen.family-check",
+    route: ["family", "check"],
+    summary: "Check a family.",
+    group: "Checks",
+    input: { ...emptyInput, deadlineSupported: true },
+    capabilities: {},
+    run: readsUnchanged("specimen.family-check"),
+  });
+  const familyMemberList = command({
+    identity: "specimen.family-member-list",
+    route: ["family", "member", "list"],
+    summary: "List family members.",
+    input: emptyInput,
+    capabilities: {},
+    run: readsUnchanged("specimen.family-member-list"),
+  });
+  const otherStatus = command({
+    identity: "specimen.status",
+    route: ["status"],
+    summary: "Show status.",
+    input: emptyInput,
+    capabilities: {},
+    run: readsUnchanged("specimen.status"),
+  });
+  const scopedCli = contractFor({
+    cli: "specimen",
+    help: {
+      summary: "Top-level summary.",
+      agentStart: {
+        note: "Start at root.",
+        commands: [
+          { command: "specimen --discover --json", summary: "Discover." },
+        ],
+      },
+    },
+    commands: [familyCheck, familyMemberList, otherStatus],
+  });
+
+  const familyHelp = scopedCli.help(["family"]);
+  expect(familyHelp).toBeDefined();
+  if (!familyHelp) throw new Error("Expected scoped help for family.");
+  expect(Object.keys(familyHelp).sort()).toEqual([
+    "commands",
+    "options",
+    "summary",
+    "usage",
+  ]);
+  expect(Object.hasOwn(familyHelp, "agentStart")).toBe(false);
+  expect(familyHelp.usage).toBe("specimen family <command> [options]");
+  expect(familyHelp.summary).toBe("Commands for specimen family.");
+  expect<unknown>(familyHelp.commands).toEqual([
+    {
+      commandIdentity: "specimen.family-check",
+      route: ["family", "check"],
+      summary: "Check a family.",
+      effectClass: "inspect",
+      group: "Checks",
+    },
+    {
+      commandIdentity: "specimen.family-member-list",
+      route: ["family", "member", "list"],
+      summary: "List family members.",
+      effectClass: "inspect",
+    },
+  ]);
+  expect(familyHelp.options.map((option) => option.name)).toContain(
+    "--deadline-ms",
+  );
+  expect(
+    (await scopedCli.validate(envelope("specimen.help", familyHelp))).ok,
+  ).toBe(true);
+
+  const memberHelp = scopedCli.help(["family", "member"]);
+  expect(memberHelp).toBeDefined();
+  if (!memberHelp) throw new Error("Expected scoped help for family member.");
+  expect(memberHelp.usage).toBe("specimen family member <command> [options]");
+  expect(memberHelp.summary).toBe("Commands for specimen family member.");
+  expect(memberHelp.commands.map((entry) => entry.commandIdentity)).toEqual([
+    "specimen.family-member-list",
+  ]);
+  expect(memberHelp.options.map((option) => option.name)).not.toContain(
+    "--deadline-ms",
+  );
+  expect(
+    (await scopedCli.validate(envelope("specimen.help", memberHelp))).ok,
+  ).toBe(true);
+
+  expect(scopedCli.help([])).toBeUndefined();
+  expect(scopedCli.help(["unknown"])).toBeUndefined();
+  expect(scopedCli.help(["family", "check"])).toBeUndefined();
+  expect(scopedCli.help(["status"])).toBeUndefined();
+  expect(Reflect.apply(scopedCli.help, scopedCli, ["family"])).toBeUndefined();
+
+  const tampered = [
+    { ...familyHelp, usage: "specimen unknown <command> [options]" },
+    { ...familyHelp, summary: "Commands for specimen unknown." },
+    { ...familyHelp, commands: familyHelp.commands.slice(0, 1) },
+    {
+      ...familyHelp,
+      agentStart: {
+        commands: [
+          { command: "specimen --discover --json", summary: "Discover." },
+        ],
+      },
+    },
+    {
+      ...memberHelp,
+      usage: "specimen other <command> [options]",
+      summary: "Commands for specimen other.",
+    },
+  ];
+  expect(tampered).toHaveLength(5);
+  for (const data of tampered)
+    expect((await scopedCli.validate(envelope("specimen.help", data))).ok).toBe(
+      false,
+    );
+
+  const helpDiscovery = scopedCli.discoverCommand("specimen.help");
+  expect(helpDiscovery?.input).toEqual(emptyInput);
+});

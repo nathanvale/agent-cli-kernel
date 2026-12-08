@@ -29,6 +29,7 @@ type AgentStartView = {
   readonly commands: NonEmpty<HelpRow>;
 };
 type HelpView = {
+  readonly scope: "root" | "prefix";
   readonly usage: string;
   readonly summary: string;
   readonly agentStart: AgentStartView | undefined;
@@ -105,7 +106,10 @@ function parseAgentStart(data: unknown): AgentStartView | undefined {
   };
 }
 
-function parseHelpView(data: unknown): HelpView {
+function parseHelpView(cli: string, data: unknown): HelpView {
+  const usage = texts(data, "usage");
+  const scope: "root" | "prefix" =
+    usage !== `${oneLine(cli)} <command> [options]` ? "prefix" : "root";
   const commands: HelpCommand[] = list(data, "commands").map((item) => ({
     route: route(item),
     summary: texts(item, "summary"),
@@ -120,9 +124,10 @@ function parseHelpView(data: unknown): HelpView {
     };
   });
   return {
-    usage: texts(data, "usage"),
+    scope,
+    usage,
     summary: texts(data, "summary"),
-    agentStart: parseAgentStart(data),
+    agentStart: scope === "root" ? parseAgentStart(data) : undefined,
     commands,
     options,
   };
@@ -205,8 +210,23 @@ function groupUndeclared(
   ];
 }
 
+function groupUndeclaredScoped(
+  undeclared: readonly HelpCommand[],
+  declared: Map<string, HelpRow[]>,
+): readonly HelpSection[] {
+  const rows: HelpRow[] = [];
+  for (const item of undeclared) {
+    const row: HelpRow = { label: item.route, summary: item.summary };
+    if (declared.has("Commands")) pushGrouped(declared, "Commands", row);
+    else rows.push(row);
+  }
+  const fallback = sortedSection("Commands", rows);
+  return fallback === undefined ? [] : [fallback];
+}
+
 function groupCommands(
   commands: readonly HelpCommand[],
+  scope: "root" | "prefix",
 ): readonly HelpSection[] {
   const declared = new Map<string, HelpRow[]>();
   const undeclared: HelpCommand[] = [];
@@ -218,7 +238,10 @@ function groupCommands(
       });
     else undeclared.push(item);
   }
-  const fallbackSections = groupUndeclared(undeclared, declared);
+  const fallbackSections =
+    scope === "prefix"
+      ? groupUndeclaredScoped(undeclared, declared)
+      : groupUndeclared(undeclared, declared);
   return [
     ...sectionsFromMap(declared, (heading) => heading),
     ...fallbackSections,
@@ -326,13 +349,13 @@ function formatAgentStart(
   ];
 }
 
-function help(data: unknown, columns: Columns): string[] {
-  const view = parseHelpView(data);
+function help(cli: string, data: unknown, columns: Columns): string[] {
+  const view = parseHelpView(cli, data);
   const lines: string[] = [`Usage: ${view.usage}`];
   if (view.summary.length > 0) lines.push(...wrapText(view.summary, columns));
   if (view.agentStart !== undefined)
     lines.push("", ...formatAgentStart(view.agentStart, columns));
-  for (const section of groupCommands(view.commands))
+  for (const section of groupCommands(view.commands, view.scope))
     lines.push("", ...formatSection(section, columns));
   const options = toNonEmpty(view.options);
   if (options)
@@ -555,7 +578,7 @@ function successLines(
   columns: Columns,
 ): string[] {
   const { commandIdentity, data } = envelope.result;
-  if (commandIdentity === `${cli}.help`) return help(data, columns);
+  if (commandIdentity === `${cli}.help`) return help(cli, data, columns);
   if (commandIdentity === `${cli}.version`) return version(cli, data);
   if (commandIdentity === `${cli}.discovery`) return discovery(data);
   if (commandIdentity === `${cli}.full-discovery`) return fullDiscovery(data);

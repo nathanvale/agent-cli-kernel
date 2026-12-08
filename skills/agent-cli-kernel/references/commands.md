@@ -349,66 +349,64 @@ pass `addons: { programs: programsAddon() }` (from
 - Every CLI accepts `--json`, `--help` (`-h`), `--version`, `--discover`,
   `--discover-all` and `--discover-command <identity>`. With `--json` the
   result is one JSON envelope on stdout.
-- Without `--json`, a success of one of your commands prints its message
-  to stdout, then its data unless the data is `null`, or the lines of its
-  [plain renderer](#plain-output). Any other result prints one line to
-  stderr.
+- Without `--json`, a success prints its message to stdout, then its data
+  unless `null`, or its [plain renderer](#plain-output) lines. Any other
+  result prints one stderr line.
 - With the diagnostics add-on, plain output ends with a `Diagnostics:` line
-  on stdout that names the log file or what went wrong. A success with no
-  log file, no sink failure and no dropped, unflushed, truncated or
-  uncounted record prints no `Diagnostics:` line; `--json` still carries the
-  status.
-- `--help` (or `-h`) lists commands grouped and aligned in two columns without
-  repeating internal command identities (`--help --json`, `--discover`,
-  `--discover-all`, and `--discover-command` keep every identity). `<command> --help`
-  answers with exit code 0 and that command's discovery: its arguments,
-  options and possible results, the same as
-  `--discover-command <identity>`.
-- An unknown command is refused with `USAGE_UNKNOWN_COMMAND` and exit code
-  2, with or without `--help`. The message never repeats what was typed; it
-  suggests the closest declared route when one is near:
-  `No declared command matches this invocation. Did you mean "read"?`
-- `--version` reports `{ cli, version }` (or `<cli> <version> (kernel contract 3.0.0)`
-  in plain output, with `version not declared` when `version` is omitted).
-- `--discover-all` returns every command's input and results in one call,
-  without the prose fields `trigger`, `guidance` and `repairAction`, which
-  `--discover-command <identity>` gives.
-- A usage refusal's message names what was wrong, such as a missing
-  argument or an option the command does not declare.
-- The exit code comes from the result's cause: 0 success, 1 internal,
-  2 usage, 3 domain, 4 schema, 75 transient.
+  on stdout naming the log file or failure. A clean success (no log file, no
+  sink failure, zero dropped/unflushed/truncated/uncounted records) omits it;
+  `--json` still carries the status.
+- `--help` (`-h`) lists commands grouped and aligned in two columns without
+  repeating internal identities (`--help --json` and `--discover*` keep them).
+  `<command> --help` exits 0 with that command's discovery (same as
+  `--discover-command <identity>`).
+- A **Route prefix** (leading route words shared by discoverable commands
+  with no declared route as a leading part) scopes help: `<prefix> --help`,
+  `<prefix> -h`, `--help <prefix>`, and `-h <prefix>` exit 0 with only
+  matching commands (omitting `agentStart`, keeping declared **Help group**
+  headings, coalescing others under `Commands:`). A bare **Route prefix**
+  without `--json` or `--deadline-ms` prints that scoped plain help (exit 0);
+  with `--json` or `--deadline-ms`, it refuses exit 2 (`USAGE_UNKNOWN_COMMAND`)
+  suggesting the first matching command in canonical order.
+- An unknown command refuses with `USAGE_UNKNOWN_COMMAND` (exit 2), with or
+  without `--help`, never echoing input, suggesting the closest route when
+  near: `No declared command matches this invocation. Did you mean "read"?`
+- `--version` reports `{ cli, version }` (plain:
+  `<cli> <version> (kernel contract 3.0.0)`, or `version not declared`).
+- `--discover-all` returns every command's input and results without the
+  prose fields `trigger`, `guidance` and `repairAction` (which
+  `--discover-command <identity>` gives).
+- Usage refusals name what was wrong (e.g. a missing argument or undeclared
+  option).
+- Exit codes come from the cause: 0 success, 1 internal, 2 usage, 3 domain,
+  4 schema, 75 transient.
 
 ## Rooted files
 
 Use `readRootedFile(root, path, limitBytes)` from
-`agent-cli-kernel/rooted-file` instead of `node:fs` whenever a command reads a
-single file inside a folder root from an externally derived or user-given
-path. `kernelLint` does not enforce this in consumer repositories; review
-checks it.
+`agent-cli-kernel/rooted-file` instead of `node:fs` when reading a single
+file inside a folder root from an externally derived or user-given path
+(checked in review, not `kernelLint`).
 
 - `readRootedFile` returns a `RootedFileResult`:
-  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array` and `facts`
+  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array`; `facts`
     holds `dev`, `ino`, `uid`, `gid`, `mode`, `size` and `mtimeMs`. Decode
-    text with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
+    with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
     when invalid UTF-8 must be refused.
-  - `{ kind: "missing" }`: the root, a parent folder or the file does not
-    exist.
-  - `{ kind: "refused", path, reason, message }`: `reason` is one of
+  - `{ kind: "missing" }`: the root, a parent folder or the file is absent.
+  - `{ kind: "refused", path, reason, message }`: `reason` is
     `"parent-step"`, `"outside-root"`, `"symbolic-link"`, `"linked-folder"`,
-    `"hard-link"`, `"not-regular"` or `"over-limit"`, and `message` ends
-    with a `Repair:` line.
-- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, so FIFOs
-  do not block, and checks for post-open swaps. It throws `RangeError` when
-  `limitBytes` is not a non-negative safe integer.
-- Walking a folder: `readRootedFile` reads one named file, and the kernel has
-  no folder-walking helper. Resolve the root with `realpath`, list entries
-  with `readdir`, and check every entry with `lstat` before recursing or
-  opening. Recurse only into real folders (`isDirectory()` and not
-  `isSymbolicLink()`), refuse symbolic links, FIFOs, sockets and devices
-  without opening them, and read each regular file with `readRootedFile`.
-- Rooted writes and deletes: `writeRootedFile(root, path, bytes)` writes one
-  file inside a root, refusing what `readRootedFile` refuses; the kernel has
-  no rooted delete.
+    `"hard-link"`, `"not-regular"` or `"over-limit"`; `message` ends with a
+    `Repair:` line.
+- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, checks
+  for post-open swaps, and throws `RangeError` if `limitBytes` is not a
+  non-negative safe integer.
+- Walking a folder: resolve the root with `realpath`, `readdir`, `lstat`
+  every entry, recurse only into real folders (`isDirectory()` and not
+  `isSymbolicLink()`), refuse symlinks, FIFOs, sockets and devices, and read
+  regular files with `readRootedFile`.
+- `writeRootedFile(root, path, bytes)` writes one file inside a root,
+  refusing what `readRootedFile` refuses; the kernel has no rooted delete.
 
 ## What the kernel's lint refuses
 

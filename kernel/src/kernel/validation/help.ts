@@ -1,8 +1,81 @@
+import type { CommandDeclaration } from "../declarations.ts";
 import type {
   ProcessHostEnvironment,
   TerminalAdapter,
 } from "../process-types.ts";
 import { record } from "./primitives.ts";
+
+declare const routePrefixBrand: unique symbol;
+export type RoutePrefix = readonly [string, ...string[]] & {
+  readonly [routePrefixBrand]: true;
+};
+
+export type HelpScope =
+  | { readonly kind: "root" }
+  | { readonly kind: "prefix"; readonly prefix: RoutePrefix };
+
+function isLeadingRoute(
+  route: readonly string[],
+  words: readonly string[],
+): boolean {
+  return (
+    route.length <= words.length &&
+    route.every((token, index) => words[index] === token)
+  );
+}
+
+function hasStrictRoutePrefix(
+  route: readonly string[],
+  words: readonly string[],
+): boolean {
+  return (
+    route.length > words.length &&
+    words.every((word, index) => route[index] === word)
+  );
+}
+
+function isRoutePrefix(
+  commands: readonly CommandDeclaration[],
+  words: readonly [string, ...string[]],
+): words is RoutePrefix {
+  if (words.some((word) => word.length === 0 || word.startsWith("-")))
+    return false;
+  if (commands.some((command) => isLeadingRoute(command.route, words)))
+    return false;
+  return commands.some((command) => hasStrictRoutePrefix(command.route, words));
+}
+
+export function resolveRoutePrefix(
+  commands: readonly CommandDeclaration[],
+  words: unknown,
+): RoutePrefix | undefined {
+  if (!Array.isArray(words)) return undefined;
+  const copy: string[] = [];
+  for (let index = 0; index < words.length; index++) {
+    const word: unknown = words[index];
+    if (typeof word !== "string") return undefined;
+    copy.push(word);
+  }
+  const [first, ...rest] = copy;
+  if (first === undefined) return undefined;
+  const tuple: readonly [string, ...string[]] = Object.freeze([first, ...rest]);
+  return isRoutePrefix(commands, tuple) ? tuple : undefined;
+}
+
+export function commandsForRoutePrefix(
+  commands: readonly CommandDeclaration[],
+  prefix: RoutePrefix,
+): readonly [CommandDeclaration, ...CommandDeclaration[]] {
+  const matching = commands.filter((command) =>
+    hasStrictRoutePrefix(command.route, prefix),
+  );
+  const [first, ...rest] = matching;
+  if (first === undefined)
+    throw new Error(
+      `Route prefix "${prefix.join(" ")}" matched no discoverable commands.`,
+    );
+  return [first, ...rest];
+}
 
 declare const helpGroupBrand: unique symbol;
 export type HelpGroup = string & { readonly [helpGroupBrand]: true };

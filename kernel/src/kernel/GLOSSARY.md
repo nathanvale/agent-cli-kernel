@@ -32,8 +32,12 @@ _Avoid_: formatter, output hook
 Replacing each secret value a run setup declares with `[REDACTED]` in a result's message and data before the kernel writes it.
 
 **Help group**:
-An optional, trimmed, non-empty heading (1 to 64 characters, with no control or format characters) declared as `group` on a command to group it under a named section in plain `--help` and expose that grouping in `--help --json`.
+An optional, trimmed, non-empty heading (1 to 64 characters, with no control or format characters) declared as `group` on a command to group it under a named section in plain `--help` and expose that grouping in `--help --json`. See also: **Route prefix**.
 _Avoid_: category, section (for a command's declared help group)
+
+**Route prefix**:
+A non-empty leading sequence of route words shared by one or more discoverable commands when no declared command route (including a root operation's `[]`) is a leading part of those words. See also: **Subject**, **Help group**.
+_Avoid_: group word
 
 **Agent start block**:
 An optional object (`help.agentStart` on `contractFor`) with an optional `note` (trimmed, 1 to 240 characters) and a non-empty `commands` list of 1 to 8 `{ command, summary }` entries (trimmed, 1 to 120 and 1 to 160 characters, with no control or format characters). Plain `--help` prints it under `Start here (for AI agents):` right after `Usage:` and the CLI summary, with `commands` aligned in two columns, and `--help --json` carries it as `agentStart`.
@@ -63,7 +67,7 @@ The kernel's seam for reading keys from and drawing on a terminal: the
 
 **Subject**:
 The domain noun a group of commands acts on, named by the first word of their
-route.
+route. See also: **Route prefix**.
 _Avoid_: feature (for a subject), resource (a resource is a state add-on coordination lock target), domain (for a subject), slice, topic
 
 **Shared edge**:

@@ -814,4 +814,70 @@ describe("plain help width resolution, wrapping, and grouping", () => {
       }
     }
   });
+
+  test("scoped plain help prints scoped usage and summary, omits agentStart, keeps declared Help groups, and coalesces other commands under Commands without a redundant subject heading", async () => {
+    const contract = contractFor({
+      cli: "wiki",
+      help: {
+        summary: "Manage a local wiki.",
+        agentStart: {
+          note: "Start at root.",
+          commands: [
+            { command: "wiki --discover --json", summary: "List commands." },
+          ],
+        },
+      },
+      commands: [
+        makeHelpCommand({
+          identity: "wiki.family.check",
+          route: ["family", "check"],
+          summary: "Check family links.",
+          group: "Validation",
+        }),
+        makeHelpCommand({
+          identity: "wiki.family.list",
+          route: ["family", "list"],
+          summary: "List families.",
+        }),
+        makeHelpCommand({
+          identity: "wiki.family.member.add",
+          route: ["family", "member", "add"],
+          summary: "Add a family member.",
+        }),
+        makeHelpCommand({
+          identity: "wiki.status",
+          route: ["status"],
+          summary: "Show status.",
+        }),
+      ],
+    });
+    const scoped = await runPlainHelp(contract, ["family", "--help"]);
+    expect(scoped.code).toBe(0);
+    expect(scoped.stderr).toBe("");
+    expect(scoped.stdout).toBe(
+      [
+        "Usage: wiki family <command> [options]",
+        "Commands for wiki family.",
+        "",
+        "Validation:",
+        "  family check  Check family links.",
+        "",
+        "Commands:",
+        "  family list        List families.",
+        "  family member add  Add a family member.",
+        "",
+        "Options:",
+        "  --json                         Emit one machine-readable result.",
+        "  --help                         Show help.",
+        "  --version                      Show the version.",
+        "  --discover                     Discover commands.",
+        "  --discover-all                 Discover all commands.",
+        "  --discover-command <identity>  Discover one command.",
+        "",
+      ].join("\n"),
+    );
+    expect(scoped.stdout.includes("Start here (for AI agents):")).toBe(false);
+    expect(scoped.stdout.includes("Family:")).toBe(false);
+    expect(scoped.stdout.includes("status")).toBe(false);
+  });
 });

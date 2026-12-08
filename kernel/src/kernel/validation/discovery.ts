@@ -12,8 +12,11 @@ import type { HelpCommandEntry } from "../navigation.ts";
 import type { DeclaredStation } from "../stations.ts";
 import { freeze } from "../stations.ts";
 import type { WireResult } from "../types.ts";
+import { commandsForRoutePrefix, resolveRoutePrefix } from "./help.ts";
 import type {
   AgentStartCommand,
+  HelpScope,
+  RoutePrefix,
   ValidatedAgentStart,
   ValidatedContractHelp,
 } from "./help.ts";
@@ -69,6 +72,24 @@ export type HelpData = {
   }[];
 };
 
+function collectRoutePrefixes(
+  commands: readonly CommandDeclaration[],
+): readonly RoutePrefix[] {
+  const seen = new Set<string>();
+  const prefixes: RoutePrefix[] = [];
+  for (const command of commands) {
+    for (let depth = 1; depth < command.route.length; depth++) {
+      const candidate = command.route.slice(0, depth);
+      const key = JSON.stringify(candidate);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const resolved = resolveRoutePrefix(commands, candidate);
+      if (resolved !== undefined) prefixes.push(resolved);
+    }
+  }
+  return prefixes;
+}
+
 function projectAgentStart(
   agentStart: ValidatedAgentStart,
 ): NonNullable<HelpData["agentStart"]> {
@@ -95,46 +116,80 @@ export function navigationData(
   const builtinIdentities = new Set(
     builtins(cli).map((item) => item.commandIdentity),
   );
-  function help(): HelpData {
-    return {
-      usage: `${cli} <command> [options]`,
-      summary: cliHelp?.summary ?? `Commands for ${cli}.`,
-      ...(cliHelp?.agentStart === undefined
-        ? {}
-        : { agentStart: projectAgentStart(cliHelp.agentStart) }),
-      commands: commands.flatMap((command) =>
-        builtinIdentities.has(command.commandIdentity)
-          ? []
-          : [helpCommandEntry(command)],
-      ),
-      options: [
-        ...(commands.some((command) => command.input.deadlineSupported)
-          ? [deadlineOption]
-          : []),
-        {
-          name: "--json",
-          valueName: null,
-          summary: "Emit one machine-readable result.",
-        },
-        { name: "--help", valueName: null, summary: "Show help." },
-        {
-          name: "--version",
-          valueName: null,
-          summary: "Show the version.",
-        },
-        { name: "--discover", valueName: null, summary: "Discover commands." },
-        {
-          name: "--discover-all",
-          valueName: null,
-          summary: "Discover all commands.",
-        },
-        {
-          name: "--discover-command",
-          valueName: "identity",
-          summary: "Discover one command.",
-        },
-      ],
-    };
+  const discoverableCommands = commands.filter(
+    (command) => !builtinIdentities.has(command.commandIdentity),
+  );
+  const declaredPrefixes = collectRoutePrefixes(discoverableCommands);
+  function helpOptions(
+    scopedCommands: readonly CommandDeclaration[],
+  ): HelpData["options"] {
+    return [
+      ...(scopedCommands.some((command) => command.input.deadlineSupported)
+        ? [deadlineOption]
+        : []),
+      {
+        name: "--json",
+        valueName: null,
+        summary: "Emit one machine-readable result.",
+      },
+      { name: "--help", valueName: null, summary: "Show help." },
+      {
+        name: "--version",
+        valueName: null,
+        summary: "Show the version.",
+      },
+      { name: "--discover", valueName: null, summary: "Discover commands." },
+      {
+        name: "--discover-all",
+        valueName: null,
+        summary: "Discover all commands.",
+      },
+      {
+        name: "--discover-command",
+        valueName: "identity",
+        summary: "Discover one command.",
+      },
+    ];
+  }
+  function buildHelp(scope: HelpScope): HelpData {
+    switch (scope.kind) {
+      case "root":
+        return {
+          usage: `${cli} <command> [options]`,
+          summary: cliHelp?.summary ?? `Commands for ${cli}.`,
+          ...(cliHelp?.agentStart === undefined
+            ? {}
+            : { agentStart: projectAgentStart(cliHelp.agentStart) }),
+          commands: discoverableCommands.map(helpCommandEntry),
+          options: helpOptions(commands),
+        };
+      case "prefix": {
+        const matching = commandsForRoutePrefix(
+          discoverableCommands,
+          scope.prefix,
+        );
+        const joined = scope.prefix.join(" ");
+        return {
+          usage: `${cli} ${joined} <command> [options]`,
+          summary: `Commands for ${cli} ${joined}.`,
+          commands: matching.map(helpCommandEntry),
+          options: helpOptions(matching),
+        };
+      }
+      default: {
+        const unhandled: never = scope;
+        return unhandled;
+      }
+    }
+  }
+  function help(): HelpData;
+  function help(prefix: readonly string[]): HelpData | undefined;
+  function help(prefix?: readonly string[]): HelpData | undefined {
+    if (prefix === undefined) return buildHelp({ kind: "root" });
+    const resolved = resolveRoutePrefix(discoverableCommands, prefix);
+    return resolved === undefined
+      ? undefined
+      : buildHelp({ kind: "prefix", prefix: resolved });
   }
   function version() {
     return freeze({ cli, version: cliVersion });
@@ -191,7 +246,12 @@ export function navigationData(
   function validData(result: WireResult): boolean {
     if (result.outcome !== "success") return true;
     if (result.commandIdentity === `${cli}.help`)
-      return sameHelpData(result.data, help());
+      return (
+        sameHelpData(result.data, help()) ||
+        declaredPrefixes.some((prefix) =>
+          sameHelpData(result.data, buildHelp({ kind: "prefix", prefix })),
+        )
+      );
     if (result.commandIdentity === `${cli}.version`)
       return sameProjection(result.data, version());
     if (result.commandIdentity === `${cli}.discovery`)
