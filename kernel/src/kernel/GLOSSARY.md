@@ -35,6 +35,10 @@ Replacing each secret value a run setup declares with `[REDACTED]` in a result's
 An optional, trimmed, non-empty heading (1 to 64 characters, with no control or format characters) declared as `group` on a command to group it under a named section in plain `--help` and expose that grouping in `--help --json`.
 _Avoid_: category, section (for a command's declared help group)
 
+**Agent start block**:
+An optional object (`help.agentStart` on `contractFor`) with an optional `note` (trimmed, 1 to 240 characters) and a non-empty `commands` list of 1 to 8 `{ command, summary }` entries (trimmed, 1 to 120 and 1 to 160 characters, with no control or format characters). Plain `--help` prints it under `Start here (for AI agents):` right after `Usage:` and the CLI summary, with `commands` aligned in two columns, and `--help --json` carries it as `agentStart`.
+_Avoid_: agent banner, quickstart block (for the declared agent start block)
+
 ### Interactive runs
 
 **Empty invocation**:

@@ -452,3 +452,637 @@ test("help group is validated on command() and changing(), exposed only in help 
     }).toThrow(message);
   }
 });
+
+test("contractFor help validates summary and agentStart strictly, exposes them only in help data, and leaves CommandSummary unchanged", async () => {
+  const maxSummary = "S".repeat(240);
+  const maxNote = "N".repeat(240);
+  const maxCommands = [
+    { command: "C".repeat(120), summary: "A".repeat(160) },
+    { command: "specimen --discover --json", summary: "List every command." },
+    { command: "specimen read --json", summary: "Read one specimen." },
+    { command: "specimen --version", summary: "Show the installed version." },
+    {
+      command: "specimen --discover-all --json",
+      summary: "Inspect full discovery.",
+    },
+    {
+      command: "specimen --discover-command specimen.read --json",
+      summary: "Inspect read input schema.",
+    },
+    { command: "specimen --help --json", summary: "Inspect help data." },
+    { command: "specimen read", summary: "Read in plain text." },
+  ] as const;
+  const helpSpecCli = contractFor({
+    cli: "specimen",
+    help: {
+      summary: maxSummary,
+      agentStart: {
+        note: maxNote,
+        commands: maxCommands,
+      },
+    },
+    commands: [read],
+  });
+
+  const valid = helpSpecCli.help();
+  expect(Object.keys(valid).sort()).toEqual([
+    "agentStart",
+    "commands",
+    "options",
+    "summary",
+    "usage",
+  ]);
+  expect(valid.summary).toBe(maxSummary);
+  expect<unknown>(valid.agentStart).toEqual({
+    note: maxNote,
+    commands: maxCommands,
+  });
+  expect(
+    (await helpSpecCli.validate(envelope("specimen.help", valid))).ok,
+  ).toBe(true);
+
+  const invalidHelpData = [
+    { ...valid, summary: "Commands for specimen." },
+    {
+      usage: valid.usage,
+      summary: valid.summary,
+      commands: valid.commands,
+      options: valid.options,
+    },
+    {
+      ...valid,
+      agentStart: {
+        commands: maxCommands,
+      },
+    },
+    {
+      ...valid,
+      agentStart: {
+        note: maxNote,
+        commands: [...maxCommands].reverse(),
+      },
+    },
+    {
+      ...valid,
+      agentStart: {
+        note: maxNote,
+        commands: maxCommands.slice(0, 7),
+      },
+    },
+    {
+      ...valid,
+      agentStart: {
+        note: maxNote,
+        commands: [
+          ...maxCommands,
+          { command: "specimen extra", summary: "Extra entry." },
+        ],
+      },
+    },
+  ];
+  expect(invalidHelpData).toHaveLength(6);
+  for (const data of invalidHelpData)
+    expect(
+      (await helpSpecCli.validate(envelope("specimen.help", data))).ok,
+    ).toBe(false);
+
+  const summaryOnlyCli = contractFor({
+    cli: "specimen",
+    help: { summary: "Custom summary only." },
+    commands: [read],
+  });
+  const summaryOnlyHelp = summaryOnlyCli.help();
+  expect(summaryOnlyHelp.summary).toBe("Custom summary only.");
+  expect(Object.hasOwn(summaryOnlyHelp, "agentStart")).toBe(false);
+  expect(
+    (
+      await summaryOnlyCli.validate(
+        envelope("specimen.help", {
+          ...summaryOnlyHelp,
+          agentStart: {
+            commands: [{ command: "specimen read", summary: "Invented." }],
+          },
+        }),
+      )
+    ).ok,
+  ).toBe(false);
+
+  const minHelpCli = contractFor({
+    cli: "specimen",
+    help: {
+      summary: "A",
+      agentStart: { commands: [{ command: "B", summary: "C" }] },
+    },
+    commands: [read],
+  });
+  const minHelp = minHelpCli.help();
+  expect(minHelp.summary).toBe("A");
+  expect<unknown>(minHelp.agentStart).toEqual({
+    commands: [{ command: "B", summary: "C" }],
+  });
+  expect(
+    minHelp.agentStart !== undefined &&
+      Object.hasOwn(minHelp.agentStart, "note"),
+  ).toBe(false);
+  expect(
+    (
+      await minHelpCli.validate(
+        envelope("specimen.help", {
+          ...minHelp,
+          agentStart: {
+            note: "Invented note.",
+            commands: [{ command: "B", summary: "C" }],
+          },
+        }),
+      )
+    ).ok,
+  ).toBe(false);
+
+  const minWithNoteCli = contractFor({
+    cli: "specimen",
+    help: {
+      agentStart: {
+        note: "D",
+        commands: [{ command: "E", summary: "F" }],
+      },
+    },
+    commands: [read],
+  });
+  expect<unknown>(minWithNoteCli.help().agentStart).toEqual({
+    note: "D",
+    commands: [{ command: "E", summary: "F" }],
+  });
+
+  const emptyHelpCli = contractFor({
+    cli: "specimen",
+    help: {},
+    commands: [read],
+  });
+  expect(emptyHelpCli.help()).toEqual(helpCli.help());
+  expect(Object.hasOwn(emptyHelpCli.help(), "agentStart")).toBe(false);
+
+  for (const entry of helpSpecCli.discover().commands)
+    expect(Object.keys(entry).sort()).toEqual([
+      "commandIdentity",
+      "effectClass",
+      "route",
+      "summary",
+    ]);
+  for (const entry of helpSpecCli.discoverAll().commands)
+    expect(Object.keys(entry.command).sort()).toEqual([
+      "commandIdentity",
+      "effectClass",
+      "route",
+      "summary",
+    ]);
+  const one = helpSpecCli.discoverCommand("specimen.read");
+  expect(one && Object.keys(one.command).sort()).toEqual([
+    "commandIdentity",
+    "effectClass",
+    "route",
+    "summary",
+  ]);
+
+  const helpGetter = { cli: "specimen", commands: [read] };
+  Object.defineProperty(helpGetter, "help", {
+    enumerable: true,
+    get() {
+      return { summary: "Getter." };
+    },
+  });
+  expect(() => {
+    Reflect.apply(contractFor, undefined, [helpGetter]);
+  }).toThrow("help must be an own data property.");
+
+  const summaryGetter = {};
+  Object.defineProperty(summaryGetter, "summary", {
+    enumerable: true,
+    get() {
+      return "Getter.";
+    },
+  });
+  const agentStartGetter = {};
+  Object.defineProperty(agentStartGetter, "agentStart", {
+    enumerable: true,
+    get() {
+      return { commands: [{ command: "specimen read", summary: "Getter." }] };
+    },
+  });
+  const noteGetter = {
+    commands: [{ command: "specimen read", summary: "Valid." }],
+  };
+  Object.defineProperty(noteGetter, "note", {
+    enumerable: true,
+    get() {
+      return "Getter note.";
+    },
+  });
+  const commandsGetter = {};
+  Object.defineProperty(commandsGetter, "commands", {
+    enumerable: true,
+    get() {
+      return [{ command: "specimen read", summary: "Valid." }];
+    },
+  });
+  const elementGetter: unknown[] = [
+    { command: "specimen read", summary: "Valid." },
+  ];
+  Object.defineProperty(elementGetter, "0", {
+    enumerable: true,
+    get() {
+      return { command: "specimen read", summary: "Getter." };
+    },
+  });
+  const commandFieldGetter = { summary: "Valid." };
+  Object.defineProperty(commandFieldGetter, "command", {
+    enumerable: true,
+    get() {
+      return "specimen read";
+    },
+  });
+  const summaryFieldGetter = { command: "specimen read" };
+  Object.defineProperty(summaryFieldGetter, "summary", {
+    enumerable: true,
+    get() {
+      return "Getter.";
+    },
+  });
+  const sparseCommands: unknown[] = [];
+  sparseCommands.length = 1;
+  const extraPropCommands = [{ command: "specimen read", summary: "Valid." }];
+  Object.defineProperty(extraPropCommands, "extra", {
+    enumerable: true,
+    value: true,
+  });
+  const customProtoHelp: unknown = Object.create({ summary: "Proto." });
+  const customProtoAgentStart: unknown = Object.create({
+    commands: [{ command: "specimen read", summary: "Proto." }],
+  });
+  const customProtoCommand: unknown = Object.create({
+    command: "specimen read",
+    summary: "Proto.",
+  });
+
+  const invalidHelpInputs: readonly (readonly [unknown, string])[] = [
+    [null, "help must be a plain object, or be left undefined."],
+    ["text", "help must be a plain object, or be left undefined."],
+    [[], "help must be a plain object, or be left undefined."],
+    [customProtoHelp, "help must be a plain object, or be left undefined."],
+    [{ unknown: "x" }, "help has unknown key unknown."],
+    [summaryGetter, "help.summary must be an own data property."],
+    [agentStartGetter, "help.agentStart must be an own data property."],
+    [{ summary: 42 }, "help.summary must be a string, or be left undefined."],
+    [{ summary: "" }, "help.summary must be trimmed and non-empty."],
+    [{ summary: "   " }, "help.summary must be trimmed and non-empty."],
+    [{ summary: " Leading" }, "help.summary must be trimmed and non-empty."],
+    [{ summary: "Trailing " }, "help.summary must be trimmed and non-empty."],
+    [
+      { summary: "S".repeat(241) },
+      "help.summary must be at most 240 characters.",
+    ],
+    [
+      { summary: "Bad\nSummary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u200BSummary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u2028Summary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { summary: "Bad\u2029Summary" },
+      "help.summary cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: "not-an-object" },
+      "help.agentStart must be a plain object, or be left undefined.",
+    ],
+    [
+      { agentStart: ["flat-line"] },
+      "help.agentStart must be a plain object, or be left undefined.",
+    ],
+    [
+      { agentStart: null },
+      "help.agentStart must be a plain object, or be left undefined.",
+    ],
+    [
+      { agentStart: customProtoAgentStart },
+      "help.agentStart must be a plain object, or be left undefined.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Valid." }],
+          extra: true,
+        },
+      },
+      "help.agentStart has unknown key extra.",
+    ],
+    [
+      { agentStart: noteGetter },
+      "help.agentStart.note must be an own data property.",
+    ],
+    [
+      { agentStart: commandsGetter },
+      "help.agentStart.commands must be an own data property.",
+    ],
+    [
+      {
+        agentStart: {
+          note: 42,
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be a string, or be left undefined.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "   ",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          note: " Leading",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "Trailing ",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "N".repeat(241),
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note must be at most 240 characters.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "Bad\nNote",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "Bad\u200BNote",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "Bad\u2028Note",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          note: "Bad\u2029Note",
+          commands: [{ command: "specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.note cannot contain control or format characters.",
+    ],
+    [
+      { agentStart: {} },
+      "help.agentStart.commands must be an array of commands.",
+    ],
+    [
+      { agentStart: { commands: "not-an-array" } },
+      "help.agentStart.commands must be an array of commands.",
+    ],
+    [
+      { agentStart: { commands: [] } },
+      "help.agentStart.commands must contain at least one entry.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: Array.from({ length: 9 }, (_, index) => ({
+            command: `specimen step-${String(index + 1)}`,
+            summary: `Step ${String(index + 1)}.`,
+          })),
+        },
+      },
+      "help.agentStart.commands must contain at most 8 entries.",
+    ],
+    [
+      { agentStart: { commands: sparseCommands } },
+      "help.agentStart.commands must be a dense array with no extra properties.",
+    ],
+    [
+      { agentStart: { commands: extraPropCommands } },
+      "help.agentStart.commands must be a dense array with no extra properties.",
+    ],
+    [
+      { agentStart: { commands: elementGetter } },
+      "help.agentStart.commands[0] must be an own data property.",
+    ],
+    [
+      { agentStart: { commands: ["flat-line"] } },
+      "help.agentStart.commands[0] must be a plain object.",
+    ],
+    [
+      { agentStart: { commands: [customProtoCommand] } },
+      "help.agentStart.commands[0] must be a plain object.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [
+            { command: "specimen read", summary: "Valid.", extra: "no" },
+          ],
+        },
+      },
+      "help.agentStart.commands[0] has unknown key extra.",
+    ],
+    [
+      { agentStart: { commands: [commandFieldGetter] } },
+      "help.agentStart.commands[0].command must be an own data property.",
+    ],
+    [
+      { agentStart: { commands: [summaryFieldGetter] } },
+      "help.agentStart.commands[0].summary must be an own data property.",
+    ],
+    [
+      { agentStart: { commands: [{ command: 123, summary: "Valid." }] } },
+      "help.agentStart.commands[0].command must be a string.",
+    ],
+    [
+      { agentStart: { commands: [{ command: "", summary: "Valid." }] } },
+      "help.agentStart.commands[0].command must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "  specimen read", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read  ", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "C".repeat(121), summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command must be at most 120 characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "Bad\u0007Cmd", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "Bad\u200BCmd", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "Bad\u2028Cmd", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "Bad\u2029Cmd", summary: "Valid." }],
+        },
+      },
+      "help.agentStart.commands[0].command cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: { commands: [{ command: "specimen read", summary: 123 }] },
+      },
+      "help.agentStart.commands[0].summary must be a string.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [
+            { command: "specimen read", summary: "Valid." },
+            { command: "specimen list", summary: "" },
+          ],
+        },
+      },
+      "help.agentStart.commands[1].summary must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "  Leading" }],
+        },
+      },
+      "help.agentStart.commands[0].summary must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Trailing  " }],
+        },
+      },
+      "help.agentStart.commands[0].summary must be trimmed and non-empty.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "A".repeat(161) }],
+        },
+      },
+      "help.agentStart.commands[0].summary must be at most 160 characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Bad\u0007Summary" }],
+        },
+      },
+      "help.agentStart.commands[0].summary cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Bad\u200BSummary" }],
+        },
+      },
+      "help.agentStart.commands[0].summary cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Bad\u2028Summary" }],
+        },
+      },
+      "help.agentStart.commands[0].summary cannot contain control or format characters.",
+    ],
+    [
+      {
+        agentStart: {
+          commands: [{ command: "specimen read", summary: "Bad\u2029Summary" }],
+        },
+      },
+      "help.agentStart.commands[0].summary cannot contain control or format characters.",
+    ],
+  ];
+  for (const [badHelp, message] of invalidHelpInputs) {
+    expect(() => {
+      Reflect.apply(contractFor, undefined, [
+        { cli: "specimen", help: badHelp, commands: [read] },
+      ]);
+    }).toThrow(message);
+  }
+});

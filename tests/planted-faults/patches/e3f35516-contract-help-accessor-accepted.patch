@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -228,8 +228,6 @@ function readOwnDataProperty(
+   key: string,
+   prefix: string,
+ ): unknown {
+   const descriptor = Object.getOwnPropertyDescriptor(raw, key);
+-  if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value"))
+-    throw new Error(`${prefix}.${key} must be an own data property.`);
+-  return descriptor.value;
++  return descriptor === undefined ? undefined : raw[key];
+ }

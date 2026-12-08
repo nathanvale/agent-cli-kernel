@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
+--- a/kernel/src/kernel/validation/discovery.ts
++++ b/kernel/src/kernel/validation/discovery.ts
+@@ -74,6 +74,5 @@ function projectAgentStart(
+ ): NonNullable<HelpData["agentStart"]> {
+   const [first, ...rest] = agentStart.commands;
+   return {
+-    ...(agentStart.note === undefined ? {} : { note: agentStart.note }),
+     commands: [
+       { command: first.command, summary: first.summary },

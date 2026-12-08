@@ -122,6 +122,24 @@ describe("sweep", () => {
   );
 
   test(
+    "sweep passes a CLI that declares help summary and agentStart because Usage stays on line 1",
+    async () => {
+      const at = world();
+      const ran = await helper(at, ["sweep", fixture(at, "help-start-cli.ts")]);
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        owed: field(ran.result, "data", "owed"),
+      }).toEqual({
+        exit: 0,
+        cause: "SUCCESS_UNCHANGED",
+        owed: [],
+      });
+    },
+    watchdog(0, 1),
+  );
+
+  test(
     "the liar fixture passes ready and sweep when it tells no lie",
     async () => {
       const at = world();

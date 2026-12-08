@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -350,6 +350,7 @@ function validateAgentStart(raw: unknown): ValidatedAgentStart | undefined {
+   const fields = readAgentStartFields(raw);
+   const note = validateAgentStartNote(fields.note);
++  if (Array.isArray(fields.commands) && fields.commands.length === 0) return undefined;
+   const commands = validateAgentStartCommands(fields.commands);
+   return Object.freeze({
+     ...(note === undefined ? {} : { note }),

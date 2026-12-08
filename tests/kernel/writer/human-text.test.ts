@@ -494,4 +494,324 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     expect(run.stdout).toContain("  note list  List notes.");
     expect(run.stdout).toContain("  note read  Read a note.");
   });
+
+  test("renders declared help summary and Agent start block after Usage and before command groups, wrapping cleanly across 60..100 columns", async () => {
+    const customSummary =
+      "Manage personal wiki notes, links, and local indexes with deterministic machine and human output.";
+    const agentStart = {
+      note: "Read skills/wiki/SKILL.md before running write commands in this workspace.",
+      commands: [
+        {
+          command: "wiki --discover --json",
+          summary:
+            "List every command and its effect class before running writes.",
+        },
+        {
+          command: "wiki list",
+          summary: "List notes.",
+        },
+      ],
+    } as const;
+    const listCommand = makeHelpCommand({
+      identity: "wiki.list",
+      route: ["list"],
+      summary: "List notes.",
+    });
+    const noteCommand = makeHelpCommand({
+      identity: "wiki.note.read",
+      route: ["note", "read"],
+      summary: "Read a note.",
+      group: "Notes",
+    });
+    const contract = contractFor({
+      cli: "wiki",
+      help: {
+        summary: customSummary,
+        agentStart,
+      },
+      commands: [listCommand, noteCommand],
+    });
+
+    const at100 = await runPlainHelp(contract, ["--help"]);
+    expect(at100.code).toBe(0);
+    expect(at100.stderr).toBe("");
+    const jsonHelp = await runPlainHelp(contract, ["--help", "--json"]);
+    expect(jsonHelp.code).toBe(0);
+    expect(jsonHelp.stderr).toBe("");
+    expect(JSON.parse(jsonHelp.stdout)).toMatchObject({
+      result: {
+        commandIdentity: "wiki.help",
+        causeCode: "SUCCESS_UNCHANGED",
+        data: contract.help(),
+      },
+    });
+    const inProcessHelp = await runInProcessOn(
+      contract,
+      {},
+      () => recordingHost().host,
+    )(["--help", "--json"]);
+    expect(inProcessHelp).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          commandIdentity: "wiki.help",
+          causeCode: "SUCCESS_UNCHANGED",
+          data: contract.help(),
+        },
+      },
+    });
+    expect(at100.stdout).toBe(
+      [
+        "Usage: wiki <command> [options]",
+        customSummary,
+        "",
+        "Start here (for AI agents):",
+        "  Read skills/wiki/SKILL.md before running write commands in this workspace.",
+        "  wiki --discover --json  List every command and its effect class before running writes.",
+        "  wiki list               List notes.",
+        "",
+        "Notes:",
+        "  note read  Read a note.",
+        "",
+        "Commands:",
+        "  list  List notes.",
+        "",
+        "Options:",
+        "  --json                         Emit one machine-readable result.",
+        "  --help                         Show help.",
+        "  --version                      Show the version.",
+        "  --discover                     Discover commands.",
+        "  --discover-all                 Discover all commands.",
+        "  --discover-command <identity>  Discover one command.",
+        "",
+      ].join("\n"),
+    );
+
+    const at60 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "60" },
+    });
+    expect(at60.code).toBe(0);
+    const lines60 = at60.stdout.trimEnd().split("\n");
+    expect(lines60[0]).toBe("Usage: wiki <command> [options]");
+    const startIndex = lines60.indexOf("Start here (for AI agents):");
+    const notesIndex = lines60.indexOf("Notes:");
+    expect(startIndex).toBeGreaterThan(1);
+    expect(notesIndex).toBeGreaterThan(startIndex + 2);
+    const startBody60 = lines60.slice(startIndex + 1, notesIndex - 1);
+    expect(startBody60).toEqual([
+      "  Read skills/wiki/SKILL.md before running write commands in",
+      "  this workspace.",
+      "  wiki --discover --json  List every command and its effect",
+      "                          class before running writes.",
+      "  wiki list               List notes.",
+    ]);
+    for (const line of lines60) expect(line.length).toBeLessThanOrEqual(60);
+
+    const summaryOnlyContract = contractFor({
+      cli: "wiki",
+      help: { summary: "Personal wiki CLI." },
+      commands: [listCommand],
+    });
+    const summaryOnly = await runPlainHelp(summaryOnlyContract, ["--help"]);
+    expect(summaryOnly.stdout).not.toContain("Start here (for AI agents):");
+    expect(summaryOnly.stdout.split("\n")[1]).toBe("Personal wiki CLI.");
+
+    const startOnlyContract = contractFor({
+      cli: "wiki",
+      help: {
+        agentStart: {
+          commands: [
+            {
+              command: "wiki --discover --json",
+              summary: "Inspect every command.",
+            },
+            {
+              command: "wiki list",
+              summary: "List notes.",
+            },
+          ],
+        },
+      },
+      commands: [listCommand],
+    });
+    const startOnly = await runPlainHelp(startOnlyContract, ["--help"]);
+    expect(startOnly.stdout.split("\n").slice(0, 6)).toEqual([
+      "Usage: wiki <command> [options]",
+      "Commands for wiki.",
+      "",
+      "Start here (for AI agents):",
+      "  wiki --discover --json  Inspect every command.",
+      "  wiki list               List notes.",
+    ]);
+  });
+
+  test("renderHuman sanitizes control characters in agentStart even if passed untrusted help data", () => {
+    const writes = renderHuman("wiki", {
+      contractVersion: "3.0.0",
+      message: "Help.",
+      availablePaths: ["wiki.help"],
+      result: {
+        runId: "help-run",
+        commandIdentity: "wiki.help",
+        outcome: "success",
+        effectClass: "inspect",
+        transactionState: "unchanged",
+        causeCode: "SUCCESS_UNCHANGED",
+        failureClass: null,
+        exitCode: 0,
+        data: {
+          usage: "wiki <command> [options]",
+          summary: "Safe\u001b[31m summary.",
+          agentStart: {
+            note: "Read\u2028note\u0007first.",
+            commands: [
+              {
+                command: "wiki\nlist\u200B",
+                summary: "First\nline\u0007here.",
+              },
+            ],
+          },
+          commands: [],
+          options: [],
+        },
+        retryable: false,
+        repairAction: null,
+        effects: {
+          completed: [],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+        next: { kind: "done" },
+      },
+    });
+    expect(writes).toEqual([
+      {
+        stream: "stdout",
+        text: [
+          "Usage: wiki <command> [options]",
+          "Safe [31m summary.",
+          "",
+          "Start here (for AI agents):",
+          "  Read note first.",
+          "  wiki list  First line here.",
+          "",
+        ].join("\n"),
+      },
+    ]);
+  });
+
+  test("property class: generated help summary and agentStart combinations preserve Usage-first, ordering, hanging indent, and width bounds across 60..100 columns", async () => {
+    const summaries = [
+      undefined,
+      "Short summary.",
+      "A long CLI summary that spans multiple sentences so wrapping is exercised at narrow and medium terminal widths without exceeding the column cap.",
+    ];
+    const starts = [
+      undefined,
+      {
+        commands: [
+          {
+            command: "gen --discover --json",
+            summary: "Inspect every command.",
+          },
+        ],
+      },
+      {
+        note: "Read the shipped skill file before running any state-changing command in this repository.",
+        commands: [
+          {
+            command: "gen --discover --json",
+            summary:
+              "Use --json for machine-readable envelopes and inspect every command summary and effect class.",
+          },
+          {
+            command: "gen list",
+            summary: "List items in the workspace.",
+          },
+          {
+            command: "gen --version",
+            summary: "Check the installed version.",
+          },
+        ],
+      },
+    ] as const;
+    const widths: readonly (readonly [number, number])[] = [
+      [59, 60],
+      [60, 60],
+      [74, 74],
+      [100, 100],
+      [120, 100],
+    ];
+    const cmd = makeHelpCommand({
+      identity: "gen.list",
+      route: ["list"],
+      summary: "List items.",
+    });
+    for (const summary of summaries) {
+      for (const agentStart of starts) {
+        const helpConfig =
+          summary === undefined && agentStart === undefined
+            ? undefined
+            : {
+                ...(summary === undefined ? {} : { summary }),
+                ...(agentStart === undefined ? {} : { agentStart }),
+              };
+        const contract = contractFor({
+          cli: "gen",
+          ...(helpConfig === undefined ? {} : { help: helpConfig }),
+          commands: [cmd],
+        });
+        for (const [rawWidth, expectedWidth] of widths) {
+          const run = await runPlainHelp(contract, ["--help"], {
+            env: { COLUMNS: String(rawWidth) },
+          });
+          expect(run.code).toBe(0);
+          expect(run.stderr).toBe("");
+          const lines = run.stdout.trimEnd().split("\n");
+          expect(lines[0]).toBe("Usage: gen <command> [options]");
+          for (const line of lines) {
+            expect(line.length).toBeLessThanOrEqual(expectedWidth);
+            expect(line).toBe(line.trimEnd());
+          }
+          const startHeadingIndex = lines.indexOf(
+            "Start here (for AI agents):",
+          );
+          const commandsHeadingIndex = lines.indexOf("Commands:");
+          const optionsHeadingIndex = lines.indexOf("Options:");
+          expect(commandsHeadingIndex).toBeGreaterThan(0);
+          expect(optionsHeadingIndex).toBeGreaterThan(commandsHeadingIndex);
+          if (agentStart === undefined) expect(startHeadingIndex).toBe(-1);
+          else {
+            expect(startHeadingIndex).toBeGreaterThan(0);
+            expect(startHeadingIndex).toBeLessThan(commandsHeadingIndex);
+            const blockLines = lines.slice(
+              startHeadingIndex + 1,
+              commandsHeadingIndex - 1,
+            );
+            const maxCommandWidth = Math.max(
+              ...agentStart.commands.map((entry) => entry.command.length),
+            );
+            const expectedGutter = 2 + maxCommandWidth + 2;
+            const firstCommandIndex = blockLines.findIndex((line) =>
+              line.startsWith(`  ${agentStart.commands[0].command}  `),
+            );
+            expect(firstCommandIndex).toBeGreaterThanOrEqual(0);
+            for (const line of blockLines.slice(0, firstCommandIndex))
+              expect(line.startsWith("  ")).toBe(true);
+            for (const line of blockLines.slice(firstCommandIndex)) {
+              const isRow = agentStart.commands.some((entry) =>
+                line.startsWith(`  ${entry.command}`),
+              );
+              if (isRow)
+                expect(line.slice(0, expectedGutter).endsWith("  ")).toBe(true);
+              else
+                expect(line.startsWith(" ".repeat(expectedGutter))).toBe(true);
+            }
+          }
+        }
+      }
+    }
+  });
 });

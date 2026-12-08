@@ -2,6 +2,7 @@ import type {
   ProcessHostEnvironment,
   TerminalAdapter,
 } from "../process-types.ts";
+import { record } from "./primitives.ts";
 
 declare const helpGroupBrand: unique symbol;
 export type HelpGroup = string & { readonly [helpGroupBrand]: true };
@@ -91,4 +92,304 @@ export function resolveColumns(
     if (Number.isInteger(size) && size > 0) return clampColumns(size);
   }
   return defaultColumns;
+}
+
+declare const helpSummaryBrand: unique symbol;
+export type HelpSummary = string & { readonly [helpSummaryBrand]: true };
+const maxHelpSummaryLength = 240;
+
+declare const agentStartNoteBrand: unique symbol;
+export type AgentStartNote = string & { readonly [agentStartNoteBrand]: true };
+const maxAgentStartNoteLength = 240;
+
+declare const agentStartCommandBrand: unique symbol;
+export type AgentStartCommandText = string & {
+  readonly [agentStartCommandBrand]: true;
+};
+const maxAgentStartCommandLength = 120;
+
+declare const agentStartSummaryBrand: unique symbol;
+export type AgentStartSummaryText = string & {
+  readonly [agentStartSummaryBrand]: true;
+};
+const maxAgentStartSummaryLength = 160;
+const maxAgentStartEntries = 8;
+
+export type AgentStartCommand = {
+  readonly command: string;
+  readonly summary: string;
+};
+
+export type ValidatedAgentStartCommand = {
+  readonly command: AgentStartCommandText;
+  readonly summary: AgentStartSummaryText;
+};
+
+export type ValidatedAgentStart = {
+  readonly note?: AgentStartNote;
+  readonly commands: readonly [
+    ValidatedAgentStartCommand,
+    ...ValidatedAgentStartCommand[],
+  ];
+};
+
+export type ContractHelpInput = {
+  readonly summary?: string;
+  readonly agentStart?: {
+    readonly note?: string;
+    readonly commands: readonly [AgentStartCommand, ...AgentStartCommand[]];
+  };
+};
+
+export type ValidatedContractHelp = {
+  readonly summary?: HelpSummary;
+  readonly agentStart?: ValidatedAgentStart;
+};
+
+function isValidHelpText(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= maxLength &&
+    value === value.trim() &&
+    !unsafeGroupCharacters.test(value)
+  );
+}
+
+function isHelpSummary(value: unknown): value is HelpSummary {
+  return isValidHelpText(value, maxHelpSummaryLength);
+}
+
+function isAgentStartNote(value: unknown): value is AgentStartNote {
+  return isValidHelpText(value, maxAgentStartNoteLength);
+}
+
+function isAgentStartCommandText(
+  value: unknown,
+): value is AgentStartCommandText {
+  return isValidHelpText(value, maxAgentStartCommandLength);
+}
+
+function isAgentStartSummaryText(
+  value: unknown,
+): value is AgentStartSummaryText {
+  return isValidHelpText(value, maxAgentStartSummaryLength);
+}
+
+function validateHelpText(
+  value: unknown,
+  label: string,
+  maxLength: number,
+  optional: boolean,
+): string {
+  if (typeof value !== "string")
+    throw new Error(
+      optional
+        ? `${label} must be a string, or be left undefined.`
+        : `${label} must be a string.`,
+    );
+  if (value.length === 0 || value !== value.trim())
+    throw new Error(`${label} must be trimmed and non-empty.`);
+  if (value.length > maxLength)
+    throw new Error(
+      `${label} must be at most ${String(maxLength)} characters.`,
+    );
+  if (unsafeGroupCharacters.test(value))
+    throw new Error(`${label} cannot contain control or format characters.`);
+  return value;
+}
+
+function validateHelpSummary(summary: unknown): HelpSummary | undefined {
+  if (summary === undefined) return undefined;
+  const text = validateHelpText(
+    summary,
+    "help.summary",
+    maxHelpSummaryLength,
+    true,
+  );
+  if (isHelpSummary(text)) return text;
+  throw new Error("help.summary is not a valid help summary.");
+}
+
+function validateAgentStartNote(note: unknown): AgentStartNote | undefined {
+  if (note === undefined) return undefined;
+  const text = validateHelpText(
+    note,
+    "help.agentStart.note",
+    maxAgentStartNoteLength,
+    true,
+  );
+  if (isAgentStartNote(text)) return text;
+  throw new Error("help.agentStart.note is not a valid agent start note.");
+}
+
+function readOwnDataProperty(
+  raw: Record<string, unknown>,
+  key: string,
+  prefix: string,
+): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(raw, key);
+  if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value"))
+    throw new Error(`${prefix}.${key} must be an own data property.`);
+  return descriptor.value;
+}
+
+function readAgentStartCommandFields(
+  raw: Record<string, unknown>,
+  label: string,
+): { readonly command: unknown; readonly summary: unknown } {
+  let commandValue: unknown = undefined;
+  let summaryValue: unknown = undefined;
+  for (const key of Reflect.ownKeys(raw)) {
+    if (typeof key !== "string" || (key !== "command" && key !== "summary"))
+      throw new Error(`${label} has unknown key ${String(key)}.`);
+    const value = readOwnDataProperty(raw, key, label);
+    if (key === "command") commandValue = value;
+    else summaryValue = value;
+  }
+  return { command: commandValue, summary: summaryValue };
+}
+
+function validateAgentStartCommandEntry(
+  raw: readonly unknown[],
+  index: number,
+): ValidatedAgentStartCommand {
+  const label = `help.agentStart.commands[${String(index)}]`;
+  const descriptor = Object.getOwnPropertyDescriptor(raw, String(index));
+  if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value"))
+    throw new Error(`${label} must be an own data property.`);
+  const entry: unknown = descriptor.value;
+  if (!record(entry)) throw new Error(`${label} must be a plain object.`);
+  const fields = readAgentStartCommandFields(entry, label);
+  const commandText = validateHelpText(
+    fields.command,
+    `${label}.command`,
+    maxAgentStartCommandLength,
+    false,
+  );
+  const summaryText = validateHelpText(
+    fields.summary,
+    `${label}.summary`,
+    maxAgentStartSummaryLength,
+    false,
+  );
+  if (
+    !isAgentStartCommandText(commandText) ||
+    !isAgentStartSummaryText(summaryText)
+  )
+    throw new Error(`${label} is not a valid agent start command.`);
+  return Object.freeze({ command: commandText, summary: summaryText });
+}
+
+function readAgentStartCommandsLength(raw: unknown): {
+  readonly items: readonly unknown[];
+  readonly count: number;
+} {
+  if (!Array.isArray(raw) || Object.getPrototypeOf(raw) !== Array.prototype)
+    throw new Error("help.agentStart.commands must be an array of commands.");
+  const lengthDescriptor = Object.getOwnPropertyDescriptor(raw, "length");
+  if (
+    !lengthDescriptor ||
+    !Object.hasOwn(lengthDescriptor, "value") ||
+    typeof lengthDescriptor.value !== "number"
+  )
+    throw new Error("help.agentStart.commands must be an array of commands.");
+  const count = lengthDescriptor.value;
+  if (count === 0)
+    throw new Error(
+      "help.agentStart.commands must contain at least one entry.",
+    );
+  if (count > maxAgentStartEntries)
+    throw new Error(
+      `help.agentStart.commands must contain at most ${String(maxAgentStartEntries)} entries.`,
+    );
+  if (Reflect.ownKeys(raw).length !== count + 1)
+    throw new Error(
+      "help.agentStart.commands must be a dense array with no extra properties.",
+    );
+  return { items: raw, count };
+}
+
+function validateAgentStartCommands(
+  raw: unknown,
+): readonly [ValidatedAgentStartCommand, ...ValidatedAgentStartCommand[]] {
+  const { items, count } = readAgentStartCommandsLength(raw);
+  const entries: ValidatedAgentStartCommand[] = [];
+  for (let index = 0; index < count; index++)
+    entries.push(validateAgentStartCommandEntry(items, index));
+  const [first, ...rest] = entries;
+  if (first === undefined)
+    throw new Error(
+      "help.agentStart.commands must contain at least one entry.",
+    );
+  return Object.freeze([first, ...rest]);
+}
+
+function readAgentStartFields(raw: Record<string, unknown>): {
+  readonly note: unknown;
+  readonly commands: unknown;
+} {
+  let note: unknown = undefined;
+  let commands: unknown = undefined;
+  for (const key of Reflect.ownKeys(raw)) {
+    if (typeof key !== "string" || (key !== "note" && key !== "commands"))
+      throw new Error(`help.agentStart has unknown key ${String(key)}.`);
+    const value = readOwnDataProperty(raw, key, "help.agentStart");
+    if (key === "note") note = value;
+    else commands = value;
+  }
+  return { note, commands };
+}
+
+function validateAgentStart(raw: unknown): ValidatedAgentStart | undefined {
+  if (raw === undefined) return undefined;
+  if (!record(raw))
+    throw new Error(
+      "help.agentStart must be a plain object, or be left undefined.",
+    );
+  const fields = readAgentStartFields(raw);
+  const note = validateAgentStartNote(fields.note);
+  const commands = validateAgentStartCommands(fields.commands);
+  return Object.freeze({
+    ...(note === undefined ? {} : { note }),
+    commands,
+  });
+}
+
+function readHelpFields(rawHelp: Record<string, unknown>): {
+  readonly summary: unknown;
+  readonly agentStart: unknown;
+} {
+  let summary: unknown = undefined;
+  let agentStart: unknown = undefined;
+  for (const key of Reflect.ownKeys(rawHelp)) {
+    if (typeof key !== "string" || (key !== "summary" && key !== "agentStart"))
+      throw new Error(`help has unknown key ${String(key)}.`);
+    const value = readOwnDataProperty(rawHelp, key, "help");
+    if (key === "summary") summary = value;
+    else agentStart = value;
+  }
+  return { summary, agentStart };
+}
+
+export function validateContractHelp(
+  spec: unknown,
+): ValidatedContractHelp | undefined {
+  if (typeof spec !== "object" || spec === null) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(spec, "help");
+  if (descriptor === undefined) return undefined;
+  if (!descriptor.enumerable || !Object.hasOwn(descriptor, "value"))
+    throw new Error("help must be an own data property.");
+  const rawHelp: unknown = descriptor.value;
+  if (rawHelp === undefined) return undefined;
+  if (!record(rawHelp))
+    throw new Error("help must be a plain object, or be left undefined.");
+  const fields = readHelpFields(rawHelp);
+  const summary = validateHelpSummary(fields.summary);
+  const agentStart = validateAgentStart(fields.agentStart);
+  if (summary === undefined && agentStart === undefined) return undefined;
+  return Object.freeze({
+    ...(summary === undefined ? {} : { summary }),
+    ...(agentStart === undefined ? {} : { agentStart }),
+  });
 }
