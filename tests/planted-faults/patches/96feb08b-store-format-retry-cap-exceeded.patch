@@ -1,0 +1,16 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -74,11 +74,11 @@ const maxFormatReadRetries = 2;
+ function readFormat(store: RootedStore): StoreReadResult {
+   for (let attempt = 0; ; attempt += 1) {
+     const format = store.openRead(storePaths.format);
+     if (
+       format.kind !== "refused" ||
+       format.reason !== "changed-after-open" ||
+-      attempt >= maxFormatReadRetries
++      attempt > maxFormatReadRetries
+     )
+       return format;
+   }
+ }

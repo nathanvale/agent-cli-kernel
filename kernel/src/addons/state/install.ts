@@ -1356,8 +1356,10 @@ export function install(options: StateOptions, seams: Seams) {
           repairAction: fsCheck.repairAction,
         });
     }
-    const rawStore = ensureStore(root);
-    if (!rawStore) return refuse({ kind: "unavailable", reason: "store" });
+    const ensured = ensureStore(root);
+    if (ensured.kind !== "ready")
+      return refuse({ kind: "unavailable", reason: "store" });
+    const rawStore = ensured.store;
     const store = seams.wrapStore ? seams.wrapStore(rawStore) : rawStore;
     const access = accessOf(store);
     return slot.kind === "transaction"
