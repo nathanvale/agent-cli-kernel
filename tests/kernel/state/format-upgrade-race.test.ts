@@ -25,6 +25,7 @@ import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import {
   at,
   closeArgs,
+  defaultChildBound,
   expectCompleted,
   formatRecord,
   journals,
@@ -52,6 +53,12 @@ const apply = (name: string, content = "v1") => [
   content,
   "--json",
 ];
+const production = { SX_ENTRY: "production" } as const;
+const firstCreationRounds = 20;
+
+function sequentialTimeout(worldRuns: number, boundedMilliseconds = 0): number {
+  return worldRuns * defaultChildBound + boundedMilliseconds + 10_000;
+}
 
 function downgradeToVersionOne(world: World): void {
   const settled = join(world.root, "settled");
@@ -90,7 +97,6 @@ function wrapFormatReads(
 supportingTest(
   "AC-01: concurrent first-time state transactions on a brand-new nested state root never fail unavailable and leave a valid version 2 store",
   async () => {
-    const rounds = 20;
     const world = makeWorld({});
     try {
       const bootstrapRoot = join(
@@ -109,7 +115,7 @@ supportingTest(
       expect(statSync(join(bootstrapRoot, "settled")).mode & 0o777).toBe(0o700);
       expect(readdirSync(join(bootstrapRoot, "staging"))).toEqual([]);
 
-      for (let round = 0; round < rounds; round += 1) {
+      for (let round = 0; round < firstCreationRounds; round += 1) {
         const nestedRoot = join(
           world.root,
           `round-${String(round)}`,
@@ -118,9 +124,11 @@ supportingTest(
           "state",
         );
         const first = world.start(apply(`shared-${String(round)}`, "a"), {
+          ...production,
           SX_ROOT: nestedRoot,
         });
         const second = world.start(apply(`shared-${String(round)}`, "b"), {
+          ...production,
           SX_ROOT: nestedRoot,
         });
         const results = await Promise.all([first.done, second.done]);
@@ -174,11 +182,12 @@ supportingTest(
           ).toBe(true);
         }
       }
+      expect(world.count("entry production")).toBe(firstCreationRounds * 2);
     } finally {
       world.dispose();
     }
   },
-  120_000,
+  sequentialTimeout(firstCreationRounds),
 );
 
 supportingTest(
@@ -186,7 +195,7 @@ supportingTest(
   async () => {
     const world = makeWorld({});
     try {
-      expectCompleted(await world.run(apply("seed")));
+      expectCompleted(await world.run(apply("seed"), production));
       const [seeded] = world.cases();
       if (!seeded) throw new Error("Expected seeded operation.");
       downgradeToVersionOne(world);
@@ -198,16 +207,19 @@ supportingTest(
 
       const formatPath = join(world.root, "format");
       const racerTransaction = world.start(apply("racer"), {
+        ...production,
         BUN_OPTIONS: `--preload ${raceMovePreload}`,
         SX_RACE_MOVE_TRIGGER: formatPath,
         SX_RACE_BARRIER: "ensure-format-open",
       });
       const racerReport = world.start(["pending", "--json"], {
+        ...production,
         BUN_OPTIONS: `--preload ${raceMovePreload}`,
         SX_RACE_MOVE_TRIGGER: formatPath,
         SX_RACE_BARRIER: "report-format-open",
       });
       const racerHistory = world.start(["history", seeded.id, "--json"], {
+        ...production,
         BUN_OPTIONS: `--preload ${raceMovePreload}`,
         SX_RACE_MOVE_TRIGGER: formatPath,
         SX_RACE_BARRIER: "history-format-open",
@@ -236,11 +248,12 @@ supportingTest(
       expect(at(reportResult.result.raw, "data", "unfinished")).toEqual([]);
       expect(historyResult.exit).toBe(0);
       expect(at(historyResult.result.raw, "data", "status")).toBe("completed");
+      expect(world.count("entry production")).toBe(4);
     } finally {
       world.dispose();
     }
   },
-  30_000,
+  sequentialTimeout(3),
 );
 
 supportingTest(
@@ -274,29 +287,30 @@ supportingTest(
         SX_RACE_MOVE_TIMING: "after-open",
       });
 
-      const report = await world.run(
-        ["pending", "--json"],
-        afterOpenEnv(join(live, reported), join(settled, reported)),
-      );
+      const report = await world.run(["pending", "--json"], {
+        ...production,
+        ...afterOpenEnv(join(live, reported), join(settled, reported)),
+      });
       expect(report.exit).toBe(0);
       expect(at(report.result.raw, "data", "unfinished")).toEqual([]);
       expect(existsSync(join(settled, reported))).toBe(true);
 
-      const history = await world.run(
-        ["history", read, "--json"],
-        afterOpenEnv(join(live, read), join(settled, read)),
-      );
+      const history = await world.run(["history", read, "--json"], {
+        ...production,
+        ...afterOpenEnv(join(live, read), join(settled, read)),
+      });
       expect(history.exit).toBe(0);
       expect(at(history.result.raw, "data", "status")).toBe("closed");
       expect(at(history.result.raw, "data", "journal", "revision")).toBe(
         revision,
       );
       expect(existsSync(join(settled, read))).toBe(true);
+      expect(world.count("entry production")).toBe(2);
     } finally {
       world.dispose();
     }
   },
-  30_000,
+  sequentialTimeout(10),
 );
 
 supportingTest(
@@ -410,4 +424,5 @@ console.log(JSON.stringify(readRootedFile(root, "staging/public-swap.txt", 1024)
       world.dispose();
     }
   },
+  sequentialTimeout(0, 10_000),
 );
