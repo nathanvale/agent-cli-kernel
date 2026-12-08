@@ -332,7 +332,7 @@ describe("kernelLint in a host layout", () => {
         ]),
       ).toEqual([
         ["src/adapters/keychain-adapter.ts", []],
-        ["src/adapters/other.ts", ["repository/no-process-reach"]],
+        ["src/adapters/other.ts", [null, "repository/no-process-reach"]],
       ]);
     },
     lintBound,
