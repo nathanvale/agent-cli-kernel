@@ -302,7 +302,7 @@ describe("kernelLint in a host layout", () => {
       );
       await writeFile(
         join(tree, "src/adapters/other.ts"),
-        'export const read = () => Bun.secrets.get({ service: "app", name: "a" });\n',
+        '/* eslint-disable repository/no-process-reach */\nexport const read = () => Bun.secrets.get({ service: "app", name: "a" });\n',
       );
       await writeFile(
         join(tree, "secrets.config.mjs"),

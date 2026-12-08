@@ -2884,6 +2884,17 @@ test(
   runtimeLintBound,
 );
 
+async function lintRuntimeHits(
+  instance: ESLint,
+  filePath: string,
+  code: string,
+) {
+  const [result] = await instance.lintText(code, { filePath });
+  return (result?.messages ?? [])
+    .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
+    .map(({ ruleId, message }) => `${ruleId}: ${message}`);
+}
+
 test(
   "kernelLint allowBunSecrets admits Bun.secrets only in the listed exact file and still refuses export, sibling, and other Bun members",
   async () => {
@@ -2906,12 +2917,8 @@ test(
       cwd: root,
       overrideConfigFile: configFile,
     });
-    const scopedHits = async (filePath: string, code: string) => {
-      const [result] = await scopedEslint.lintText(code, { filePath });
-      return (result?.messages ?? [])
-        .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
-        .map(({ ruleId, message }) => `${ruleId}: ${message}`);
-    };
+    const scopedHits = (filePath: string, code: string) =>
+      lintRuntimeHits(scopedEslint, filePath, code);
 
     for (const code of bunSecretsCases)
       expect(await scopedHits(optedIn, code)).toEqual([]);
@@ -2950,36 +2957,109 @@ test(
   runtimeLintBound,
 );
 
-const invalidAllowBunSecretsCases: readonly (readonly [string, unknown])[] = [
-  ["non-array string", "kernel/src/addons/menu/index.ts"],
-  ["non-array null", null],
-  ["non-array number", 123],
-  ["non-array object", { file: "kernel/src/addons/menu/index.ts" }],
-  ["empty array", []],
-  ["non-string element", [42]],
-  ["empty string element", [""]],
-  ["glob star", ["kernel/src/addons/menu/*.ts"]],
-  ["glob double-star", ["kernel/src/**/*.ts"]],
-  ["glob question mark", ["kernel/src/addons/menu/ind?x.ts"]],
-  ["glob character class", ["kernel/src/addons/menu/[a].ts"]],
-  ["glob brace expansion", ["kernel/src/addons/menu/{a,b}.ts"]],
-  ["parent traversal segment", ["kernel/src/addons/../menu/index.ts"]],
-  ["absolute path", ["/kernel/src/addons/menu/index.ts"]],
-  ["backslash separator", ["kernel/src\\addons\\menu\\index.ts"]],
-  ["empty path segment", ["kernel/src//addons/menu/index.ts"]],
-  ["dot path segment", ["kernel/src/./addons/menu/index.ts"]],
-  ["path outside srcDir", ["tests/kernel/lint-rules.test.ts"]],
-  ["sibling prefix outside srcDir", ["kernel/src-extra/adapter.ts"]],
-  ["non-.ts file (.js)", ["kernel/src/addons/menu/index.js"]],
-  ["non-.ts file (.mts)", ["kernel/src/addons/menu/index.mts"]],
-  ["non-.ts file (.tsx)", ["kernel/src/addons/menu/index.tsx"]],
+const invalidAllowBunSecretsCases: readonly (readonly [
+  string,
+  unknown,
+  RegExp,
+])[] = [
+  [
+    "non-array string",
+    "kernel/src/addons/menu/index.ts",
+    /must be a non-empty array.*Repair:/,
+  ],
+  ["non-array null", null, /must be a non-empty array.*Repair:/],
+  ["non-array number", 123, /must be a non-empty array.*Repair:/],
+  [
+    "non-array object",
+    { file: "kernel/src/addons/menu/index.ts" },
+    /must be a non-empty array.*Repair:/,
+  ],
+  ["empty array", [], /must be a non-empty array.*Repair:/],
+  ["non-string element", [42], /must be non-empty strings.*Repair:/],
+  ["empty string element", [""], /must be non-empty strings.*Repair:/],
+  [
+    "glob star",
+    ["kernel/src/addons/menu/*.ts"],
+    /without glob metacharacters.*Repair:/,
+  ],
+  [
+    "glob double-star",
+    ["kernel/src/**/*.ts"],
+    /without glob metacharacters.*Repair:/,
+  ],
+  [
+    "glob question mark",
+    ["kernel/src/addons/menu/ind?x.ts"],
+    /without glob metacharacters.*Repair:/,
+  ],
+  [
+    "glob character class",
+    ["kernel/src/addons/menu/[a].ts"],
+    /without glob metacharacters.*Repair:/,
+  ],
+  [
+    "glob brace expansion",
+    ["kernel/src/addons/menu/{a,b}.ts"],
+    /without glob metacharacters.*Repair:/,
+  ],
+  [
+    "parent traversal segment",
+    ["kernel/src/addons/../menu/index.ts"],
+    /must not contain empty, "\.", or "\.\." path segments.*Repair:/,
+  ],
+  [
+    "absolute path",
+    ["/kernel/src/addons/menu/index.ts"],
+    /must be a relative path, not absolute.*Repair:/,
+  ],
+  [
+    "backslash separator",
+    ["kernel/src/addons\\menu.ts"],
+    /must use forward slashes only.*Repair:/,
+  ],
+  [
+    "empty path segment",
+    ["kernel/src//addons/menu/index.ts"],
+    /must not contain empty, "\.", or "\.\." path segments.*Repair:/,
+  ],
+  [
+    "dot path segment",
+    ["kernel/src/./addons/menu/index.ts"],
+    /must not contain empty, "\.", or "\.\." path segments.*Repair:/,
+  ],
+  [
+    "path outside srcDir",
+    ["tests/kernel/lint-rules.test.ts"],
+    /must be under "kernel\/src\/".*Repair:/,
+  ],
+  [
+    "sibling prefix outside srcDir",
+    ["kernel/src-extra/adapter.ts"],
+    /must be under "kernel\/src\/".*Repair:/,
+  ],
+  [
+    "non-.ts file (.js)",
+    ["kernel/src/addons/menu/index.js"],
+    /must end with "\.ts".*Repair:/,
+  ],
+  [
+    "non-.ts file (.mts)",
+    ["kernel/src/addons/menu/index.mts"],
+    /must end with "\.ts".*Repair:/,
+  ],
+  [
+    "non-.ts file (.tsx)",
+    ["kernel/src/addons/menu/index.tsx"],
+    /must end with "\.ts".*Repair:/,
+  ],
   [
     "duplicate entry",
     ["kernel/src/addons/menu/index.ts", "kernel/src/addons/menu/index.ts"],
+    /is duplicated.*Repair:/,
   ],
 ];
 
-for (const [label, value] of invalidAllowBunSecretsCases)
+for (const [label, value, expected] of invalidAllowBunSecretsCases)
   test(`kernelLint allowBunSecrets rejects ${label} with repair guidance`, () => {
     expect(() =>
       invokeKernelLint({
@@ -2989,7 +3069,7 @@ for (const [label, value] of invalidAllowBunSecretsCases)
         addons: "all",
         allowBunSecrets: value,
       }),
-    ).toThrow(/allowBunSecrets.*Repair:/);
+    ).toThrow(expected);
   });
 
 test("kernelLint allowBunSecrets rejects generated invalid paths across the invalid-path class", () => {
@@ -3056,22 +3136,10 @@ test(
     });
     const code =
       'export const secret = () => Bun.secrets.get({ service: "app", name: "token" });';
-    const [optedResult] = await scopedEslint.lintText(code, {
-      filePath: optedIn,
-    });
-    expect(
-      (optedResult?.messages ?? []).filter(({ ruleId }) =>
-        runtimeGates.has(String(ruleId)),
-      ),
-    ).toEqual([]);
-    const [siblingResult] = await scopedEslint.lintText(code, {
-      filePath: sibling,
-    });
-    expect(
-      (siblingResult?.messages ?? [])
-        .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
-        .map(({ ruleId, message }) => `${ruleId}: ${message}`),
-    ).toEqual([unlisted("Bun.secrets")]);
+    expect(await lintRuntimeHits(scopedEslint, optedIn, code)).toEqual([]);
+    expect(await lintRuntimeHits(scopedEslint, sibling, code)).toEqual([
+      unlisted("Bun.secrets"),
+    ]);
   },
   runtimeLintBound,
 );

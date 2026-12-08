@@ -182,10 +182,7 @@ const text = (value) => typeof value === "string" && value !== "";
 const globPattern = /[*?[\]{}]/;
 const invalidSegments = new Set(["", ".", ".."]);
 const secretPathRules = [
-  [
-    (entry) => typeof entry === "string" && entry !== "",
-    () => "allowBunSecrets entries must be non-empty strings",
-  ],
+  [text, () => "allowBunSecrets entries must be non-empty strings"],
   [
     (entry) => !entry.startsWith("/") && !isAbsolute(entry),
     (entry) =>
