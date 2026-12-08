@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-scoped-plain-help-prints-subject-heading",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-scoped-plain-help-prints-subject-heading.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "^plain help width resolution, wrapping, and grouping scoped plain help prints scoped usage and summary, omits agentStart, keeps declared Help groups, and coalesces other commands under Commands without a redundant subject heading$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}

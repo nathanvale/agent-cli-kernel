@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -361,7 +361,7 @@
+   machine: boolean,
+   deadlineMilliseconds: number | undefined,
+ ): BarePrefixDecision {
+-  if (machine || deadlineMilliseconds !== undefined) {
++  if (deadlineMilliseconds !== undefined) {
+     const [first] = commandsForRoutePrefix(commands, prefix);
+     return { kind: "refuse", closest: first.route.join(" ") };
+   }

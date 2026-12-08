@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
+--- a/kernel/src/kernel/validation/discovery.ts
++++ b/kernel/src/kernel/validation/discovery.ts
+@@ -172,6 +172,9 @@
+         return {
+           usage: `${cli} ${joined} <command> [options]`,
+           summary: `Commands for ${cli} ${joined}.`,
++          ...(cliHelp?.agentStart === undefined
++            ? {}
++            : { agentStart: projectAgentStart(cliHelp.agentStart) }),
+           commands: matching.map(helpCommandEntry),
+           options: helpOptions(matching),
+         };
