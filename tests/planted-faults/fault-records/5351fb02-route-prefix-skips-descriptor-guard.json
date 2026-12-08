@@ -1,0 +1,7 @@
+{
+  "id": "5351fb02-route-prefix-skips-descriptor-guard",
+  "patch": "tests/planted-faults/patches/5351fb02-route-prefix-skips-descriptor-guard.patch",
+  "testFile": "tests/kernel/navigation-data.test.ts",
+  "title": "^scoped contract\\.help\\(prefix\\) rejects Array subclasses, sparse arrays, getter indices, and non-enumerable indices$",
+  "source": "5351fb02 refactor(kernel): unify discoverableCommands owner and tighten prefix guards"
+}

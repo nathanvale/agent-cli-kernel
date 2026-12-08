@@ -1212,3 +1212,47 @@ test("scoped contract.help(prefix) returns filtered HelpData without agentStart,
   const helpDiscovery = scopedCli.discoverCommand("specimen.help");
   expect(helpDiscovery?.input).toEqual(emptyInput);
 });
+
+test("scoped contract.help(prefix) rejects Array subclasses, sparse arrays, getter indices, and non-enumerable indices", () => {
+  const familyList = command({
+    identity: "specimen.family-list",
+    route: ["family", "list"],
+    summary: "List families.",
+    input: emptyInput,
+    capabilities: {},
+    run: readsUnchanged("specimen.family-list"),
+  });
+  const scopedCli = contractFor({
+    cli: "specimen",
+    commands: [familyList],
+  });
+
+  expect(scopedCli.help(["family"])).toBeDefined();
+
+  class PrefixArray extends Array<string> {}
+  const subclassPrefix = new PrefixArray("family");
+  expect(scopedCli.help(subclassPrefix)).toBeUndefined();
+
+  const sparsePrefix: string[] = [];
+  sparsePrefix[1] = "family";
+  expect(scopedCli.help(sparsePrefix)).toBeUndefined();
+
+  let getterCalls = 0;
+  const getterPrefix: string[] = [];
+  Object.defineProperty(getterPrefix, "0", {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      return "family";
+    },
+  });
+  expect(scopedCli.help(getterPrefix)).toBeUndefined();
+  expect(getterCalls).toBe(0);
+
+  const nonEnumerablePrefix: string[] = [];
+  Object.defineProperty(nonEnumerablePrefix, "0", {
+    enumerable: false,
+    value: "family",
+  });
+  expect(scopedCli.help(nonEnumerablePrefix)).toBeUndefined();
+});

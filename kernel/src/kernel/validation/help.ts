@@ -38,8 +38,6 @@ function isRoutePrefix(
   commands: readonly CommandDeclaration[],
   words: readonly [string, ...string[]],
 ): words is RoutePrefix {
-  if (words.some((word) => word.length === 0 || word.startsWith("-")))
-    return false;
   if (commands.some((command) => isLeadingRoute(command.route, words)))
     return false;
   return commands.some((command) => hasStrictRoutePrefix(command.route, words));
