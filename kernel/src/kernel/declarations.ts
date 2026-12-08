@@ -28,7 +28,7 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
-import { admitHelpGroup, recordHelpGroup } from "./validation/help.ts";
+import { validateHelpGroup, recordHelpGroup } from "./validation/help.ts";
 import type { HelpGroup } from "./validation/help.ts";
 import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
@@ -45,7 +45,10 @@ export function validateHelpGroupDeclaration(
     throw new Error(
       `${declaration.commandIdentity}: group must be a string, or be left undefined.`,
     );
-  const group = admitHelpGroup(descriptor.value, declaration.commandIdentity);
+  const group = validateHelpGroup(
+    descriptor.value,
+    declaration.commandIdentity,
+  );
   if (group !== undefined) recordHelpGroup(declaration, group);
 }
 export type CommandSummary<Identity extends string = string> = {
@@ -275,7 +278,7 @@ function admitSpecification(spec: {
   validateCommandIdentity(spec.identity);
   validateRootOperation(spec.route, spec.input);
   validateRouteTokens(spec.route);
-  return admitHelpGroup(spec.group, spec.identity);
+  return validateHelpGroup(spec.group, spec.identity);
 }
 function contextSnapshot(value: unknown): Record<string, unknown> | undefined {
   if (!record(value)) return undefined;

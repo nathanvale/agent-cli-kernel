@@ -19,7 +19,7 @@ function isHelpGroup(value: unknown): value is HelpGroup {
   );
 }
 
-export function admitHelpGroup(
+export function validateHelpGroup(
   group: unknown,
   identity: string,
 ): HelpGroup | undefined {
