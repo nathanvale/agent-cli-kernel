@@ -24,10 +24,14 @@ type HelpSection = {
   readonly heading: string;
   readonly rows: NonEmpty<HelpRow>;
 };
+type AgentStartView = {
+  readonly note: string | undefined;
+  readonly commands: NonEmpty<HelpRow>;
+};
 type HelpView = {
   readonly usage: string;
   readonly summary: string;
-  readonly agentStart: NonEmpty<string> | undefined;
+  readonly agentStart: AgentStartView | undefined;
   readonly commands: readonly HelpCommand[];
   readonly options: readonly HelpRow[];
 };
@@ -84,6 +88,23 @@ function toNonEmpty<T>(items: readonly T[]): NonEmpty<T> | undefined {
   return first === undefined ? undefined : [first, ...rest];
 }
 
+function parseAgentStart(data: unknown): AgentStartView | undefined {
+  if (!record(data) || !Object.hasOwn(data, "agentStart")) return undefined;
+  const raw: unknown = data.agentStart;
+  if (!record(raw)) return undefined;
+  const rows: HelpRow[] = list(raw, "commands").flatMap((item) => {
+    const label = texts(item, "command");
+    const summary = texts(item, "summary");
+    return label.length > 0 && summary.length > 0 ? [{ label, summary }] : [];
+  });
+  const commands = toNonEmpty(rows);
+  if (commands === undefined) return undefined;
+  return {
+    note: optionalText(raw, "note"),
+    commands,
+  };
+}
+
 function parseHelpView(data: unknown): HelpView {
   const commands: HelpCommand[] = list(data, "commands").map((item) => ({
     route: route(item),
@@ -98,15 +119,10 @@ function parseHelpView(data: unknown): HelpView {
       summary: texts(item, "summary"),
     };
   });
-  const agentStart = toNonEmpty(
-    list(data, "agentStart")
-      .flatMap((item) => (typeof item === "string" ? [oneLine(item)] : []))
-      .filter((item) => item.length > 0),
-  );
   return {
     usage: texts(data, "usage"),
     summary: texts(data, "summary"),
-    agentStart,
+    agentStart: parseAgentStart(data),
     commands,
     options,
   };
@@ -265,11 +281,11 @@ function formatRow(
   return [head, ...rest.map((line) => `${layout.continuation}${line}`)];
 }
 
-function formatSection(
-  section: HelpSection,
+function formatRows(
+  rows: NonEmpty<HelpRow>,
   columns: Columns,
 ): readonly string[] {
-  const maxLabel = Math.max(...section.rows.map((row) => row.label.length));
+  const maxLabel = Math.max(...rows.map((row) => row.label.length));
   const maxColumnWidth = Math.max(
     1,
     columns - helpIndent - helpGap - minDescriptionWidth,
@@ -283,23 +299,30 @@ function formatSection(
     gap: " ".repeat(helpGap),
     continuation: " ".repeat(descriptionStart),
   };
-  return [
-    `${section.heading}:`,
-    ...section.rows.flatMap((row) => formatRow(row, layout)),
-  ];
+  return rows.flatMap((row) => formatRow(row, layout));
+}
+
+function formatSection(
+  section: HelpSection,
+  columns: Columns,
+): readonly string[] {
+  return [`${section.heading}:`, ...formatRows(section.rows, columns)];
 }
 
 function formatAgentStart(
-  entries: NonEmpty<string>,
+  agentStart: AgentStartView,
   columns: Columns,
 ): readonly string[] {
   const indent = " ".repeat(helpIndent);
   const width = Math.max(1, columns - helpIndent);
+  const noteLines =
+    agentStart.note === undefined
+      ? []
+      : wrapText(agentStart.note, width).map((line) => `${indent}${line}`);
   return [
     "Start here (for AI agents):",
-    ...entries.flatMap((entry) =>
-      wrapText(entry, width).map((line) => `${indent}${line}`),
-    ),
+    ...noteLines,
+    ...formatRows(agentStart.commands, columns),
   ];
 }
 

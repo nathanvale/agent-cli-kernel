@@ -498,10 +498,20 @@ describe("plain help width resolution, wrapping, and grouping", () => {
   test("renders declared help summary and Agent start block after Usage and before command groups, wrapping cleanly across 60..100 columns", async () => {
     const customSummary =
       "Manage personal wiki notes, links, and local indexes with deterministic machine and human output.";
-    const agentStart = [
-      "Read skills/wiki/SKILL.md before running write commands in this workspace.",
-      "Run wiki --discover --json to list every command and its effect class.",
-    ];
+    const agentStart = {
+      note: "Read skills/wiki/SKILL.md before running write commands in this workspace.",
+      commands: [
+        {
+          command: "wiki --discover --json",
+          summary:
+            "List every command and its effect class before running writes.",
+        },
+        {
+          command: "wiki list",
+          summary: "List notes.",
+        },
+      ],
+    } as const;
     const listCommand = makeHelpCommand({
       identity: "wiki.list",
       route: ["list"],
@@ -557,8 +567,9 @@ describe("plain help width resolution, wrapping, and grouping", () => {
         customSummary,
         "",
         "Start here (for AI agents):",
-        `  ${agentStart[0]}`,
-        `  ${agentStart[1]}`,
+        "  Read skills/wiki/SKILL.md before running write commands in this workspace.",
+        "  wiki --discover --json  List every command and its effect class before running writes.",
+        "  wiki list               List notes.",
         "",
         "Notes:",
         "  note read  Read a note.",
@@ -587,10 +598,14 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     const notesIndex = lines60.indexOf("Notes:");
     expect(startIndex).toBeGreaterThan(1);
     expect(notesIndex).toBeGreaterThan(startIndex + 2);
-    for (const line of lines60.slice(startIndex + 1, notesIndex - 1)) {
-      expect(line.startsWith("  ")).toBe(true);
-      expect(line.length).toBeLessThanOrEqual(60);
-    }
+    const startBody60 = lines60.slice(startIndex + 1, notesIndex - 1);
+    expect(startBody60).toEqual([
+      "  Read skills/wiki/SKILL.md before running write commands in",
+      "  this workspace.",
+      "  wiki --discover --json  List every command and its effect",
+      "                          class before running writes.",
+      "  wiki list               List notes.",
+    ]);
     for (const line of lines60) expect(line.length).toBeLessThanOrEqual(60);
 
     const summaryOnlyContract = contractFor({
@@ -604,16 +619,30 @@ describe("plain help width resolution, wrapping, and grouping", () => {
 
     const startOnlyContract = contractFor({
       cli: "wiki",
-      help: { agentStart: ["Run wiki --discover --json first."] },
+      help: {
+        agentStart: {
+          commands: [
+            {
+              command: "wiki --discover --json",
+              summary: "Inspect every command.",
+            },
+            {
+              command: "wiki list",
+              summary: "List notes.",
+            },
+          ],
+        },
+      },
       commands: [listCommand],
     });
     const startOnly = await runPlainHelp(startOnlyContract, ["--help"]);
-    expect(startOnly.stdout.split("\n").slice(0, 5)).toEqual([
+    expect(startOnly.stdout.split("\n").slice(0, 6)).toEqual([
       "Usage: wiki <command> [options]",
       "Commands for wiki.",
       "",
       "Start here (for AI agents):",
-      "  Run wiki --discover --json first.",
+      "  wiki --discover --json  Inspect every command.",
+      "  wiki list               List notes.",
     ]);
   });
 
@@ -634,7 +663,15 @@ describe("plain help width resolution, wrapping, and grouping", () => {
         data: {
           usage: "wiki <command> [options]",
           summary: "Safe\u001b[31m summary.",
-          agentStart: ["First\nline\u0007here."],
+          agentStart: {
+            note: "Read\u2028note\u0007first.",
+            commands: [
+              {
+                command: "wiki\nlist\u200B",
+                summary: "First\nline\u0007here.",
+              },
+            ],
+          },
           commands: [],
           options: [],
         },
@@ -657,7 +694,8 @@ describe("plain help width resolution, wrapping, and grouping", () => {
           "Safe [31m summary.",
           "",
           "Start here (for AI agents):",
-          "  First line here.",
+          "  Read note first.",
+          "  wiki list  First line here.",
           "",
         ].join("\n"),
       },
@@ -670,15 +708,35 @@ describe("plain help width resolution, wrapping, and grouping", () => {
       "Short summary.",
       "A long CLI summary that spans multiple sentences so wrapping is exercised at narrow and medium terminal widths without exceeding the column cap.",
     ];
-    const starts: readonly (readonly string[] | undefined)[] = [
+    const starts = [
       undefined,
-      ["Run gen --discover --json first."],
-      [
-        "Read the shipped skill file before running any state-changing command in this repository.",
-        "Use --json for machine-readable envelopes and --discover-command <identity> for input schemas.",
-        "Run gen --version to check the installed version.",
-      ],
-    ];
+      {
+        commands: [
+          {
+            command: "gen --discover --json",
+            summary: "Inspect every command.",
+          },
+        ],
+      },
+      {
+        note: "Read the shipped skill file before running any state-changing command in this repository.",
+        commands: [
+          {
+            command: "gen --discover --json",
+            summary:
+              "Use --json for machine-readable envelopes and inspect every command summary and effect class.",
+          },
+          {
+            command: "gen list",
+            summary: "List items in the workspace.",
+          },
+          {
+            command: "gen --version",
+            summary: "Check the installed version.",
+          },
+        ],
+      },
+    ] as const;
     const widths: readonly (readonly [number, number])[] = [
       [59, 60],
       [60, 60],
@@ -728,11 +786,29 @@ describe("plain help width resolution, wrapping, and grouping", () => {
           else {
             expect(startHeadingIndex).toBeGreaterThan(0);
             expect(startHeadingIndex).toBeLessThan(commandsHeadingIndex);
-            for (const line of lines.slice(
+            const blockLines = lines.slice(
               startHeadingIndex + 1,
               commandsHeadingIndex - 1,
-            ))
+            );
+            const maxCommandWidth = Math.max(
+              ...agentStart.commands.map((entry) => entry.command.length),
+            );
+            const expectedGutter = 2 + maxCommandWidth + 2;
+            const firstCommandIndex = blockLines.findIndex((line) =>
+              line.startsWith(`  ${agentStart.commands[0].command}  `),
+            );
+            expect(firstCommandIndex).toBeGreaterThanOrEqual(0);
+            for (const line of blockLines.slice(0, firstCommandIndex))
               expect(line.startsWith("  ")).toBe(true);
+            for (const line of blockLines.slice(firstCommandIndex)) {
+              const isRow = agentStart.commands.some((entry) =>
+                line.startsWith(`  ${entry.command}`),
+              );
+              if (isRow)
+                expect(line.slice(0, expectedGutter).endsWith("  ")).toBe(true);
+              else
+                expect(line.startsWith(" ".repeat(expectedGutter))).toBe(true);
+            }
           }
         }
       }

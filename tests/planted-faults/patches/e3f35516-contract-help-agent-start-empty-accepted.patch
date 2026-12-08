@@ -1,9 +1,10 @@
 diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
 --- a/kernel/src/kernel/validation/help.ts
 +++ b/kernel/src/kernel/validation/help.ts
-@@ -192,5 +192,5 @@ function validateAgentStart(raw: unknown): AgentStartBlock | undefined {
-   const count = lengthDescriptor.value;
-   if (count === 0)
--    throw new Error("help.agentStart must contain at least one entry.");
-+    return undefined;
-   if (count > maxAgentStartEntries)
+@@ -350,6 +350,7 @@ function validateAgentStart(raw: unknown): ValidatedAgentStart | undefined {
+   const fields = readAgentStartFields(raw);
+   const note = validateAgentStartNote(fields.note);
++  if (Array.isArray(fields.commands) && fields.commands.length === 0) return undefined;
+   const commands = validateAgentStartCommands(fields.commands);
+   return Object.freeze({
+     ...(note === undefined ? {} : { note }),

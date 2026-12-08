@@ -12,7 +12,11 @@ import type { HelpCommandEntry } from "../navigation.ts";
 import type { DeclaredStation } from "../stations.ts";
 import { freeze } from "../stations.ts";
 import type { WireResult } from "../types.ts";
-import type { ValidatedContractHelp } from "./help.ts";
+import type {
+  AgentStartCommand,
+  ValidatedAgentStart,
+  ValidatedContractHelp,
+} from "./help.ts";
 import { record } from "./primitives.ts";
 import { sameJson } from "./json-equality.ts";
 import { contractVersion } from "./version.ts";
@@ -31,6 +35,12 @@ function sameProjection(actual: unknown, expected: unknown): boolean {
   return sameJson(actual, expected, unordered);
 }
 
+function sameHelpData(actual: unknown, expected: HelpData): boolean {
+  if (!sameProjection(actual, expected)) return false;
+  if (expected.agentStart === undefined) return true;
+  return record(actual) && sameJson(actual.agentStart, expected.agentStart);
+}
+
 function withoutProse(station: ReturnType<typeof publicStation>) {
   const {
     trigger: _trigger,
@@ -47,7 +57,10 @@ function withoutProse(station: ReturnType<typeof publicStation>) {
 export type HelpData = {
   readonly usage: string;
   readonly summary: string;
-  readonly agentStart?: readonly string[];
+  readonly agentStart?: {
+    readonly note?: string;
+    readonly commands: readonly [AgentStartCommand, ...AgentStartCommand[]];
+  };
   readonly commands: readonly HelpCommandEntry[];
   readonly options: readonly {
     readonly name: string;
@@ -55,6 +68,22 @@ export type HelpData = {
     readonly summary: string;
   }[];
 };
+
+function projectAgentStart(
+  agentStart: ValidatedAgentStart,
+): NonNullable<HelpData["agentStart"]> {
+  const [first, ...rest] = agentStart.commands;
+  return {
+    ...(agentStart.note === undefined ? {} : { note: agentStart.note }),
+    commands: [
+      { command: first.command, summary: first.summary },
+      ...rest.map((entry) => ({
+        command: entry.command,
+        summary: entry.summary,
+      })),
+    ],
+  };
+}
 
 export function navigationData(
   cli: string,
@@ -72,7 +101,7 @@ export function navigationData(
       summary: cliHelp?.summary ?? `Commands for ${cli}.`,
       ...(cliHelp?.agentStart === undefined
         ? {}
-        : { agentStart: [...cliHelp.agentStart] }),
+        : { agentStart: projectAgentStart(cliHelp.agentStart) }),
       commands: commands.flatMap((command) =>
         builtinIdentities.has(command.commandIdentity)
           ? []
@@ -162,7 +191,7 @@ export function navigationData(
   function validData(result: WireResult): boolean {
     if (result.outcome !== "success") return true;
     if (result.commandIdentity === `${cli}.help`)
-      return sameProjection(result.data, help());
+      return sameHelpData(result.data, help());
     if (result.commandIdentity === `${cli}.version`)
       return sameProjection(result.data, version());
     if (result.commandIdentity === `${cli}.discovery`)

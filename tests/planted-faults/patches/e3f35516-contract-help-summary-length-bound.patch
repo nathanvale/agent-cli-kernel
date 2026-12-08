@@ -1,10 +1,9 @@
 diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
 --- a/kernel/src/kernel/validation/help.ts
 +++ b/kernel/src/kernel/validation/help.ts
-@@ -142,5 +142,5 @@ function validateHelpSummary(summary: unknown): HelpSummary | undefined {
-     throw new Error("help.summary must be trimmed and non-empty.");
--  if (summary.length > maxHelpSummaryLength)
-+  if (summary.length >= maxHelpSummaryLength)
-     throw new Error(
-       `help.summary must be at most ${String(maxHelpSummaryLength)} characters.`,
-     );
+@@ -97,4 +97,4 @@ declare const helpSummaryBrand: unique symbol;
+ declare const helpSummaryBrand: unique symbol;
+ export type HelpSummary = string & { readonly [helpSummaryBrand]: true };
+-const maxHelpSummaryLength = 240;
++const maxHelpSummaryLength = 239;
+ 

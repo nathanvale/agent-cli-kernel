@@ -32,10 +32,19 @@ await runProcess(
     cli: "helper-target",
     help: {
       summary: "Manage helper target entries with deterministic output.",
-      agentStart: [
-        "Read the shipped skill before running changing commands.",
-        "Run helper-target --discover --json to inspect every command.",
-      ],
+      agentStart: {
+        note: "Read the shipped skill before running changing commands.",
+        commands: [
+          {
+            command: "helper-target --discover --json",
+            summary: "Inspect every command and its effect class.",
+          },
+          {
+            command: "helper-target list --json",
+            summary: "List entries as one machine-readable envelope.",
+          },
+        ],
+      },
     },
     commands: [list],
     causes: commonCauses,

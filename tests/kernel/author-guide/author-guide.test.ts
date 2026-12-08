@@ -1404,7 +1404,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "`defaultCommand` on `contractFor` names a command that runs when the CLI's name is typed alone in an interactive terminal; its summary must include `defaultCommandDisclosure`. Any other empty invocation without `--json` or `--deadline-ms` prints plain help and exits 0, while `--json` alone still refuses with `USAGE_INVALID_INVOCATION`.",
     );
     expect(commandsText).toContain(
-      "`help` on `contractFor` accepts optional `summary` (replacing the default `Commands for <cli>.` line) and optional `agentStart` (printed under `Start here (for AI agents):` right after `Usage:` and `summary`, before command groups).",
+      "`help` on `contractFor` accepts optional `summary` (replacing the default `Commands for <cli>.` line) and optional `agentStart` (`{ note?, commands }`, printed under `Start here (for AI agents):` right after `Usage:` and `summary`, before command groups, with `commands` aligned in two columns).",
     );
     expect(commandsText).toContain(
       "`group` is an optional **Help group** (trimmed, 1 to 64 characters, no control or format characters) that groups the command under a named heading in plain `--help` and exposes `group` in `--help --json`.",

@@ -1,10 +1,12 @@
 diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
 --- a/kernel/src/kernel/validation/help.ts
 +++ b/kernel/src/kernel/validation/help.ts
-@@ -194,5 +194,5 @@ function validateAgentStart(raw: unknown): AgentStartBlock | undefined {
-     throw new Error("help.agentStart must contain at least one entry.");
+@@ -300,7 +300,7 @@ function readAgentStartCommandsLength(raw: unknown): {
+     throw new Error(
+       "help.agentStart.commands must contain at least one entry.",
+     );
 -  if (count > maxAgentStartEntries)
 +  if (count >= maxAgentStartEntries)
      throw new Error(
-       `help.agentStart must contain at most ${String(maxAgentStartEntries)} entries.`,
+       `help.agentStart.commands must contain at most ${String(maxAgentStartEntries)} entries.`,
      );

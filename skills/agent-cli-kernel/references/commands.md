@@ -303,10 +303,11 @@ A CLI of read-only commands needs neither: it exports
   `--deadline-ms` prints plain help and exits 0, while `--json` alone still
   refuses with `USAGE_INVALID_INVOCATION`.
 - `help` on `contractFor` accepts optional `summary` (replacing the default
-  `Commands for <cli>.` line) and optional `agentStart` (printed under
-  `Start here (for AI agents):` right after `Usage:` and `summary`, before
-  command groups). Both are validated at start-up, carried in `--help --json`,
-  and omitted from `--discover`, `--discover-all`, and `--discover-command`.
+  `Commands for <cli>.` line) and optional `agentStart` (`{ note?, commands }`,
+  printed under `Start here (for AI agents):` right after `Usage:` and
+  `summary`, before command groups, with `commands` aligned in two columns).
+  Both are validated at start-up, carried in `--help --json`, and omitted from
+  `--discover`, `--discover-all`, and `--discover-command`.
 
 ## Choose add-ons
 

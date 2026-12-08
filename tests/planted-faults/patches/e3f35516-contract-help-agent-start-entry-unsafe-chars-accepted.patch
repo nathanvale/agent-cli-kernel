@@ -1,9 +1,19 @@
 diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
 --- a/kernel/src/kernel/validation/help.ts
 +++ b/kernel/src/kernel/validation/help.ts
-@@ -170,5 +170,3 @@ function validateAgentStartEntry(
+@@ -152,6 +152,5 @@ function isValidHelpText(value: unknown, maxLength: number): value is string {
+     value.length >= 1 &&
+     value.length <= maxLength &&
+-    value === value.trim() &&
+-    !unsafeGroupCharacters.test(value)
++    value === value.trim()
+   );
+ }
+@@ -194,7 +193,5 @@ function validateHelpText(
+     throw new Error(
+       `${label} must be at most ${String(maxLength)} characters.`,
      );
--  if (unsafeGroupCharacters.test(entry))
+-  if (unsafeGroupCharacters.test(value))
 -    throw new Error(`${label} cannot contain control or format characters.`);
-   if (isAgentStartLine(entry)) return entry;
-   throw new Error(`${label} is not a valid agent start line.`);
+   return value;
+ }
