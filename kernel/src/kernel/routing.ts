@@ -5,6 +5,7 @@ import { usageRefusal } from "./usage.ts";
 import type { UsageFault } from "./usage.ts";
 import {
   commandsForRoutePrefix,
+  discoverableCommands,
   resolveRoutePrefix,
 } from "./validation/help.ts";
 import type { RoutePrefix } from "./validation/help.ts";
@@ -253,14 +254,19 @@ function askedNavigation(
       }
     : { flag: "--help", tokens: ["--help"] };
 }
-function discoverableCommands(
+function refuseUnmatched(
   cli: string,
   commands: readonly CommandDeclaration[],
-): readonly CommandDeclaration[] {
-  return commands.filter(
-    (item) =>
-      item.commandIdentity !== `${cli}.dispatch` &&
-      !(item.route[0]?.startsWith("-") ?? false),
+  words: readonly string[],
+  machine: boolean,
+) {
+  return refused(
+    cli,
+    unmatchedRoute(cli, commands, words) ?? {
+      kind: "unknown-command",
+      closest: null,
+    },
+    machine,
   );
 }
 async function resolveHelp(
@@ -300,14 +306,7 @@ async function resolveNavigation(
     );
     if (prefix)
       return resolveHelp(cli, commands, machine, deadlineMilliseconds, prefix);
-    return refused(
-      cli,
-      unmatchedRoute(cli, commands, words) ?? {
-        kind: "unknown-command",
-        closest: null,
-      },
-      machine,
-    );
+    return refuseUnmatched(cli, commands, words, machine);
   }
   const asked = askedNavigation(cli, commands, tokens, flag);
   return resolveBuiltin(
@@ -380,11 +379,11 @@ function resolveBarePrefixOrUnknown(
   // suggests the first matching command in canonical command-identity order,
   // bending frozen Command Contract 3 A10, DISC-1, DISC-2, DISC-4, LIFE-2 and
   // LIFE-2a.
-  const hostCommands = discoverableCommands(cli, commands);
-  const prefix = resolveRoutePrefix(hostCommands, tokens);
+  const discoverable = discoverableCommands(cli, commands);
+  const prefix = resolveRoutePrefix(discoverable, tokens);
   if (prefix) {
     const decision = decideBarePrefix(
-      hostCommands,
+      discoverable,
       prefix,
       machine,
       deadlineMilliseconds,
@@ -404,14 +403,7 @@ function resolveBarePrefixOrUnknown(
       }
     }
   }
-  return refused(
-    cli,
-    unmatchedRoute(cli, commands, tokens) ?? {
-      kind: "unknown-command",
-      closest: null,
-    },
-    machine,
-  );
+  return refuseUnmatched(cli, commands, tokens, machine);
 }
 export async function resolveInvocation(
   cli: string,

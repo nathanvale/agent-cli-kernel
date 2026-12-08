@@ -1180,6 +1180,9 @@ test("scoped contract.help(prefix) returns filtered HelpData without agentStart,
   expect(scopedCli.help(["unknown"])).toBeUndefined();
   expect(scopedCli.help(["family", "check"])).toBeUndefined();
   expect(scopedCli.help(["status"])).toBeUndefined();
+  const sparsePrefix: string[] = [];
+  sparsePrefix.length = 1;
+  expect(scopedCli.help(sparsePrefix)).toBeUndefined();
   expect(Reflect.apply(scopedCli.help, scopedCli, ["family"])).toBeUndefined();
 
   const tampered = [

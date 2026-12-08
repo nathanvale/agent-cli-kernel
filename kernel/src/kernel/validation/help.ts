@@ -45,16 +45,37 @@ function isRoutePrefix(
   return commands.some((command) => hasStrictRoutePrefix(command.route, words));
 }
 
+export function rootHelpUsage(cli: string): string {
+  return `${cli} <command> [options]`;
+}
+
+export function discoverableCommands(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+): readonly CommandDeclaration[] {
+  return commands.filter(
+    (command) =>
+      command.commandIdentity !== `${cli}.dispatch` &&
+      !(command.route[0]?.startsWith("-") ?? false),
+  );
+}
+
 export function resolveRoutePrefix(
   commands: readonly CommandDeclaration[],
   words: unknown,
 ): RoutePrefix | undefined {
-  if (!Array.isArray(words)) return undefined;
+  if (!Array.isArray(words) || Object.getPrototypeOf(words) !== Array.prototype)
+    return undefined;
   const copy: string[] = [];
   for (let index = 0; index < words.length; index++) {
-    const word: unknown = words[index];
-    if (typeof word !== "string") return undefined;
-    copy.push(word);
+    const descriptor = Object.getOwnPropertyDescriptor(words, String(index));
+    if (
+      !descriptor?.enumerable ||
+      !Object.hasOwn(descriptor, "value") ||
+      typeof descriptor.value !== "string"
+    )
+      return undefined;
+    copy.push(descriptor.value);
   }
   const [first, ...rest] = copy;
   if (first === undefined) return undefined;

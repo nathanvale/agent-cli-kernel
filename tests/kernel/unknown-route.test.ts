@@ -168,6 +168,14 @@ describe("an unknown route is refused with or without --help", () => {
       0,
       "x.help",
     ]);
+    expect<unknown>(result.envelope.result.data).toMatchObject({
+      usage: "x family <command> [options]",
+      summary: "Commands for x family.",
+      commands: [
+        { commandIdentity: "x.family-check", route: ["family", "check"] },
+        { commandIdentity: "x.family-list", route: ["family", "list"] },
+      ],
+    });
     expect<unknown>(result.envelope.result.data).toEqual(
       contract.help(["family"]),
     );
@@ -276,6 +284,20 @@ describe("an unknown route is refused with or without --help", () => {
     expect([scoped.exitCode, scoped.commandIdentity, scoped.causeCode]).toEqual(
       [0, "x.help", "SUCCESS_UNCHANGED"],
     );
+    expect<unknown>(scoped.data).toMatchObject({
+      usage: "x family member <command> [options]",
+      summary: "Commands for x family member.",
+      commands: [
+        {
+          commandIdentity: "x.family-member-add",
+          route: ["family", "member", "add"],
+        },
+        {
+          commandIdentity: "x.family-member-list",
+          route: ["family", "member", "list"],
+        },
+      ],
+    });
     expect<unknown>(scoped.data).toEqual(deep.help(["family", "member"]));
     for (const argv of [
       ["family", "member", "-h"],
@@ -518,6 +540,10 @@ describe("an unknown route is refused with or without --help", () => {
           result.envelope.result.commandIdentity,
           result.envelope.result.causeCode,
         ]).toEqual([0, "x.help", "SUCCESS_UNCHANGED"]);
+        expect<unknown>(result.envelope.result.data).toMatchObject({
+          usage: `x ${prefix.join(" ")} <command> [options]`,
+          summary: `Commands for x ${prefix.join(" ")}.`,
+        });
         expect<unknown>(result.envelope.result.data).toEqual(expectedData);
         expect((await generated.validate(result.envelope)).ok).toBe(true);
       }

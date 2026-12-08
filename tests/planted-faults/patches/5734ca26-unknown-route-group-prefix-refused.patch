@@ -1,12 +1,12 @@
 diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
 --- a/kernel/src/kernel/routing.ts
 +++ b/kernel/src/kernel/routing.ts
-@@ -298,8 +298,6 @@
+@@ -302,8 +302,6 @@
        discoverableCommands(cli, commands),
        words,
      );
 -    if (prefix)
 -      return resolveHelp(cli, commands, machine, deadlineMilliseconds, prefix);
-     return refused(
-       cli,
-       unmatchedRoute(cli, commands, words) ?? {
+     return refuseUnmatched(cli, commands, words, machine);
+   }
+   const asked = askedNavigation(cli, commands, tokens, flag);

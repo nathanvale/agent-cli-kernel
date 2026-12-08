@@ -1,7 +1,11 @@
 import type { ValidatedPlain, PlainEnvelope } from "./declarations.ts";
 import { freeze } from "./stations.ts";
 import type { Diagnostics, Envelope } from "./types.ts";
-import { defaultColumns, unsafeHelpCharacters } from "./validation/help.ts";
+import {
+  defaultColumns,
+  rootHelpUsage,
+  unsafeHelpCharacters,
+} from "./validation/help.ts";
 import type { Columns } from "./validation/help.ts";
 import { record } from "./validation/primitives.ts";
 import { contractVersion } from "./validation/version.ts";
@@ -109,7 +113,7 @@ function parseAgentStart(data: unknown): AgentStartView | undefined {
 function parseHelpView(cli: string, data: unknown): HelpView {
   const usage = texts(data, "usage");
   const scope: "root" | "prefix" =
-    usage !== `${oneLine(cli)} <command> [options]` ? "prefix" : "root";
+    usage !== rootHelpUsage(oneLine(cli)) ? "prefix" : "root";
   const commands: HelpCommand[] = list(data, "commands").map((item) => ({
     route: route(item),
     summary: texts(item, "summary"),

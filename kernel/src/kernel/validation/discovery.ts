@@ -1,7 +1,6 @@
 import { deadlineOption } from "../deadline.ts";
 import type { CommandDeclaration } from "../declarations.ts";
 import {
-  builtins,
   exitMeanings,
   helpCommandEntry,
   publicStation,
@@ -12,7 +11,12 @@ import type { HelpCommandEntry } from "../navigation.ts";
 import type { DeclaredStation } from "../stations.ts";
 import { freeze } from "../stations.ts";
 import type { WireResult } from "../types.ts";
-import { commandsForRoutePrefix, resolveRoutePrefix } from "./help.ts";
+import {
+  commandsForRoutePrefix,
+  discoverableCommands,
+  resolveRoutePrefix,
+  rootHelpUsage,
+} from "./help.ts";
 import type {
   AgentStartCommand,
   HelpScope,
@@ -113,13 +117,8 @@ export function navigationData(
   cliVersion: string | null = null,
   cliHelp?: ValidatedContractHelp,
 ) {
-  const builtinIdentities = new Set(
-    builtins(cli).map((item) => item.commandIdentity),
-  );
-  const discoverableCommands = commands.filter(
-    (command) => !builtinIdentities.has(command.commandIdentity),
-  );
-  const declaredPrefixes = collectRoutePrefixes(discoverableCommands);
+  const discoverable = discoverableCommands(cli, commands);
+  const declaredPrefixes = collectRoutePrefixes(discoverable);
   function helpOptions(
     scopedCommands: readonly CommandDeclaration[],
   ): HelpData["options"] {
@@ -155,19 +154,16 @@ export function navigationData(
     switch (scope.kind) {
       case "root":
         return {
-          usage: `${cli} <command> [options]`,
+          usage: rootHelpUsage(cli),
           summary: cliHelp?.summary ?? `Commands for ${cli}.`,
           ...(cliHelp?.agentStart === undefined
             ? {}
             : { agentStart: projectAgentStart(cliHelp.agentStart) }),
-          commands: discoverableCommands.map(helpCommandEntry),
+          commands: discoverable.map(helpCommandEntry),
           options: helpOptions(commands),
         };
       case "prefix": {
-        const matching = commandsForRoutePrefix(
-          discoverableCommands,
-          scope.prefix,
-        );
+        const matching = commandsForRoutePrefix(discoverable, scope.prefix);
         const joined = scope.prefix.join(" ");
         return {
           usage: `${cli} ${joined} <command> [options]`,
@@ -186,7 +182,7 @@ export function navigationData(
   function help(prefix: readonly string[]): HelpData | undefined;
   function help(prefix?: readonly string[]): HelpData | undefined {
     if (prefix === undefined) return buildHelp({ kind: "root" });
-    const resolved = resolveRoutePrefix(discoverableCommands, prefix);
+    const resolved = resolveRoutePrefix(discoverable, prefix);
     return resolved === undefined
       ? undefined
       : buildHelp({ kind: "prefix", prefix: resolved });
