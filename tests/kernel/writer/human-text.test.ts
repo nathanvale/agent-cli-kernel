@@ -4,11 +4,8 @@ import {
   contractFor,
   scriptedTerminal,
 } from "../../../kernel/src/kernel/index.ts";
-import {
-  defaultColumns,
-  renderHuman,
-  resolveColumns,
-} from "../../../kernel/src/kernel/human.ts";
+import { renderHuman } from "../../../kernel/src/kernel/human.ts";
+import { defaultColumns } from "../../../kernel/src/kernel/validation/help.ts";
 import {
   runInProcessOn,
   runProcessOn,
@@ -384,7 +381,14 @@ describe("plain help width resolution, wrapping, and grouping", () => {
   });
 
   test("property class: generated command catalogues preserve layout, wrapping, grouping, and no-identity invariants across widths", async () => {
-    const widths = [59, 60, 68, 80, 100, 101] as const;
+    const widths: readonly (readonly [number, number])[] = [
+      [59, 60],
+      [60, 60],
+      [68, 68],
+      [80, 80],
+      [100, 100],
+      [101, 100],
+    ];
     const catalogues = [
       [],
       [
@@ -426,11 +430,7 @@ describe("plain help width resolution, wrapping, and grouping", () => {
     ];
     for (const catalogue of catalogues) {
       const contract = contractFor({ cli: "gen", commands: catalogue });
-      for (const rawWidth of widths) {
-        const expectedWidth = resolveColumns(
-          { COLUMNS: String(rawWidth) },
-          undefined,
-        );
+      for (const [rawWidth, expectedWidth] of widths) {
         const run = await runPlainHelp(contract, ["--help"], {
           env: { COLUMNS: String(rawWidth) },
         });
@@ -457,5 +457,41 @@ describe("plain help width resolution, wrapping, and grouping", () => {
       }
     }
     expect<number>(defaultColumns).toBe(100);
+  });
+
+  test("merges subject and fallback commands into a matching declared Help group heading without duplicates", async () => {
+    const contract = contractFor({
+      cli: "merge",
+      commands: [
+        makeHelpCommand({
+          identity: "merge.pin",
+          route: ["pin"],
+          summary: "Pin a note.",
+          group: "Note",
+        }),
+        makeHelpCommand({
+          identity: "merge.note.list",
+          route: ["note", "list"],
+          summary: "List notes.",
+        }),
+        makeHelpCommand({
+          identity: "merge.note.read",
+          route: ["note", "read"],
+          summary: "Read a note.",
+        }),
+      ],
+    });
+    const run = await runPlainHelp(contract, ["--help"]);
+    expect(run.code).toBe(0);
+    const headings = run.stdout
+      .split("\n")
+      .filter(
+        (line) =>
+          line.length > 0 && !line.startsWith(" ") && line.endsWith(":"),
+      );
+    expect(headings).toEqual(["Note:", "Options:"]);
+    expect(run.stdout).toContain("  pin        Pin a note.");
+    expect(run.stdout).toContain("  note list  List notes.");
+    expect(run.stdout).toContain("  note read  Read a note.");
   });
 });

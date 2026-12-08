@@ -28,12 +28,7 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
-import {
-  isHelpGroup,
-  maxHelpGroupLength,
-  recordHelpGroup,
-  unsafeGroupCharacters,
-} from "./validation/help.ts";
+import { admitHelpGroup, recordHelpGroup } from "./validation/help.ts";
 import type { HelpGroup } from "./validation/help.ts";
 import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
@@ -41,28 +36,17 @@ import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
 export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
 export type ValidatedPlain = (envelope: PlainEnvelope) => unknown;
-function validateHelpGroup(
-  group: unknown,
-  identity: string,
-): HelpGroup | undefined {
-  if (group === undefined) return undefined;
-  if (typeof group !== "string")
+export function validateHelpGroupDeclaration(
+  declaration: CommandDeclaration,
+): void {
+  const descriptor = Object.getOwnPropertyDescriptor(declaration, "group");
+  if (descriptor === undefined) return;
+  if (!Object.hasOwn(descriptor, "value"))
     throw new Error(
-      `${identity}: group must be a string, or be left undefined.`,
+      `${declaration.commandIdentity}: group must be a string, or be left undefined.`,
     );
-  if (group.length === 0 || group !== group.trim())
-    throw new Error(`${identity}: group must be trimmed and non-empty.`);
-  if (group.length > maxHelpGroupLength)
-    throw new Error(
-      `${identity}: group must be at most ${String(maxHelpGroupLength)} characters.`,
-    );
-  if (unsafeGroupCharacters.test(group))
-    throw new Error(
-      `${identity}: group cannot contain control or format characters.`,
-    );
-  if (!isHelpGroup(group))
-    throw new Error(`${identity}: group is not a valid help group.`);
-  return group;
+  const group = admitHelpGroup(descriptor.value, declaration.commandIdentity);
+  if (group !== undefined) recordHelpGroup(declaration, group);
 }
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
@@ -291,7 +275,7 @@ function admitSpecification(spec: {
   validateCommandIdentity(spec.identity);
   validateRootOperation(spec.route, spec.input);
   validateRouteTokens(spec.route);
-  return validateHelpGroup(spec.group, spec.identity);
+  return admitHelpGroup(spec.group, spec.identity);
 }
 function contextSnapshot(value: unknown): Record<string, unknown> | undefined {
   if (!record(value)) return undefined;

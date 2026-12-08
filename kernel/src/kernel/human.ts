@@ -1,13 +1,10 @@
 import type { ValidatedPlain, PlainEnvelope } from "./declarations.ts";
 import { freeze } from "./stations.ts";
 import type { Diagnostics, Envelope } from "./types.ts";
-import { defaultColumns } from "./validation/help.ts";
+import { defaultColumns, unsafeHelpCharacters } from "./validation/help.ts";
 import type { Columns } from "./validation/help.ts";
 import { record } from "./validation/primitives.ts";
 import { contractVersion } from "./validation/version.ts";
-
-export { defaultColumns, resolveColumns } from "./validation/help.ts";
-export type { Columns } from "./validation/help.ts";
 
 const helpIndent = 2;
 const helpGap = 2;
@@ -34,9 +31,8 @@ type HelpView = {
   readonly options: readonly HelpRow[];
 };
 
-const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
-const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
-const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
+const unsafeRun = new RegExp(`[${unsafeHelpCharacters}]+`, "gu");
+const unsafeCharacter = new RegExp(`[${unsafeHelpCharacters}]`, "gu");
 const lineCharacterLimit = 2_000;
 const plainLineLimit = 1_000;
 const plainCharacterLimit = 100_000;
@@ -69,8 +65,10 @@ function route(value: unknown): string {
 }
 
 function optionalText(value: unknown, key: string): string | undefined {
-  if (!record(value) || typeof value[key] !== "string") return undefined;
-  const cleaned = oneLine(value[key]);
+  if (!record(value) || !Object.hasOwn(value, key)) return undefined;
+  const entry: unknown = value[key];
+  if (typeof entry !== "string") return undefined;
+  const cleaned = oneLine(entry);
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
@@ -161,6 +159,7 @@ function countSubjects(
 
 function groupUndeclared(
   undeclared: readonly HelpCommand[],
+  declared: Map<string, HelpRow[]>,
 ): readonly HelpSection[] {
   const counts = countSubjects(undeclared);
   const subjects = new Map<string, HelpRow[]>();
@@ -169,7 +168,9 @@ function groupUndeclared(
     const subject = firstRouteWord(item.route);
     const row: HelpRow = { label: item.route, summary: item.summary };
     const sharedSubject = subject.length > 0 && (counts.get(subject) ?? 0) >= 2;
-    if (sharedSubject) pushGrouped(subjects, subject, row);
+    const heading = sharedSubject ? titleCase(subject) : "Commands";
+    if (declared.has(heading)) pushGrouped(declared, heading, row);
+    else if (sharedSubject) pushGrouped(subjects, subject, row);
     else singletons.push(row);
   }
   const fallback = sortedSection("Commands", singletons);
@@ -192,9 +193,10 @@ function groupCommands(
       });
     else undeclared.push(item);
   }
+  const fallbackSections = groupUndeclared(undeclared, declared);
   return [
     ...sectionsFromMap(declared, (heading) => heading),
-    ...groupUndeclared(undeclared),
+    ...fallbackSections,
   ];
 }
 

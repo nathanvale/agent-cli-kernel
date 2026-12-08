@@ -36,7 +36,7 @@ import type { Effects, JsonValue, Validation } from "./types.ts";
 import { addonNames, capabilityMethods } from "./validation/context.ts";
 import type { CapabilityAddonName } from "./validation/context.ts";
 import { record } from "./validation/primitives.ts";
-import { resolveColumns } from "./human.ts";
+import { resolveColumns } from "./validation/help.ts";
 import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 

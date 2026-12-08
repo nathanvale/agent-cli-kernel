@@ -154,14 +154,20 @@ describe("an empty invocation prints plain help while --json alone refuses", () 
   test(
     "the production entry prints plain help on stdout (exit 0) for empty argv and refuses --json alone (exit 2)",
     async () => {
-      const human = await spawnBounded([process.execPath, entry, "usage"], {
-        env: { ...process.env },
-      });
+      const [human, explicitHelp] = await Promise.all([
+        spawnBounded([process.execPath, entry, "usage"], {
+          env: { ...process.env },
+        }),
+        spawnBounded([process.execPath, entry, "usage", "--help"], {
+          env: { ...process.env },
+        }),
+      ]);
       expect(human.exit).toBe(0);
       expect(human.stderr).toBe("");
-      expect(human.stdout.startsWith("Usage: x <command> [options]\n")).toBe(
-        true,
-      );
+      expect(human.stdout).toBe(explicitHelp.stdout);
+      expect(human.stdout).toContain("Usage: x <command> [options]\n");
+      expect(human.stdout).toContain("\nCommands:\n");
+      expect(human.stdout).toContain("\nOptions:\n");
       const machine = await spawnBounded(
         [process.execPath, entry, "usage", "--json"],
         { env: { ...process.env } },

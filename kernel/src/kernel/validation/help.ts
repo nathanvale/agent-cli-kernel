@@ -5,10 +5,11 @@ import type {
 
 declare const helpGroupBrand: unique symbol;
 export type HelpGroup = string & { readonly [helpGroupBrand]: true };
-export const maxHelpGroupLength = 64;
-export const unsafeGroupCharacters = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const maxHelpGroupLength = 64;
+export const unsafeHelpCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
+const unsafeGroupCharacters = new RegExp(`[${unsafeHelpCharacters}]`, "u");
 
-export function isHelpGroup(value: unknown): value is HelpGroup {
+function isHelpGroup(value: unknown): value is HelpGroup {
   return (
     typeof value === "string" &&
     value.length >= 1 &&
@@ -16,6 +17,29 @@ export function isHelpGroup(value: unknown): value is HelpGroup {
     value === value.trim() &&
     !unsafeGroupCharacters.test(value)
   );
+}
+
+export function admitHelpGroup(
+  group: unknown,
+  identity: string,
+): HelpGroup | undefined {
+  if (group === undefined) return undefined;
+  if (typeof group !== "string")
+    throw new Error(
+      `${identity}: group must be a string, or be left undefined.`,
+    );
+  if (group.length === 0 || group !== group.trim())
+    throw new Error(`${identity}: group must be trimmed and non-empty.`);
+  if (group.length > maxHelpGroupLength)
+    throw new Error(
+      `${identity}: group must be at most ${String(maxHelpGroupLength)} characters.`,
+    );
+  if (unsafeGroupCharacters.test(group))
+    throw new Error(
+      `${identity}: group cannot contain control or format characters.`,
+    );
+  if (isHelpGroup(group)) return group;
+  throw new Error(`${identity}: group is not a valid help group.`);
 }
 
 const helpGroups = new WeakMap<object, HelpGroup>();
@@ -27,7 +51,7 @@ export function recordHelpGroup(declaration: object, group: HelpGroup): void {
 export function helpGroupOf(declaration: {
   readonly group?: HelpGroup | undefined;
 }): HelpGroup | undefined {
-  return declaration.group ?? helpGroups.get(declaration);
+  return helpGroups.get(declaration);
 }
 
 declare const columnsBrand: unique symbol;

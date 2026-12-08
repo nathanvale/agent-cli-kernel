@@ -1,7 +1,7 @@
-diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
---- a/kernel/src/kernel/declarations.ts
-+++ b/kernel/src/kernel/declarations.ts
-@@ -54,5 +54,5 @@ function validateHelpGroup(
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -29,5 +29,5 @@ export function admitHelpGroup(
 -  if (group.length > maxHelpGroupLength)
 +  if (group.length >= maxHelpGroupLength)
      throw new Error(

@@ -606,23 +606,24 @@ describe("default command real-process proofs", () => {
   test(
     "piped empty argv prints plain help (exit 0) and never runs defaultCommand",
     async () => {
-      const [withDefault, withoutDefault] = await Promise.all([
-        spawnBounded([process.execPath, defaultCli]),
-        spawnBounded([process.execPath, plainCli]),
-      ]);
+      const [withDefault, withDefaultHelp, withoutDefault, withoutDefaultHelp] =
+        await Promise.all([
+          spawnBounded([process.execPath, defaultCli]),
+          spawnBounded([process.execPath, defaultCli, "--help"]),
+          spawnBounded([process.execPath, plainCli]),
+          spawnBounded([process.execPath, plainCli, "--help"]),
+        ]);
       expect(withDefault.exit).toBe(0);
       expect(withDefault.stderr).toBe("");
-      expect(
-        withDefault.stdout.startsWith("Usage: doorway <command> [options]\n"),
-      ).toBe(true);
+      expect(withDefault.stdout).toBe(withDefaultHelp.stdout);
+      expect(withDefault.stdout).toContain(
+        "Usage: doorway <command> [options]",
+      );
+      expect(withDefault.stdout).toContain("\nOptions:\n");
       expect(withDefault.stdout).not.toContain("Opened menu.");
       expect(withoutDefault.exit).toBe(0);
       expect(withoutDefault.stderr).toBe("");
-      expect(
-        withoutDefault.stdout.startsWith(
-          "Usage: doorway <command> [options]\n",
-        ),
-      ).toBe(true);
+      expect(withoutDefault.stdout).toBe(withoutDefaultHelp.stdout);
     },
     timeout,
   );
@@ -670,6 +671,7 @@ describe("default command real-process proofs", () => {
       expect(stdoutPiped.output).toContain(
         "Usage: doorway <command> [options]",
       );
+      expect(stdoutPiped.output).toContain("Options:");
       expect(stdoutPiped.output).not.toContain("Opened menu.");
 
       const stdinPiped = await runInPty([
@@ -679,6 +681,7 @@ describe("default command real-process proofs", () => {
       ]);
       expect(stdinPiped.exitCode).toBe(0);
       expect(stdinPiped.output).toContain("Usage: doorway <command> [options]");
+      expect(stdinPiped.output).toContain("Options:");
       expect(stdinPiped.output).not.toContain("Opened menu.");
     },
     timeout,

@@ -10,6 +10,7 @@ import {
   validatePlain,
   validateChangingShape,
   validateCommandIdentity,
+  validateHelpGroupDeclaration,
   validateInspectShape,
   validateNotInteractiveCause,
   preparerOf,
@@ -228,6 +229,7 @@ function admitCommand(
     throw new Error("Host command needs an executable handler.");
   if (host && !preparerOf(command)) refuseRawWhereConstructorNeeded(command);
   validatePlain(command);
+  validateHelpGroupDeclaration(command);
 }
 function refuseRawWhereConstructorNeeded(command: CommandDeclaration): void {
   if (

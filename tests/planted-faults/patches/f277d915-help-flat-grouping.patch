@@ -1,7 +1,7 @@
 diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
 --- a/kernel/src/kernel/human.ts
 +++ b/kernel/src/kernel/human.ts
-@@ -183,16 +183,10 @@ function groupCommands(
+@@ -185,17 +185,10 @@ function groupCommands(
  function groupCommands(
    commands: readonly HelpCommand[],
  ): readonly HelpSection[] {
@@ -15,9 +15,10 @@ diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
 -      });
 -    else undeclared.push(item);
 -  }
+-  const fallbackSections = groupUndeclared(undeclared, declared);
 -  return [
 -    ...sectionsFromMap(declared, (heading) => heading),
--    ...groupUndeclared(undeclared),
+-    ...fallbackSections,
 -  ];
 +  const flat = sortedSection(
 +    "Commands",

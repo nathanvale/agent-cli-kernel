@@ -442,5 +442,13 @@ test("help group is validated on command() and changing(), exposed only in help 
         },
       ]);
     }).toThrow(message);
+    expect(() => {
+      Reflect.apply(contractFor, undefined, [
+        {
+          cli: "specimen",
+          commands: [{ ...ungroupedRead, group: badGroup }],
+        },
+      ]);
+    }).toThrow(message);
   }
 });
