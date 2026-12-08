@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-no-column-padding",
+  "patch": "tests/planted-faults/patches/f277d915-help-no-column-padding.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "each command line shows the route and summary without internal identity",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

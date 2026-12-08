@@ -223,6 +223,10 @@ test("navigation rejects colliding identities and route resolution never initial
   });
   expect(calls).toBe(1);
   expect(await contract.resolve([])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "notes.help", machine: false, input: {} },
+  });
+  expect(await contract.resolve(["--json"])).toMatchObject({
     ok: false,
     commandIdentity: "notes.dispatch",
     causeCode: "USAGE_INVALID_INVOCATION",

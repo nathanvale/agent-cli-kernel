@@ -1,13 +1,12 @@
-diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
-index d81c64f8..dbbec313 100644
---- a/kernel/src/kernel/human.ts
-+++ b/kernel/src/kernel/human.ts
-@@ -4,7 +4,7 @@ import type { Diagnostics, Envelope } from "./types.ts";
- import { record } from "./validation/primitives.ts";
- import { contractVersion } from "./validation/version.ts";
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -6,7 +6,7 @@ import type {
+ declare const helpGroupBrand: unique symbol;
+ export type HelpGroup = string & { readonly [helpGroupBrand]: true };
+ const maxHelpGroupLength = 64;
+-export const unsafeHelpCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
++export const unsafeHelpCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}`;
+ const unsafeGroupCharacters = new RegExp(`[${unsafeHelpCharacters}]`, "u");
  
--const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`;
-+const unsafeCharacters = String.raw`\p{Cc}\p{Cf}\p{Zl}`;
- const unsafeRun = new RegExp(`[${unsafeCharacters}]+`, "gu");
- const unsafeCharacter = new RegExp(`[${unsafeCharacters}]`, "gu");
- const lineCharacterLimit = 2_000;
+ function isHelpGroup(value: unknown): value is HelpGroup {

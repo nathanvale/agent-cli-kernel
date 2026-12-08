@@ -127,8 +127,11 @@ test("either optional root flag is accepted but an invocation without a slot is 
     });
     expect((await root.execute([flag], {}, `run-${flag}`)).ok).toBe(true);
   }
+  expect(await contract.resolve([])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "root.help", machine: false, input: {} },
+  });
   for (const argv of [
-    [],
     ["--"],
     ["--json"],
     ["--json", "--"],
@@ -196,6 +199,10 @@ test("a required root option retains its ordinary required-slot grammar", async 
     value: { commandIdentity: "root.op", input: { "--first": true } },
   });
   expect(await contract.resolve([])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "root.help", machine: false, input: {} },
+  });
+  expect(await contract.resolve(["--json"])).toMatchObject({
     ok: false,
     commandIdentity: "root.dispatch",
   });

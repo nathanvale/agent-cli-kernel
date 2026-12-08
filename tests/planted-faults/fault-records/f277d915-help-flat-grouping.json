@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-flat-grouping",
+  "patch": "tests/planted-faults/patches/f277d915-help-flat-grouping.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "groups 20\\+ commands by declared Help group first, then title-cased Subject \\(2\\+ commands\\), then Commands fallback, with Options last",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

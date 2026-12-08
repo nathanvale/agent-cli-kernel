@@ -1,0 +1,8 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -35,6 +35,6 @@ const minColumns = 60;
+ const minColumns = 60;
+-const maxColumns = 100;
++const maxColumns = 120;
+ const positiveIntegerPattern = /^[1-9][0-9]*$/u;

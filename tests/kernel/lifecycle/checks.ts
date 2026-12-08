@@ -203,6 +203,15 @@ export function assertEnvelope(entry: Case, observed: Observed) {
 }
 
 const humanContent: Readonly<Record<string, readonly string[]>> = {
+  "W02.no-arguments-line": [
+    "Usage:",
+    "read",
+    "refuse",
+    "--json",
+    "--help",
+    "--discover",
+    "--discover-command",
+  ],
   "W02.help-stdout": [
     "Usage:",
     "read",

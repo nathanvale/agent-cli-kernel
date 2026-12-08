@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-group-unsafe-chars-accepted",
+  "patch": "tests/planted-faults/patches/f277d915-help-group-unsafe-chars-accepted.patch",
+  "testFile": "tests/kernel/navigation-data.test.ts",
+  "title": "help group is validated on command\\(\\) and changing\\(\\), exposed only in help data, and strictly validated by validData",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

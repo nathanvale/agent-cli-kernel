@@ -150,26 +150,62 @@ async function expectProcess(
   });
 }
 
-describe("a bare invocation gives one line of usage guidance", () => {
+describe("an empty invocation prints plain help while --json alone refuses", () => {
   test(
-    "the production entry names --help on stderr and in the envelope message, exit 2",
+    "the production entry prints plain help on stdout (exit 0) for empty argv and refuses --json alone (exit 2)",
     async () => {
-      await expectProcess("usage", [], refusal("x.dispatch", bare));
+      const [human, explicitHelp] = await Promise.all([
+        spawnBounded([process.execPath, entry, "usage"], {
+          env: { ...process.env },
+        }),
+        spawnBounded([process.execPath, entry, "usage", "--help"], {
+          env: { ...process.env },
+        }),
+      ]);
+      expect(human.exit).toBe(0);
+      expect(human.stderr).toBe("");
+      expect(human.stdout).toBe(explicitHelp.stdout);
+      expect(human.stdout).toContain("Usage: x <command> [options]\n");
+      expect(human.stdout).toContain("\nCommands:\n");
+      expect(human.stdout).toContain("\nOptions:\n");
+      const machine = await spawnBounded(
+        [process.execPath, entry, "usage", "--json"],
+        { env: { ...process.env } },
+      );
+      expect({ exit: machine.exit, stderr: machine.stderr }).toEqual({
+        exit: 2,
+        stderr: "",
+      });
+      expect(facts(JSON.parse(machine.stdout))).toEqual({
+        ...refusal("x.dispatch", bare),
+        data: null,
+      });
     },
     processWatchdog(2),
   );
 
-  test("an in-process run refuses the bare invocation with the same words and the help step", async () => {
-    await expectInProcess([], refusal("x.dispatch", bare));
+  test("an in-process empty invocation routes to help while --json alone refuses with the help step", async () => {
+    const empty = await envelopeOf([]);
+    expect(empty.exitCode).toBe(0);
+    expect(empty.envelope.result.commandIdentity).toBe("x.help");
+    expect(empty.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
     await expectInProcess(["--json"], refusal("x.dispatch", bare));
   });
 
-  test("resolving a bare invocation carries the guidance as its message", async () => {
+  test("resolving an empty invocation routes to help while --json alone carries the guidance as its message", async () => {
     expect(await usageContract().resolve([])).toEqual({
+      ok: true,
+      value: {
+        commandIdentity: "x.help",
+        machine: false,
+        input: {},
+      },
+    });
+    expect(await usageContract().resolve(["--json"])).toEqual({
       ok: false,
       commandIdentity: "x.dispatch",
       causeCode: usage,
-      machine: false,
+      machine: true,
       message: bare,
     });
   });
@@ -745,10 +781,10 @@ describe("a host command's usage refusal points at its own discovery", () => {
     processWatchdog(2),
   );
 
-  test("an in-process usage refusal pairs the discovery repair words with the discovery step, and a bare invocation keeps the inspect words with help", async () => {
+  test("an in-process usage refusal pairs the discovery repair words with the discovery step, and a bare --json invocation keeps the inspect words with help", async () => {
     expect([
       repairOf((await envelopeOf(["show"])).envelope),
-      repairOf((await envelopeOf([])).envelope),
+      repairOf((await envelopeOf(["--json"])).envelope),
     ]).toEqual([hostWords, helpWords]);
   });
 

@@ -2,6 +2,6 @@
   "id": "ea237b0-default-command-interactive",
   "patch": "tests/planted-faults/patches/ea237b0-default-command-interactive.patch",
   "testFile": "tests/kernel/default-command.test.ts",
-  "title": "without a terminal, empty argv returns the byte-identical refusal as a CLI without defaultCommand",
+  "title": "without a terminal, empty argv routes to help and never runs defaultCommand",
   "source": "ea237b0 feat(kernel): run a CLI's default command when nothing is typed in an interactive run"
 }
