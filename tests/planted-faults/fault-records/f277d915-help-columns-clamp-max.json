@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-columns-clamp-max",
+  "patch": "tests/planted-faults/patches/f277d915-help-columns-clamp-max.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "runProcessOn wraps long descriptions with hanging indent at non-TTY 100, respects COLUMNS and TTY size, clamps 60\\.\\.100, and ignores malformed COLUMNS",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

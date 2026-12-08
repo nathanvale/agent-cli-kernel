@@ -293,8 +293,9 @@ A CLI of read-only commands needs neither: it exports
   native error and no envelope. Keep module load free of checks that can fail.
 - `defaultCommand` on `contractFor` names a command that runs when the CLI's
   name is typed alone in an interactive terminal; its summary must include
-  `defaultCommandDisclosure`. A non-interactive or `--json` run with no words
-  still refuses with `USAGE_INVALID_INVOCATION`.
+  `defaultCommandDisclosure`. Any other empty invocation without `--json` or
+  `--deadline-ms` prints plain help and exits 0, while `--json` alone still
+  refuses with `USAGE_INVALID_INVOCATION`.
 
 ## Choose add-ons
 
@@ -343,7 +344,9 @@ pass `addons: { programs: programsAddon() }` (from
   log file, no sink failure and no dropped, unflushed, truncated or
   uncounted record prints no `Diagnostics:` line; `--json` still carries the
   status.
-- `--help` (or `-h`) lists the commands with their identities. `<command> --help`
+- `--help` (or `-h`) lists commands grouped and aligned in two columns without
+  repeating internal command identities (`--help --json`, `--discover`,
+  `--discover-all`, and `--discover-command` keep every identity). `<command> --help`
   answers with exit code 0 and that command's discovery: its arguments,
   options and possible results, the same as
   `--discover-command <identity>`.

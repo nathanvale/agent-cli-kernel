@@ -10,6 +10,8 @@ import type { TrustedRun } from "./fallback.ts";
 import type { ValidatedPlain } from "./declarations.ts";
 import { renderHuman } from "./human.ts";
 import type { HumanWrite } from "./human.ts";
+import { defaultColumns } from "./validation/help.ts";
+import type { Columns } from "./validation/help.ts";
 import { isNavigationIdentity } from "./navigation.ts";
 import type { ProcessHost } from "./process-types.ts";
 import type { ContractRuntime } from "./runtime.ts";
@@ -175,9 +177,17 @@ export function createWriter(options: {
   readonly runtime: ContractRuntime;
   readonly machine: boolean;
   readonly stopping: () => boolean;
+  readonly columns?: Columns;
   readonly publicRedaction?: SecretInputSnapshot | undefined;
 }): Writer {
-  const { host, runtime, machine, stopping, publicRedaction } = options;
+  const {
+    host,
+    runtime,
+    machine,
+    stopping,
+    columns = defaultColumns,
+    publicRedaction,
+  } = options;
   let used = false;
 
   function applyPublicRedaction(
@@ -220,7 +230,7 @@ export function createWriter(options: {
     plain?: ValidatedPlain,
   ): readonly HumanWrite[] {
     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
-    return renderHuman(runtime.cli, envelope, plain);
+    return renderHuman(runtime.cli, envelope, plain, columns);
   }
 
   async function write(stream: "stdout" | "stderr", text: string) {

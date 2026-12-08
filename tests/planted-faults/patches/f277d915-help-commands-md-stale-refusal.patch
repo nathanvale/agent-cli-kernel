@@ -1,0 +1,11 @@
+diff --git a/skills/agent-cli-kernel/references/commands.md b/skills/agent-cli-kernel/references/commands.md
+--- a/skills/agent-cli-kernel/references/commands.md
++++ b/skills/agent-cli-kernel/references/commands.md
+@@ -294,6 +294,5 @@
+ - `defaultCommand` on `contractFor` names a command that runs when the CLI's
+   name is typed alone in an interactive terminal; its summary must include
+-  `defaultCommandDisclosure`. Any other empty invocation without `--json` or
+-  `--deadline-ms` prints plain help and exits 0, while `--json` alone still
+-  refuses with `USAGE_INVALID_INVOCATION`.
++  `defaultCommandDisclosure`. A non-interactive or `--json` run with no words
++  still refuses with `USAGE_INVALID_INVOCATION`.

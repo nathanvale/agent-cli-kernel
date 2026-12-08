@@ -265,5 +265,6 @@ export function processHost(): ProcessHost {
         ? ttyTerminal()
         : undefined;
     },
+    env: { COLUMNS: process.env.COLUMNS },
   };
 }

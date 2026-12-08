@@ -15,7 +15,9 @@ import type {
 } from "../../../kernel/src/kernel/index.ts";
 import type {
   ProcessHost,
+  ProcessHostEnvironment,
   StopSignal,
+  TerminalAdapter,
 } from "../../../kernel/src/kernel/process-types.ts";
 import { path } from "../../../kernel/src/kernel/validation/brands.ts";
 import { stateAddon } from "../../../kernel/src/addons/state/index.ts";
@@ -36,7 +38,12 @@ type Recorded = {
   readonly at: number;
 };
 
-export function recordingHost() {
+export function recordingHost(
+  options: {
+    readonly terminal?: TerminalAdapter;
+    readonly env?: ProcessHostEnvironment;
+  } = {},
+) {
   const writes: Recorded[] = [];
   const exits: number[] = [];
   const exitedAt: number[] = [];
@@ -66,7 +73,8 @@ export function recordingHost() {
       crashListener = next;
     },
     now: () => performance.now(),
-    terminal: () => undefined,
+    terminal: () => options.terminal,
+    ...(options.env === undefined ? {} : { env: options.env }),
   };
   return {
     host,

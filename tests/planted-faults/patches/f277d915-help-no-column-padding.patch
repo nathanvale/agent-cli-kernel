@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -249,7 +249,7 @@ function formatRow(
+   const [first, ...rest] = wrapped;
+   const head =
+     first === ""
+       ? `${layout.indent}${row.label}`.trimEnd()
+-      : `${layout.indent}${row.label.padEnd(layout.columnWidth)}${layout.gap}${first}`;
++      : `${layout.indent}${row.label}${layout.gap}${first}`;
+   return [head, ...rest.map((line) => `${layout.continuation}${line}`)];
+ }

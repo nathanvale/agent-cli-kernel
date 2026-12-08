@@ -31,7 +31,15 @@ _Avoid_: formatter, output hook
 **Public redaction**:
 Replacing each secret value a run setup declares with `[REDACTED]` in a result's message and data before the kernel writes it.
 
+**Help group**:
+An optional, trimmed, non-empty heading (1 to 64 characters, with no control or format characters) declared as `group` on a command to group it under a named section in plain `--help` and expose that grouping in `--help --json`.
+_Avoid_: category, section (for a command's declared help group)
+
 ### Interactive runs
+
+**Empty invocation**:
+Running a CLI with no command words, no switches, no `--json`, and no `--deadline-ms`. It runs the interactive **Default command** when one applies and otherwise prints plain help with exit code 0.
+_Avoid_: bare run, no-args run
 
 **Default command**:
 The one ordinary command a CLI names, with `defaultCommand`, to run when no

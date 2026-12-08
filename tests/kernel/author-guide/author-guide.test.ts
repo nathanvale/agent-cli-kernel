@@ -1401,7 +1401,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "An error thrown while the module loads, before `runProcess` runs, prints a native error and no envelope. Keep module load free of checks that can fail.",
     );
     expect(commandsText).toContain(
-      "`defaultCommand` on `contractFor` names a command that runs when the CLI's name is typed alone in an interactive terminal; its summary must include `defaultCommandDisclosure`. A non-interactive or `--json` run with no words still refuses with `USAGE_INVALID_INVOCATION`.",
+      "`defaultCommand` on `contractFor` names a command that runs when the CLI's name is typed alone in an interactive terminal; its summary must include `defaultCommandDisclosure`. Any other empty invocation without `--json` or `--deadline-ms` prints plain help and exits 0, while `--json` alone still refuses with `USAGE_INVALID_INVOCATION`.",
     );
     expect(commandsText).toContain(
       "A stop request aborts `context.signal` even when the command sets no deadline; start no new work after it aborts.",
@@ -2320,6 +2320,17 @@ describe("kernel behaviour the author skill states in words", () => {
             envelope: {
               result: {
                 commandIdentity: "guide.home",
+                causeCode: "SUCCESS_UNCHANGED",
+              },
+            },
+          });
+        } else if (!machine) {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+            envelope: {
+              result: {
+                commandIdentity: "guide.help",
                 causeCode: "SUCCESS_UNCHANGED",
               },
             },

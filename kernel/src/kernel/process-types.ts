@@ -16,6 +16,10 @@ export type TerminalAdapter = {
   readonly draw: (lines: readonly string[]) => void;
 };
 
+export type ProcessHostEnvironment = {
+  readonly COLUMNS?: string | undefined;
+};
+
 export type ProcessHost = {
   readonly write: (
     stream: "stdout" | "stderr",
@@ -26,6 +30,7 @@ export type ProcessHost = {
   readonly onCrash: (listener: (error: unknown) => void) => void;
   readonly now: () => number;
   readonly terminal: () => TerminalAdapter | undefined;
+  readonly env?: ProcessHostEnvironment;
 };
 
 // Interface: What an add-on learns about the run it serves. `signal` aborts at the first
