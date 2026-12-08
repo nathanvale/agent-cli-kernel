@@ -1,0 +1,7 @@
+{
+  "id": "96feb08b-store-first-creation-v1",
+  "patch": "tests/planted-faults/patches/96feb08b-store-first-creation-v1.patch",
+  "testFile": "tests/kernel/state/format-upgrade-race.test.ts",
+  "title": "^AC-01:",
+  "source": "96feb08b fix(state): eliminate concurrent first-creation race on format upgrade"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "96feb08b-store-format-retry-non-changed-refusal",
+  "patch": "tests/planted-faults/patches/96feb08b-store-format-retry-non-changed-refusal.patch",
+  "testFile": "tests/kernel/state/format-upgrade-race.test.ts",
+  "title": "^AC-03:",
+  "source": "96feb08b fix(state): eliminate concurrent first-creation race on format upgrade"
+}

@@ -1,0 +1,23 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -116,18 +116,15 @@ function bootstrapVersionTwoFormat(
+ function bootstrapVersionTwoFormat(
+   store: RootedStore,
+ ): EnsureStoreUnavailable | undefined {
+-  const settled = store.makeFolder(storePaths.settled);
+-  if (settled.kind === "refused") return refusalUnavailable(settled);
+-  flushFolder(store, storePaths.root);
+   const staged = storePaths.stagedFile(`format-${crypto.randomUUID()}`);
+   let linked: ReturnType<RootedStore["link"]>;
+   try {
+     writeDurable(
+       store,
+       staged,
+-      encodeRecord("format", { journal: journals.two }),
++      encodeRecord("format", { journal: journals.one }),
+     );
+     linked = store.link(staged, storePaths.format);
+   } finally {
+     discardStagedFile(store, staged);
+   }
