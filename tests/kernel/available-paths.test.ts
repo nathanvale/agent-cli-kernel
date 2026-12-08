@@ -157,7 +157,7 @@ async function envelopeFor(argv: readonly string[]): Promise<Envelope> {
 
 describe("availablePaths", () => {
   test("help carries every declared command identity sorted", async () => {
-    for (const argv of [["--help"], ["--help", "--json"]]) {
+    for (const argv of [[], ["--help"], ["--help", "--json"]]) {
       const envelope = await envelopeFor(argv);
       expect(envelope.contractVersion).toBe("3.0.0");
       expect(envelope.result.commandIdentity).toBe("specimen.help");
@@ -215,7 +215,6 @@ describe("availablePaths", () => {
       [["list", "--json"], "specimen.list", "SUCCESS_UNCHANGED"],
       [["read", "missing"], "specimen.read", "DOMAIN_MISSING"],
       [["read", "missing", "--json"], "specimen.read", "DOMAIN_MISSING"],
-      [[], "specimen.dispatch", "USAGE_INVALID_INVOCATION"],
       [["--json"], "specimen.dispatch", "USAGE_INVALID_INVOCATION"],
       [["list", "--unexpected"], "specimen.list", "USAGE_INVALID_INVOCATION"],
       [

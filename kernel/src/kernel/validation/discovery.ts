@@ -3,6 +3,7 @@ import type { CommandDeclaration } from "../declarations.ts";
 import {
   builtins,
   exitMeanings,
+  helpCommandEntry,
   publicStation,
   signalExits,
   summary,
@@ -57,7 +58,7 @@ export function navigationData(
       commands: commands.flatMap((command) =>
         builtinIdentities.has(command.commandIdentity)
           ? []
-          : [summary(command)],
+          : [helpCommandEntry(command)],
       ),
       options: [
         ...(commands.some((command) => command.input.deadlineSupported)

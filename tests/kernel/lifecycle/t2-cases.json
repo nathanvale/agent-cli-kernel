@@ -526,9 +526,9 @@
       "argv": [],
       "stdin": "closed",
       "expect": {
-        "stdout": "empty",
-        "stderr": "line",
-        "exit": 2
+        "stdout": "text",
+        "stderr": "empty",
+        "exit": 0
       }
     },
     {

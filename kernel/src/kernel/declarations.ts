@@ -28,12 +28,42 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
+import {
+  isHelpGroup,
+  maxHelpGroupLength,
+  recordHelpGroup,
+  unsafeGroupCharacters,
+} from "./validation/help.ts";
+import type { HelpGroup } from "./validation/help.ts";
 import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
 import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
 export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
 export type ValidatedPlain = (envelope: PlainEnvelope) => unknown;
+function validateHelpGroup(
+  group: unknown,
+  identity: string,
+): HelpGroup | undefined {
+  if (group === undefined) return undefined;
+  if (typeof group !== "string")
+    throw new Error(
+      `${identity}: group must be a string, or be left undefined.`,
+    );
+  if (group.length === 0 || group !== group.trim())
+    throw new Error(`${identity}: group must be trimmed and non-empty.`);
+  if (group.length > maxHelpGroupLength)
+    throw new Error(
+      `${identity}: group must be at most ${String(maxHelpGroupLength)} characters.`,
+    );
+  if (unsafeGroupCharacters.test(group))
+    throw new Error(
+      `${identity}: group cannot contain control or format characters.`,
+    );
+  if (!isHelpGroup(group))
+    throw new Error(`${identity}: group is not a valid help group.`);
+  return group;
+}
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -42,6 +72,7 @@ export type CommandSummary<Identity extends string = string> = {
 };
 export type CommandDeclaration<Identity extends string = string> =
   CommandSummary<Identity> & {
+    readonly group?: HelpGroup | undefined;
     readonly input: InputSchema;
     readonly stations: readonly DeclaredStation[];
     readonly capabilities: CapabilitySelection;
@@ -253,12 +284,14 @@ function admitSpecification(spec: {
   readonly identity: string;
   readonly route: readonly string[];
   readonly input: InputSchema;
-}): void {
+  readonly group?: unknown;
+}): HelpGroup | undefined {
   freeze(spec);
   validateHostInput(spec.input);
   validateCommandIdentity(spec.identity);
   validateRootOperation(spec.route, spec.input);
   validateRouteTokens(spec.route);
+  return validateHelpGroup(spec.group, spec.identity);
 }
 function contextSnapshot(value: unknown): Record<string, unknown> | undefined {
   if (!record(value)) return undefined;
@@ -390,6 +423,7 @@ export function command<
     readonly identity: Identity;
     readonly route: readonly string[];
     readonly summary: string;
+    readonly group?: string | undefined;
     readonly input: I;
     readonly futureBindings?: Readonly<
       Record<string, keyof ParsedInput<I> & string>
@@ -407,7 +441,7 @@ export function command<
     ) => CommandResult<Identity> | Promise<CommandResult<Identity>>;
   } & ApprovalFor<C, I>,
 ) {
-  admitSpecification(spec);
+  const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
   validateInspectShape({
     summary: spec.summary,
@@ -463,6 +497,7 @@ export function command<
     ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
+  if (group !== undefined) recordHelpGroup(declaration, group);
   if (spec.programStopCause !== undefined)
     recordProgramStop(declaration, spec.programStopCause);
   if (spec.notInteractiveCause !== undefined)
@@ -483,6 +518,7 @@ export function changing<
     readonly identity: Identity;
     readonly route: readonly string[];
     readonly summary: string;
+    readonly group?: string | undefined;
     readonly input: I;
     readonly futureBindings?: Readonly<
       Record<string, keyof ParsedInput<I> & string>
@@ -505,7 +541,7 @@ export function changing<
     ) => Promise<CommandResult<Identity>>;
   } & ApprovalFor<C, I>,
 ) {
-  admitSpecification(spec);
+  const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
   if (!isIssuedIfNoResult(spec.ifNoResult))
     throw new Error("ifNoResult must come from the state add-on descriptor.");
@@ -565,6 +601,7 @@ export function changing<
     ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
+  if (group !== undefined) recordHelpGroup(declaration, group);
   if (spec.notInteractiveCause !== undefined)
     recordNotInteractiveCause(declaration, spec.notInteractiveCause);
   validateNotInteractiveCause(declaration);

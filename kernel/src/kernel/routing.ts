@@ -286,6 +286,23 @@ export type ResolveFacts = {
   readonly interactive?: boolean;
   readonly defaultCommand?: CommandDeclaration;
 };
+type EmptyInvocationDecision =
+  | {
+      readonly kind: "default-command";
+      readonly command: CommandDeclaration;
+    }
+  | { readonly kind: "empty-help" }
+  | { readonly kind: "refuse" };
+function decideEmptyInvocation(
+  machine: boolean,
+  deadlineMilliseconds: number | undefined,
+  facts: ResolveFacts | undefined,
+): EmptyInvocationDecision {
+  if (machine || deadlineMilliseconds !== undefined) return { kind: "refuse" };
+  if (facts?.interactive === true && facts.defaultCommand)
+    return { kind: "default-command", command: facts.defaultCommand };
+  return { kind: "empty-help" };
+}
 export async function resolveInvocation(
   cli: string,
   commands: readonly CommandDeclaration[],
@@ -315,20 +332,29 @@ export async function resolveInvocation(
   const deadline = splitDeadline(globalTokens);
   if (!deadline.ok) return refused(cli, { kind: "deadline" }, machine);
   const { tokens, deadlineMilliseconds } = deadline.value;
-  // Accepted decisions (Nathan, 21 November 2026, 11:39 and 11:42; MAG-138
-  // decisions 21 and 22): in an interactive run an empty argv runs the
-  // default command instead of the <cli>.dispatch refusal, bending frozen
-  // Command Contract 3 A10, DISC-1, DISC-4 (last clause) and LIFE-2a only
-  // in an interactive run; non-interactive and --json runs stay unchanged.
+  // Accepted decision (Nathan, 8 December 2026, 07:57; ADR 0003): supersedes
+  // MAG-138 decisions 21 and 22 for non-`--json` empty invocations. Without
+  // `--json` or `--deadline-ms`, an interactive run with a default command
+  // runs it and any other empty invocation routes to `<cli>.help`, bending
+  // frozen Command Contract 3 A10, DISC-1, DISC-2, DISC-4, LIFE-2 and LIFE-2a.
   if (!tokens.length) {
-    if (
-      facts?.interactive === true &&
-      !machine &&
-      deadlineMilliseconds === undefined &&
-      facts.defaultCommand
-    )
-      return resolveCommand(cli, facts.defaultCommand, [], false);
-    return refused(cli, { kind: "no-command" }, machine);
+    const decision = decideEmptyInvocation(
+      machine,
+      deadlineMilliseconds,
+      facts,
+    );
+    switch (decision.kind) {
+      case "default-command":
+        return resolveCommand(cli, decision.command, [], false);
+      case "empty-help":
+        return resolveBuiltin(cli, commands, ["--help"], false, "--help");
+      case "refuse":
+        return refused(cli, { kind: "no-command" }, machine);
+      default: {
+        const unhandled: never = decision;
+        return unhandled;
+      }
+    }
   }
   if (navigation.length > 1)
     return refused(cli, { kind: "navigation-conflict" }, machine);

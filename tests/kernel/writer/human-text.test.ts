@@ -1,7 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { contractFor } from "../../../kernel/src/kernel/index.ts";
-import { renderHuman } from "../../../kernel/src/kernel/human.ts";
-import { runInProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
+import {
+  command,
+  contractFor,
+  scriptedTerminal,
+} from "../../../kernel/src/kernel/index.ts";
+import {
+  defaultColumns,
+  renderHuman,
+  resolveColumns,
+} from "../../../kernel/src/kernel/human.ts";
+import {
+  runInProcessOn,
+  runProcessOn,
+} from "../../../kernel/src/kernel/lifecycle.ts";
+import { readsUnchanged } from "../kernel-repair/handlers.ts";
+import { emptyInput } from "../kernel-repair/shapes.ts";
 import { bareList, slotShow } from "../kernel-repair/swarm-commands.ts";
 import {
   entry,
@@ -106,21 +119,21 @@ const helpText = [
   "Commands for x.",
   "",
   "Commands:",
-  "  list (x.list)  List titles.",
-  "  show (x.show)  Show a title.",
+  "  list  List titles.",
+  "  show  Show a title.",
   "",
   "Options:",
-  "  --json  Emit one machine-readable result.",
-  "  --help  Show help.",
-  "  --version  Show the version.",
-  "  --discover  Discover commands.",
-  "  --discover-all  Discover all commands.",
+  "  --json                         Emit one machine-readable result.",
+  "  --help                         Show help.",
+  "  --version                      Show the version.",
+  "  --discover                     Discover commands.",
+  "  --discover-all                 Discover all commands.",
   "  --discover-command <identity>  Discover one command.",
   "",
 ].join("\n");
 
-describe("plain help names each command's identity beside its route", () => {
-  test("each command line shows the identity --discover-command accepts", async () => {
+describe("plain help omits internal command identities and aligns columns", () => {
+  test("each command line shows the route and summary without internal identity", async () => {
     expect(await rendered(["--help"])).toEqual([
       { stream: "stdout", text: helpText },
     ]);
@@ -136,4 +149,313 @@ describe("plain help names each command's identity beside its route", () => {
     },
     processWatchdog(1),
   );
+});
+
+function makeHelpCommand(spec: {
+  readonly identity: string;
+  readonly route: readonly string[];
+  readonly summary: string;
+  readonly group?: string;
+}) {
+  return command({
+    identity: spec.identity,
+    route: spec.route,
+    summary: spec.summary,
+    ...(spec.group === undefined ? {} : { group: spec.group }),
+    input: emptyInput,
+    capabilities: {},
+    run: readsUnchanged(spec.identity),
+  });
+}
+
+async function runPlainHelp(
+  contract: object,
+  argv: readonly string[],
+  hostOptions: Parameters<typeof recordingHost>[0] = {},
+) {
+  const recorder = recordingHost(hostOptions);
+  const code = await runProcessOn(contract, {}, () => recorder.host)(argv);
+  const stdout = recorder.writes
+    .filter((item) => item.stream === "stdout")
+    .map((item) => item.text)
+    .join("");
+  const stderr = recorder.writes
+    .filter((item) => item.stream === "stderr")
+    .map((item) => item.text)
+    .join("");
+  return { code, stdout, stderr };
+}
+
+describe("plain help width resolution, wrapping, and grouping", () => {
+  test("runProcessOn wraps long descriptions with hanging indent at non-TTY 100, respects COLUMNS and TTY size, clamps 60..100, and ignores malformed COLUMNS", async () => {
+    const longSummary =
+      "Inspect every recorded entry in the workspace and verify that each link, heading, and metadata field conforms to the declared schema.";
+    const shortCmd = makeHelpCommand({
+      identity: "wiki.a",
+      route: ["a"],
+      summary: "Short.",
+    });
+    const longCmd = makeHelpCommand({
+      identity: "wiki.inspect",
+      route: ["inspect-all"],
+      summary: longSummary,
+    });
+    const contract = contractFor({
+      cli: "wiki",
+      commands: [shortCmd, longCmd],
+    });
+
+    const nonTty = await runPlainHelp(contract, ["--help"]);
+    expect(nonTty.code).toBe(0);
+    expect(nonTty.stderr).toBe("");
+    const nonTtyLines = nonTty.stdout.trimEnd().split("\n");
+    const inspectIndex = nonTtyLines.findIndex((line) =>
+      line.startsWith("  inspect-all  "),
+    );
+    expect(inspectIndex).toBeGreaterThan(0);
+    const continuation = nonTtyLines[inspectIndex + 1] ?? "";
+    expect(continuation.startsWith(" ".repeat(15))).toBe(true);
+    expect(continuation.trimStart().length).toBeGreaterThan(0);
+    for (const line of nonTtyLines)
+      expect(line.length).toBeLessThanOrEqual(100);
+
+    const cols60 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "60" },
+    });
+    const cols59 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "59" },
+    });
+    expect(cols59.stdout).toBe(cols60.stdout);
+    for (const line of cols60.stdout.trimEnd().split("\n"))
+      expect(line.length).toBeLessThanOrEqual(60);
+
+    const cols100 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "100" },
+    });
+    const cols101 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "101" },
+    });
+    expect(cols101.stdout).toBe(cols100.stdout);
+    expect(cols100.stdout).toBe(nonTty.stdout);
+
+    const tty72 = await runPlainHelp(contract, ["--help"], {
+      terminal: scriptedTerminal([], { columns: 72, rows: 24 }),
+    });
+    for (const line of tty72.stdout.trimEnd().split("\n"))
+      expect(line.length).toBeLessThanOrEqual(72);
+    expect(tty72.stdout).not.toBe(nonTty.stdout);
+
+    const columnsWinsOverTty = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "64" },
+      terminal: scriptedTerminal([], { columns: 96, rows: 24 }),
+    });
+    const cols64 = await runPlainHelp(contract, ["--help"], {
+      env: { COLUMNS: "64" },
+    });
+    expect(columnsWinsOverTty.stdout).toBe(cols64.stdout);
+
+    for (const malformed of ["abc", "0", "-5", "80.5", ""]) {
+      const fallbackNonTty = await runPlainHelp(contract, ["--help"], {
+        env: { COLUMNS: malformed },
+      });
+      expect(fallbackNonTty.code).toBe(0);
+      expect(fallbackNonTty.stdout).toBe(nonTty.stdout);
+      const fallbackTty = await runPlainHelp(contract, ["--help"], {
+        env: { COLUMNS: malformed },
+        terminal: scriptedTerminal([], { columns: 72, rows: 24 }),
+      });
+      expect(fallbackTty.code).toBe(0);
+      expect(fallbackTty.stdout).toBe(tty72.stdout);
+    }
+  });
+
+  test("groups 20+ commands by declared Help group first, then title-cased Subject (2+ commands), then Commands fallback, with Options last", async () => {
+    const commands = [
+      makeHelpCommand({
+        identity: "wiki.setup.init",
+        route: ["init"],
+        summary: "Initialize a wiki workspace.",
+        group: "Getting started",
+      }),
+      makeHelpCommand({
+        identity: "wiki.setup.doctor",
+        route: ["doctor"],
+        summary: "Check workspace health.",
+        group: "Getting started",
+      }),
+      makeHelpCommand({
+        identity: "wiki.sync.push",
+        route: ["push"],
+        summary: "Push local updates.",
+        group: "Sync",
+      }),
+      makeHelpCommand({
+        identity: "wiki.sync.pull",
+        route: ["pull"],
+        summary: "Pull remote updates.",
+        group: "Sync",
+      }),
+      ...["list", "read", "write", "rename", "delete", "search"].map((verb) =>
+        makeHelpCommand({
+          identity: `wiki.note.${verb}`,
+          route: ["note", verb],
+          summary: `${verb} a note.`,
+        }),
+      ),
+      ...["list", "add", "remove", "rename"].map((verb) =>
+        makeHelpCommand({
+          identity: `wiki.tag.${verb}`,
+          route: ["tag", verb],
+          summary: `${verb} a tag.`,
+        }),
+      ),
+      ...["build", "check", "clear", "stats"].map((verb) =>
+        makeHelpCommand({
+          identity: `wiki.index.${verb}`,
+          route: ["index", verb],
+          summary: `${verb} the index.`,
+        }),
+      ),
+      makeHelpCommand({
+        identity: "wiki.export.run",
+        route: ["export", "run"],
+        summary: "Export all notes.",
+      }),
+      makeHelpCommand({
+        identity: "wiki.status",
+        route: ["status"],
+        summary: "Show workspace status.",
+      }),
+      makeHelpCommand({
+        identity: "wiki.config",
+        route: ["config"],
+        summary: "Show active configuration.",
+      }),
+      makeHelpCommand({
+        identity: "wiki.open",
+        route: ["open"],
+        summary: "Open the workspace folder.",
+      }),
+    ];
+    expect(commands.length).toBeGreaterThanOrEqual(20);
+    const contract = contractFor({ cli: "wiki", commands });
+    const helpRun = await runPlainHelp(contract, ["--help"]);
+    expect(helpRun.code).toBe(0);
+    expect(helpRun.stderr).toBe("");
+    for (const item of commands)
+      expect(helpRun.stdout).not.toContain(`(${item.commandIdentity})`);
+    const headings = helpRun.stdout
+      .split("\n")
+      .filter(
+        (line) =>
+          line.length > 0 && !line.startsWith(" ") && line.endsWith(":"),
+      );
+    expect(headings).toEqual([
+      "Getting started:",
+      "Sync:",
+      "Index:",
+      "Note:",
+      "Tag:",
+      "Commands:",
+      "Options:",
+    ]);
+
+    const jsonHelp = await runPlainHelp(contract, ["--help", "--json"]);
+    const parsedHelp: unknown = JSON.parse(jsonHelp.stdout);
+    expect(parsedHelp).toMatchObject({
+      result: {
+        commandIdentity: "wiki.help",
+        causeCode: "SUCCESS_UNCHANGED",
+      },
+    });
+    const discoverJson = await runPlainHelp(contract, ["--discover", "--json"]);
+    expect(discoverJson.stdout).not.toContain('"group"');
+    const discoverAllJson = await runPlainHelp(contract, [
+      "--discover-all",
+      "--json",
+    ]);
+    expect(discoverAllJson.stdout).not.toContain('"group"');
+    const discoverOneJson = await runPlainHelp(contract, [
+      "--discover-command",
+      "wiki.setup.init",
+      "--json",
+    ]);
+    expect(discoverOneJson.stdout).not.toContain('"group"');
+  });
+
+  test("property class: generated command catalogues preserve layout, wrapping, grouping, and no-identity invariants across widths", async () => {
+    const widths = [59, 60, 68, 80, 100, 101] as const;
+    const catalogues = [
+      [],
+      [
+        makeHelpCommand({
+          identity: "gen.solo",
+          route: ["solo"],
+          summary:
+            "One command with a very long summary that must wrap cleanly across multiple lines without bleeding back to column zero.",
+        }),
+      ],
+      [
+        makeHelpCommand({
+          identity: "gen.a",
+          route: ["alpha", "one"],
+          summary:
+            "First alpha command with an extended description for wrapping verification.",
+        }),
+        makeHelpCommand({
+          identity: "gen.b",
+          route: ["alpha", "two"],
+          summary: "Second alpha command.",
+        }),
+        makeHelpCommand({
+          identity: "gen.c",
+          route: ["beta"],
+          summary: "Singleton beta command.",
+        }),
+        makeHelpCommand({
+          identity: "gen.d",
+          route: [
+            "gamma",
+            "super-long-subcommand-route-segment-that-exceeds-narrow-columns",
+          ],
+          summary:
+            "Over-long route command whose description still wraps inside the column budget.",
+          group: "Custom Group",
+        }),
+      ],
+    ];
+    for (const catalogue of catalogues) {
+      const contract = contractFor({ cli: "gen", commands: catalogue });
+      for (const rawWidth of widths) {
+        const expectedWidth = resolveColumns(
+          { COLUMNS: String(rawWidth) },
+          undefined,
+        );
+        const run = await runPlainHelp(contract, ["--help"], {
+          env: { COLUMNS: String(rawWidth) },
+        });
+        expect(run.code).toBe(0);
+        expect(run.stderr).toBe("");
+        const lines = run.stdout.trimEnd().split("\n");
+        expect(lines[0]).toBe("Usage: gen <command> [options]");
+        for (const item of catalogue)
+          expect(run.stdout).not.toContain(`(${item.commandIdentity})`);
+        for (const [index, line] of lines.entries()) {
+          if (line.endsWith(":") && !line.startsWith(" ")) {
+            const nextLine = lines[index + 1] ?? "";
+            expect(nextLine.startsWith("  ")).toBe(true);
+          }
+          if (!line.startsWith("  gamma super-long"))
+            expect(line.length).toBeLessThanOrEqual(expectedWidth);
+          expect(line).toBe(line.trimEnd());
+        }
+        const headings = lines.filter(
+          (line) => line.endsWith(":") && !line.startsWith(" "),
+        );
+        expect(headings[headings.length - 1]).toBe("Options:");
+        if (catalogue.length === 0) expect(headings).toEqual(["Options:"]);
+      }
+    }
+    expect<number>(defaultColumns).toBe(100);
+  });
 });

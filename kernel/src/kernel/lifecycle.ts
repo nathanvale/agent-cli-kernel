@@ -36,6 +36,7 @@ import type { Effects, JsonValue, Validation } from "./types.ts";
 import { addonNames, capabilityMethods } from "./validation/context.ts";
 import type { CapabilityAddonName } from "./validation/context.ts";
 import { record } from "./validation/primitives.ts";
+import { resolveColumns } from "./human.ts";
 import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 
@@ -889,11 +890,13 @@ async function deliver(
   if (!interactive) run.terminal = undefined;
   const resolution = await run.runtime.resolve(argv, { interactive });
   const asked = resolution.ok ? resolution.value.machine : resolution.machine;
+  const columns = resolveColumns(output.host.env, run.terminal);
   const writer = createWriter({
     host: output.host,
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
     stopping: () => run.stopped !== undefined,
+    columns,
     publicRedaction,
   });
   const delivery = await route(run, resolution);

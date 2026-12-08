@@ -387,7 +387,7 @@ describe("default command start-up checks", () => {
 });
 
 describe("default command in-process routing and terminal fact", () => {
-  test("without a terminal, empty argv returns the byte-identical refusal as a CLI without defaultCommand", async () => {
+  test("without a terminal, empty argv routes to help and never runs defaultCommand", async () => {
     let calls = 0;
     const menu = menuCommand({
       onRun: () => {
@@ -409,15 +409,12 @@ describe("default command in-process routing and terminal fact", () => {
     expect(a.kind).toBe("envelope");
     expect(b.kind).toBe("envelope");
     if (a.kind !== "envelope" || b.kind !== "envelope") return;
-    expect(a.exitCode).toBe(2);
+    expect(a.exitCode).toBe(0);
     expect(a.exitCode).toBe(b.exitCode);
-    expect(a.envelope.message).toBe(expectedRefusalMessage);
-    expect(a.envelope.message).toBe(b.envelope.message);
-    expect(a.envelope.result.commandIdentity).toBe("doorway.dispatch");
-    expect(a.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
-    expect(a.envelope.result.causeCode).toBe(b.envelope.result.causeCode);
-    expect(a.envelope.result.repairAction).toBe(b.envelope.result.repairAction);
-    expect(a.envelope.result.next).toEqual(b.envelope.result.next);
+    expect(a.envelope.result.commandIdentity).toBe("doorway.help");
+    expect(b.envelope.result.commandIdentity).toBe("doorway.help");
+    expect(a.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
+    expect(b.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   });
 
   test("in an interactive run with scriptedTerminal, empty argv runs the default command", async () => {
@@ -510,7 +507,7 @@ describe("default command in-process routing and terminal fact", () => {
     expect(result.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
   });
 
-  test("a CLI without defaultCommand refuses empty argv even with a terminal", async () => {
+  test("a CLI without defaultCommand routes empty argv to help even with a terminal", async () => {
     const contract = contractFor({
       cli: "doorway",
       commands: [listCommand()],
@@ -520,9 +517,9 @@ describe("default command in-process routing and terminal fact", () => {
     })([]);
     expect(result.kind).toBe("envelope");
     if (result.kind !== "envelope") return;
-    expect(result.exitCode).toBe(2);
-    expect(result.envelope.message).toBe(expectedRefusalMessage);
-    expect(result.envelope.result.causeCode).toBe("USAGE_INVALID_INVOCATION");
+    expect(result.exitCode).toBe(0);
+    expect(result.envelope.result.commandIdentity).toBe("doorway.help");
+    expect(result.envelope.result.causeCode).toBe("SUCCESS_UNCHANGED");
   });
 
   test("the default command keeps its own route and carries defaultCommandDisclosure in discovery", async () => {
@@ -607,20 +604,25 @@ describe("default command real-process proofs", () => {
   const timeout = processWatchdog(5);
 
   test(
-    "piped empty argv is byte-identical to a CLI without defaultCommand",
+    "piped empty argv prints plain help (exit 0) and never runs defaultCommand",
     async () => {
       const [withDefault, withoutDefault] = await Promise.all([
         spawnBounded([process.execPath, defaultCli]),
         spawnBounded([process.execPath, plainCli]),
       ]);
-      expect(withDefault.exit).toBe(2);
-      expect(withDefault.stdout).toBe("");
-      expect(withDefault.stderr).toBe(
-        `doorway: ${expectedRefusalMessage} [USAGE_INVALID_INVOCATION]\n`,
-      );
-      expect(withDefault.exit).toBe(withoutDefault.exit);
-      expect(withDefault.stdout).toBe(withoutDefault.stdout);
-      expect(withDefault.stderr).toBe(withoutDefault.stderr);
+      expect(withDefault.exit).toBe(0);
+      expect(withDefault.stderr).toBe("");
+      expect(
+        withDefault.stdout.startsWith("Usage: doorway <command> [options]\n"),
+      ).toBe(true);
+      expect(withDefault.stdout).not.toContain("Opened menu.");
+      expect(withoutDefault.exit).toBe(0);
+      expect(withoutDefault.stderr).toBe("");
+      expect(
+        withoutDefault.stdout.startsWith(
+          "Usage: doorway <command> [options]\n",
+        ),
+      ).toBe(true);
     },
     timeout,
   );
@@ -664,8 +666,10 @@ describe("default command real-process proofs", () => {
         "-c",
         `out=$("${process.execPath}" "${defaultCli}"); rc=$?; printf '%s' "$out"; exit $rc`,
       ]);
-      expect(stdoutPiped.exitCode).toBe(2);
-      expect(stdoutPiped.output).toContain(expectedRefusalMessage);
+      expect(stdoutPiped.exitCode).toBe(0);
+      expect(stdoutPiped.output).toContain(
+        "Usage: doorway <command> [options]",
+      );
       expect(stdoutPiped.output).not.toContain("Opened menu.");
 
       const stdinPiped = await runInPty([
@@ -673,8 +677,8 @@ describe("default command real-process proofs", () => {
         "-c",
         `printf '' | "${process.execPath}" "${defaultCli}"`,
       ]);
-      expect(stdinPiped.exitCode).toBe(2);
-      expect(stdinPiped.output).toContain(expectedRefusalMessage);
+      expect(stdinPiped.exitCode).toBe(0);
+      expect(stdinPiped.output).toContain("Usage: doorway <command> [options]");
       expect(stdinPiped.output).not.toContain("Opened menu.");
     },
     timeout,
