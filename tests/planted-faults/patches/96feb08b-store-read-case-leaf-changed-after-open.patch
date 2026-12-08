@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -644,9 +644,7 @@ function classifyCaseLeafRefusal(
+   switch (reason) {
+     case "changed-after-open":
+-      return caseFolderMoved(store, directory, id)
+-        ? { kind: "moved" }
+-        : { kind: "unreadable" };
++      return { kind: "unreadable" };
+     case "parent-step":
+     case "outside-root":
+     case "symbolic-link":

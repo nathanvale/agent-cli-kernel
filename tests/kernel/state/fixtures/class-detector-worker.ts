@@ -34,7 +34,7 @@ import {
 } from "../../kernel-repair/shapes.ts";
 import { deferred } from "../../lifecycle/recording-host.ts";
 import { testFolder } from "../../../support/test-folder.ts";
-import { answerAtStop } from "../harness.ts";
+import { answerAtStop, formatRecord, journals } from "../harness.ts";
 import { getFsTrace } from "./trace-fs-preload.ts";
 
 const trace = getFsTrace();
@@ -720,6 +720,26 @@ async function runScenarioHost(
   return mode === "deadline" ? answerAtStop(start, reached, name) : start();
 }
 
+async function prepareScenarioRoot(
+  root: string,
+  targets: 0 | 2 | "fresh",
+): Promise<void> {
+  if (targets === "fresh") {
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    for (const sub of ["coordination", "operations", "staging"])
+      fs.mkdirSync(join(root, sub), { mode: 0o700 });
+    fs.writeFileSync(join(root, "format"), formatRecord(journals.one), {
+      mode: 0o600,
+    });
+    return;
+  }
+  await seed(root, "gamma", false);
+  if (targets === 2) {
+    await seed(root, "alpha", true);
+    await seed(root, "beta", true);
+  }
+}
+
 async function runClass2(scenario: Class2Scenario) {
   const name = scenarioName(scenario);
   const folder = testFolder("c94-c2-");
@@ -728,11 +748,7 @@ async function runClass2(scenario: Class2Scenario) {
     grants: join(folder, "approval", "grants"),
     consumed: join(folder, "approval", "consumed"),
   };
-  if (scenario.targets !== "fresh") await seed(root, "gamma", false);
-  if (scenario.targets === 2) {
-    await seed(root, "alpha", true);
-    await seed(root, "beta", true);
-  }
+  await prepareScenarioRoot(root, scenario.targets);
   if (scenario.approval === "real") {
     fs.mkdirSync(store.grants, { recursive: true, mode: 0o700 });
     fs.mkdirSync(store.consumed, { recursive: true, mode: 0o700 });
@@ -1147,11 +1163,7 @@ function class2Scenarios(): Class2Scenario[] {
 async function discoverPhases(targets: 0 | 2 | "fresh"): Promise<string[]> {
   const folder = testFolder("c94-disc-");
   const root = join(folder, "state");
-  if (targets !== "fresh") await seed(root, "gamma", false);
-  if (targets === 2) {
-    await seed(root, "alpha", true);
-    await seed(root, "beta", true);
-  }
+  await prepareScenarioRoot(root, targets);
   const counts = new Map<string, number>();
   const seen: string[] = [];
   await runHost({

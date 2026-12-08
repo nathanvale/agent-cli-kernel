@@ -210,7 +210,7 @@ console.log(JSON.stringify(opened.store.openRead("staging/vanish.txt")));`,
   expect(vanishResult).toEqual({
     kind: "refused",
     path: "staging/vanish.txt",
-    reason: "outside-root",
+    reason: "changed-after-open",
     message:
       "staging/vanish.txt changed between open and verification. Repair: retry once nothing is replacing the path.",
   });

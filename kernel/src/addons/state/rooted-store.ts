@@ -21,10 +21,10 @@ import type { Dirent, Stats } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { errorCode } from "../../shared/error-code.ts";
 import {
-  changedAfterOpenRefusal,
   checkParentStep,
   isPrivateDirectory,
   lstatOptional,
+  makeRefusal,
   notFolderRootRefusal,
   notPrivateAncestorRefusal,
   notPrivateRootRefusal,
@@ -44,9 +44,19 @@ import type {
 
 export type StorePath = string;
 
-export type StoreRefusalReason = SharedRefusalReason;
+export type StoreRefusalReason = SharedRefusalReason | "changed-after-open";
 
 export type StoreRefusal = SharedRefusal<StoreRefusalReason>;
+
+function changedAfterOpenRefusal(
+  path: StorePath,
+): SharedRefusal<"changed-after-open"> {
+  return makeRefusal(
+    path,
+    "changed-after-open",
+    `${path} changed between open and verification. Repair: retry once nothing is replacing the path.`,
+  );
+}
 
 export type StoreFileFacts = {
   readonly dev: number;
