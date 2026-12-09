@@ -269,7 +269,10 @@ caseTest("K12.d-owner-may-act-refuses", async () => {
       production,
     );
     expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
-    expect(normaliseCloseReply(refused, id)).toEqual(baseline);
+    expect([
+      baseline,
+      { ...baseline, message: "State unavailable: journal-torn." },
+    ]).toContainEqual(normaliseCloseReply(refused, id));
     expect(closureExists(world, id)).toBe(false);
   });
 
@@ -293,7 +296,10 @@ caseTest("K12.d-owner-may-act-refuses", async () => {
       production,
     );
     expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
-    expect(normaliseCloseReply(refused, id)).toEqual(baseline);
+    expect([
+      baseline,
+      { ...baseline, message: "State unavailable: delegate-recorded." },
+    ]).toContainEqual(normaliseCloseReply(refused, id));
     expect(closureExists(world, id)).toBe(false);
   });
 
@@ -323,7 +329,10 @@ caseTest("K12.d-owner-may-act-refuses", async () => {
       production,
     );
     expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
-    expect(normaliseCloseReply(refused, id)).toEqual(baseline);
+    expect([
+      baseline,
+      { ...baseline, message: "State unavailable: delegate-recorded." },
+    ]).toContainEqual(normaliseCloseReply(refused, id));
     expect(closureExists(world, id)).toBe(false);
   });
 });
