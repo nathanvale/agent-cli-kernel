@@ -1,4 +1,5 @@
 import { commonCauses } from "../causes.ts";
+import { freeze } from "../stations.ts";
 
 export const contractVersion = "3.0.0";
 export type VersionClassification =
@@ -31,7 +32,7 @@ export type MinorCompatibility =
 
 const baseCommonCauses: readonly string[] = Object.keys(commonCauses);
 
-export const envelopeBaseMinor: MinorFields = {
+export const envelopeBaseMinor: MinorFields = freeze({
   minor: 0,
   fields: {
     contractVersion: {
@@ -56,9 +57,9 @@ export const envelopeBaseMinor: MinorFields = {
     },
   },
   commonCauses: baseCommonCauses,
-};
+});
 
-export const resultBaseMinor: MinorFields = {
+export const resultBaseMinor: MinorFields = freeze({
   minor: 0,
   fields: {
     runId: { required: true, meaning: "Unique run identifier." },
@@ -97,7 +98,7 @@ export const resultBaseMinor: MinorFields = {
     },
   },
   commonCauses: baseCommonCauses,
-};
+});
 
 export function checkMinorTables(
   tables: readonly MinorFields[],

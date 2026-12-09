@@ -48,16 +48,23 @@ function resolveReader(
   return { ok: true, value: versionReader(tables) };
 }
 
+function acceptsKnownMinor(
+  reader: MinorReader,
+  observed: string,
+  value: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    reader.classify(observed) !== "accepted" || reader.fields(observed, value)
+  );
+}
+
 function projectNewerMinor(
   observed: string,
   snapshot: Record<string, unknown>,
   envelopeReader: MinorReader,
   resultReader: MinorReader,
 ): Validation<Record<string, unknown>> {
-  if (
-    envelopeReader.classify(observed) === "accepted" &&
-    !envelopeReader.fields(observed, snapshot)
-  )
+  if (!acceptsKnownMinor(envelopeReader, observed, snapshot))
     return {
       ok: false,
       path: "$",
@@ -65,10 +72,7 @@ function projectNewerMinor(
     };
   const projected = projectMinorFields(snapshot, envelopeBaseMinor);
   if (record(projected.result)) {
-    if (
-      resultReader.classify(observed) === "accepted" &&
-      !resultReader.fields(observed, projected.result)
-    )
+    if (!acceptsKnownMinor(resultReader, observed, projected.result))
       return {
         ok: false,
         path: "$",
@@ -245,9 +249,6 @@ function readExternal(
     if (!admitted.ok) return admitted;
     if (!json(value))
       return { ok: false, path: "$", reason: "not plain bounded JSON" };
-    const { observed, version } = admitted.value;
-    const readers = resolveMinorReaders(observed, options);
-    if (!readers.ok) return readers;
     const snapshot: unknown = structuredClone(value);
     if (!record(snapshot))
       return {
@@ -255,7 +256,10 @@ function readExternal(
         path: "$",
         reason: "invalid envelope shape or correlation",
       };
+    const { observed, version } = admitted.value;
     if (version === "accepted") return { ok: true, value: snapshot };
+    const readers = resolveMinorReaders(observed, options);
+    if (!readers.ok) return readers;
     return projectNewerMinor(
       observed,
       snapshot,

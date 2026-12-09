@@ -118,54 +118,81 @@ test("validator still strictly checks known 3.0.0 fields on a newer minor versio
     result: validNewer.result,
     futureEnvelopeField: "ignored",
   };
-  expect((await validator.validate(missingMessage)).ok).toBe(false);
+  const missingMessageResult = await validator.validate(missingMessage);
+  expect(missingMessageResult).toEqual({
+    ok: false,
+    path: "$",
+    reason: "invalid envelope shape or correlation",
+  });
 
-  const invalidKnownCases = [
-    { ...validNewer, message: "" },
-    { ...validNewer, availablePaths: ["specimen.undeclared"] },
-    {
-      ...validNewer,
-      result: { ...validNewer.result, exitCode: 75 },
-    },
-    {
-      ...validNewer,
-      result: { ...validNewer.result, transactionState: "unknown" },
-    },
-    {
-      ...validNewer,
-      result: { ...validNewer.result, commandIdentity: "specimen.unknown" },
-    },
-    {
-      ...validNewer,
-      futureEnvelopeField: new Date(),
-    },
+  const invalidKnownCases: readonly (readonly [unknown, string, string])[] = [
+    [
+      { ...validNewer, message: "" },
+      "$",
+      "invalid envelope shape or correlation",
+    ],
+    [
+      { ...validNewer, availablePaths: ["specimen.undeclared"] },
+      "availablePaths",
+      "undeclared identity",
+    ],
+    [
+      { ...validNewer, result: { ...validNewer.result, exitCode: 75 } },
+      "$",
+      "invalid envelope shape or correlation",
+    ],
+    [
+      {
+        ...validNewer,
+        result: { ...validNewer.result, transactionState: "unknown" },
+      },
+      "$",
+      "invalid envelope shape or correlation",
+    ],
+    [
+      {
+        ...validNewer,
+        result: { ...validNewer.result, commandIdentity: "specimen.unknown" },
+      },
+      "result",
+      "undeclared command, station or effect class",
+    ],
+    [
+      { ...validNewer, futureEnvelopeField: new Date() },
+      "$",
+      "not plain bounded JSON",
+    ],
   ];
-  for (const bad of invalidKnownCases)
-    expect((await validator.validate(bad)).ok).toBe(false);
+  for (const [bad, path, reason] of invalidKnownCases)
+    expect(await validator.validate(bad)).toEqual({ ok: false, path, reason });
 });
 
 test("validator declines unknown extra fields on 3.0.0 envelopes and results", async () => {
   const validator = makeValidatorContract();
   expect((await validator.validate(baseEnvelope("3.0.0"))).ok).toBe(true);
   expect(
-    (
-      await validator.validate({
-        ...baseEnvelope("3.0.0"),
-        unexpectedEnvelopeField: true,
-      })
-    ).ok,
-  ).toBe(false);
+    await validator.validate({
+      ...baseEnvelope("3.0.0"),
+      unexpectedEnvelopeField: true,
+    }),
+  ).toEqual({
+    ok: false,
+    path: "$",
+    reason: "invalid envelope shape or correlation",
+  });
   expect(
-    (
-      await validator.validate({
-        ...baseEnvelope("3.0.0"),
-        result: {
-          ...baseEnvelope("3.0.0").result,
-          unexpectedResultField: true,
-        },
-      })
-    ).ok,
-  ).toBe(false);
+    await validator.validate({
+      ...baseEnvelope("3.0.0"),
+      result: {
+        ...baseEnvelope("3.0.0").result,
+        unexpectedResultField: true,
+      },
+    }),
+  ).toEqual({
+    ok: false,
+    path: "$",
+    reason: "invalid envelope shape or correlation",
+  });
 });
 
 test("validator declines other major versions and malformed versions across the version class", async () => {
@@ -224,7 +251,9 @@ test("versionReader names the incompatible version when a newer minor adds a req
     },
     commonCauses: base.commonCauses,
   };
-  expect(() => versionReader([base, incompatible])).toThrow(/3\.1\.0/);
+  expect(() => versionReader([base, incompatible])).toThrow(
+    /3\.1\.0.*mustUnderstand/,
+  );
 });
 
 test("validateEnvelope accepts compatible minorTables and declines required additions naming the version", async () => {
@@ -279,7 +308,60 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
       minorTables: [envelopeBaseMinor, optionalEnvelopeMinor1],
     },
   );
-  expect(undeclaredInKnownMinor.ok).toBe(false);
+  expect(undeclaredInKnownMinor).toEqual({
+    ok: false,
+    path: "$",
+    reason: "invalid envelope shape or correlation",
+  });
+
+  const undeclaredInKnownResultMinor = await validateEnvelope(
+    "specimen",
+    {
+      ...baseEnvelope("3.1.0"),
+      result: {
+        ...baseEnvelope("3.1.0").result,
+        notInResultMinor1: "rejected",
+      },
+    },
+    commonCauses,
+    [readCommand],
+    stations,
+    {
+      resultMinorTables: [resultBaseMinor, optionalResultMinor1],
+    },
+  );
+  expect(undeclaredInKnownResultMinor).toEqual({
+    ok: false,
+    path: "$",
+    reason: "invalid envelope shape or correlation",
+  });
+
+  const baseUnaffectedByIncompatibleMinor1 = await validateEnvelope(
+    "specimen",
+    baseEnvelope("3.0.0"),
+    commonCauses,
+    [readCommand],
+    stations,
+    {
+      minorTables: [
+        envelopeBaseMinor,
+        {
+          minor: 1,
+          fields: {
+            ...envelopeBaseMinor.fields,
+            mustUnderstand: {
+              required: true,
+              meaning: "Required field unknown to 3.0.0.",
+            },
+          },
+          commonCauses: envelopeBaseMinor.commonCauses,
+        },
+      ],
+    },
+  );
+  expect(baseUnaffectedByIncompatibleMinor1.ok).toBe(true);
+  expect(Object.isFrozen(envelopeBaseMinor)).toBe(true);
+  expect(Object.isFrozen(resultBaseMinor)).toBe(true);
 
   const requiredEnvelopeMinor1: MinorFields = {
     minor: 1,
