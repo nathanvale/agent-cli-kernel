@@ -96,6 +96,5 @@
       ],
       "why": "V-42 applies in full per DESIGN-V2-CLOSURE.md section 3. The record and both runs meet every Q03.a condition, and what the schema cannot carry is listed as not applied. The qualified-source change (optional non-root uid and gid on ProgramRequest, validated in the programs add-on) moved the source hash from f9c7a445 to 5a181b2f. Both runs were re-recorded on the new hash, so the earlier qualification is superseded rather than carried forward."
     }
-  ],
-  "verdict": "pass"
+  ]
 }
