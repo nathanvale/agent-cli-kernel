@@ -18,6 +18,7 @@ import {
   validateRouteTokens,
 } from "./declarations.ts";
 import { commonCauses } from "./causes.ts";
+import { validateStdio } from "./raw-passthrough.ts";
 import type { CauseRow, CauseTable } from "./types.ts";
 import { causeRow } from "./validation/result.ts";
 import { bindingNames, guidanceTargets } from "./guidance.ts";
@@ -230,6 +231,7 @@ function admitCommand(
   if (host && !preparerOf(command)) refuseRawWhereConstructorNeeded(command);
   validatePlain(command);
   validateHelpGroupDeclaration(command);
+  validateStdio(command);
 }
 function refuseRawWhereConstructorNeeded(command: CommandDeclaration): void {
   if (

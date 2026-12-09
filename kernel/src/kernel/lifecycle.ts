@@ -25,6 +25,15 @@ import type { CommandDeclaration } from "./declarations.ts";
 import { notInteractiveCauseOf, plainRendererOf } from "./declarations.ts";
 import type { ValidatedPlain } from "./declarations.ts";
 import { programStopOf } from "./program-stop.ts";
+import {
+  rawPassthroughFor,
+  staysSilent,
+  stderrOnly,
+} from "./raw-passthrough.ts";
+import type {
+  RawPassthroughOffer,
+  RawPassthroughRun,
+} from "./raw-passthrough.ts";
 import { hasOpenTransaction } from "./state-seam.ts";
 import type { StateObservation } from "./state-seam.ts";
 import {
@@ -224,6 +233,7 @@ type Run = {
   enter: Enter | undefined;
   execution: Promise<Execution> | undefined;
   terminal: TerminalAdapter | undefined;
+  rawPassthrough: RawPassthroughRun | undefined;
 };
 type EnteredHandler = { returned: boolean; readonly returning: Promise<void> };
 type Delivery =
@@ -450,6 +460,9 @@ function control(run: Run, command: CommandDeclaration): RunControl {
     now: run.host.now,
     ...(run.terminal === undefined ? {} : { terminal: run.terminal }),
     transactionOpen: () => hasOpenTransaction(run.runId),
+    ...(run.rawPassthrough === undefined
+      ? {}
+      : { inheritStdio: run.rawPassthrough.inheritStdio }),
   };
 }
 
@@ -867,13 +880,33 @@ function newRun(
     enter: undefined,
     execution: undefined,
     terminal,
+    rawPassthrough: undefined,
   };
 }
 
 type Output = {
   readonly host: ProcessHost;
   readonly machine: "always" | "as-asked";
+  readonly rawPassthrough?: RawPassthroughOffer;
 };
+
+function claimStdio(
+  run: Run,
+  resolution: Resolution,
+  output: Output,
+): { readonly host: ProcessHost; readonly run?: RawPassthroughRun } {
+  const identity = resolution.ok
+    ? resolution.value.commandIdentity
+    : resolution.commandIdentity;
+  const claimed = rawPassthroughFor(
+    run.plans.get(identity)?.command,
+    output.rawPassthrough ?? "withheld",
+  );
+  run.rawPassthrough = claimed;
+  return claimed === undefined
+    ? { host: output.host }
+    : { host: stderrOnly(output.host), run: claimed };
+}
 
 function redactionFor(run: Run, argv: unknown) {
   const redaction = ownProperty(run.setup, "publicRedaction");
@@ -896,13 +929,16 @@ async function deliver(
   const resolution = await run.runtime.resolve(argv, { interactive });
   const asked = resolution.ok ? resolution.value.machine : resolution.machine;
   const columns = resolveColumns(output.host.env, run.terminal);
+  const stdio = claimStdio(run, resolution, output);
   const writer = createWriter({
-    host: output.host,
+    host: stdio.host,
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
     stopping: () => run.stopped !== undefined,
     columns,
     publicRedaction,
+    silent: (envelope) =>
+      stdio.run !== undefined && staysSilent(stdio.run, envelope),
   });
   const delivery = await route(run, resolution);
   if (!delivery) return 1;
@@ -924,9 +960,15 @@ async function runInvocation(run: Run, argv: unknown): Promise<number> {
   const code = await deliver(run, argv, {
     host: run.host,
     machine: "as-asked",
+    rawPassthrough: "offered",
   });
   if (code === undefined || run.stopped) return code ?? 1;
   run.phase = "drained";
+  if (run.rawPassthrough !== undefined) {
+    const status = run.rawPassthrough.exitStatus() ?? code;
+    run.host.exitWhenDrained(status);
+    return status;
+  }
   run.host.exit(code);
   return code;
 }

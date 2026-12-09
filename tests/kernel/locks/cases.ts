@@ -208,6 +208,15 @@ export const locks = [
       'F.command({ identity: "specimen.inspect", route: ["inspect"], summary: "Inspect.", input: F.input, capabilities: {}, run: (_input, context) => context.result(F.defaultSelection, F.runFacts) });',
   },
   {
+    id: "K7",
+    code: 2322,
+    setup: "",
+    invalid:
+      'F.command({ identity: "specimen.inspect", route: ["inspect"], summary: "Inspect.", stdio: "raw-passthrough", input: F.input, capabilities: {}, run: (_input, context) => context.result(F.defaultSelection, F.runFacts) });',
+    valid:
+      'F.command({ identity: "specimen.inspect", route: ["inspect"], summary: "Inspect.", stdio: "raw-passthrough", input: F.input, capabilities: { programs: true }, run: (_input, context) => context.result(F.defaultSelection, F.runFacts) });',
+  },
+  {
     id: "S1",
     code: 2719,
     ts6Code: 2322,

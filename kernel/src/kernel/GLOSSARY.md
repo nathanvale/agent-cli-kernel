@@ -43,6 +43,19 @@ _Avoid_: group word
 An optional object (`help.agentStart` on `contractFor`) with an optional `note` (trimmed, 1 to 240 characters) and a non-empty `commands` list of 1 to 8 `{ command, summary }` entries (trimmed, 1 to 120 and 1 to 160 characters, with no control or format characters). Plain `--help` prints it under `Start here (for AI agents):` right after `Usage:` and the CLI summary, with `commands` aligned in two columns, and `--help --json` carries it as `agentStart`.
 _Avoid_: agent banner, quickstart block (for the declared agent start block)
 
+**Command stdio**:
+A command's declared `stdio`: `envelope` (the default, where the kernel writes
+the command result to stdout) or `raw-passthrough`. See also: **Raw
+passthrough command**.
+_Avoid_: output mode, stream mode (for a command's declared stdio)
+
+**Raw passthrough command**:
+A command declared with `stdio: "raw-passthrough"`. On its process run it may
+start one program with inherited stdio, the kernel writes nothing to stdout,
+and the process exits with that program's exit status (ADR 0005). It is the
+only exception to CMD-14.
+_Avoid_: streaming command, proxy command, raw mode (raw mode is how a terminal adapter reads keys)
+
 ### Interactive runs
 
 **Empty invocation**:

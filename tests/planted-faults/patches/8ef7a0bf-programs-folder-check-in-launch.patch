@@ -1,7 +1,7 @@
 diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
 --- a/kernel/src/addons/programs/index.ts
 +++ b/kernel/src/addons/programs/index.ts
-@@ -281,7 +281,7 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
+@@ -342,7 +342,7 @@
      requestProblem({ ...read, args: args ?? [] }) ??
      inputProblem(input);
    if (problem) throw new Error(problem);
@@ -10,11 +10,11 @@ diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/in
    const checkedEnv = checkedEnvironment(environment);
    const checkedUid = checkedPosixId(uid, uidRefusal);
    const checkedGid = checkedPosixId(gid, gidRefusal);
-@@ -414,6 +414,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+@@ -494,6 +494,7 @@
    async function launch(request: CheckedRequest): Promise<ProgramResult> {
      if (run.signal.aborted)
        throw new Error("The run is stopping; no new program starts.");
 +    checkedWorkingFolder(request.workingFolder);
+     const reportExit = claimedStdio(request.stdio);
      const started = performance.now();
      const child = Bun.spawn([request.executable, ...request.args], {
-       detached: true,
