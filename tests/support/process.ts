@@ -264,7 +264,7 @@ export function readDarwinSysctl(name: string): string | undefined {
       killSignal: "SIGKILL",
     });
     if (
-      result.signalCode !== null ||
+      (result.signalCode !== null && result.signalCode !== undefined) ||
       result.exitedDueToTimeout ||
       result.exitCode !== 0
     )
