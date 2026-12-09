@@ -12,3 +12,9 @@ The exact variables a program starts with when a request names them.
 
 **Working folder**:
 The absolute folder a program starts in when a request names one.
+
+**Program user identity**:
+The non-root POSIX user id (`uid`) a program starts with when a request names one.
+
+**Program group identity**:
+The non-root POSIX group id (`gid`) a program starts with when a request names one.

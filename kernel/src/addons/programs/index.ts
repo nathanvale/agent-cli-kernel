@@ -60,6 +60,11 @@ const workingFolderPathRefusal =
   "A program's working folder must be an absolute path string without NUL; pass an absolute folder path.";
 const workingFolderAccessRefusal =
   "A program's working folder must be an existing folder with execute permission; pass an enterable folder path.";
+const maxPosixId = 2_147_483_647;
+const uidRefusal =
+  "A program's uid must be an integer between 1 and 2147483647.";
+const gidRefusal =
+  "A program's gid must be an integer between 1 and 2147483647.";
 
 const killObservationMilliseconds = 200;
 const pollMilliseconds = 10;
@@ -229,6 +234,18 @@ function checkedWorkingFolder(value: unknown): string | undefined {
   return value;
 }
 
+function checkedPosixId(value: unknown, refusal: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > maxPosixId
+  )
+    throw new Error(refusal);
+  return value;
+}
+
 type CheckedRequest = {
   readonly executable: string;
   readonly args: readonly string[];
@@ -238,6 +255,8 @@ type CheckedRequest = {
   readonly stdin: Uint8Array | "ignore";
   readonly environment: Readonly<Record<string, string>> | undefined;
   readonly workingFolder: string | undefined;
+  readonly uid: number | undefined;
+  readonly gid: number | undefined;
 };
 
 // Interface: Reads each request field once into a frozen own copy, checks that
@@ -255,6 +274,8 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
   const input: unknown = request.input;
   const environment: unknown = request.environment;
   const workingFolder: unknown = request.workingFolder;
+  const uid: unknown = request.uid;
+  const gid: unknown = request.gid;
   const problem =
     (args === undefined ? commandProblem : undefined) ??
     requestProblem({ ...read, args: args ?? [] }) ??
@@ -262,12 +283,16 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
   if (problem) throw new Error(problem);
   const checkedFolder = checkedWorkingFolder(workingFolder);
   const checkedEnv = checkedEnvironment(environment);
+  const checkedUid = checkedPosixId(uid, uidRefusal);
+  const checkedGid = checkedPosixId(gid, gidRefusal);
   return Object.freeze({
     ...read,
     args: args ?? [],
     stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",
     environment: checkedEnv,
     workingFolder: checkedFolder,
+    uid: checkedUid,
+    gid: checkedGid,
   });
 }
 
@@ -401,6 +426,8 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
       ...(request.workingFolder !== undefined
         ? { cwd: request.workingFolder }
         : {}),
+      ...(request.uid !== undefined ? { uid: request.uid } : {}),
+      ...(request.gid !== undefined ? { gid: request.gid } : {}),
     });
     const group = new OwnedGroup(
       child.pid,

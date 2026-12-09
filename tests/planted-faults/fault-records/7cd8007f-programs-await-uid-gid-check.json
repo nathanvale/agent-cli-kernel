@@ -1,0 +1,7 @@
+{
+  "id": "7cd8007f-programs-await-uid-gid-check",
+  "patch": "tests/planted-faults/patches/7cd8007f-programs-await-uid-gid-check.patch",
+  "testFile": "tests/kernel/programs/program-uid-gid.test.ts",
+  "title": "domain: refuses invalid uid synchronously before admission",
+  "source": "7cd8007f feat(programs): add optional non-root uid and gid to ProgramRequest"
+}

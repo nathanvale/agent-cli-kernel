@@ -1,0 +1,7 @@
+{
+  "id": "def4db0c-accept-other-major",
+  "patch": "tests/planted-faults/patches/def4db0c-accept-other-major.patch",
+  "testFile": "tests/kernel/contract-minor-version.test.ts",
+  "title": "^validator declines other major versions and malformed versions across the version class$",
+  "source": "def4db0c feat(kernel): accept newer contract minor versions in envelope validation"
+}

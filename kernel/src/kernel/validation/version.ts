@@ -1,3 +1,6 @@
+import { commonCauses } from "../causes.ts";
+import { freeze } from "../stations.ts";
+
 export const contractVersion = "3.0.0";
 export type VersionClassification =
   | "malformed"
@@ -22,18 +25,116 @@ export type MinorFields = {
   >;
   readonly commonCauses: readonly string[];
 };
-export function versionReader(tables: readonly MinorFields[]) {
+
+export type MinorCompatibility =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string };
+
+const baseCommonCauses: readonly string[] = Object.keys(commonCauses);
+
+export const envelopeBaseMinor: MinorFields = freeze({
+  minor: 0,
+  fields: {
+    contractVersion: {
+      required: true,
+      meaning: "Contract version in major.minor.0 format.",
+    },
+    message: {
+      required: true,
+      meaning: "Observed result message.",
+    },
+    availablePaths: {
+      required: true,
+      meaning: "Declared command identities reachable from this envelope.",
+    },
+    result: {
+      required: true,
+      meaning: "Structured command result payload.",
+    },
+    diagnostics: {
+      required: false,
+      meaning: "Optional diagnostics accounting summary.",
+    },
+  },
+  commonCauses: baseCommonCauses,
+});
+
+export const resultBaseMinor: MinorFields = freeze({
+  minor: 0,
+  fields: {
+    runId: { required: true, meaning: "Unique run identifier." },
+    commandIdentity: { required: true, meaning: "Declared command identity." },
+    outcome: { required: true, meaning: "Command outcome." },
+    effectClass: { required: true, meaning: "Declared effect class." },
+    transactionState: { required: true, meaning: "Transaction state." },
+    causeCode: { required: true, meaning: "Declared cause code." },
+    failureClass: { required: true, meaning: "Failure class or null." },
+    exitCode: { required: true, meaning: "Process exit code." },
+    data: { required: true, meaning: "Structured command result data." },
+    retryable: { required: true, meaning: "Whether retrying is permitted." },
+    repairAction: { required: true, meaning: "Repair guidance or null." },
+    effects: { required: true, meaning: "Recorded effect inventory." },
+    retryDelayMilliseconds: {
+      required: false,
+      meaning: "Optional retry delay in milliseconds.",
+    },
+    next: { required: false, meaning: "Optional next step guidance." },
+    handoff: { required: false, meaning: "Optional handoff guidance." },
+    bindings: {
+      required: false,
+      meaning: "Optional guidance template bindings.",
+    },
+    idempotencyKey: {
+      required: false,
+      meaning: "Optional caller idempotency key.",
+    },
+    attemptedEffect: {
+      required: false,
+      meaning: "Optional effect attempted on failure.",
+    },
+    superseded: {
+      required: false,
+      meaning: "Optional superseded unresolved case identifiers.",
+    },
+  },
+  commonCauses: baseCommonCauses,
+});
+
+export function checkMinorTables(
+  tables: readonly MinorFields[],
+): MinorCompatibility {
   if (
     tables.length === 0 ||
     tables.some((table, index) => table.minor !== index)
   )
-    throw new Error("Reader must retain contiguous minor tables from zero.");
+    return {
+      ok: false,
+      reason: "Reader must retain contiguous minor tables from zero.",
+    };
   for (let index = 1; index < tables.length; index++) {
     const older = tables[index - 1];
     const newer = tables[index];
-    if (!older || !newer) throw new Error("Missing minor table.");
-    compatibleMinor(older, newer);
+    if (!older || !newer) return { ok: false, reason: "Missing minor table." };
+    const checked = minorCompatibility(older, newer);
+    if (!checked.ok) return checked;
   }
+  return { ok: true };
+}
+
+export function projectMinorFields(
+  value: Readonly<Record<string, unknown>>,
+  base: MinorFields,
+): Record<string, unknown> {
+  const projected: Record<string, unknown> = {};
+  for (const key of Object.keys(base.fields)) {
+    if (Object.hasOwn(value, key)) projected[key] = value[key];
+  }
+  return projected;
+}
+
+export function versionReader(tables: readonly MinorFields[]) {
+  const checked = checkMinorTables(tables);
+  if (!checked.ok) throw new Error(checked.reason);
   const acceptedTables = structuredClone(tables);
   return {
     classify(value: unknown): VersionClassification {
@@ -63,12 +164,20 @@ export function versionReader(tables: readonly MinorFields[]) {
   };
 }
 
-function compatibleMinor(older: MinorFields, newer: MinorFields): void {
-  if (
-    JSON.stringify([...older.commonCauses].sort()) !==
-    JSON.stringify([...newer.commonCauses].sort())
-  )
-    throw new Error("Common causes change only with a major.");
+function sameCommonCauses(
+  older: readonly string[],
+  newer: readonly string[],
+): boolean {
+  return (
+    JSON.stringify([...older].sort()) === JSON.stringify([...newer].sort())
+  );
+}
+
+function existingFieldsPreserved(
+  older: MinorFields,
+  newer: MinorFields,
+  version: string,
+): MinorCompatibility {
   for (const [key, field] of Object.entries(older.fields)) {
     const candidate = Object.hasOwn(newer.fields, key)
       ? newer.fields[key]
@@ -78,11 +187,40 @@ function compatibleMinor(older: MinorFields, newer: MinorFields): void {
       candidate.meaning !== field.meaning ||
       candidate.required !== field.required
     )
-      throw new Error(
-        "A minor cannot remove, rename, require or reinterpret a field.",
-      );
+      return {
+        ok: false,
+        reason: `Contract version ${version} alters field "${key}"; a minor cannot remove, rename, require or reinterpret a field.`,
+      };
   }
-  for (const [key, field] of Object.entries(newer.fields))
+  return { ok: true };
+}
+
+function addedFieldsOptional(
+  older: MinorFields,
+  newer: MinorFields,
+  version: string,
+): MinorCompatibility {
+  for (const [key, field] of Object.entries(newer.fields)) {
     if (!Object.hasOwn(older.fields, key) && field.required)
-      throw new Error("A new minor field must be optional.");
+      return {
+        ok: false,
+        reason: `Contract version ${version} adds required field "${key}"; a new minor field must be optional.`,
+      };
+  }
+  return { ok: true };
+}
+
+function minorCompatibility(
+  older: MinorFields,
+  newer: MinorFields,
+): MinorCompatibility {
+  const version = `3.${String(newer.minor)}.0`;
+  if (!sameCommonCauses(older.commonCauses, newer.commonCauses))
+    return {
+      ok: false,
+      reason: `Contract version ${version} changes common causes; common causes change only with a major.`,
+    };
+  const preserved = existingFieldsPreserved(older, newer, version);
+  if (!preserved.ok) return preserved;
+  return addedFieldsOptional(older, newer, version);
 }

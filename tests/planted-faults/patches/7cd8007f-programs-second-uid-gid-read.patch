@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -276,6 +276,8 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
+   const workingFolder: unknown = request.workingFolder;
+   const uid: unknown = request.uid;
+   const gid: unknown = request.gid;
++  void request.uid;
++  void request.gid;
+   const problem =
+     (args === undefined ? commandProblem : undefined) ??
+     requestProblem({ ...read, args: args ?? [] }) ??

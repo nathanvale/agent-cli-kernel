@@ -327,7 +327,9 @@ uncertain while `viewer.launch` is remaining.
 
 When a program receives a secret, pass both `environment` (exact variables,
 nothing inherited) and `workingFolder` (its absolute starting folder) on the
-request.
+request. To drop privileges, pass optional non-root integer `uid` (program user
+identity) and `gid` (program group identity) from `1` to `2147483647`; a root
+caller must pass both so the child drops primary and supplementary root groups.
 
 ## Stops: what is left behind
 
