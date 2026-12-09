@@ -109,11 +109,7 @@ function jsonIn(text: string): unknown {
 
 export function readTiming(where: string, text: string): number {
   const seconds = jsonIn(text);
-  if (
-    typeof seconds !== "number" ||
-    !Number.isFinite(seconds) ||
-    !(seconds > 0)
-  )
+  if (typeof seconds !== "number" || !(seconds > 0))
     throw new Error(
       `${where} holds ${quoted(text.trim())}. Repair: write one positive number of seconds, such as 1.5.`,
     );
