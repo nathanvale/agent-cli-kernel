@@ -942,6 +942,7 @@ function delegateWrotePids(stop?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const settle = (fail?: Error) => {
       watcher.close();
+      clearInterval(poll);
       clearTimeout(bound);
       stop?.removeEventListener("abort", stopped);
       if (fail) reject(fail);
@@ -953,6 +954,9 @@ function delegateWrotePids(stop?: AbortSignal): Promise<void> {
     const watcher = watch(world, () => {
       if (existsSync(delegateFile)) settle();
     });
+    const poll = setInterval(() => {
+      if (existsSync(delegateFile)) settle();
+    }, 20);
     const bound = setTimeout(() => {
       settle(new Error("The delegate never started."));
     }, 30_000);
