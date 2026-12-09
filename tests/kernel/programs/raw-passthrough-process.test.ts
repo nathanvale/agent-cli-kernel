@@ -110,6 +110,10 @@ function programResults(observed: Observed): readonly unknown[] {
   );
 }
 
+function leftAfter(observed: Observed): readonly number[] {
+  return ledgered(observed, "left").map(Number);
+}
+
 function expectSilent(observed: Observed, code: number) {
   expect(observed.signal).toBeNull();
   expect(observed.code).toBe(code);
@@ -214,6 +218,86 @@ describe("a raw passthrough command exits with its program's status", () => {
   );
 
   test(
+    "a handler that leaves a timer running is ended between 450 ms and 1500 ms after the kernel returned",
+    async () => {
+      const observed = await run([
+        "relay",
+        "--mode",
+        "linger",
+        "--script",
+        "exit 6",
+      ]);
+      expectSilent(observed, 6);
+      expect(ledgered(observed, "drained")).toEqual([]);
+      const [left, ...others] = leftAfter(observed);
+      expect(others).toEqual([]);
+      expect(left).toBeGreaterThanOrEqual(450);
+      expect(left).toBeLessThan(1_500);
+    },
+    timeout,
+  );
+
+  test(
+    "a run that leaves nothing running drains on its own and leaves within 350 ms of the kernel returning",
+    async () => {
+      const observed = await run(["relay", "--script", "exit 3"]);
+      expectSilent(observed, 3);
+      expect(observed.ledger.filter((line) => line === "returned")).toEqual([
+        "returned",
+      ]);
+      expect(observed.ledger.filter((line) => line === "drained")).toEqual([
+        "drained",
+      ]);
+      const [left, ...others] = leftAfter(observed);
+      expect(others).toEqual([]);
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left).toBeLessThan(350);
+    },
+    timeout,
+  );
+
+  test(
+    "work a handler left pending finishes before the process leaves with the program's status",
+    async () => {
+      const observed = await run([
+        "relay",
+        "--mode",
+        "late",
+        "--script",
+        "exit 4",
+      ]);
+      expectSilent(observed, 4);
+      expect(
+        observed.ledger.filter((line) =>
+          ["returned", "late-work", "drained"].includes(line),
+        ),
+      ).toEqual(["returned", "late-work", "drained"]);
+      const [left] = leftAfter(observed);
+      expect(left).toBeGreaterThanOrEqual(150);
+      expect(left).toBeLessThan(450);
+    },
+    timeout,
+  );
+
+  test(
+    "a refusal after the program exited 0 goes to stderr and the CLI still exits 0",
+    async () => {
+      const observed = await run([
+        "relay",
+        "--mode",
+        "then-decline",
+        "--script",
+        "exit 0",
+      ]);
+      expect(programResults(observed)).toMatchObject([{ exitCode: 0 }]);
+      expect(observed.code).toBe(0);
+      expect(observed.stdout.byteLength).toBe(0);
+      expect(text(observed.stderr)).toContain("Declined after the program.");
+    },
+    timeout,
+  );
+
+  test(
     "a refusal after the program ran goes to stderr and keeps the program's status",
     async () => {
       const observed = await run([
@@ -254,6 +338,66 @@ describe("a raw passthrough command's refusals before any program", () => {
       expect(observed.stdout.byteLength).toBe(0);
       expect(observed.code).toBe(2);
       expect(observed.stderr.byteLength).toBeGreaterThan(0);
+    },
+    timeout,
+  );
+
+  const usageRefusals: readonly (readonly [string, readonly string[]])[] = [
+    ["an unknown option", ["relay", "--bogus"]],
+    [
+      "a deadline that is not a positive integer",
+      ["relay", "--deadline-ms", "0"],
+    ],
+    [
+      "a deadline the command does not support",
+      ["relay", "--deadline-ms", "5"],
+    ],
+    ["a value on a boolean switch", ["relay", "--help=1"]],
+    ["two navigation switches", ["relay", "--help", "--version"]],
+    ["a navigation switch that takes no route", ["relay", "--discover"]],
+    ["a valued boolean switch before the route", ["--help=1", "relay"]],
+  ];
+  for (const [name, argv] of usageRefusals) {
+    test(
+      `${name} writes zero bytes to stdout and its plain lines to stderr`,
+      async () => {
+        const observed = await run(argv);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(2);
+        expect(observed.stdout.byteLength).toBe(0);
+        expect(observed.stderr.byteLength).toBeGreaterThan(0);
+        expect(programResults(observed)).toEqual([]);
+      },
+      timeout,
+    );
+
+    test(
+      `${name} with --json writes zero bytes to stdout and its envelope to stderr`,
+      async () => {
+        const [route = "", ...rest] = argv;
+        const observed = await run([route, "--json", ...rest]);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(2);
+        expect(observed.stdout.byteLength).toBe(0);
+        expect(resultOf(envelopeOf(observed.stderr))).toMatchObject({
+          causeCode: "USAGE_INVALID_INVOCATION",
+          outcome: "refused",
+        });
+        expect(programResults(observed)).toEqual([]);
+      },
+      timeout,
+    );
+  }
+
+  test(
+    "the same usage refusal of a command that is not raw passthrough keeps its envelope on stdout",
+    async () => {
+      const observed = await run(["envelope", "--json", "--help=1"]);
+      expect(observed.code).toBe(2);
+      expect(observed.stderr.byteLength).toBe(0);
+      expect(resultOf(envelopeOf(observed.stdout))).toMatchObject({
+        causeCode: "USAGE_INVALID_INVOCATION",
+      });
     },
     timeout,
   );

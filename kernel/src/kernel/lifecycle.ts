@@ -16,7 +16,7 @@ import type {
   StopSignal,
   TerminalAdapter,
 } from "./process-types.ts";
-import { asksMachineOutput } from "./routing.ts";
+import { asksMachineOutput, namedCommand } from "./routing.ts";
 import { runtimeOf } from "./runtime.ts";
 import type { ContractKey } from "./runtime.ts";
 import type { Attach, ContractRuntime, Enter, Resolution } from "./runtime.ts";
@@ -893,13 +893,15 @@ type Output = {
 function claimStdio(
   run: Run,
   resolution: Resolution,
+  argv: unknown,
   output: Output,
 ): { readonly host: ProcessHost; readonly run?: RawPassthroughRun } {
-  const identity = resolution.ok
-    ? resolution.value.commandIdentity
-    : resolution.commandIdentity;
+  const { cli, commands } = run.runtime;
+  const command = resolution.ok
+    ? run.plans.get(resolution.value.commandIdentity)?.command
+    : namedCommand(cli, commands, argv);
   const claimed = rawPassthroughFor(
-    run.plans.get(identity)?.command,
+    command,
     output.rawPassthrough ?? "withheld",
   );
   run.rawPassthrough = claimed;
@@ -929,7 +931,7 @@ async function deliver(
   const resolution = await run.runtime.resolve(argv, { interactive });
   const asked = resolution.ok ? resolution.value.machine : resolution.machine;
   const columns = resolveColumns(output.host.env, run.terminal);
-  const stdio = claimStdio(run, resolution, output);
+  const stdio = claimStdio(run, resolution, argv, output);
   const writer = createWriter({
     host: stdio.host,
     runtime: run.runtime,

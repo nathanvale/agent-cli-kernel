@@ -277,6 +277,21 @@ describe("a raw passthrough command's process run", () => {
     expect(recorder.drained).toEqual([5]);
   });
 
+  test("a refusal after the program exited 0 is written to stderr and still leaves with 0", async () => {
+    const { code, recorder } = await runAsProcess(
+      "run-then-decline",
+      ["relay"],
+      [exited(0)],
+    );
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+    expect(recorder.writes.map((write) => write.text).join("")).toContain(
+      "Relay declined.",
+    );
+    expect(recorder.drained).toEqual([0]);
+    expect(recorder.exits).toEqual([]);
+    expect(code).toBe(0);
+  });
+
   test("a success whose program reported no exit is written to stderr with its station's code", async () => {
     const { recorder, seen } = await runAsProcess("run", ["relay"]);
     expect(seen.claims).toEqual([true]);
@@ -300,6 +315,8 @@ describe("a raw passthrough command's process run", () => {
     ["SIGTERM by name", signalled("SIGTERM"), 143],
     ["SIGKILL by name", signalled("SIGKILL"), 137],
     ["SIGINT by number", signalled(2), 130],
+    ["signal number 1", signalled(1), 129],
+    ["signal number 127", signalled(127), 255],
     ["exit code 256", exited(256), 1],
     ["a negative exit code", exited(-1), 1],
     ["a fractional exit code", exited(1.5), 1],
@@ -341,6 +358,103 @@ describe("a raw passthrough command's process run", () => {
       () => recorder.host,
     )(["relay"]);
     expect(recorder.drained).toEqual([1]);
+  });
+});
+
+const usageRefusals: readonly (readonly [string, readonly string[]])[] = [
+  ["an unknown option", ["--bogus"]],
+  ["a deadline that is not a positive integer", ["--deadline-ms", "0"]],
+  ["a deadline with no value", ["--deadline-ms"]],
+  ["two deadlines", ["--deadline-ms", "5", "--deadline-ms", "6"]],
+  ["a deadline the command does not support", ["--deadline-ms", "5"]],
+  ["a value on a boolean switch", ["--help=1"]],
+  ["two navigation switches", ["--help", "--version"]],
+  ["a navigation switch that takes no route", ["--discover"]],
+  ["a deadline on a navigation switch", ["--help", "--deadline-ms", "5"]],
+];
+const switchesFirst: readonly (readonly [string, readonly string[]])[] = [
+  ["a bad deadline before the route", ["--deadline-ms", "0", "relay"]],
+  [
+    "two deadlines before the route",
+    ["--deadline-ms", "5", "--deadline-ms", "6", "relay"],
+  ],
+  ["a bad joined deadline before the route", ["--deadline-ms=0", "relay"]],
+  ["a valued boolean switch before the route", ["--help=1", "relay"]],
+  ["a navigation switch before the route", ["--version", "relay"]],
+  [
+    "a command discovery switch before the route",
+    ["--discover-command", "rt.nope", "relay"],
+  ],
+];
+
+describe("a usage refusal of an invocation that names a raw passthrough command", () => {
+  const named: readonly (readonly [string, readonly string[]])[] = [
+    ...usageRefusals.map(([name, rest]) => [name, ["relay", ...rest]] as const),
+    ...switchesFirst,
+  ];
+  for (const [name, argv] of named) {
+    test(`${name} is written to stderr only`, async () => {
+      const { code, recorder, seen } = await runAsProcess("run", argv);
+      expect(seen.claims).toEqual([]);
+      expect(recorder.writes.length).toBeGreaterThan(0);
+      expect(new Set(recorder.writes.map((write) => write.stream))).toEqual(
+        new Set(["stderr"]),
+      );
+      expect(recorder.drained).toEqual([2]);
+      expect(recorder.exits).toEqual([]);
+      expect(code).toBe(2);
+    });
+
+    test(`${name} with --json is one envelope line on stderr`, async () => {
+      const { recorder, seen } = await runAsProcess("run", [...argv, "--json"]);
+      expect(seen.claims).toEqual([]);
+      expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+      expect(JSON.parse(recorder.writes[0]?.text ?? "")).toMatchObject({
+        result: { causeCode: "USAGE_INVALID_INVOCATION", outcome: "refused" },
+      });
+      expect(recorder.drained).toEqual([2]);
+      expect(recorder.exits).toEqual([]);
+    });
+  }
+});
+
+describe("a usage refusal of an invocation that names no raw passthrough command", () => {
+  const unnamed: readonly (readonly [string, readonly string[]])[] = [
+    ...usageRefusals.map(([name, rest]) => [name, ["plain", ...rest]] as const),
+    ["a valued boolean switch with no route", ["--help=1"]],
+    ["a bad deadline with no route", ["--deadline-ms", "0"]],
+    ["a route that only resembles the command", ["relax"]],
+    ["the command's route as a deadline value", ["--deadline-ms", "relay"]],
+    [
+      "the command's route as a command discovery value",
+      ["--discover-command", "relay"],
+    ],
+    ["the command's route after the literal marker", ["--", "relay"]],
+  ];
+  for (const [name, argv] of unnamed)
+    test(`${name} keeps stdout and exits at once`, async () => {
+      const { recorder } = await runAsProcess("run", ["--json", ...argv]);
+      expect(recorder.writes.map((write) => write.stream)).toEqual(["stdout"]);
+      expect(JSON.parse(recorder.writes[0]?.text ?? "")).toMatchObject({
+        result: { outcome: "refused" },
+      });
+      expect(recorder.exits).toEqual([2]);
+      expect(recorder.drained).toEqual([]);
+    });
+});
+
+describe("an invocation that is not a list of words", () => {
+  test("is refused in plain lines and exits at once, though the contract holds a raw passthrough command", async () => {
+    const recorder = recordingHost();
+    const seen: Seen = { controls: [], claims: [] };
+    await runProcessOn(
+      contract("run"),
+      { addons: { programs: fakePrograms(seen, []) } },
+      () => recorder.host,
+    )(null);
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+    expect(recorder.exits).toEqual([2]);
+    expect(recorder.drained).toEqual([]);
   });
 });
 
@@ -408,6 +522,79 @@ function declare(extra: Readonly<Record<string, unknown>>) {
     installedAddons: ["programs"],
   });
 }
+
+function handBuilt(stdio: "envelope" | "raw-passthrough") {
+  return contractFor({
+    cli: "rd",
+    commands: [
+      rawDeclaration({
+        stdio,
+        execute: async (_argv: unknown, context: unknown) => {
+          const programs: unknown = Reflect.get(Object(context), "programs");
+          const inspect: unknown = Reflect.get(Object(programs), "inspect");
+          if (typeof inspect === "function")
+            await Reflect.apply(inspect, programs, [request]);
+          return neverRuns();
+        },
+      }),
+    ],
+    installedAddons: ["programs"],
+  });
+}
+
+async function runHandBuilt(
+  stdio: "envelope" | "raw-passthrough",
+  argv: readonly string[],
+) {
+  const recorder = recordingHost();
+  const seen: Seen = { controls: [], claims: [] };
+  const code = await runProcessOn(
+    handBuilt(stdio),
+    { addons: { programs: fakePrograms(seen, [exited(7)]) } },
+    () => recorder.host,
+  )(argv);
+  return { code, recorder, seen };
+}
+
+describe("a hand-built raw passthrough declaration's process run", () => {
+  test("is offered inherited stdio, writes to stderr only and leaves through the drained exit with the program's code", async () => {
+    const { code, recorder, seen } = await runHandBuilt("raw-passthrough", [
+      "read",
+      "--json",
+    ]);
+    expect(seen.claims).toEqual([true]);
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+    expect(JSON.parse(recorder.writes[0]?.text ?? "")).toMatchObject({
+      result: { commandIdentity: "rd.read" },
+    });
+    expect(recorder.drained).toEqual([7]);
+    expect(recorder.exits).toEqual([]);
+    expect(code).toBe(7);
+  });
+
+  test("has its usage refusal written to stderr only", async () => {
+    const { recorder, seen } = await runHandBuilt("raw-passthrough", [
+      "read",
+      "--bogus",
+      "--json",
+    ]);
+    expect(seen.claims).toEqual([]);
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+    expect(recorder.drained).toEqual([2]);
+    expect(recorder.exits).toEqual([]);
+  });
+
+  test("the same hand-built declaration with envelope stdio is offered none and keeps stdout", async () => {
+    const { recorder, seen } = await runHandBuilt("envelope", [
+      "read",
+      "--json",
+    ]);
+    expect(seen.claims).toEqual([false]);
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stdout"]);
+    expect(recorder.drained).toEqual([]);
+    expect(recorder.exits.length).toBe(1);
+  });
+});
 
 const stdioRefusal =
   'rd.read: stdio must be "envelope" or "raw-passthrough", or be left undefined.';

@@ -77,6 +77,13 @@ Authority: Nathan, 9 December 2026, 22:21 and 22:28 AEDT, recorded in issue
     stderr only: the plain lines, or with `--json` the one envelope line. This
     covers usage refusals, domain refusals and failures before the program
     starts. The process exits with that station's exit code.
+  - A usage refusal raised before the kernel selects a command counts too
+    when the invocation names a raw passthrough command: a bad or repeated
+    `--deadline-ms`, a value on a boolean switch, or a navigation switch that
+    conflicts or is misplaced. An invocation names the command its words
+    select once every global switch and switch value is set aside, so
+    `relay --json --help=1` and `--help=1 relay --json` both name `relay`.
+    The envelope keeps its `<cli>.dispatch` identity.
   - Once the program has reported its exit, a success writes nothing at all. A
     result that is not a success is written to stderr.
   - The process exit status is the program's: its exit code, or 128 plus the
@@ -149,6 +156,10 @@ These are not ruled yet. The code takes the first reading of each.
   kernel failure.
 - A raw passthrough command is not required to say so in its summary, the way
   `callerProgramDisclosure` is required for caller-supplied programs.
+- A refused invocation names a raw passthrough command even when a global
+  switch comes before its route, as in `--help=1 relay`. The other reading
+  counts only an invocation whose first words are the route, and leaves that
+  refusal's `--json` envelope on stdout.
 
 ## Confirmation
 
@@ -166,7 +177,9 @@ Built evidence:
 - `tests/kernel/programs/program-stdio.test.ts` pins each request refusal on
   the `inspect`, `supplied` and `domain` routes.
 - `tests/kernel/raw-passthrough.test.ts` pins the declaration checks, the
-  run seam and the exit status against a recording host.
+  run seam, the exit status and each usage refusal kind against a recording
+  host. The real CLI test pins the same refusals at zero bytes on stdout, the
+  drained exit, its 500 ms bound and a clean run's own exit.
 - Compiler lock `K7` (`tests/kernel/locks/cases.ts`) pins the type refusal.
 - Planted fault records `2cae80a0-raw-passthrough-*` and
   `2cae80a0-program-stdio-*` in `tests/planted-faults/fault-records/`.

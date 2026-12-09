@@ -1,4 +1,8 @@
-import { splitDeadline, splitDeadlineTokens } from "./deadline.ts";
+import {
+  deadlineOption,
+  splitDeadline,
+  splitDeadlineTokens,
+} from "./deadline.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import { acceptsRootInput, nearestWord, parseSlots } from "./input.ts";
 import { usageRefusal } from "./usage.ts";
@@ -328,6 +332,34 @@ export function routedIdentity(
   if (!deadline.ok || navigation.length > 0 || unexpectedValue !== undefined)
     return undefined;
   return selectCommand(cli, commands, deadline.value.tokens)?.commandIdentity;
+}
+function routeWords(tokens: readonly string[]): readonly string[] {
+  const words: string[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index] ?? "";
+    const valued =
+      token === deadlineOption.name || token === "--discover-command";
+    if (valued) index++;
+    else if (
+      !token.startsWith(`${deadlineOption.name}=`) &&
+      !navigationSwitches.includes(token) &&
+      unexpectedBooleanSwitch(token) === undefined
+    )
+      words.push(token);
+  }
+  return words;
+}
+// Interface: The command a refused invocation names, the one its words
+// select once every global switch and switch value is set aside. A refusal
+// raised before the kernel selects a command carries no command of its own
+// (ADR 0005).
+export function namedCommand(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+  argv: unknown,
+): CommandDeclaration | undefined {
+  const { tokens } = globalSwitches(Array.isArray(argv) ? argv : []);
+  return selectCommand(cli, commands, routeWords(tokens));
 }
 export type ResolveFacts = {
   readonly interactive?: boolean;

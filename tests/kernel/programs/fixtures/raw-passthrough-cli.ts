@@ -74,7 +74,15 @@ const runInput = {
     option(
       "--mode",
       "What the handler does around the program.",
-      text(16, ["run", "decline", "twice", "linger", "then-decline", "input"]),
+      text(16, [
+        "run",
+        "decline",
+        "twice",
+        "linger",
+        "late",
+        "then-decline",
+        "input",
+      ]),
     ),
     option("--timeout-ms", "Program timeout in milliseconds.", text(8)),
     option("--key", "Coordination key for the journal route.", text(64)),
@@ -128,6 +136,7 @@ async function ledgerRefusal(start: () => Promise<ProgramResult>) {
   }
 }
 
+const lateMilliseconds = 200;
 const declined = {
   commandIdentity: "rp.relay",
   causeCode: "DOMAIN_RP_DECLINED",
@@ -182,6 +191,8 @@ const relay = command({
     else ledgerResult(await inherit());
     if (mode === "twice") await ledgerRefusal(inherit);
     if (mode === "linger") setInterval(() => undefined, 60_000);
+    if (mode === "late")
+      setTimeout(() => ledger("late-work"), lateMilliseconds);
     if (mode === "then-decline" || mode === "input")
       return context.result(declined, {
         message: "Declined after the program.",
@@ -354,3 +365,11 @@ await runProcess(cli, {
   addons: { programs: programsAddon() },
   emergencyRecord: state.emergencyRecord,
 })(process.argv.slice(2));
+const returnedAt = performance.now();
+ledger("returned");
+process.on("beforeExit", () => {
+  ledger("drained");
+});
+process.on("exit", () => {
+  ledger(`left ${String(Math.round(performance.now() - returnedAt))}`);
+});
