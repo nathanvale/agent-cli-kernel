@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-workflow-measure-perms",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-workflow-measure-perms.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-workflow.test.ts",
+  "title": "measure runs a 4-shard matrix with empty permissions, no secrets, and no --tooling-changed-since",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

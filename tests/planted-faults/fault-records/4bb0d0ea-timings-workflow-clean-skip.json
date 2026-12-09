@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-workflow-clean-skip",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-workflow-clean-skip.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-workflow.test.ts",
+  "title": "skips opening a pull request and exits 0 when git status is clean",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

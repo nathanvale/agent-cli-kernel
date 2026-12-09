@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/fault-timings.yml b/.github/workflows/fault-timings.yml
+--- a/.github/workflows/fault-timings.yml
++++ b/.github/workflows/fault-timings.yml
+@@ -15,7 +15,8 @@ jobs:
+   measure:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+-    permissions: {}
++    permissions:
++      contents: write
+     strategy:
+       fail-fast: false
+       matrix:

@@ -1,0 +1,13 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -71,9 +71,5 @@ function readArtifactDirectory(
+   const relevant = entries
+     .filter((entry) => entry.name !== systemNoise)
+     .toSorted((left, right) => idOrder(left.name, right.name));
+-  if (relevant.length === 0)
+-    throw new Error(
+-      `Timing artifact directory ${quoted(artifactDir)} is empty. Repair: pass directories holding fault timing files produced by fault-replay --update-timings.`,
+-    );
+   return { resolvedDir, entries: relevant };
+ }

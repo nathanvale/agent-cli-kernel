@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-workflow-pr-perms",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-workflow-pr-perms.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-workflow.test.ts",
+  "title": "update-pr needs measure, restricts permissions to contents and pull-requests write, and mints the App token",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

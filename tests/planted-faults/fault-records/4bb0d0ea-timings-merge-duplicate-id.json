@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-merge-duplicate-id",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-merge-duplicate-id.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-merge-in-process.test.ts",
+  "title": "rejects duplicate fault ids across artifact directories and fails closed",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

@@ -1,0 +1,13 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -38,9 +38,6 @@ export function exceedsTimingDeadband(
+ ): boolean {
+   if (recorded === undefined) return true;
+-  const threshold = Math.max(
+-    deadbandFloorSeconds,
+-    deadbandRelativeFraction * recorded,
+-  );
++  const threshold = deadbandRelativeFraction * recorded;
+   return Math.abs(observed - recorded) + floatingPointEpsilon >= threshold;
+ }

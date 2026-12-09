@@ -1,0 +1,14 @@
+diff --git a/.github/workflows/fault-timings.yml b/.github/workflows/fault-timings.yml
+--- a/.github/workflows/fault-timings.yml
++++ b/.github/workflows/fault-timings.yml
+@@ -70,10 +70,6 @@ jobs:
+           BASE: main
+         run: |
+           status=$(git status --porcelain)
+-          if [ -z "$status" ]; then
+-            echo "No fault timings changed beyond the deadband; skipping pull request."
+-            exit 0
+-          fi
+ 
+           git config user.name "nathanvale-kernel-timings[bot]"
+           git config user.email "5965055+nathanvale-kernel-timings[bot]@users.noreply.github.com"

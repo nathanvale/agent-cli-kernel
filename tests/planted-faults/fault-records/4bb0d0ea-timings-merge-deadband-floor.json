@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-merge-deadband-floor",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-merge-deadband-floor.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-merge-in-process.test.ts",
+  "title": "enforces the 0.5 s floor for short recorded timings",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}
