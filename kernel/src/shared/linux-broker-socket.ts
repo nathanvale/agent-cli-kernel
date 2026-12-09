@@ -131,6 +131,7 @@ type ServerConnection = {
   processing: boolean;
   closed: boolean;
   idleTimer: ReturnType<typeof setTimeout> | undefined;
+  writeStallTimer: ReturnType<typeof setTimeout> | undefined;
 };
 
 type ClientWaiter = {
@@ -575,10 +576,18 @@ export async function startLinuxBrokerSocketServer(
     }
   };
 
+  const clearWriteStallTimer = (conn: ServerConnection): void => {
+    if (conn.writeStallTimer !== undefined) {
+      clearTimeout(conn.writeStallTimer);
+      conn.writeStallTimer = undefined;
+    }
+  };
+
   const cleanupConnection = (conn: ServerConnection): void => {
     if (conn.closed) return;
     conn.closed = true;
     clearIdleTimer(conn);
+    clearWriteStallTimer(conn);
     conn.queued.length = 0;
     connections.delete(conn.socket);
     if (connections.size === 0 && notifyDrained !== undefined) {
@@ -591,6 +600,14 @@ export async function startLinuxBrokerSocketServer(
   const terminateConnection = (conn: ServerConnection): void => {
     cleanupConnection(conn);
     conn.socket.terminate();
+  };
+
+  const armWriteStallTimer = (conn: ServerConnection): void => {
+    clearWriteStallTimer(conn);
+    if (conn.closed || conn.writer.isEmpty()) return;
+    conn.writeStallTimer = setTimeout(() => {
+      terminateConnection(conn);
+    }, config.idleTimeoutMilliseconds);
   };
 
   const updateIdleState = (conn: ServerConnection): void => {
@@ -606,17 +623,21 @@ export async function startLinuxBrokerSocketServer(
   };
 
   const drainRequestQueue = async (conn: ServerConnection): Promise<void> => {
-    if (conn.processing || conn.closed) return;
+    if (conn.processing || conn.closed || !conn.writer.isEmpty()) return;
     conn.processing = true;
     clearIdleTimer(conn);
     try {
-      while (!conn.closed && conn.queued.length > 0) {
+      while (!conn.closed && conn.queued.length > 0 && conn.writer.isEmpty()) {
         const payload = conn.queued.shift();
         if (payload === undefined) break;
         const reply = await config.onRequest(payload, conn.peer);
         if (conn.closed) return;
         const encoded = encodeLinuxBrokerFrame(reply, config.maxFrameBytes);
         conn.writer.enqueue(encoded);
+        if (!conn.writer.isEmpty()) {
+          armWriteStallTimer(conn);
+          break;
+        }
       }
     } catch (error: unknown) {
       config.onSocketError?.(
@@ -627,6 +648,7 @@ export async function startLinuxBrokerSocketServer(
     } finally {
       conn.processing = false;
     }
+    if (!conn.writer.isEmpty()) return;
     updateIdleState(conn);
   };
 
@@ -661,6 +683,7 @@ export async function startLinuxBrokerSocketServer(
           processing: false,
           closed: false,
           idleTimer: undefined,
+          writeStallTimer: undefined,
         };
         connections.set(socket, conn);
         updateIdleState(conn);
@@ -687,7 +710,13 @@ export async function startLinuxBrokerSocketServer(
       drain(socket) {
         const conn = connections.get(socket);
         if (conn === undefined || conn.closed) return;
-        if (conn.writer.flush()) updateIdleState(conn);
+        if (conn.writer.flush()) {
+          clearWriteStallTimer(conn);
+          if (conn.queued.length > 0) void drainRequestQueue(conn);
+          else updateIdleState(conn);
+        } else {
+          armWriteStallTimer(conn);
+        }
       },
       close(socket) {
         const conn = connections.get(socket);
@@ -848,7 +877,10 @@ export async function connectLinuxBrokerSocket(
     }, config.connectTimeoutMilliseconds);
 
     const verifyPeer = (socket: BrokerRawSocket): void => {
-      if (connectSettled) return;
+      if (connectSettled) {
+        if (socket !== activeSocket) socket.terminate();
+        return;
+      }
       activeSocket = socket;
       writer = createWritePump(socket);
       const fileDescriptor = readSocketFileDescriptor(socket);
@@ -939,7 +971,11 @@ export async function connectLinuxBrokerSocket(
       },
     }).then(
       (socket) => {
-        if (!connectSettled) verifyPeer(socket);
+        if (connectSettled) {
+          if (socket !== activeSocket) socket.terminate();
+          return;
+        }
+        verifyPeer(socket);
       },
       (error: unknown) => {
         const wrapped = toError(error, "Linux broker socket connect failed.");
