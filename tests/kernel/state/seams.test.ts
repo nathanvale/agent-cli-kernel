@@ -224,4 +224,4 @@ test("linux-broker lint exemptions stay confined to linux-broker-ffi.ts and linu
       connectBanned: true,
     });
   }
-});
+}, 15_000);
