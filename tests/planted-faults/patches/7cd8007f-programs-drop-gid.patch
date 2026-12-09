@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -427,7 +427,6 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+         ? { cwd: request.workingFolder }
+         : {}),
+       ...(request.uid !== undefined ? { uid: request.uid } : {}),
+-      ...(request.gid !== undefined ? { gid: request.gid } : {}),
+     });
+     const group = new OwnedGroup(
+       child.pid,
