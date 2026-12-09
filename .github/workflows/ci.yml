@@ -56,6 +56,9 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/3
         run: bun run test --shard="$TEST_SHARD" --timings=tests/test-timings.json --update-timings
+      - name: Root privilege-drop check
+        if: matrix.shard == 1
+        run: sudo --preserve-env=PATH "$(which bun)" test tests/kernel/programs/program-uid-gid-root.test.ts
       - name: Upload shard timings
         uses: actions/upload-artifact@v4
         with:
