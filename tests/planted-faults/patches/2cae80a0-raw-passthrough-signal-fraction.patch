@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -71,7 +71,6 @@
+       ? Reflect.get(constants.signals, signal)
+       : signal;
+   return typeof number === "number" &&
+-    Number.isInteger(number) &&
+     number >= 1 &&
+     number < signalBase
+     ? number

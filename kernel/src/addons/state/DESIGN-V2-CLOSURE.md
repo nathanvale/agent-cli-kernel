@@ -396,3 +396,35 @@ completion (REC-4 holds: the case is closed, not completed, and remains in
 history), and every result path reads the kernel's superseded set so the new
 run's envelope names every cleared operation id in `result.superseded` (working
 field name).
+
+### REC-5 exception: scope-target-missing closure
+
+Under the REC-5 exception (decided by Nathan, 9 December 2026, 13:19; see
+[DESIGN.md](DESIGN.md) section 10), a command author may mark a declared
+resource (path or key form) as a filesystem root with `filesystemRoot: true`.
+Both construction routes (ordinary canonicalisation and the once-read plain
+snapshot used by `supersedeUnresolved`) carry the mark; `false` is treated as
+unmarked and records no key; a non-boolean or `true` on a relative path or
+relative key refuses `declaration` before coordination. A marked resource entry
+in the intent record carries `filesystemRoot: true`, and an unmarked entry omits
+the key (an additive field on journal version 2; older version 2 readers ignore
+unknown resource fields and offer no route).
+
+When `state.close` is called with `disposition: "outcome-unknown"` and no
+authority, after the shared validation, re-read under `owner.lease` and key
+locks, revision check, and settled/conflict checks, the kernel checks one
+predicate before the capability qualification row match: the case is unresolved
+with no damaged closure, no record hides in a torn tail, no `delegate-admitted`
+may still run (same boot or no boot), the recorded scope is known with at least
+one resource and no invariant and every resource marked `filesystemRoot: true`
+with an absolute path, every recorded path inspects as `missing` through
+`inspectHostPath` (a failed read is not absent), and the state root passes the
+local-lock filesystem gate. When all hold, the kernel links a closure with
+`disposition: "outcome-unknown"`, `authority: null`, one
+`{ effect: "scope:<resource>", observation: "absent:<recorded path>" }` entry
+per marked resource in recorded order, and qualification label
+`scope-target-missing`, keeping original intent and events readable (REC-4).
+When any condition fails, `state.close` falls through to the existing chain
+unchanged. `state.history()` runs the same predicate without locks and exposes
+it as `scopeTargetMissing` so a host's unfinished report can name the close
+route.

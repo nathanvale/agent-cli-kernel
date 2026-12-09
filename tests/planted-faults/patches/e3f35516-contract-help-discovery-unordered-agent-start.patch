@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/discovery.ts b/kernel/src/kernel/validation/discovery.ts
+--- a/kernel/src/kernel/validation/discovery.ts
++++ b/kernel/src/kernel/validation/discovery.ts
+@@ -38,5 +38,3 @@ function sameProjection(actual: unknown, expected: unknown): boolean {
+ function sameHelpData(actual: unknown, expected: HelpData): boolean {
+   if (!sameProjection(actual, expected)) return false;
+-  if (expected.agentStart === undefined) return true;
+-  return record(actual) && sameJson(actual.agentStart, expected.agentStart);
++  return true;
+ }

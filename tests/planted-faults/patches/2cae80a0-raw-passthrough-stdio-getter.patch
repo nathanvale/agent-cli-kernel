@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -22,7 +22,7 @@
+   const descriptor = Object.getOwnPropertyDescriptor(declaration, stdioKey);
+   const stdio: unknown = descriptor?.value;
+   const data = descriptor === undefined || Object.hasOwn(descriptor, "value");
+-  if (data && (stdio === undefined || stdio === "envelope")) return "envelope";
++  if (stdio === undefined || stdio === "envelope") return "envelope";
+   if (data && stdio === "raw-passthrough") return "raw-passthrough";
+   throw new Error(
+     `${String(identity)}: stdio must be "envelope" or "raw-passthrough", or be left undefined.`,

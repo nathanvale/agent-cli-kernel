@@ -10,7 +10,7 @@ its record current.
 - Record each planted fault in its own file,
   `tests/planted-faults/fault-records/<id>.json`. After the fix commit, run
   `bun run planted-fault:add <fix sha> <source path> <test file> <title>`,
-  then `bun run fault-replay <id>` until it prints `KILLED`. Witnessed:
+  then `bun run fault-replay --update-timings <id>` until it prints `KILLED`. Witnessed:
   [9050fec], [b8664cf] (each recorded faults for refusals that had landed
   with no record), [86749b9] (so did the author skill's eight), [848b6de] (two
   gate checks ran only on the real documents, so a fault that dropped them

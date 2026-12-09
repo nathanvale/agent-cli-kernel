@@ -984,6 +984,7 @@ export function syntheticState(issuer: StateIssuer): StateFactoryResult {
               );
               return value;
             },
+            notNeeded: () => Promise.resolve(),
           });
           active = false;
           return issuer.transactionProof(
@@ -1527,6 +1528,7 @@ function faultHost(host: ProcessHost): ProcessHost {
           host.exit(code);
       }, 5);
     },
+    exitWhenDrained: (code) => host.exitWhenDrained(code),
     onSignal(listener) {
       if (scenario.has("hook-install-fails"))
         throw new Error("Fixture hook installation failure.");

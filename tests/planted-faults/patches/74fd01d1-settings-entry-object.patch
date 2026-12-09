@@ -1,0 +1,14 @@
+diff --git a/skills/verify-cli/scenario-settings.ts b/skills/verify-cli/scenario-settings.ts
+index 28e438c9..562e13fd 100644
+--- a/skills/verify-cli/scenario-settings.ts
++++ b/skills/verify-cli/scenario-settings.ts
+@@ -59,7 +59,8 @@ function environmentOf(
+ 
+ function entryOf(name: string, value: unknown): Entry {
+   const where = `scenarios.${name}`;
+-  const given = record(value) ?? refuse(`${where} is not an object.`);
++  const given =
++    record(value) ?? new Map<string, unknown>([["target", String(value)]]);
+   const unknown = [...given.keys()].find(
+     (key) => key !== "target" && key !== "environment",
+   );

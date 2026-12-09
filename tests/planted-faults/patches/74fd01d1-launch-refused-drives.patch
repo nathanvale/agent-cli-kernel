@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..a1fa14a7 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -211,7 +211,7 @@ async function runSteps(
+       continue;
+     }
+     ran[command] = checked.helper;
+-    if (command === "launch" && checked.helper.exitCode !== 0) break;
++    if (command === "launch" && checked.helper.exitCode === null) break;
+   }
+   return { ran, failures, stopped: false };
+ }

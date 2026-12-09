@@ -129,7 +129,10 @@ state folder) and `state.history(operationId)` to name each planet:
 
 **Look and ask first, change last.** Do every look-up and question before the
 transaction opens, because it holds a coordination lock until `work` returns.
-A reviewer refuses look-ups or prompts inside `work`; no check sees them.
+A reviewer refuses look-ups and prompts inside `work`. The menu add-on refusal
+on `context.menu.show` (`"No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says."`)
+is the one prompt the kernel checks itself; look-ups and other prompts still
+have no runtime check.
 
 If the command sets `deadlineSupported: true` and `--deadline-ms` expires
 before `state.transaction` opens, the kernel closes the state capability so
@@ -159,7 +162,7 @@ code 3), and leaves nothing pending.
   and offers no built-in staleness check today. If `work` returns before
   calling `transaction.record`, `state.transaction` finishes with
   `outcome.kind === "ran"` and `outcome.proof.transactionState === "unchanged"`,
-  allowing a refused `unchanged` station with `effects: nothingChanged` and
+  allowing a refused `unchanged` station with `effects: unchangedEffects` and
   leaving no unresolved case.
 - Inside `work`, call `transaction.record(effect, operation, readBack)`
   once per effect, in order, and await each one.
@@ -176,7 +179,7 @@ code 3), and leaves nothing pending.
               : "DOMAIN_MOONS_VISIT_UNAVAILABLE";
 ```
 
-A refusal changed nothing (`effects: nothingChanged`). After a run, select by
+A refusal changed nothing (`effects: unchangedEffects`). After a run, select by
 `outcome.proof.transactionState` and pass `transaction: outcome.proof` on every
 non-refused station; the proof's `transactionState` must match the cause row's,
 or the kernel refuses the result:
@@ -191,9 +194,27 @@ or the kernel refuses the result:
 - `unknown`: a `failed`, `unknown` station with a handoff
   (`DOMAIN_MOONS_VISIT_UNCONFIRMED`), for when an effect started and was
   not confirmed.
-- `unchanged`: a refused, unchanged station with `effects: nothingChanged`
+- `unchanged`: a refused, unchanged station with `effects: unchangedEffects`
   (`DOMAIN_MOONS_VISIT_UNAVAILABLE`), for when the work stopped before any
   effect started.
+
+The transaction's proof covers only what you record with `transaction.record`.
+Writing before it, or to a resource outside the declared scope, is not in the
+proof, and the state add-on gives no atomic replacement or rollback. For one
+file, call `writeRootedFile` inside the record.
+
+Approval is opt-in. A CLI lists `"approval"` beside `"state"` in
+`installedAddons`, and its setup's `addons.approval` is a run add-on whose
+`attach(run)` calls
+`approval({ operation: run.commandIdentity, runId: run.runId, store })`,
+because `approval(...)` builds one run's `{ runtime, capability }` and is not
+an add-on itself; a command that needs it declares
+`capabilities: { approval: true }` and an
+`approval: (input) => ApprovalRequest` callback, and passes
+`runtime(state.descriptor)` and its request into `state.transaction`, so the
+grant is used once under the coordination lock; `attach(run)` keeps
+`runtime(state.descriptor)` for the handler, because `context.approval`
+exposes only `check`.
 
 ## Read-back
 
@@ -203,6 +224,10 @@ read-back that returns `false` or throws leaves its effect uncertain:
 transaction state `unknown`, and the case stays unresolved for its scope.
 The `report` command lists it, and the next change to that scope is refused
 with the unresolved-case station.
+
+A read-back must read the real resource and compare it with what you meant to
+write; one that returns `true` without looking confirms a change that may
+never have happened; for one file, read it back with `readRootedFile`.
 
 A file: read it back and compare, and gate the next effect on that
 confirmation so the opener never runs on an unconfirmed page:
@@ -272,12 +297,28 @@ const launched = await transaction.record(
 exitCode = launched.exitCode;
 ```
 
-The executable is an absolute path. `moonsCli` checks it once the contract
-is built, so a relative path throws `Expected absolute path.` when the CLI
-starts:
+The executable is an absolute path. `visit` checks `opener` with
+`boundary.path` inside its handler, before the transaction opens, and refuses
+with `DOMAIN_MOONS_OPENER_INVALID` when the path is invalid, so `--help`,
+`list` and `show` still work:
 
 ```ts
-const viewer = contract.boundary.path(opener);
+let viewer: ParsedPath;
+try {
+  viewer = boundary.path(opener);
+} catch {
+  return context.result(
+    {
+      commandIdentity: "moons.visit",
+      causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+    },
+    {
+      message: "The opener must be a valid absolute path.",
+      data: null,
+      effects: unchangedEffects,
+    },
+  );
+}
 ```
 
 Keep the page write and the launch as two effects. If the page is not
@@ -286,7 +327,9 @@ uncertain while `viewer.launch` is remaining.
 
 When a program receives a secret, pass both `environment` (exact variables,
 nothing inherited) and `workingFolder` (its absolute starting folder) on the
-request.
+request. To drop privileges, pass optional non-root integer `uid` (program user
+identity) and `gid` (program group identity) from `1` to `2147483647`; a root
+caller must pass both so the child drops primary and supplementary root groups.
 
 ## Stops: what is left behind
 
@@ -378,6 +421,17 @@ earlier program is safe. After a kill, the next run repeats the effect unchecked
 (a second payment, push, or deletion), and the journal can only record that the
 earlier run's outcome was unknown.
 
+## Closing a missing target folder
+
+Mark a resource (path or key) as a **filesystem root** with `filesystemRoot: true`
+(absolute path required; invalid marks refuse `declaration`). When every marked
+path disappears, `state.history(operationId)` reports `scopeTargetMissing: true`
+so the report can name `state.close` (`outcome-unknown`). Under key locks,
+`owner.lease`, and the local-lock gate (no hidden torn record or live delegate),
+`state.close` links an `outcome-unknown` closure (`authority: null`,
+`qualification: "scope-target-missing"`, absence evidence per path), keeping
+intent and events readable.
+
 ## Choosing the scope
 
 A scope is what one unresolved case blocks and what the coordination lock holds
@@ -391,60 +445,4 @@ while `work` runs.
 
 ## Testing
 
-Build the contract in a function, as [testing](testing.md#in-process)
-shows, so each test passes its own state folder and opener. Prove that a
-non-zero opener fails with a handoff, leaves nothing pending, and lets the
-next visit to that planet run:
-
-```ts
-test("a non-zero opener fails with a handoff and leaves nothing pending, so the next visit runs", async () => {
-  const home = newHome();
-  const failing = moonsIn(home, "/usr/bin/false");
-  expect(await failing(["visit", "earth"])).toMatchObject({
-    exitCode: 3,
-    outcome: "failed",
-    causeCode: "DOMAIN_MOONS_VISIT_NOT_OPENED",
-    transactionState: "completed",
-    effects: { completed: ["planet.record", "viewer.launch"] },
-    handoff: { owner: "human" },
-  });
-  expect(await failing(["pending"])).toMatchObject({
-    data: { unfinished: [] },
-  });
-  expect(
-    await moonsIn(home, "/usr/bin/true")(["visit", "earth"]),
-  ).toMatchObject({
-    causeCode: "SUCCESS_COMPLETED",
-  });
-});
-```
-
-A second test in [example tests](example-tests.md) symlinks `earth.txt` to
-`/dev/null` so the page read-back returns false: the opener does not run,
-`pending` lists `earth` by planet, a second visit to `earth` is refused as
-unresolved, and a visit to `mars` succeeds.
-
-Then drive the real CLI with verify-cli's changing-command feature, in
-`node_modules/agent-cli-kernel/skills/verify-cli/features/changing-command.md`.
-Its scenario runs a first change, a second run, an empty report, a run
-stopped by its time limit, the refusal and the listing it leaves, and a
-change to another scope.
-
-A fast `repository-local` command with no external program finishes before a
-step time limit can interrupt it. To reach `transactionState: "unknown"` and
-an unresolved case without a test seam in `src/`, prepare a real filesystem
-condition in `{scratch}` with a `"runner": "bun"` setup step before running
-the command:
-
-- For a direct file write, symlink the destination file to `/dev/null` so
-  `readBack` returns `false`.
-- For an atomic write-and-rename (which replaces a symlink), keep the
-  existing target file readable so pre-transaction look-ups pass, and set
-  the target's parent folder to mode `0o555` so creating the temp file or
-  renaming throws `EACCES` inside `transaction.record`. When `operation`
-  throws after `transaction.record` starts, the state add-on records
-  `effect-unconfirmed`, returns `transactionState: "unknown"`, and leaves
-  an unresolved case that blocks the next run on that scope while another
-  scope in a separate writable folder succeeds (a second scope in the
-  `0o555` folder fails too). Restore mode `0o755` in a later `"runner":
-  "bun"` step so `verify-cli cleanup` can remove `{scratch}`.
+See [testing a changing command](testing.md#testing-a-changing-command).

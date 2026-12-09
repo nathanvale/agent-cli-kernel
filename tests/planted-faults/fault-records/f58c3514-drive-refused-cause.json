@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-drive-refused-cause",
+  "patch": "tests/planted-faults/patches/f58c3514-drive-refused-cause.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios fails a drive refused for another cause than an unmet step",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

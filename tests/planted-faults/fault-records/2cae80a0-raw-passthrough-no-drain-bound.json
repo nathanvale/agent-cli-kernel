@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-no-drain-bound",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-no-drain-bound.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "a handler that leaves a timer running still exits with the program's status",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

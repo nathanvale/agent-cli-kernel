@@ -1,0 +1,7 @@
+{
+  "id": "0c719b90-writer-redact-bindings",
+  "patch": "tests/planted-faults/patches/0c719b90-writer-redact-bindings.patch",
+  "testFile": "tests/kernel/writer/public-redaction.test.ts",
+  "title": "AC-01: success redacts result\\.bindings, result\\.idempotencyKey and next command-step argument from \\{binding\\.target\\}$",
+  "source": "0c719b90 feat(kernel): redact bindings, idempotencyKey and rendered guidance"
+}

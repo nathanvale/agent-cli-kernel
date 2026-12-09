@@ -1,0 +1,7 @@
+{
+  "id": "15330d33-writer-navigation-skip",
+  "patch": "tests/planted-faults/patches/15330d33-writer-navigation-skip.patch",
+  "testFile": "tests/kernel/writer/public-redaction.test.ts",
+  "title": "AC-04: --help --json and --discover-all --json leave command summary unchanged even when it matches an environment secret$",
+  "source": "15330d33 feat(kernel): redact declared secrets from message and data"
+}

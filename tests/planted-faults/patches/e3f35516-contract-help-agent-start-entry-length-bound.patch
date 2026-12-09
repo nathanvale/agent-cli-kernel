@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -112,6 +112,6 @@ declare const agentStartSummaryBrand: unique symbol;
+ export type AgentStartSummaryText = string & {
+   readonly [agentStartSummaryBrand]: true;
+ };
+-const maxAgentStartSummaryLength = 160;
++const maxAgentStartSummaryLength = 159;
+ const maxAgentStartEntries = 8;

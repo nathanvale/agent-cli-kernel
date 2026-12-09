@@ -127,8 +127,11 @@ test("either optional root flag is accepted but an invocation without a slot is 
     });
     expect((await root.execute([flag], {}, `run-${flag}`)).ok).toBe(true);
   }
+  expect(await contract.resolve([])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "root.help", machine: false, input: {} },
+  });
   for (const argv of [
-    [],
     ["--"],
     ["--json"],
     ["--json", "--"],
@@ -196,6 +199,10 @@ test("a required root option retains its ordinary required-slot grammar", async 
     value: { commandIdentity: "root.op", input: { "--first": true } },
   });
   expect(await contract.resolve([])).toMatchObject({
+    ok: true,
+    value: { commandIdentity: "root.help", machine: false, input: {} },
+  });
+  expect(await contract.resolve(["--json"])).toMatchObject({
     ok: false,
     commandIdentity: "root.dispatch",
   });
@@ -237,6 +244,11 @@ test("changing declaration admission enforces the same identity and root input b
     await cp(
       new URL("../../kernel/src/kernel", import.meta.url),
       join(source, "kernel"),
+      { recursive: true },
+    );
+    await cp(
+      new URL("../../kernel/src/shared", import.meta.url),
+      join(source, "shared"),
       { recursive: true },
     );
     const fixture = join(source, "addons/state/admission.ts");
@@ -795,4 +807,336 @@ test("getter-backed route, input, stations and capabilities are frozen at admiss
   expect(await contract.resolve(["read", "--new"])).toMatchObject({
     ok: false,
   });
+});
+
+const invalidCauseRowMessage =
+  "Invalid cause row. Repair: declare outcome, transactionState, failureClass, exitCode, retryable and guidance matching Command Contract 3; carriesData: true is allowed only on an unchanged domain refusal.";
+
+const causePrefixRefusal = (code: string): Error =>
+  new Error(
+    `Cause code ${code} does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.`,
+  );
+
+const domainRefusalRow = {
+  outcome: "refused",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "next",
+} as const;
+
+const domainFailedRow = {
+  outcome: "failed",
+  transactionState: "unchanged",
+  failureClass: "domain",
+  exitCode: 3,
+  retryable: false,
+  guidance: "next",
+} as const;
+
+function admitCauses(causes: Record<string, unknown>): void {
+  Reflect.apply(contractFor, undefined, [
+    { cli: "specimen", commands: [], causes },
+  ]);
+}
+
+const prototypeStationBase = {
+  trigger: "Triggered.",
+  independentObservable: "refused",
+  repairAction: "Fix it.",
+  guidance: { next: { kind: "instruction", text: "Fix it." } },
+  ...stationWords,
+} as const;
+
+function admitPrototype(
+  cli: string,
+  identity: string,
+  route: readonly string[],
+  causes: Readonly<Record<string, unknown>>,
+  badStation: ReturnType<typeof station>,
+): void {
+  const cmd = command({
+    identity,
+    route,
+    summary: "Prototype.",
+    input: empty,
+    capabilities: {},
+    stations: [
+      station(commonCauses, {
+        commandIdentity: identity,
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "Succeeded.",
+        independentObservable: "ok",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        ...stationWords,
+      }),
+      badStation,
+    ],
+    run: () => Promise.reject(new Error("Never runs.")),
+  });
+  Reflect.apply(contractFor, undefined, [{ cli, causes, commands: [cmd] }]);
+}
+
+test("contractFor refuses SUCCESS_BOOM on a failed domain row, banana on a refusal, and USAGE_SYNTHETIC on a domain row, while admitting commonCauses", () => {
+  expect(() => {
+    admitCauses({ ...commonCauses, SUCCESS_BOOM: domainFailedRow });
+  }).toThrow(causePrefixRefusal("SUCCESS_BOOM"));
+  expect(() => {
+    admitCauses({ ...commonCauses, banana: domainRefusalRow });
+  }).toThrow(causePrefixRefusal("banana"));
+  expect(() => {
+    admitCauses({ ...commonCauses, USAGE_SYNTHETIC: domainRefusalRow });
+  }).toThrow(causePrefixRefusal("USAGE_SYNTHETIC"));
+  expect(
+    contractFor({ cli: "specimen", commands: [], causes: commonCauses }).cli,
+  ).toBe("specimen");
+  const exampleCauses = {
+    ...commonCauses,
+    DOMAIN_MOONS_UNKNOWN_PLANET: domainRefusalRow,
+    DOMAIN_MOONS_VISIT_HELD: refusedHandoff,
+    DOMAIN_MOONS_VISIT_UNRESOLVED: refusedHandoff,
+    DOMAIN_MOONS_VISIT_UNAVAILABLE: refusedHandoff,
+    DOMAIN_MOONS_VISIT_NOT_OPENED: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "completed",
+    },
+    DOMAIN_MOONS_VISIT_PARTIAL: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "partially-completed",
+    },
+    DOMAIN_MOONS_VISIT_UNCONFIRMED: {
+      ...refusedHandoff,
+      outcome: "failed",
+      transactionState: "unknown",
+    },
+  } as const;
+  expect(
+    contractFor({ cli: "moons", commands: [], causes: exampleCauses }).cli,
+  ).toBe("moons");
+  for (const code of ["banana", "SUCCESS_BOOM"]) {
+    expect(() => {
+      admitCauses({
+        ...commonCauses,
+        [code]: { ...domainRefusalRow, retryable: true },
+      });
+    }).toThrow(new Error(invalidCauseRowMessage));
+  }
+});
+
+test("contractFor admits every cause prefix that agrees with its row and refuses every mismatched prefix or malformed cause spelling", () => {
+  const validRows = [
+    [
+      "SUCCESS_",
+      {
+        outcome: "success",
+        transactionState: "unchanged",
+        failureClass: null,
+        exitCode: 0,
+        retryable: false,
+        guidance: "next",
+      },
+    ],
+    [
+      "USAGE_",
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "usage",
+        exitCode: 2,
+        retryable: false,
+        guidance: "next",
+      },
+    ],
+    [
+      "SCHEMA_",
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "schema",
+        exitCode: 4,
+        retryable: false,
+        guidance: "next",
+      },
+    ],
+    ["DOMAIN_", domainRefusalRow],
+    [
+      "TRANSIENT_",
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "transient",
+        exitCode: 75,
+        retryable: true,
+        guidance: "next",
+      },
+    ],
+    [
+      "INTERNAL_",
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "internal",
+        exitCode: 1,
+        retryable: false,
+        guidance: "next",
+      },
+    ],
+  ] as const;
+
+  const prefixes = validRows.map(([prefix]) => prefix);
+
+  for (const [expectedPrefix, row] of validRows) {
+    for (const prefix of prefixes) {
+      const code = `${prefix}SPECIMEN_CASE`;
+      if (prefix === expectedPrefix) {
+        expect(
+          contractFor({
+            cli: "specimen",
+            commands: [],
+            causes: { ...commonCauses, [code]: row },
+          }).cli,
+          `${code} on ${expectedPrefix}`,
+        ).toBe("specimen");
+      } else {
+        expect(() => {
+          admitCauses({ ...commonCauses, [code]: row });
+        }, `${code} on ${expectedPrefix}`).toThrow(causePrefixRefusal(code));
+      }
+    }
+  }
+
+  for (const malformedCode of [
+    "DOMAIN_",
+    "DOMAIN_lower",
+    "DOMAIN-HYPHEN",
+    "OTHER_CUSTOM",
+    "DOMAIN_BAD ",
+    " DOMAIN_BAD",
+    "domain_bad",
+    "OK_DONE",
+    "ERR_BAD",
+    "RETRY_LATER",
+  ]) {
+    expect(() => {
+      admitCauses({ ...commonCauses, [malformedCode]: domainRefusalRow });
+    }, malformedCode).toThrow(causePrefixRefusal(malformedCode));
+  }
+});
+
+test("SOL-1 wrong-prefix prototype is refused at start-up", () => {
+  const causes = {
+    ...commonCauses,
+    SUCCESS_PROBE_REFUSED: domainRefusalRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "probe",
+      "probe.read",
+      ["read"],
+      causes,
+      station(causes, {
+        commandIdentity: "probe.read",
+        causeCode: "SUCCESS_PROBE_REFUSED",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("SUCCESS_PROBE_REFUSED"));
+});
+
+test("SOL-2 P13 USAGE_SYNTHETIC domain cause prototype is refused at start-up", () => {
+  const causes = {
+    ...commonCauses,
+    USAGE_SYNTHETIC: domainRefusalRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "prefix",
+      "prefix.run",
+      ["run"],
+      causes,
+      station(causes, {
+        commandIdentity: "prefix.run",
+        causeCode: "USAGE_SYNTHETIC",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("USAGE_SYNTHETIC"));
+});
+
+test("NEON-mini bad-causes prototype is refused at start-up", () => {
+  const failedCauses = {
+    ...commonCauses,
+    SUCCESS_BOOM: domainFailedRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "proto",
+      "proto.bad-causes",
+      ["bad-causes"],
+      failedCauses,
+      station(failedCauses, {
+        commandIdentity: "proto.bad-causes",
+        causeCode: "SUCCESS_BOOM",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("SUCCESS_BOOM"));
+  const refusedCauses = {
+    ...commonCauses,
+    banana: domainRefusalRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "proto",
+      "proto.bad-causes",
+      ["bad-causes"],
+      refusedCauses,
+      station(refusedCauses, {
+        commandIdentity: "proto.bad-causes",
+        causeCode: "banana",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("banana"));
+});
+
+test("NEON-laptop M3 cause prefix prototype is refused at start-up", () => {
+  const failedCauses = {
+    ...commonCauses,
+    SUCCESS_ACTUALLY_FAILED: domainFailedRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "m3",
+      "m3.run",
+      ["run"],
+      failedCauses,
+      station(failedCauses, {
+        commandIdentity: "m3.run",
+        causeCode: "SUCCESS_ACTUALLY_FAILED",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("SUCCESS_ACTUALLY_FAILED"));
+  const refusedCauses = {
+    ...commonCauses,
+    banana: domainRefusalRow,
+  } as const;
+  expect(() => {
+    admitPrototype(
+      "m3",
+      "m3.run",
+      ["run"],
+      refusedCauses,
+      station(refusedCauses, {
+        commandIdentity: "m3.run",
+        causeCode: "banana",
+        ...prototypeStationBase,
+      }),
+    );
+  }).toThrow(causePrefixRefusal("banana"));
 });

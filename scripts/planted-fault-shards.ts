@@ -11,7 +11,7 @@ export const timingsPath = "tests/planted-faults/fault-timings";
 const timingExtension = ".json";
 export const unlistedSeconds = 1.7;
 const minimumRecordedSeconds = 0.1;
-const toolingTests = "tests/template/";
+export const toolingTests = "tests/template/";
 const toolingOption = "--tooling-changed-since";
 export const updateTimingsOption = "--update-timings";
 const updateTimingsPrefix = `${updateTimingsOption}=`;
@@ -48,6 +48,18 @@ export function faultSeconds(
   timings: ReadonlyMap<string, number>,
 ): number {
   return timings.get(id) ?? unlistedSeconds;
+}
+
+export function missingFaultTimings(
+  faults: readonly { readonly id: string }[],
+  timings: ReadonlyMap<string, number>,
+): string[] {
+  return faults
+    .filter(({ id }) => !timings.has(id))
+    .map(
+      ({ id }) =>
+        `${timingFile(id)} is missing for fault record ${id}. Repair: run bun run fault-replay ${updateTimingsOption} ${id} to record its fault timing.`,
+    );
 }
 
 export function writeTiming(

@@ -1,0 +1,19 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..70d376c0 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -641,12 +641,8 @@ export function stoppedOwnerProblem(
+   boot: string | undefined,
+ ): string | undefined {
+   if (target.recordHiddenInTornTail) return "journal-torn";
+-  const delegateMayRun = target.events.some((event) => {
+-    if (event.kind !== "delegate-admitted") return false;
+-    const started = delegateBoot(event);
+-    return started === undefined || boot === undefined || started === boot;
+-  });
+-  return delegateMayRun ? "delegate-recorded" : undefined;
++  void boot;
++  return undefined;
+ }
+ 
+ function caseRead(

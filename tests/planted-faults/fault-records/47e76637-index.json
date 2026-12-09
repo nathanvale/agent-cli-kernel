@@ -1,0 +1,7 @@
+{
+  "id": "47e76637-index",
+  "patch": "tests/planted-faults/patches/47e76637-index.patch",
+  "testFile": "tests/kernel/menu/transaction.test.ts",
+  "title": "refuses context.menu.show called synchronously inside state.transaction without drawing, recording an effect, or leaving an unfinished case",
+  "source": "47e76637 feat(menu): refuse menu while a state transaction is open"
+}

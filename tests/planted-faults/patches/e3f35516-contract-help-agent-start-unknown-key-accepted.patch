@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -334,6 +334,6 @@ function readAgentStartFields(raw: Record<string, unknown>): {
+   for (const key of Reflect.ownKeys(raw)) {
+     if (typeof key !== "string" || (key !== "note" && key !== "commands"))
+-      throw new Error(`help.agentStart has unknown key ${String(key)}.`);
++      continue;
+     const value = readOwnDataProperty(raw, key, "help.agentStart");
+     if (key === "note") note = value;

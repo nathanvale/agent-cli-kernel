@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -321,6 +321,8 @@ function formatAgentStart(
+   return [
+     "Start here (for AI agents):",
+     ...noteLines,
+-    ...formatRows(agentStart.commands, columns),
++    ...agentStart.commands.flatMap((row) =>
++      wrapText(`${row.label}  ${row.summary}`, width).map((line) => `${indent}${line}`),
++    ),
+   ];
+ }

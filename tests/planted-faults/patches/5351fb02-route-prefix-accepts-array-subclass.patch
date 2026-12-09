@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -62,8 +62,7 @@
+   commands: readonly CommandDeclaration[],
+   words: unknown,
+ ): RoutePrefix | undefined {
+-  if (!Array.isArray(words) || Object.getPrototypeOf(words) !== Array.prototype)
+-    return undefined;
++  if (!Array.isArray(words)) return undefined;
+   const copy: string[] = [];
+   for (let index = 0; index < words.length; index++) {
+     const descriptor = Object.getOwnPropertyDescriptor(words, String(index));

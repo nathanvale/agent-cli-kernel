@@ -1,8 +1,18 @@
-import { splitDeadline, splitDeadlineTokens } from "./deadline.ts";
+import {
+  deadlineOption,
+  splitDeadline,
+  splitDeadlineTokens,
+} from "./deadline.ts";
 import type { CommandDeclaration } from "./declarations.ts";
 import { acceptsRootInput, nearestWord, parseSlots } from "./input.ts";
 import { usageRefusal } from "./usage.ts";
 import type { UsageFault } from "./usage.ts";
+import {
+  commandsForRoutePrefix,
+  discoverableCommands,
+  resolveRoutePrefix,
+} from "./validation/help.ts";
+import type { RoutePrefix } from "./validation/help.ts";
 export function discoverable(identity: string): boolean {
   return !identity.startsWith("-") && !/[{}]/u.test(identity);
 }
@@ -248,6 +258,42 @@ function askedNavigation(
       }
     : { flag: "--help", tokens: ["--help"] };
 }
+function refuseUnmatched(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+  words: readonly string[],
+  machine: boolean,
+) {
+  return refused(
+    cli,
+    unmatchedRoute(cli, commands, words) ?? {
+      kind: "unknown-command",
+      closest: null,
+    },
+    machine,
+  );
+}
+async function resolveHelp(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+  machine: boolean,
+  deadlineMilliseconds: number | undefined,
+  routePrefix?: RoutePrefix,
+) {
+  const result = await resolveBuiltin(
+    cli,
+    commands,
+    ["--help"],
+    machine,
+    "--help",
+    deadlineMilliseconds,
+  );
+  if (!result.ok || routePrefix === undefined) return result;
+  return {
+    ok: true,
+    value: { ...result.value, routePrefix },
+  } as const;
+}
 async function resolveNavigation(
   cli: string,
   commands: readonly CommandDeclaration[],
@@ -257,11 +303,16 @@ async function resolveNavigation(
   deadlineMilliseconds?: number,
 ) {
   const words = helpRouteWords(cli, commands, tokens, flag);
-  const unknown = words && unmatchedRoute(cli, commands, words);
-  if (unknown) return refused(cli, unknown, machine);
-  const asked = words
-    ? { flag: "--help", tokens: ["--help"] }
-    : askedNavigation(cli, commands, tokens, flag);
+  if (words) {
+    const prefix = resolveRoutePrefix(
+      discoverableCommands(cli, commands),
+      words,
+    );
+    if (prefix)
+      return resolveHelp(cli, commands, machine, deadlineMilliseconds, prefix);
+    return refuseUnmatched(cli, commands, words, machine);
+  }
+  const asked = askedNavigation(cli, commands, tokens, flag);
   return resolveBuiltin(
     cli,
     commands,
@@ -282,10 +333,110 @@ export function routedIdentity(
     return undefined;
   return selectCommand(cli, commands, deadline.value.tokens)?.commandIdentity;
 }
+function routeWords(tokens: readonly string[]): readonly string[] {
+  const words: string[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index] ?? "";
+    const valued =
+      token === deadlineOption.name || token === "--discover-command";
+    if (valued) index++;
+    else if (
+      !token.startsWith(`${deadlineOption.name}=`) &&
+      !navigationSwitches.includes(token) &&
+      unexpectedBooleanSwitch(token) === undefined
+    )
+      words.push(token);
+  }
+  return words;
+}
+// Interface: The command a refused invocation names, the one its words
+// select once every global switch and switch value is set aside. A refusal
+// raised before the kernel selects a command carries no command of its own
+// (ADR 0005).
+export function namedCommand(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+  argv: unknown,
+): CommandDeclaration | undefined {
+  const { tokens } = globalSwitches(Array.isArray(argv) ? argv : []);
+  return selectCommand(cli, commands, routeWords(tokens));
+}
 export type ResolveFacts = {
   readonly interactive?: boolean;
   readonly defaultCommand?: CommandDeclaration;
 };
+type EmptyInvocationDecision =
+  | {
+      readonly kind: "default-command";
+      readonly command: CommandDeclaration;
+    }
+  | { readonly kind: "empty-help" }
+  | { readonly kind: "refuse" };
+function decideEmptyInvocation(
+  machine: boolean,
+  deadlineMilliseconds: number | undefined,
+  facts: ResolveFacts | undefined,
+): EmptyInvocationDecision {
+  if (machine || deadlineMilliseconds !== undefined) return { kind: "refuse" };
+  if (facts?.interactive === true && facts.defaultCommand)
+    return { kind: "default-command", command: facts.defaultCommand };
+  return { kind: "empty-help" };
+}
+type BarePrefixDecision =
+  | { readonly kind: "prefix-help"; readonly prefix: RoutePrefix }
+  | { readonly kind: "refuse"; readonly closest: string };
+function decideBarePrefix(
+  commands: readonly CommandDeclaration[],
+  prefix: RoutePrefix,
+  machine: boolean,
+  deadlineMilliseconds: number | undefined,
+): BarePrefixDecision {
+  if (machine || deadlineMilliseconds !== undefined) {
+    const [first] = commandsForRoutePrefix(commands, prefix);
+    return { kind: "refuse", closest: first.route.join(" ") };
+  }
+  return { kind: "prefix-help", prefix };
+}
+function resolveBarePrefixOrUnknown(
+  cli: string,
+  commands: readonly CommandDeclaration[],
+  tokens: readonly string[],
+  machine: boolean,
+  deadlineMilliseconds: number | undefined,
+) {
+  // Accepted decision (Nathan, 9 December 2026; ADR 0004): extends ADR 0003
+  // to bare route prefixes. Without `--json` or `--deadline-ms`, a bare route
+  // prefix routes to `<cli>.help` scoped to that prefix (exit 0); with
+  // `--json` or `--deadline-ms`, it refuses with `USAGE_UNKNOWN_COMMAND` and
+  // suggests the first matching command in canonical command-identity order,
+  // bending frozen Command Contract 3 A10, DISC-1, DISC-2, DISC-4, LIFE-2 and
+  // LIFE-2a.
+  const discoverable = discoverableCommands(cli, commands);
+  const prefix = resolveRoutePrefix(discoverable, tokens);
+  if (prefix) {
+    const decision = decideBarePrefix(
+      discoverable,
+      prefix,
+      machine,
+      deadlineMilliseconds,
+    );
+    switch (decision.kind) {
+      case "prefix-help":
+        return resolveHelp(cli, commands, false, undefined, decision.prefix);
+      case "refuse":
+        return refused(
+          cli,
+          { kind: "unknown-command", closest: decision.closest },
+          machine,
+        );
+      default: {
+        const unhandled: never = decision;
+        return unhandled;
+      }
+    }
+  }
+  return refuseUnmatched(cli, commands, tokens, machine);
+}
 export async function resolveInvocation(
   cli: string,
   commands: readonly CommandDeclaration[],
@@ -315,20 +466,29 @@ export async function resolveInvocation(
   const deadline = splitDeadline(globalTokens);
   if (!deadline.ok) return refused(cli, { kind: "deadline" }, machine);
   const { tokens, deadlineMilliseconds } = deadline.value;
-  // Accepted decisions (Nathan, 21 November 2026, 11:39 and 11:42; MAG-138
-  // decisions 21 and 22): in an interactive run an empty argv runs the
-  // default command instead of the <cli>.dispatch refusal, bending frozen
-  // Command Contract 3 A10, DISC-1, DISC-4 (last clause) and LIFE-2a only
-  // in an interactive run; non-interactive and --json runs stay unchanged.
+  // Accepted decision (Nathan, 8 December 2026, 07:57; ADR 0003): supersedes
+  // MAG-138 decisions 21 and 22 for non-`--json` empty invocations. Without
+  // `--json` or `--deadline-ms`, an interactive run with a default command
+  // runs it and any other empty invocation routes to `<cli>.help`, bending
+  // frozen Command Contract 3 A10, DISC-1, DISC-2, DISC-4, LIFE-2 and LIFE-2a.
   if (!tokens.length) {
-    if (
-      facts?.interactive === true &&
-      !machine &&
-      deadlineMilliseconds === undefined &&
-      facts.defaultCommand
-    )
-      return resolveCommand(cli, facts.defaultCommand, [], false);
-    return refused(cli, { kind: "no-command" }, machine);
+    const decision = decideEmptyInvocation(
+      machine,
+      deadlineMilliseconds,
+      facts,
+    );
+    switch (decision.kind) {
+      case "default-command":
+        return resolveCommand(cli, decision.command, [], false);
+      case "empty-help":
+        return resolveBuiltin(cli, commands, ["--help"], false, "--help");
+      case "refuse":
+        return refused(cli, { kind: "no-command" }, machine);
+      default: {
+        const unhandled: never = decision;
+        return unhandled;
+      }
+    }
   }
   if (navigation.length > 1)
     return refused(cli, { kind: "navigation-conflict" }, machine);
@@ -351,12 +511,11 @@ export async function resolveInvocation(
         machine,
         deadlineMilliseconds,
       )
-    : refused(
+    : resolveBarePrefixOrUnknown(
         cli,
-        unmatchedRoute(cli, commands, tokens) ?? {
-          kind: "unknown-command",
-          closest: null,
-        },
+        commands,
+        tokens,
         machine,
+        deadlineMilliseconds,
       );
 }

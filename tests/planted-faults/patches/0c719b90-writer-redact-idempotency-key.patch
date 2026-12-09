@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -143,9 +143,6 @@ function redactResult(value: unknown, secretForms: readonly string[]): unknown {
+     ...(Object.hasOwn(value, "bindings")
+       ? { bindings: redactBindings(value.bindings, secretForms) }
+       : {}),
+-    ...(Object.hasOwn(value, "idempotencyKey")
+-      ? { idempotencyKey: redactText(value.idempotencyKey, secretForms) }
+-      : {}),
+     ...(Object.hasOwn(value, "repairAction")
+       ? { repairAction: redactText(value.repairAction, secretForms) }
+       : {}),

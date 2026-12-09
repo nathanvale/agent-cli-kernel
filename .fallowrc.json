@@ -126,6 +126,7 @@
     "kernel/src/addons/diagnostics/index.ts",
     "kernel/src/addons/menu/index.ts",
     "kernel/src/addons/state/index.ts",
+    "kernel/src/shared/linux-broker-entry.ts",
     "kernel/src/shared/rooted-file-entry.ts",
     "kernel/src/shared/xdg-base.ts",
     "kernel/src/shared/testing.ts",

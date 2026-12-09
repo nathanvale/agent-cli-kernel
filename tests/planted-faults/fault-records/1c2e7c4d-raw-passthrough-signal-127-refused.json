@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-signal-127-refused",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-signal-127-refused.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "signal number 127 leaves with status 255",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

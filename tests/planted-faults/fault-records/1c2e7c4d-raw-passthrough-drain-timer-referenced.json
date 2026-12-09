@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-drain-timer-referenced",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-drain-timer-referenced.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "a run that leaves nothing running drains on its own and leaves within 350 ms of the kernel returning",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

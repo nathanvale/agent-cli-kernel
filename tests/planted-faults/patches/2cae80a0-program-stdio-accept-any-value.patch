@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -268,8 +268,6 @@
+     if (input !== undefined) throw new Error(inheritInputRefusal);
+     return { kind: "inherit" };
+   }
+-  if (stdio !== undefined && stdio !== "buffered")
+-    throw new Error(stdioRefusal);
+   return {
+     kind: "buffered",
+     stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",

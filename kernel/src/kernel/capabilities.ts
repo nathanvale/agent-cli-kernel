@@ -25,6 +25,10 @@ export type EffectTransaction<Effect extends string> = {
     operation: (capability: RecordedEffect<Effect>) => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ) => Promise<T>;
+  readonly notNeeded: (input: {
+    readonly effect: Effect;
+    readonly reason: string;
+  }) => Promise<void>;
 };
 export type StateCapability<Effect extends string> = {
   readonly transaction: (
@@ -39,8 +43,16 @@ export type ProgramRequest = {
   // stdin and then closes it. A program given none has a closed stdin, and no
   // program ever inherits the CLI's own stdin.
   readonly input?: Uint8Array | undefined;
+  // Accepted decision (Nathan, 9 December 2026, 22:21 and 22:28 AEDT; ADR
+  // 0005): a scoped exception to CMD-14. "inherit" hands the CLI's own stdin,
+  // stdout and stderr to the program. It takes no `input`, captures no output,
+  // and starts once, only on a raw passthrough command's process run.
+  // "buffered", the default, keeps CMD-14 unchanged.
+  readonly stdio?: "buffered" | "inherit" | undefined;
   readonly environment?: Readonly<Record<string, string>> | undefined;
   readonly workingFolder?: ParsedPath | undefined;
+  readonly uid?: number | undefined;
+  readonly gid?: number | undefined;
   readonly timeoutMilliseconds: number;
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gitEnv, inherited } from "../../support/git-fixture.ts";
+import { gitEnv, inherited, ownCheckout } from "../../support/git-fixture.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { exampleFiles } from "../author-guide/example-files.ts";
@@ -18,6 +18,7 @@ afterAll(() => {
 });
 
 async function installedRepository(): Promise<string> {
+  ownCheckout(repository);
   const head = await spawnBounded(["git", "rev-parse", "HEAD"], {
     cwd: repository,
     env: { ...inherited(), ...gitEnv },
@@ -98,7 +99,7 @@ test(
     });
     const report = await verify("report", run, "--json");
     expect(field(JSON.parse(report.stdout), "message")).toBe(
-      "Stations: 2 swept, 1 driven, 9 owed. Steps: 2 met, 0 unmet.",
+      "Stations: 2 swept, 1 driven, 10 owed. Steps: 2 met, 0 unmet.",
     );
     expect((await verify("cleanup", run)).exit).toBe(0);
   },

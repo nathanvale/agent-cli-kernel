@@ -1,0 +1,10 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -302,5 +302,5 @@ function readBounded(
+         `${originalPath} exceeded the ${String(limitBytes)} byte limit while reading. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
+       );
+   }
+-  return buffer.slice(0, length);
++  return buffer.subarray(0, length);
+ }

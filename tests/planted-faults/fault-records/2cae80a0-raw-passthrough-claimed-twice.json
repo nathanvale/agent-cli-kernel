@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-claimed-twice",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-claimed-twice.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "the run hands out inherited stdio once",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

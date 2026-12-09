@@ -1,0 +1,7 @@
+{
+  "id": "3ab88aee-workflow-job-time-limit",
+  "patch": "tests/planted-faults/patches/3ab88aee-workflow-job-time-limit.patch",
+  "testFile": "tests/template/repository/workflow-job-time-limit.test.ts",
+  "title": "every job in every workflow has timeout-minutes as an integer from 1 to 60",
+  "source": "3ab88aee fix(workflow): add timeout-minutes to Hosted check jobs and enforce 1 to 60 limit"
+}

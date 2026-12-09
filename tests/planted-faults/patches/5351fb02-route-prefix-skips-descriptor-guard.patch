@@ -1,0 +1,21 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -66,14 +66,9 @@
+     return undefined;
+   const copy: string[] = [];
+   for (let index = 0; index < words.length; index++) {
+-    const descriptor = Object.getOwnPropertyDescriptor(words, String(index));
+-    if (
+-      !descriptor?.enumerable ||
+-      !Object.hasOwn(descriptor, "value") ||
+-      typeof descriptor.value !== "string"
+-    )
+-      return undefined;
+-    copy.push(descriptor.value);
++    const word: unknown = words[index];
++    if (typeof word !== "string") return undefined;
++    copy.push(word);
+   }
+   const [first, ...rest] = copy;
+   if (first === undefined) return undefined;

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -358,7 +358,7 @@
+   commands: readonly CommandDeclaration[],
+   argv: unknown,
+ ): CommandDeclaration | undefined {
+-  const { tokens } = globalSwitches(Array.isArray(argv) ? argv : []);
++  const { tokens } = globalSwitches(Object(argv));
+   return selectCommand(cli, commands, routeWords(tokens));
+ }
+ export type ResolveFacts = {

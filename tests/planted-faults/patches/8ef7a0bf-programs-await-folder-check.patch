@@ -1,8 +1,7 @@
 diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
-index aaf365e8..b12dc455 100644
 --- a/kernel/src/addons/programs/index.ts
 +++ b/kernel/src/addons/programs/index.ts
-@@ -227,7 +227,7 @@ type CheckedRequest = {
+@@ -322,7 +322,7 @@
  // Interface: Reads each request field once into a frozen own copy, checks that
  // copy, and copies the input's bytes, so nothing the caller changes later
  // reaches the program. Throws the refusal before any program or admission.
@@ -11,36 +10,47 @@ index aaf365e8..b12dc455 100644
    const read = {
      executable: request.executable,
      args: request.args,
-@@ -244,6 +244,7 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
+@@ -342,6 +342,7 @@
      requestProblem({ ...read, args: args ?? [] }) ??
      inputProblem(input);
    if (problem) throw new Error(problem);
 +  await Promise.resolve();
    const checkedFolder = checkedWorkingFolder(workingFolder);
    const checkedEnv = checkedEnvironment(environment);
-   return Object.freeze({
-@@ -361,13 +362,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+   const checkedUid = checkedPosixId(uid, uidRefusal);
+@@ -464,8 +465,8 @@
+ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
    const owned = new Set<OwnedGroup>();
+ 
+-  function admissible(request: ProgramRequest): CheckedRequest {
+-    const checked = checkedRequest(request);
++  async function admissible(request: ProgramRequest): Promise<CheckedRequest> {
++    const checked = await checkedRequest(request);
+     if (checked.stdio.kind === "inherit" && run.inheritStdio === undefined)
+       throw new Error(inheritRunRefusal);
+     return checked;
+@@ -482,13 +483,7 @@
+   }
  
    function start(request: ProgramRequest): Promise<ProgramResult> {
 -    try {
--      return launch(checkedRequest(request));
+-      return launch(admissible(request));
 -    } catch (error) {
 -      return Promise.reject(
 -        error instanceof Error ? error : new Error("Invalid program request."),
 -      );
 -    }
-+    return checkedRequest(request).then(launch);
++    return admissible(request).then(launch);
    }
  
    async function launch(request: CheckedRequest): Promise<ProgramResult> {
-@@ -454,18 +449,8 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+@@ -577,18 +572,8 @@
              return Promise.reject(
                new Error("The recorded effect belongs to another run."),
              );
 -          let checked: CheckedRequest;
 -          try {
--            checked = checkedRequest(request);
+-            checked = admissible(request);
 -          } catch (error) {
 -            return Promise.reject(
 -              error instanceof Error
@@ -50,7 +60,7 @@ index aaf365e8..b12dc455 100644
 -          }
 -          return effect.admitStart(run.runId, effect.effect, () =>
 -            launch(checked),
-+          return checkedRequest(request).then((checked) =>
++          return admissible(request).then((checked) =>
 +            effect.admitStart(run.runId, effect.effect, () => launch(checked)),
            );
          },

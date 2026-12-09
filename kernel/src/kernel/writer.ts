@@ -1,8 +1,18 @@
+import {
+  conceal,
+  forms,
+  nullPrototypeRecord,
+  secretValues,
+} from "../shared/secrets.ts";
+import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import { fallbackText, unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
 import type { ValidatedPlain } from "./declarations.ts";
 import { renderHuman } from "./human.ts";
 import type { HumanWrite } from "./human.ts";
+import { defaultColumns } from "./validation/help.ts";
+import type { Columns } from "./validation/help.ts";
+import { isNavigationIdentity } from "./navigation.ts";
 import type { ProcessHost } from "./process-types.ts";
 import type { ContractRuntime } from "./runtime.ts";
 import type { Diagnostics, Envelope, Validation } from "./types.ts";
@@ -43,18 +53,169 @@ function withStatus(
 
 const encoder = new TextEncoder();
 
+type RedactionResult =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false };
+
+function redactData(value: unknown, secretForms: readonly string[]): unknown {
+  if (typeof value === "string") return conceal(value, secretForms);
+  if (Array.isArray(value))
+    return value.map((item) => redactData(item, secretForms));
+  if (!record(value)) return value;
+  const redacted = nullPrototypeRecord();
+  for (const [key, entry] of Object.entries(value))
+    redacted[conceal(key, secretForms)] = redactData(entry, secretForms);
+  return redacted;
+}
+
+function redactText(value: unknown, secretForms: readonly string[]): unknown {
+  return typeof value === "string" ? conceal(value, secretForms) : value;
+}
+
+function redactBindings(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  const redacted = nullPrototypeRecord();
+  for (const [key, entry] of Object.entries(value))
+    redacted[key] = redactText(entry, secretForms);
+  return redacted;
+}
+
+function redactStep(value: unknown, secretForms: readonly string[]): unknown {
+  if (!record(value)) return value;
+  if (value.kind === "command" && Array.isArray(value.args))
+    return {
+      ...value,
+      args: value.args.map((arg) => redactText(arg, secretForms)),
+    };
+  if (value.kind === "instruction")
+    return {
+      ...value,
+      text: redactText(value.text, secretForms),
+    };
+  return value;
+}
+
+function redactResource(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "kind")
+      ? { kind: redactText(value.kind, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "id")
+      ? { id: redactText(value.id, secretForms) }
+      : {}),
+  };
+}
+
+function redactHandoff(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "reason")
+      ? { reason: redactText(value.reason, secretForms) }
+      : {}),
+    ...(Array.isArray(value.inspect)
+      ? {
+          inspect: value.inspect.map((entry) => redactStep(entry, secretForms)),
+        }
+      : {}),
+    ...(Object.hasOwn(value, "resource")
+      ? { resource: redactResource(value.resource, secretForms) }
+      : {}),
+  };
+}
+
+function redactResult(value: unknown, secretForms: readonly string[]): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    ...(Object.hasOwn(value, "data")
+      ? { data: redactData(value.data, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "bindings")
+      ? { bindings: redactBindings(value.bindings, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "idempotencyKey")
+      ? { idempotencyKey: redactText(value.idempotencyKey, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "repairAction")
+      ? { repairAction: redactText(value.repairAction, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "next")
+      ? { next: redactStep(value.next, secretForms) }
+      : {}),
+    ...(Object.hasOwn(value, "handoff")
+      ? { handoff: redactHandoff(value.handoff, secretForms) }
+      : {}),
+  };
+}
+
+function redactEnvelope(
+  value: unknown,
+  secretForms: readonly string[],
+): unknown {
+  if (!record(value)) return value;
+  return {
+    ...value,
+    message: redactText(value.message, secretForms),
+    result: redactResult(value.result, secretForms),
+  };
+}
+
 export function createWriter(options: {
   readonly host: ProcessHost;
   readonly runtime: ContractRuntime;
   readonly machine: boolean;
   readonly stopping: () => boolean;
+  readonly columns?: Columns;
+  readonly publicRedaction?: SecretInputSnapshot | undefined;
+  readonly silent?: (envelope: Envelope) => boolean;
 }): Writer {
-  const { host, runtime, machine, stopping } = options;
+  const {
+    host,
+    runtime,
+    machine,
+    stopping,
+    columns = defaultColumns,
+    publicRedaction,
+    silent = () => false,
+  } = options;
   let used = false;
+
+  function applyPublicRedaction(
+    value: unknown,
+    trusted: TrustedRun,
+  ): RedactionResult {
+    if (
+      !publicRedaction ||
+      isNavigationIdentity(runtime.cli, trusted.commandIdentity)
+    )
+      return { ok: true, value };
+    const values = secretValues(publicRedaction);
+    if (values === undefined) return { ok: false };
+    const secretForms = forms(values);
+    if (secretForms.length === 0) return { ok: true, value };
+    return {
+      ok: true,
+      value: redactEnvelope(JSON.parse(JSON.stringify(value)), secretForms),
+    };
+  }
 
   async function validateForWrite(value: unknown, trusted: TrustedRun) {
     if (!json(value)) return undefined;
-    const text = JSON.stringify(value);
+    const prepared = applyPublicRedaction(value, trusted);
+    if (!prepared.ok) return undefined;
+    const text = JSON.stringify(prepared.value);
     const checked = await runtime.validate(JSON.parse(text));
     if (
       !checked.ok ||
@@ -70,8 +231,9 @@ export function createWriter(options: {
     envelope: Envelope,
     plain?: ValidatedPlain,
   ): readonly HumanWrite[] {
+    if (silent(envelope)) return [];
     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
-    return renderHuman(runtime.cli, envelope, plain);
+    return renderHuman(runtime.cli, envelope, plain, columns);
   }
 
   async function write(stream: "stdout" | "stderr", text: string) {

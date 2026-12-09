@@ -1,0 +1,7 @@
+{
+  "id": "5cd64b45-stop-during-cleanup-exit",
+  "patch": "tests/planted-faults/patches/5cd64b45-stop-during-cleanup-exit.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios marks a scenario stopped when a stop ends cleanup with a non-zero exit",
+  "source": "5cd64b45 fix(verify-cli): mark stopped scenarios after any helper command and re-cut stale patches"
+}

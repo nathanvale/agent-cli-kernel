@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-untrusted-launch-drives",
+  "patch": "tests/planted-faults/patches/f58c3514-untrusted-launch-drives.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios does not drive a scenario whose launch is untrusted",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

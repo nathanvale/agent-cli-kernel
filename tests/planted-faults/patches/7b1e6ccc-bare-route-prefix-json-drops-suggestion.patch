@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -395,7 +395,7 @@
+       case "refuse":
+         return refused(
+           cli,
+-          { kind: "unknown-command", closest: decision.closest },
++          { kind: "unknown-command", closest: null },
+           machine,
+         );
+       default: {

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -340,7 +340,7 @@
+   prepare: Prepare<Identity>,
+   stdio: CommandStdio,
+ ): D {
+-  recordStdio(declaration, stdio);
++  void stdio;
+   preparers.set(declaration, prepare);
+   return declaration;
+ }

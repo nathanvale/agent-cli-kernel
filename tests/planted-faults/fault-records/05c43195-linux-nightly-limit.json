@@ -1,0 +1,7 @@
+{
+  "id": "05c43195-linux-nightly-limit",
+  "patch": "tests/planted-faults/patches/05c43195-linux-nightly-limit.patch",
+  "testFile": "tests/template/fault-replay/fault-replay-workflow.test.ts",
+  "title": "^fault-replay-all in Linux nightly sets timeout-minutes to at least fault-replay-shard$",
+  "source": "05c43195 fix(workflow): raise Linux nightly fault-replay-all time limit"
+}

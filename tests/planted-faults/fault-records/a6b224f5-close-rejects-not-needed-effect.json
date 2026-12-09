@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-close-rejects-not-needed-effect",
+  "patch": "tests/planted-faults/patches/a6b224f5-close-rejects-not-needed-effect.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^closing a case with one completed effect and one not-needed effect as completed records not-needed evidence$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

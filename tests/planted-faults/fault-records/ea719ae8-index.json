@@ -1,0 +1,7 @@
+{
+  "id": "ea719ae8-index",
+  "patch": "tests/planted-faults/patches/ea719ae8-index.patch",
+  "testFile": "tests/kernel/contract-minor-version.test.ts",
+  "title": "^contract\\.validate accepts compatible minorTables and declines required additions naming the version$",
+  "source": "ea719ae8 fix(kernel): forward ValidateEnvelopeOptions in contract.validate and prove cross-version subprocess"
+}

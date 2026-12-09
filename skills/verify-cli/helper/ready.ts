@@ -37,19 +37,39 @@ export function quotedLine(stderr: string): string {
 
 export type ToolchainPin =
   | { readonly kind: "none" }
-  | { readonly kind: "pinned"; readonly version: string }
+  | { readonly kind: "pinned"; readonly versions: readonly string[] }
   | { readonly kind: "unreadable"; readonly reason: string };
+
+function packageManagerBun(manager: unknown): string | undefined {
+  if (typeof manager !== "string" || !manager.startsWith("bun@"))
+    return undefined;
+  return manager.slice("bun@".length).split("+")[0];
+}
+
+function devEnginesBun(engines: unknown): readonly string[] {
+  const entries = Array.isArray(engines) ? engines : [engines];
+  return entries.flatMap((entry: unknown) => {
+    const version = at(entry, "version");
+    return at(entry, "name") === "bun" && typeof version === "string"
+      ? [version]
+      : [];
+  });
+}
 
 export function toolchainBun(root: string | undefined): ToolchainPin {
   if (root === undefined) return { kind: "none" };
   const read = readJsonFile(join(root, "package.json"));
   if (read.kind === "unreadable")
     return { kind: "unreadable", reason: read.reason };
-  const manager =
-    read.kind === "read" ? at(read.value, "packageManager") : null;
-  return typeof manager === "string" && manager.startsWith("bun@")
-    ? { kind: "pinned", version: manager.slice("bun@".length) }
-    : { kind: "none" };
+  if (read.kind === "missing") return { kind: "none" };
+  const fromManager = packageManagerBun(at(read.value, "packageManager"));
+  const versions = [
+    ...(fromManager === undefined ? [] : [fromManager]),
+    ...devEnginesBun(at(read.value, "devEngines", "packageManager")),
+  ];
+  return versions.length === 0
+    ? { kind: "none" }
+    : { kind: "pinned", versions };
 }
 
 export type Readiness =
@@ -79,7 +99,8 @@ export function readiness(
     [
       "bun-matches-toolchain-pin",
       pinnedBun.kind === "none" ||
-        (pinnedBun.kind === "pinned" && pinnedBun.version === runningBun),
+        (pinnedBun.kind === "pinned" &&
+          pinnedBun.versions.every((version) => version === runningBun)),
     ],
     ["usage-probe-exit", usage.exitCode === 2],
     ["usage-probe-stdout-empty", usage.stdout === ""],

@@ -1,0 +1,7 @@
+{
+  "id": "96feb08b-store-read-case-leaf-changed-after-open",
+  "patch": "tests/planted-faults/patches/96feb08b-store-read-case-leaf-changed-after-open.patch",
+  "testFile": "tests/kernel/state/format-upgrade-race.test.ts",
+  "title": "^AC-02 L08\\.a post-open move:",
+  "source": "96feb08b fix(state): eliminate concurrent first-creation race on format upgrade"
+}

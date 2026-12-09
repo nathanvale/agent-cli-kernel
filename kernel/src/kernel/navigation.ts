@@ -1,4 +1,6 @@
 import type { CommandDeclaration, CommandSummary } from "./declarations.ts";
+import { helpGroupOf } from "./validation/help.ts";
+import type { HelpGroup } from "./validation/help.ts";
 import { emptyInput } from "./input.ts";
 import { discoverable } from "./routing.ts";
 import { stationDefaults } from "./stations.ts";
@@ -40,6 +42,15 @@ const navigationBuiltins = [
 ] as const;
 
 export type NavigationBuiltinName = (typeof navigationBuiltins)[number]["name"];
+
+export function isNavigationIdentity(
+  cli: string,
+  commandIdentity: string,
+): boolean {
+  return navigationBuiltins.some(
+    (item) => commandIdentity === `${cli}.${item.name}`,
+  );
+}
 
 export function builtins(cli: string): readonly CommandDeclaration[] {
   return [
@@ -84,6 +95,25 @@ export function summary(command: CommandDeclaration): CommandSummary {
     route: command.route,
     summary: command.summary,
     effectClass: command.effectClass,
+  };
+}
+export type HelpCommandEntry = {
+  readonly commandIdentity: string;
+  readonly route: readonly string[];
+  readonly summary: string;
+  readonly effectClass: CommandSummary["effectClass"];
+  readonly group?: HelpGroup;
+};
+export function helpCommandEntry(
+  command: CommandDeclaration,
+): HelpCommandEntry {
+  const group = helpGroupOf(command);
+  return {
+    commandIdentity: command.commandIdentity,
+    route: command.route,
+    summary: command.summary,
+    effectClass: command.effectClass,
+    ...(group === undefined ? {} : { group }),
   };
 }
 const authorityWords = {

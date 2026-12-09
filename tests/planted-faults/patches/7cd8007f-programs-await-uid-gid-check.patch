@@ -1,0 +1,23 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -344,8 +344,8 @@
+   if (problem) throw new Error(problem);
+   const checkedFolder = checkedWorkingFolder(workingFolder);
+   const checkedEnv = checkedEnvironment(environment);
+-  const checkedUid = checkedPosixId(uid, uidRefusal);
+-  const checkedGid = checkedPosixId(gid, gidRefusal);
++  const checkedUid = typeof uid === "number" ? uid : undefined;
++  const checkedGid = typeof gid === "number" ? gid : undefined;
+   const checkedStreams = checkedStdio(stdio, input);
+   return Object.freeze({
+     ...read,
+@@ -494,6 +494,8 @@
+   async function launch(request: CheckedRequest): Promise<ProgramResult> {
+     if (run.signal.aborted)
+       throw new Error("The run is stopping; no new program starts.");
++    checkedPosixId(request.uid, uidRefusal);
++    checkedPosixId(request.gid, gidRefusal);
+     const reportExit = claimedStdio(request.stdio);
+     const started = performance.now();
+     const child = Bun.spawn([request.executable, ...request.args], {

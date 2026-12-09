@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..60373410 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -196,7 +196,7 @@ async function runSteps(
+   ])[] = [
+     ["launch", [runFolder, entry.target], launchEnvironment],
+     ["drive", [runFolder, entry.file], stateEnvironment],
+-    ["report", [runFolder], stateEnvironment],
++    ["report", [runFolder], launchEnvironment],
+     ["cleanup", [runFolder], stateEnvironment],
+   ];
+   const ran: Partial<Record<HelperCommand, Ran>> = {};

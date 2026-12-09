@@ -36,6 +36,8 @@ export default [
       "kernel/src/addons/state/*.ts",
       "kernel/src/kernel/state-seam.ts",
       "kernel/src/shared/error-code.ts",
+      "kernel/src/shared/linux-broker-process.ts",
+      "kernel/src/shared/linux-broker-socket.ts",
       "kernel/src/shared/rooted-file.ts",
       "kernel/src/shared/secrets.ts",
       "kernel/src/addons/approval/store.ts",

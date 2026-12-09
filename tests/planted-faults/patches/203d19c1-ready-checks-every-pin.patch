@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
+index 21f56acb..71d6bcd3 100644
+--- a/skills/verify-cli/helper/ready.ts
++++ b/skills/verify-cli/helper/ready.ts
+@@ -100,7 +100,7 @@ export function readiness(
+       "bun-matches-toolchain-pin",
+       pinnedBun.kind === "none" ||
+         (pinnedBun.kind === "pinned" &&
+-          pinnedBun.versions.every((version) => version === runningBun)),
++          pinnedBun.versions.some((version) => version === runningBun)),
+     ],
+     ["usage-probe-exit", usage.exitCode === 2],
+     ["usage-probe-stdout-empty", usage.stdout === ""],

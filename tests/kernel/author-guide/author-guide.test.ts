@@ -11,16 +11,25 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ESLint } from "eslint";
+import ts from "typescript";
 import * as kernel from "../../../kernel/src/kernel/index.ts";
 import { renderHuman } from "../../../kernel/src/kernel/human.ts";
+import {
+  approval,
+  grantLocation,
+} from "../../../kernel/src/addons/approval/index.ts";
 import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
 import { locate as locateDiagnostics } from "../../../kernel/src/addons/diagnostics/custody.ts";
 import { menuAddon } from "../../../kernel/src/addons/menu/index.ts";
 import { runInProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
 import { createStateAddon } from "../../../kernel/src/kernel/state-seam.ts";
-import { readRootedFile } from "../../../kernel/src/shared/rooted-file-entry.ts";
+import {
+  readRootedFile,
+  writeRootedFile,
+} from "../../../kernel/src/shared/rooted-file-entry.ts";
 import { xdgBaseFolder } from "../../../kernel/src/shared/xdg-base.ts";
 import {
+  callerProgramDisclosure,
   programDetails,
   programsAddon,
 } from "../../../kernel/src/addons/programs/index.ts";
@@ -29,7 +38,7 @@ import {
   supersededQualification,
 } from "../../../kernel/src/addons/state/index.ts";
 import { write } from "../../support/fixture-files.ts";
-import { gitEnv, inherited } from "../../support/git-fixture.ts";
+import { gitEnv, inherited, ownCheckout } from "../../support/git-fixture.ts";
 import { treeFiles } from "../../support/lint-rule-folder.ts";
 import { signalGroupIfPresent } from "../../support/signal.ts";
 import { testFolder } from "../../support/test-folder.ts";
@@ -45,7 +54,11 @@ import {
   unchanged,
 } from "../kernel-repair/shapes.ts";
 import { goneWithin } from "../lifecycle/harness.ts";
-import { recordingHost } from "../lifecycle/recording-host.ts";
+import {
+  aborted,
+  deferred,
+  recordingHost,
+} from "../lifecycle/recording-host.ts";
 import {
   exampleDocument,
   exampleDocumentPath,
@@ -739,12 +752,137 @@ describe("the author skill's example, laid out as a repository that depends on t
     },
     processWatchdog(1),
   );
+
+  test(
+    "the example's --help, list and show succeed with an invalid opener while visit refuses with DOMAIN_MOONS_OPENER_INVALID before opening a transaction, and an absolute opener visits as before",
+    async () => {
+      const tree = await exampleTree();
+      const home = ownedFolder("kernel-author-guide-invalid-opener-");
+      const runWith = (opener: string, ...argv: string[]) =>
+        spawnBounded([process.execPath, "src/cli.ts", ...argv], {
+          cwd: tree,
+          env: { ...process.env, MOONS_HOME: home, MOONS_OPENER: opener },
+        });
+      const help = await runWith("relative/opener", "--help", "--json");
+      expect(help.exit).toBe(0);
+      expect(JSON.parse(help.stdout)).toMatchObject({
+        contractVersion: "3.0.0",
+        result: { causeCode: "SUCCESS_UNCHANGED" },
+      });
+      const listed = await runWith("relative/opener", "list", "--json");
+      expect(listed.exit).toBe(0);
+      expect(parsedResult(listed.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { planets: ["venus", "earth", "mars"] },
+      });
+      const shown = await runWith("relative/opener", "show", "earth", "--json");
+      expect(shown.exit).toBe(0);
+      expect(parsedResult(shown.stdout)).toMatchObject({
+        causeCode: "SUCCESS_UNCHANGED",
+        data: { planet: "earth", moons: 1 },
+      });
+      const refused = await runWith(
+        "relative/opener",
+        "visit",
+        "earth",
+        "--json",
+      );
+      expect(refused.exit).toBe(3);
+      expect(parsedResult(refused.stdout)).toMatchObject({
+        outcome: "refused",
+        transactionState: "unchanged",
+        causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+        data: null,
+        effects: {
+          completed: [],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+      });
+      expect(existsSync(join(home, "visits", "earth.txt"))).toBe(false);
+      const pending = await runWith("relative/opener", "pending", "--json");
+      expect(pending.exit).toBe(0);
+      expect(parsedResult(pending.stdout)).toMatchObject({
+        data: { unfinished: [] },
+      });
+      const okOpener = await writeStub(
+        home,
+        "ok-opener.sh",
+        "#!/bin/sh\nexit 0\n",
+      );
+      const visited = await runWith(okOpener, "visit", "earth", "--json");
+      expect(visited.exit).toBe(0);
+      expect(parsedResult(visited.stdout)).toMatchObject({
+        causeCode: "SUCCESS_COMPLETED",
+        transactionState: "completed",
+        effects: {
+          completed: ["planet.record", "viewer.launch"],
+          remaining: [],
+          uncertain: [],
+          inventoryComplete: true,
+        },
+      });
+      expect(readFileSync(join(home, "visits", "earth.txt"), "utf8")).toBe(
+        "earth has 1 moons.\n",
+      );
+    },
+    processWatchdog(6),
+  );
+
+  test(
+    "the example refuses every invalid opener class in visit while keeping --help working",
+    async () => {
+      const tree = await exampleTree();
+      const home = ownedFolder("kernel-author-guide-opener-classes-");
+      const invalidOpeners = [
+        "",
+        "   ",
+        "relative/opener",
+        "./opener",
+        "../opener",
+        "opener",
+        "/usr/bin/open\n",
+        "/usr/bin/open\t",
+        "/usr/bin/open\x1b",
+        "/usr/bin/\u200bopen",
+        "/usr/bin/\u2028open",
+        "/usr/bin/\u2029open",
+      ];
+      for (const opener of invalidOpeners) {
+        const env = { ...process.env, MOONS_HOME: home, MOONS_OPENER: opener };
+        const help = await spawnBounded(
+          [process.execPath, "src/cli.ts", "--help", "--json"],
+          { cwd: tree, env },
+        );
+        expect(help.exit).toBe(0);
+        expect(JSON.parse(help.stdout)).toMatchObject({
+          contractVersion: "3.0.0",
+          result: { causeCode: "SUCCESS_UNCHANGED" },
+        });
+        const refused = await spawnBounded(
+          [process.execPath, "src/cli.ts", "visit", "venus", "--json"],
+          { cwd: tree, env },
+        );
+        expect(refused.exit).toBe(3);
+        expect(parsedResult(refused.stdout)).toMatchObject({
+          outcome: "refused",
+          transactionState: "unchanged",
+          causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+          data: null,
+        });
+      }
+      expect(existsSync(join(home, "visits", "venus.txt"))).toBe(false);
+    },
+    processWatchdog(24),
+  );
 });
 
 describe("the kernel package, installed by git ref", () => {
   test(
     `a git-ref install of this checkout's HEAD carries the skill at node_modules/${packageName}/skills/${packageName}/: every file there at HEAD, unchanged, and every file its documents link`,
     async () => {
+      ownCheckout(repository);
       const git = (...args: string[]) =>
         spawnBounded(["git", ...args], {
           cwd: repository,
@@ -969,8 +1107,11 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "SKILL.md",
       "references/changing.md",
       "references/commands.md",
+      "references/diagnostics.md",
       "references/example-tests.md",
       "references/example.md",
+      "references/lint.md",
+      "references/linux-broker.md",
       "references/menu.md",
       "references/source-layout.md",
       "references/stations.md",
@@ -986,6 +1127,598 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       `SKILL.md -> ${join(skill, "references")}`,
       `SKILL.md -> ${join(folder, "x.md")}`,
     ]);
+  });
+
+  test("example/tests/cli.test.ts builds moonsCli and reads every --json run with await readProcessResult from agent-cli-kernel/testing", () => {
+    const cliTest = example.get("tests/cli.test.ts") ?? "";
+    const source = ts.createSourceFile(
+      "tests/cli.test.ts",
+      cliTest,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const imports = new Map<string, string[]>();
+    const calls: string[] = [];
+    const testCases: {
+      readonly text: string;
+      readonly isAsync: boolean;
+      readonly awaitsReader: boolean;
+    }[] = [];
+    const hasAwaitReader = (node: ts.Node): boolean => {
+      if (
+        ts.isAwaitExpression(node) &&
+        ts.isCallExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === "readProcessResult"
+      )
+        return true;
+      return ts.forEachChild(node, hasAwaitReader) ?? false;
+    };
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isImportDeclaration(node) &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.importClause?.namedBindings &&
+        ts.isNamedImports(node.importClause.namedBindings)
+      ) {
+        imports.set(
+          node.moduleSpecifier.text,
+          node.importClause.namedBindings.elements.map((el) => el.name.text),
+        );
+      }
+      if (ts.isCallExpression(node)) {
+        calls.push(node.expression.getText(source));
+        if (
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "test" &&
+          node.arguments.length >= 2
+        ) {
+          const callback = node.arguments[1];
+          if (
+            callback &&
+            (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
+          ) {
+            const isAsync =
+              callback.modifiers?.some(
+                (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
+              ) ?? false;
+            testCases.push({
+              text: callback.getText(source),
+              isAsync,
+              awaitsReader: hasAwaitReader(callback),
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+
+    expect(imports.get("agent-cli-kernel/testing")).toContain(
+      "readProcessResult",
+    );
+    expect(imports.get("../src/commands.ts")).toContain("moonsCli");
+    expect(calls).toContain("moonsCli");
+    expect(calls).not.toContain("JSON.parse");
+    const jsonCases = testCases.filter((entry) =>
+      entry.text.includes('"--json"'),
+    );
+    expect(jsonCases.length).toBeGreaterThanOrEqual(2);
+    for (const entry of jsonCases) {
+      expect(entry.isAsync).toBe(true);
+      expect(entry.awaitsReader).toBe(true);
+    }
+  });
+
+  test("references/testing.md declares contract before passing it to readProcessResult", () => {
+    const collectBindingNames = (
+      name: ts.BindingName,
+      target: Set<string>,
+    ): void => {
+      if (ts.isIdentifier(name)) {
+        target.add(name.text);
+        return;
+      }
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element))
+          collectBindingNames(element.name, target);
+      }
+    };
+    const undeclaredReaderContracts = (
+      blocks: readonly Block[],
+    ): { readonly calls: number; readonly undeclared: string[] } => {
+      const topLevelDeclared = new Set<string>();
+      const undeclared: string[] = [];
+      let calls = 0;
+      for (const block of blocks) {
+        if (block.language !== "ts") continue;
+        const source = ts.createSourceFile(
+          block.document,
+          block.lines.join("\n"),
+          ts.ScriptTarget.Latest,
+          true,
+        );
+        const visitVariableStatement = (
+          statement: ts.VariableStatement,
+          target: Set<string>,
+        ): void => {
+          for (const declaration of statement.declarationList.declarations) {
+            if (declaration.initializer) visit(declaration.initializer, target);
+            collectBindingNames(declaration.name, target);
+          }
+        };
+        const visit = (node: ts.Node, scoped: ReadonlySet<string>): void => {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === "readProcessResult"
+          ) {
+            calls += 1;
+            const first = node.arguments[0];
+            if (
+              first &&
+              ts.isIdentifier(first) &&
+              !topLevelDeclared.has(first.text) &&
+              !scoped.has(first.text)
+            )
+              undeclared.push(
+                `${block.document}:${String(block.line)}: ${first.text}`,
+              );
+          }
+          if (ts.isBlock(node)) {
+            const inner = new Set(scoped);
+            for (const statement of node.statements) {
+              if (ts.isVariableStatement(statement)) {
+                visitVariableStatement(statement, inner);
+                continue;
+              }
+              visit(statement, inner);
+            }
+            return;
+          }
+          ts.forEachChild(node, (child) => visit(child, scoped));
+        };
+        for (const statement of source.statements) {
+          if (ts.isVariableStatement(statement)) {
+            visitVariableStatement(statement, topLevelDeclared);
+            continue;
+          }
+          if (ts.isFunctionDeclaration(statement) && statement.name)
+            topLevelDeclared.add(statement.name.text);
+          visit(statement, topLevelDeclared);
+        }
+      }
+      return { calls, undeclared };
+    };
+
+    const missingContract: Block[] = [
+      {
+        document: "references/testing.md",
+        line: 1,
+        language: "ts",
+        lines: [
+          "function moonsIn(home: string) {",
+          "  const cli = moonsCli(home);",
+          "  return cli.contract;",
+          "}",
+        ],
+      },
+      {
+        document: "references/testing.md",
+        line: 10,
+        language: "ts",
+        lines: [
+          'test("show --json", async () => {',
+          '  const ran = invoke("show", "mars", "--json");',
+          "  await readProcessResult(contract, ran);",
+          "});",
+        ],
+      },
+    ];
+    expect(undeclaredReaderContracts(missingContract)).toEqual({
+      calls: 1,
+      undeclared: ["references/testing.md:10: contract"],
+    });
+
+    const testingBlocks = codeBlocks(
+      join(skillFolder, "references/testing.md"),
+    );
+    const checked = undeclaredReaderContracts(testingBlocks);
+    expect(checked.calls).toBeGreaterThanOrEqual(1);
+    expect(checked.undeclared).toEqual([]);
+  });
+
+  test("references/testing.md and references/stations.md hold the reader, reachability, held-open stdin and runInProcess sentences, and name verify-cli in backticks with no broken link", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+    const testingText = normalize("references/testing.md");
+    const stationsText = normalize("references/stations.md");
+    const verifySkillPath =
+      "`node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md`";
+    const reachabilitySentences = [
+      '`reachability: "required"` is a test duty, not a start-up check.',
+      "Prove it with verify-cli's `sweep` and `report`, which list every station still owed.",
+      "Discovery lists what a command can return, not what it did.",
+    ];
+
+    expect(testingText).toContain(
+      "Read a `--json` run with `await readProcessResult(...)`, then assert the literal cause, state and data the test expects.",
+    );
+    expect(testingText).not.toContain(
+      "Read `JSON.parse` output into a variable typed `unknown`",
+    );
+    expect(testingText).toContain(
+      "Test a command with held-open stdin through the real process",
+    );
+    expect(testingText).toContain(
+      '`runInProcess` returns `kind: "stopped"` after a stop signal, and `kind: "no-envelope"` when even the run\'s fallback failed to give a valid envelope.',
+    );
+    expect(testingText).toContain(
+      "`setup` also takes `onCrash` for crash-path tests. After an uncaught error or unhandled rejection, the kernel stops owned programs, writes an emergency record only when `setup.emergencyRecord` is supplied (without one nothing is written), and calls `onCrash` once with the error before exiting non-zero.",
+    );
+
+    for (const documentText of [testingText, stationsText]) {
+      for (const sentence of reachabilitySentences)
+        expect(documentText).toContain(sentence);
+      expect(documentText).toContain(verifySkillPath);
+      expect(documentText).not.toContain("verify-cli/SKILL.md)");
+    }
+    expect(brokenLinks(skillFolder)).toEqual([]);
+
+    const verifyLinkTargets = [
+      "../../verify-cli/SKILL.md",
+      "../verify-cli/SKILL.md",
+      "node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md",
+      "../../verify-cli/SKILL.md#sweep",
+    ];
+    for (const target of verifyLinkTargets) {
+      const folder = ownedFolder("kernel-author-guide-verify-link-");
+      const skill = join(folder, "skill");
+      const targetPath = target.split("#")[0] ?? target;
+      write(skill, "references/testing.md", `See [verify-cli](${target}).\n`);
+      expect(brokenLinks(skill)).toEqual([
+        `references/testing.md -> ${resolve(join(skill, "references"), targetPath)}`,
+      ]);
+      write(skill, "references/testing.md", `See ${verifySkillPath}.\n`);
+      expect(brokenLinks(skill)).toEqual([]);
+    }
+  });
+
+  test("references/commands.md and references/stations.md hold the lazy set-up, load-time error, defaultCommand, stop signal, Programs and start-up throw rows", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const commandsText = commandsRaw.replaceAll(/\s+/g, " ");
+    const stationsRaw = readFileSync(
+      join(skillFolder, "references/stations.md"),
+      "utf8",
+    );
+
+    expect(commandsText).toContain(
+      "Build declarations without reading settings or opening providers. Check a setting, a path or a provider inside the handler that needs it, so a bad setting never breaks `--help` or another command.",
+    );
+    expect(commandsText).toContain(
+      "An error thrown while the module loads, before `runProcess` runs, prints a native error and no envelope. Keep module load free of checks that can fail.",
+    );
+    expect(commandsText).toContain(
+      "`defaultCommand` on `contractFor` names a command that runs when the CLI's name is typed alone in an interactive terminal; its summary must include `defaultCommandDisclosure`. Any other empty invocation without `--json` or `--deadline-ms` prints plain help and exits 0, while `--json` alone still refuses with `USAGE_INVALID_INVOCATION`.",
+    );
+    expect(commandsText).toContain(
+      "`help` takes optional `summary` (1 to 240 chars) and **Agent start block** (`agentStart`, `{ note?, commands: [{ command, summary }] }`: `note` 1 to 240, 1 to 8 `commands` with `command` 1 to 120 and `summary` 1 to 160; all trimmed, no control or format characters), shown after `Usage:` and `summary` in `--help` and in `--help --json`.",
+    );
+    expect(commandsText).toContain(
+      "`help` on `contractFor` accepts optional `summary` (replacing the default `Commands for <cli>.` line) and optional `agentStart` (`{ note?, commands }`, printed under `Start here (for AI agents):` right after `Usage:` and `summary`, before command groups, with `commands` aligned in two columns).",
+    );
+    expect(commandsText).toContain(
+      "`group` is an optional **Help group** (trimmed, 1 to 64 characters, no control or format characters) that groups the command under a named heading in plain `--help` and exposes `group` in `--help --json`.",
+    );
+    expect(commandsText).toContain(
+      "A stop request aborts `context.signal` even when the command sets no deadline; start no new work after it aborts.",
+    );
+
+    const programsSection =
+      commandsRaw.split("\n## Programs\n")[1]?.split("\n## ")[0] ?? "";
+    expect(programsSection).toContain("programs.inspect");
+    expect(programsSection).toContain("programs.supplied");
+    expect(programsSection).toContain("callerProgramDisclosure");
+    expect(programsSection).toContain("programStopCause");
+    expect(programsSection).toContain("exitCode");
+    expect(programsSection).toContain("terminationConfirmed");
+    expect(programsSection).toContain("outputTruncated");
+
+    const startUpThrows =
+      stationsRaw.split("## Start-up throws")[1]?.split("\n## ")[0] ?? "";
+    expect(startUpThrows).toContain(
+      'defaultCommand <identity> summary must include "Runs when the CLI\'s name is typed alone in a terminal.".',
+    );
+    expect(startUpThrows).toContain(
+      "<identity> runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
+    );
+  });
+
+  function namedValueImportsFrom(
+    sourceText: string,
+    moduleName: string,
+  ): Set<string> {
+    const sourceFile = ts.createSourceFile(
+      "src/commands.ts",
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const names = new Set<string>();
+    for (const statement of sourceFile.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        statement.moduleSpecifier.text !== moduleName
+      )
+        continue;
+      const clause = statement.importClause;
+      if (
+        clause === undefined ||
+        clause.isTypeOnly ||
+        clause.namedBindings === undefined ||
+        !ts.isNamedImports(clause.namedBindings)
+      )
+        continue;
+      for (const element of clause.namedBindings.elements)
+        names.add(element.name.text);
+    }
+    return names;
+  }
+
+  test("the author skill and example import emptyInput, unchangedEffects and stationDefaults instead of declaring noInput, nothingChanged or stationWords", () => {
+    const retiredTerms = ["noInput", "nothingChanged", "stationWords"] as const;
+    const importedExports = [
+      "emptyInput",
+      "stationDefaults",
+      "unchangedEffects",
+    ] as const;
+    const guideText = new Map<string, string>();
+    for (const filePath of skillDocuments()) {
+      const normalized = readFileSync(filePath, "utf8").replaceAll(/\s+/g, " ");
+      guideText.set(relative(skillFolder, filePath), normalized);
+      expect(normalized.toLowerCase()).not.toContain("exports no empty input");
+      for (const term of retiredTerms)
+        expect(normalized).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+    expect(guideText.has("references/commands.md")).toBe(true);
+
+    expect(example.size).toBeGreaterThan(0);
+    for (const text of example.values()) {
+      for (const term of retiredTerms)
+        expect(text).not.toMatch(new RegExp(`\\b${term}\\b`));
+    }
+
+    const kernelImports = namedValueImportsFrom(
+      example.get("src/commands.ts") ?? "",
+      packageName,
+    );
+    for (const name of importedExports)
+      expect(kernelImports.has(name)).toBe(true);
+
+    const commandsText = guideText.get("references/commands.md") ?? "";
+    const stationsText = guideText.get("references/stations.md") ?? "";
+    const changingText = guideText.get("references/changing.md") ?? "";
+    const exampleText = guideText.get("references/example.md") ?? "";
+
+    expect(commandsText).toContain("emptyInput");
+    expect(commandsText).toContain("unchangedEffects");
+    expect(stationsText).toContain("stationDefaults");
+    expect(changingText).toContain("unchangedEffects");
+    for (const name of importedExports) expect(exampleText).toContain(name);
+  });
+
+  test("references/commands.md names all six input keys beside emptyInput", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const inputSection =
+      commandsRaw.split("\n## Input\n")[1]?.split("\n## ")[0] ?? "";
+    const inputKeys = [
+      "arguments",
+      "options",
+      "constraints",
+      "deadlineSupported",
+      "additionalArguments",
+      "additionalOptions",
+    ] as const;
+    expect(inputSection).toContain("emptyInput");
+    for (const key of inputKeys) expect(inputSection).toContain(`\`${key}\``);
+  });
+
+  test("references/commands.md names all four effects fields beside unchangedEffects", () => {
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection =
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? "";
+    const effectsFields = [
+      "completed",
+      "remaining",
+      "uncertain",
+      "inventoryComplete",
+    ] as const;
+    expect(resultSection).toContain("unchangedEffects");
+    for (const field of effectsFields)
+      expect(resultSection).toContain(`\`${field}\``);
+  });
+
+  test("SKILL.md routes to references/diagnostics.md, references/diagnostics.md covers publicRedaction, SecretSources, limits, loss reporting and the Diagnostics line with no code blocks, and references/commands.md holds the redaction sentence", () => {
+    const normalize = (path: string) =>
+      readFileSync(join(skillFolder, path), "utf8").replaceAll(/\s+/g, " ");
+
+    const skillText = normalize("SKILL.md");
+    expect(skillText).toContain("[diagnostics](references/diagnostics.md)");
+
+    const diagnosticsPath = join(skillFolder, "references/diagnostics.md");
+    expect(existsSync(diagnosticsPath)).toBe(true);
+    expect(codeBlocks(diagnosticsPath)).toEqual([]);
+
+    const diagnosticsText = normalize("references/diagnostics.md");
+    const requiredDiagnosticsTerms = [
+      "diagnosticsAddon",
+      "context.diagnostics.record",
+      "publicRedaction",
+      "SecretSources",
+      "Diagnostics:",
+      "droppedRecords",
+      "unflushedRecords",
+      "truncatedRecords",
+      "countsComplete",
+      "sinkFailure",
+      "closed",
+    ] as const;
+    for (const term of requiredDiagnosticsTerms)
+      expect(diagnosticsText).toContain(term);
+
+    const diagnosticsLevels = [
+      "trace",
+      "debug",
+      "info",
+      "warning",
+      "error",
+      "fatal",
+    ] as const;
+    for (const level of diagnosticsLevels)
+      expect(diagnosticsText).toContain(`\`"${level}"\``);
+
+    const sinkFailures = [
+      "capacity",
+      "setup",
+      "write",
+      "flush-timeout",
+      "close",
+    ] as const;
+    for (const failure of sinkFailures)
+      expect(diagnosticsText).toContain(`\`"${failure}"\``);
+
+    const secretSourceKeys = ["options", "fileOptions", "environment"] as const;
+    for (const key of secretSourceKeys)
+      expect(diagnosticsText).toContain(`\`${key}\``);
+
+    const documentedLimits = [
+      "64,000 bytes",
+      "16 levels",
+      "1,000 items",
+      "16,000 visited nodes",
+      "256 queued records",
+      "1,000,000 bytes",
+      "10,000,000 bytes",
+      "50 log files",
+      "500 ms",
+      "65,536 bytes",
+    ] as const;
+    for (const limit of documentedLimits)
+      expect(diagnosticsText).toContain(limit);
+
+    const commandsRaw = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const resultSection = (
+      commandsRaw.split("\n## The result\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(resultSection).toContain(
+      "The kernel redacts the secrets your run setup declares from message and data. It cannot find a secret you did not declare, and it does not redact transaction facts or scope keys.",
+    );
+  });
+
+  test("references/diagnostics.md states that option matching is exact and every alias of a secret option must be listed", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain(
+      "exact strings listed in `options` and `fileOptions`",
+    );
+    expect(redactionSection).toContain(
+      "every accepted spelling of a secret option, each alias included",
+    );
+    expect(redactionSection).toContain("is not redacted");
+  });
+
+  test("references/diagnostics.md describes normal JSONL lines separately from shortened lines carrying truncated and retainedPrefix", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const recordingSection = (
+      diagnosticsRaw.split("\n## Recording\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(recordingSection).toContain("normal JSONL line");
+    expect(recordingSection).toContain("`event` and `facts`");
+    expect(recordingSection).toContain("shortened JSONL line");
+    expect(recordingSection).toContain("`truncated`");
+    expect(recordingSection).toContain("`retainedPrefix`");
+  });
+
+  test("references/diagnostics.md narrows public redaction to the listed result-envelope fields and excludes menu header lines and row labels", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const introSection = (
+      diagnosticsRaw.split("\n## Setup\n")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(introSection).toContain("result-envelope fields listed below");
+    expect(introSection).not.toContain(
+      "keep declared secrets out of public output",
+    );
+
+    const redactionSection = (
+      diagnosticsRaw
+        .split("\n## Public redaction and sharing one `SecretSources`\n")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(redactionSection).toContain("Menu header lines and row labels");
+    expect(redactionSection).toContain("are also not redacted");
+    expect(redactionSection).toContain(
+      "never put a declared secret in a menu header line or row label",
+    );
+  });
+
+  test("references/menu.md states that public redaction does not redact menu header lines or row labels", () => {
+    const menuRaw = readFileSync(
+      join(skillFolder, "references/menu.md"),
+      "utf8",
+    );
+    const showingRowsSection = (
+      menuRaw.split("\n## Showing rows\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(showingRowsSection).toContain(
+      "Public redaction does not redact menu header lines or row labels",
+    );
+    expect(showingRowsSection).toContain(
+      "never put a declared secret in either",
+    );
+  });
+
+  test("references/diagnostics.md states that exceeding the flush budget sets flush-timeout only when no earlier sink failure was recorded", () => {
+    const diagnosticsRaw = readFileSync(
+      join(skillFolder, "references/diagnostics.md"),
+      "utf8",
+    );
+    const limitsSection = (
+      diagnosticsRaw.split("\n## Limits\n")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    const flushBudgetBullet =
+      limitsSection.split("- **Flush budget:**")[1] ?? "";
+    expect(flushBudgetBullet).toContain(
+      '`sinkFailure: "flush-timeout"` only when no earlier sink failure was recorded',
+    );
+    expect(flushBudgetBullet).toContain(
+      'an earlier failure such as `"capacity"` is kept',
+    );
   });
 });
 
@@ -1115,8 +1848,10 @@ describe("kernel behaviour the author skill states in words", () => {
       );
   });
 
-  test("commands.md: the package exports emptyInput", () => {
+  test("commands.md, stations.md: the package exports emptyInput, unchangedEffects and stationDefaults", () => {
     expect(Object.keys(kernel)).toContain("emptyInput");
+    expect(Object.keys(kernel)).toContain("unchangedEffects");
+    expect(Object.keys(kernel)).toContain("stationDefaults");
     expect(Object.keys(kernel)).toContain("commonCauses");
   });
 
@@ -1544,6 +2279,390 @@ describe("kernel behaviour the author skill states in words", () => {
       envelope: { result: { data: "first" } },
     });
   });
+
+  test("commands.md and stations.md: defaultCommand runs only on interactive non-json empty runs, requires defaultCommandDisclosure, and throws at start-up without it", async () => {
+    const homeCommand = (summary: string) =>
+      kernel.command({
+        identity: "guide.home",
+        route: ["home"],
+        summary,
+        input: emptyInput,
+        capabilities: {},
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "guide.home", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Home.", data: null, effects: unchanged },
+          ),
+      });
+    const undisclosed = homeCommand("Open the home view.");
+    expect(() =>
+      kernel.contractFor({
+        cli: "guide",
+        commands: [undisclosed],
+        defaultCommand: undisclosed,
+      }),
+    ).toThrow(
+      new Error(
+        'defaultCommand guide.home summary must include "Runs when the CLI\'s name is typed alone in a terminal.".',
+      ),
+    );
+
+    const disclosed = homeCommand(
+      `Open the home view. ${kernel.defaultCommandDisclosure}`,
+    );
+    const contract = kernel.contractFor({
+      cli: "guide",
+      commands: [disclosed],
+      defaultCommand: disclosed,
+    });
+
+    for (const interactive of [true, false]) {
+      for (const machine of [true, false]) {
+        const argv = machine ? ["--json"] : [];
+        const ran = await kernel.runInProcess(
+          contract,
+          interactive ? { terminal: kernel.scriptedTerminal([]) } : {},
+        )(argv);
+        if (interactive && !machine) {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+            envelope: {
+              result: {
+                commandIdentity: "guide.home",
+                causeCode: "SUCCESS_UNCHANGED",
+              },
+            },
+          });
+        } else if (!machine) {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 0,
+            envelope: {
+              result: {
+                commandIdentity: "guide.help",
+                causeCode: "SUCCESS_UNCHANGED",
+              },
+            },
+          });
+        } else {
+          expect(ran).toMatchObject({
+            kind: "envelope",
+            exitCode: 2,
+            envelope: {
+              result: { causeCode: "USAGE_INVALID_INVOCATION" },
+            },
+          });
+        }
+      }
+    }
+  });
+
+  test("commands.md: a stop request aborts context.signal even when deadlineSupported is false", async () => {
+    const entered = deferred();
+    const signalAborted = deferred();
+    const recorder = recordingHost();
+    const wait = kernel.command({
+      identity: "guide.wait",
+      route: ["wait"],
+      summary: "Wait for a stop signal without a deadline.",
+      input: emptyInput,
+      capabilities: {},
+      run: async (_input, context) => {
+        entered.resolve();
+        await aborted(context.signal);
+        if (context.signal.aborted) signalAborted.resolve();
+        return context.result(
+          { commandIdentity: "guide.wait", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Stopped.", data: null, effects: unchanged },
+        );
+      },
+    });
+    const contract = kernel.contractFor({ cli: "guide", commands: [wait] });
+    const run = runInProcessOn(contract, {}, () => recorder.host);
+    const pending = run(["wait"]);
+    await entered.promise;
+    recorder.signal("SIGTERM");
+    await signalAborted.promise;
+    await pending;
+  });
+
+  test("commands.md and stations.md: programs.inspect, programs.supplied with callerProgramDisclosure, programStopCause start-up throw, and ProgramResult fields work as documented", async () => {
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_GUIDE_PROGRAM_STOPPED: {
+        outcome: "failed",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "handoff",
+      },
+    } as const;
+    const deadlineInput = { ...emptyInput, deadlineSupported: true } as const;
+
+    expect(() =>
+      kernel.command({
+        identity: "guide.probe",
+        route: ["probe"],
+        summary: "Run a tool with a deadline.",
+        input: deadlineInput,
+        capabilities: { programs: true },
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "guide.probe", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Done.", data: null, effects: unchanged },
+          ),
+      }),
+    ).toThrow(
+      new Error(
+        "guide.probe runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).",
+      ),
+    );
+
+    const executable = kernel.boundary.path(process.execPath);
+    const limit = 16;
+    const programRequest = (args: readonly string[]) => ({
+      executable,
+      args,
+      timeoutMilliseconds: 3_000,
+      outputLimitBytes: limit,
+      shutdownMilliseconds: 500,
+    });
+    const inspectCmd = kernel.command({
+      identity: "guide.inspect-tool",
+      route: ["inspect-tool"],
+      summary: "Inspect tool output across sizes.",
+      input: deadlineInput,
+      capabilities: { programs: true },
+      programStopCause: "DOMAIN_GUIDE_PROGRAM_STOPPED",
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "guide.inspect-tool",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Inspection finished.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "guide.inspect-tool:ok",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "guide.inspect-tool",
+          causeCode: "DOMAIN_GUIDE_PROGRAM_STOPPED",
+          trigger: "Inspection stopped before finish.",
+          repairAction: "Inspect the stopped tool.",
+          guidance: {
+            handoff: {
+              owner: "operator",
+              reason: "Program stopped.",
+              inspect: [{ kind: "instruction", text: "Check logs." }],
+            },
+          },
+          independentObservable: "guide.inspect-tool:stopped",
+        }),
+      ],
+      run: async (_input, context) => {
+        const observations: {
+          readonly length: number;
+          readonly exitCode: number | null;
+          readonly terminationConfirmed: boolean;
+          readonly outputTruncated: boolean;
+        }[] = [];
+        for (const length of [0, 1, limit - 1, limit, limit + 1, limit * 2]) {
+          const ran = await context.programs.inspect(
+            programRequest([
+              "-e",
+              `process.stdout.write("x".repeat(${String(length)}))`,
+            ]),
+          );
+          observations.push({
+            length,
+            exitCode: ran.exitCode,
+            terminationConfirmed: ran.terminationConfirmed,
+            outputTruncated: ran.outputTruncated,
+          });
+        }
+        return context.result(
+          {
+            commandIdentity: "guide.inspect-tool",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          {
+            message: "Inspected.",
+            data: { observations },
+            effects: unchanged,
+          },
+        );
+      },
+    });
+
+    const suppliedUndisclosed = kernel.command({
+      identity: "guide.supplied-bad",
+      route: ["supplied-bad"],
+      summary: "Run a program without disclosure.",
+      input: emptyInput,
+      capabilities: { programs: true },
+      run: async (_input, context) => {
+        let rejected = "";
+        try {
+          await context.programs.supplied(programRequest(["-e", ""]));
+        } catch (error) {
+          rejected = error instanceof Error ? error.message : String(error);
+        }
+        return context.result(
+          {
+            commandIdentity: "guide.supplied-bad",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          { message: "Checked.", data: { rejected }, effects: unchanged },
+        );
+      },
+    });
+
+    const suppliedDisclosed = kernel.command({
+      identity: "guide.supplied-ok",
+      route: ["supplied-ok"],
+      summary: `Run a caller tool. ${callerProgramDisclosure}`,
+      input: emptyInput,
+      capabilities: { programs: true },
+      run: async (_input, context) => {
+        const ran = await context.programs.supplied(
+          programRequest(["-e", 'process.stdout.write("ok")']),
+        );
+        return context.result(
+          {
+            commandIdentity: "guide.supplied-ok",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          {
+            message: "Ran.",
+            data: {
+              stdout: ran.stdout,
+              exitCode: ran.exitCode,
+              terminationConfirmed: ran.terminationConfirmed,
+              outputTruncated: ran.outputTruncated,
+            },
+            effects: unchanged,
+          },
+        );
+      },
+    });
+
+    const contract = kernel.contractFor({
+      cli: "guide",
+      commands: [inspectCmd, suppliedUndisclosed, suppliedDisclosed],
+      causes,
+      installedAddons: ["programs"],
+    });
+    const run = kernel.runInProcess(contract, {
+      addons: { programs: programsAddon() },
+    });
+
+    const inspected = await run(["inspect-tool"]);
+    expect(inspected).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          causeCode: "SUCCESS_UNCHANGED",
+          data: {
+            observations: [
+              {
+                length: 0,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit - 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: false,
+              },
+              {
+                length: limit + 1,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: true,
+              },
+              {
+                length: limit * 2,
+                exitCode: 0,
+                terminationConfirmed: true,
+                outputTruncated: true,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const badSupplied = await run(["supplied-bad"]);
+    expect(badSupplied).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          data: {
+            rejected: "The command summary does not disclose caller programs.",
+          },
+        },
+      },
+    });
+
+    const okSupplied = await run(["supplied-ok"]);
+    expect(okSupplied).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          data: {
+            stdout: "ok",
+            exitCode: 0,
+            terminationConfirmed: true,
+            outputTruncated: false,
+          },
+        },
+      },
+    });
+  }, 30_000);
+
+  test("commands.md: an error thrown while the module loads before runProcess prints a native error on stderr and no envelope on stdout", async () => {
+    const folder = ownedFolder("kernel-author-guide-load-throw-");
+    const entry = join(folder, "entry.ts");
+    const kernelEntry = join(repository, "kernel/src/kernel/index.ts");
+    write(
+      folder,
+      "entry.ts",
+      [
+        `import { contractFor, runProcess } from ${JSON.stringify(kernelEntry)};`,
+        'throw new Error("bad load setting");',
+        'const contract = contractFor({ cli: "load-throw", commands: [] });',
+        "await runProcess(contract)(process.argv.slice(2));",
+        "",
+      ].join("\n"),
+    );
+    const ran = await spawnBounded([process.execPath, entry, "--json"], {
+      cwd: folder,
+      boundMilliseconds: 4_000,
+    });
+    expect(ran.exit).not.toBe(0);
+    expect(ran.stdout).toBe("");
+    expect(ran.stderr).toContain("bad load setting");
+  }, 10_000);
 });
 
 describe("kernel behaviour changing.md states in words", () => {
@@ -2108,6 +3227,93 @@ describe("kernel behaviour changing.md states in words", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  test("stations.md: Start-up throws lists the cause-prefix refusal, Cause rows states the three cause-row rules, and contractFor enforces each", () => {
+    const document = readFileSync(
+      join(skillFolder, "references/stations.md"),
+      "utf8",
+    );
+    const startUpThrows =
+      document.split("## Start-up throws")[1]?.split("\n## ")[0] ?? "";
+    const causePrefixTableMessage =
+      "Cause code <code> does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.";
+    expect(startUpThrows).toContain(causePrefixTableMessage);
+
+    const causeRows = (
+      document.split("## Cause rows")[1]?.split("\n## ")[0] ?? ""
+    ).replaceAll(/\s+/g, " ");
+    expect(causeRows).toContain(
+      "Only a `transient` row may have `retryable: true`.",
+    );
+    expect(causeRows).toContain(
+      'A `partially-completed` or `unknown` row uses `guidance: "handoff"`.',
+    );
+    expect(causeRows).toContain(
+      "A malformed row throws `Invalid cause row.` at start-up.",
+    );
+
+    const domainFailedRow = {
+      outcome: "failed",
+      transactionState: "completed",
+      failureClass: "domain",
+      exitCode: 3,
+      retryable: false,
+      guidance: "handoff",
+    } as const;
+    expect(() =>
+      kernel.contractFor({
+        cli: "guide",
+        commands: [],
+        causes: {
+          ...kernel.commonCauses,
+          SUCCESS_BOOM: domainFailedRow,
+        },
+      }),
+    ).toThrow(
+      new Error(
+        "Cause code SUCCESS_BOOM does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.",
+      ),
+    );
+
+    const invalidRowMessage =
+      "Invalid cause row. Repair: declare outcome, transactionState, failureClass, exitCode, retryable and guidance matching Command Contract 3; carriesData: true is allowed only on an unchanged domain refusal.";
+    for (const badRow of [
+      {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: true,
+        guidance: "next",
+      },
+      {
+        outcome: "failed",
+        transactionState: "partially-completed",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+      {
+        outcome: "failed",
+        transactionState: "unknown",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+    ]) {
+      expect(() => {
+        Reflect.apply(kernel.contractFor, undefined, [
+          {
+            cli: "guide",
+            commands: [],
+            causes: { ...kernel.commonCauses, DOMAIN_GUIDE_BAD: badRow },
+          },
+        ]);
+      }).toThrow(new Error(invalidRowMessage));
+    }
   });
 
   test("changing.md: a read-back that returns false or throws leaves a case pending lists, and the next change to that scope is refused as unresolved", async () => {
@@ -3343,7 +4549,7 @@ describe("kernel behaviour changing.md states in words", () => {
     });
   });
 
-  test("changing.md: a fast local write whose operation throws inside transaction.record leaves transactionState unknown and an unresolved case, and another scope succeeds only in a writable parent folder", async () => {
+  test("testing.md: a fast local write whose operation throws inside transaction.record leaves transactionState unknown and an unresolved case, and another scope succeeds only in a writable parent folder", async () => {
     const folder = ownedFolder("kernel-author-guide-fast-local-");
     const blockedDir = join(folder, "blocked");
     const openDir = join(folder, "open");
@@ -4151,5 +5357,592 @@ describe("kernel behaviour changing.md states in words", () => {
         );
       }
     }
+  });
+
+  test("commands.md: writeRootedFile writes one file inside a root and refuses what readRootedFile refuses", async () => {
+    const commands = readFileSync(
+      join(skillFolder, "references/commands.md"),
+      "utf8",
+    );
+    const rootedFilesSection = (
+      commands.split("## Rooted files")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(rootedFilesSection).toContain(
+      "`writeRootedFile(root, path, bytes)` writes one file inside a root, refusing what `readRootedFile` refuses; the kernel has no rooted delete.",
+    );
+
+    const outer = ownedFolder("kernel-author-guide-rooted-write-");
+    const root = join(outer, "root");
+    const outside = join(outer, "outside.txt");
+    const sub = join(root, "sub");
+    await mkdir(sub, { recursive: true });
+    await writeFile(outside, "out");
+    await writeFile(join(root, "hard-target.txt"), "hard");
+    await symlink(outside, join(root, "sym.txt"));
+    await symlink(outer, join(root, "linked-dir"));
+    linkSync(join(root, "hard-target.txt"), join(root, "hard.txt"));
+
+    const payload = new TextEncoder().encode("written");
+    const written = writeRootedFile(root, "ok.txt", payload);
+    expect(written).toMatchObject({ kind: "written", facts: { size: 7 } });
+    const readBack = readRootedFile(root, "ok.txt", 16);
+    expect(readBack).toMatchObject({ kind: "read", bytes: payload });
+
+    const refusals = [
+      ["../outside.txt", "parent-step"],
+      [outside, "outside-root"],
+      ["sym.txt", "symbolic-link"],
+      ["linked-dir/outside.txt", "linked-folder"],
+      ["hard.txt", "hard-link"],
+      ["sub", "not-regular"],
+    ] as const;
+    for (const [path, reason] of refusals) {
+      const result = writeRootedFile(root, path, payload);
+      expect(result).toMatchObject({ kind: "refused", reason });
+      if (result.kind === "refused")
+        expect(result.message).toContain("Repair:");
+    }
+  });
+
+  test("changing.md: the transaction proof covers only recorded work, read-back reads the real resource, and approval is opt-in", async () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const transactionSection = (
+      changing.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(transactionSection).toContain(
+      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record.",
+    );
+    expect(transactionSection).toContain(
+      'Approval is opt-in. A CLI lists `"approval"` beside `"state"` in `installedAddons`, and its setup\'s `addons.approval` is a run add-on whose `attach(run)` calls `approval({ operation: run.commandIdentity, runId: run.runId, store })`, because `approval(...)` builds one run\'s `{ runtime, capability }` and is not an add-on itself; a command that needs it declares `capabilities: { approval: true }` and an `approval: (input) => ApprovalRequest` callback, and passes `runtime(state.descriptor)` and its request into `state.transaction`, so the grant is used once under the coordination lock; `attach(run)` keeps `runtime(state.descriptor)` for the handler, because `context.approval` exposes only `check`.',
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain(
+      "A read-back must read the real resource and compare it with what you meant to write; one that returns `true` without looking confirms a change that may never have happened; for one file, read it back with `readRootedFile`.",
+    );
+
+    const base = ownedFolder("kernel-author-guide-approval-wiring-");
+    const stateRoot = join(base, "state");
+    const grants = join(base, "grants");
+    const consumed = join(base, "consumed");
+    await mkdir(grants, { recursive: true, mode: 0o700 });
+    await mkdir(consumed, { recursive: true, mode: 0o700 });
+    const store = { grants, consumed };
+    const state = stateAddon({ root: stateRoot, report: "approved.pending" });
+    const runtimeBox: { runtime?: kernel.ApprovalRuntime } = {};
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_APPROVED_HELD: refusedHandoff,
+      DOMAIN_APPROVED_UNRESOLVED: refusedHandoff,
+      DOMAIN_APPROVED_UNAVAILABLE: refusedHandoff,
+      DOMAIN_APPROVED_UNCONFIRMED: {
+        ...refusedHandoff,
+        outcome: "failed",
+        transactionState: "unknown",
+      },
+    } as const;
+    const handoff = {
+      handoff: {
+        owner: "human",
+        reason: "Check pending.",
+        inspect: [{ kind: "command", command: "approved.pending", args: [] }],
+      },
+    } as const;
+    const stringValue = {
+      kind: "string",
+      minLength: 1,
+      maxLength: 64,
+      choices: null,
+      pattern: null,
+    } as const;
+    const requestFor = (preview: string): kernel.ApprovalRequest => ({
+      authority: contract.boundary.authority("operator"),
+      resource: contract.boundary.resource("doc"),
+      resourceRevision: "v1",
+      effects: ["doc.write"],
+      preview,
+    });
+    const pending = kernel.command({
+      identity: "approved.pending",
+      route: ["pending"],
+      summary: "List unfinished writes.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.pending",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Listed unfinished writes.",
+          repairAction: null,
+          guidance: {
+            next: { kind: "instruction", text: "Check each unfinished write." },
+          },
+          independentObservable: "approved.pending:listed",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          {
+            commandIdentity: "approved.pending",
+            causeCode: "SUCCESS_UNCHANGED",
+          },
+          { message: "Listed.", data: { unfinished: [] }, effects: unchanged },
+        ),
+    });
+    const apply = kernel.changing({
+      identity: "approved.apply",
+      route: ["apply"],
+      summary: "Apply an approved write.",
+      input: {
+        ...emptyInput,
+        arguments: [
+          {
+            name: "preview",
+            summary: "Grant preview.",
+            required: true,
+            value: stringValue,
+          },
+        ],
+      },
+      capabilities: { approval: true },
+      effectClass: "repository-local",
+      effects: ["doc.write"],
+      ifNoResult: state.descriptor.ifNoResult,
+      heldLockCause: "DOMAIN_APPROVED_HELD",
+      unresolvedCaseCause: "DOMAIN_APPROVED_UNRESOLVED",
+      approval: (input) => requestFor(String(input.preview)),
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "SUCCESS_COMPLETED",
+          trigger: "Write confirmed.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "approved.apply:completed",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_HELD",
+          trigger: "Another run holds the lock.",
+          repairAction: "Wait and retry.",
+          guidance: handoff,
+          independentObservable: "approved.apply:held",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNRESOLVED",
+          trigger: "An earlier run is unresolved.",
+          repairAction: "Run pending.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unresolved",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNAVAILABLE",
+          trigger: "State or approval unavailable.",
+          repairAction: "Check state.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unavailable",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "approved.apply",
+          causeCode: "DOMAIN_APPROVED_UNCONFIRMED",
+          trigger: "Write unconfirmed.",
+          repairAction: "Run pending.",
+          guidance: handoff,
+          independentObservable: "approved.apply:unconfirmed",
+        }),
+      ],
+      run: async (input, context) => {
+        const preview = String(input.preview);
+        const runtime = runtimeBox.runtime;
+        if (runtime === undefined)
+          throw new Error("Expected approval runtime from attach(run).");
+        const outcome = await state.transaction(
+          context.state,
+          {
+            command: "approved.apply",
+            scope: { resources: [{ resource: "doc", key: "doc-1" }] },
+            approval: { runtime, request: requestFor(preview) },
+          },
+          async (transaction) => {
+            await transaction.record(
+              "doc.write",
+              () => Promise.resolve(),
+              () => Promise.resolve(true),
+            );
+          },
+        );
+        if (outcome.kind !== "ran") {
+          const causeCode =
+            outcome.kind === "held-lock"
+              ? "DOMAIN_APPROVED_HELD"
+              : outcome.kind === "unresolved-case"
+                ? "DOMAIN_APPROVED_UNRESOLVED"
+                : "DOMAIN_APPROVED_UNAVAILABLE";
+          return context.result(
+            { commandIdentity: "approved.apply", causeCode },
+            {
+              message: "Refused.",
+              data: null,
+              effects: unchanged,
+            },
+          );
+        }
+        if (outcome.proof.transactionState === "completed")
+          return context.result(
+            {
+              commandIdentity: "approved.apply",
+              causeCode: "SUCCESS_COMPLETED",
+            },
+            {
+              message: "Applied.",
+              data: { preview },
+              transaction: outcome.proof,
+            },
+          );
+        return context.result(
+          {
+            commandIdentity: "approved.apply",
+            causeCode: "DOMAIN_APPROVED_UNCONFIRMED",
+          },
+          {
+            message: "Unconfirmed.",
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
+      },
+    });
+    const contract = kernel.contractFor({
+      cli: "approved",
+      commands: [apply, pending],
+      causes,
+      state: state.descriptor,
+      installedAddons: ["state", "approval"],
+    });
+    const approvalRunAddon: kernel.RunAddon<kernel.ApprovalCapability> = {
+      attach(run) {
+        const instance = approval({
+          operation: run.commandIdentity,
+          runId: run.runId,
+          store,
+        });
+        runtimeBox.runtime = instance.runtime(state.descriptor);
+        return {
+          capability: instance.capability,
+          settle: () => Promise.resolve(true),
+          killNow: () => {},
+        };
+      },
+    };
+    const run = kernel.runInProcess(contract, {
+      emergencyRecord: state.emergencyRecord,
+      addons: { approval: approvalRunAddon },
+    });
+
+    const unapproved = await run(["apply", "grant-1"]);
+    expect(unapproved).toMatchObject({
+      kind: "envelope",
+      exitCode: 3,
+      envelope: {
+        result: {
+          outcome: "refused",
+          causeCode: "DOMAIN_AUTHORITY_REQUIRED",
+        },
+      },
+    });
+
+    await writeFile(
+      grantLocation(store, "grant-1"),
+      JSON.stringify({
+        format: "contract3.approval-grant",
+        version: 1,
+        operation: "approved.apply",
+        preview: "grant-1",
+        authority: "operator",
+        resource: "doc",
+        resourceRevision: "v1",
+        effects: ["doc.write"],
+        expiresAt: Date.now() + 60_000,
+      }),
+      { mode: 0o600 },
+    );
+
+    const first = await run(["apply", "grant-1"]);
+    expect(first).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: {
+        result: {
+          outcome: "success",
+          causeCode: "SUCCESS_COMPLETED",
+          transactionState: "completed",
+        },
+      },
+    });
+
+    const second = await run(["apply", "grant-1"]);
+    expect(second).toMatchObject({
+      kind: "envelope",
+      exitCode: 3,
+      envelope: {
+        result: {
+          outcome: "refused",
+          causeCode: "DOMAIN_AUTHORITY_REQUIRED",
+        },
+      },
+    });
+  });
+
+  test("changing.md and testing.md: keep full prose for launch read-back, supersedeUnresolved, and fast repository-local testing", () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain(
+      "and `undefined` details are not confirmed",
+    );
+    expect(readBackSection).toContain(
+      "An unresolved case is left for `viewer.launch` only if the launcher cannot be seen to stop",
+    );
+
+    const healingSection = (
+      changing
+        .split("## Healing an unresolved case on the next run")[1]
+        ?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(healingSection).toContain("honours locks");
+    expect(healingSection).toContain(
+      "recording each closed id at the link commit point",
+    );
+
+    const testing = readFileSync(
+      join(skillFolder, "references/testing.md"),
+      "utf8",
+    );
+    const testingSection = (
+      testing.split("## Testing a changing command")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(testingSection).toContain("(which replaces a symlink)");
+    expect(testingSection).toContain(
+      "(a second scope in the `0o555` folder fails too)",
+    );
+  });
+
+  test("changing.md: describes checking the opener inside visit's handler with boundary.path and no start-up check", () => {
+    const changing = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const readBackSection = (
+      changing.split("## Read-back")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    expect(readBackSection).toContain("boundary.path");
+    expect(readBackSection).toContain("DOMAIN_MOONS_OPENER_INVALID");
+    expect(readBackSection).toContain("inside its handler");
+    expect(readBackSection).not.toContain("contract.boundary.path(opener)");
+    expect(readBackSection).not.toContain("when the CLI starts");
+  });
+
+  test("stations.md: reachability required is not a start-up check", async () => {
+    const causes = {
+      ...kernel.commonCauses,
+      DOMAIN_UNREACHED_STATION: {
+        outcome: "refused",
+        transactionState: "unchanged",
+        failureClass: "domain",
+        exitCode: 3,
+        retryable: false,
+        guidance: "next",
+      },
+    } as const;
+    const ping = kernel.command({
+      identity: "reach.ping",
+      route: ["ping"],
+      summary: "Always succeed even with a required station never returned.",
+      input: emptyInput,
+      capabilities: {},
+      stations: [
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "SUCCESS_UNCHANGED",
+          trigger: "Ping ran.",
+          repairAction: null,
+          guidance: { next: { kind: "done" } },
+          independentObservable: "reach.ping:ok",
+        }),
+        kernel.station(causes, {
+          ...stationWords,
+          commandIdentity: "reach.ping",
+          causeCode: "DOMAIN_UNREACHED_STATION",
+          trigger: "Never returned by handler.",
+          repairAction: "Nothing to repair.",
+          guidance: { next: { kind: "instruction", text: "Check ping." } },
+          independentObservable: "reach.ping:unreached",
+        }),
+      ],
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "reach.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({
+      cli: "reach",
+      commands: [ping],
+      causes,
+    });
+    const ran = await kernel.runInProcess(contract)(["ping"]);
+    expect(ran).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+      envelope: { result: { causeCode: "SUCCESS_UNCHANGED" } },
+    });
+  });
+
+  test("testing.md: runInProcess returns kind stopped after a stop signal, writes an emergency record only when setup.emergencyRecord is supplied, and calls onCrash on an uncaught error", async () => {
+    const ping = kernel.command({
+      identity: "life.ping",
+      route: ["ping"],
+      summary: "Ping.",
+      input: emptyInput,
+      capabilities: {},
+      run: (_input, context) =>
+        context.result(
+          { commandIdentity: "life.ping", causeCode: "SUCCESS_UNCHANGED" },
+          { message: "Ok.", data: null, effects: unchanged },
+        ),
+    });
+    const contract = kernel.contractFor({ cli: "life", commands: [ping] });
+    const stopRecorder = recordingHost();
+    const runStop = runInProcessOn(contract, {}, () => stopRecorder.host);
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "envelope",
+      exitCode: 0,
+    });
+    stopRecorder.signal("SIGTERM");
+    expect(await runStop(["ping"])).toMatchObject({
+      kind: "stopped",
+      signal: "SIGTERM",
+    });
+
+    const crashInFlight = async (options: {
+      readonly error: Error;
+      readonly emergencyRecord?: (facts: {
+        readonly commandIdentity: string | null;
+      }) => void;
+      readonly onEvent?: (event: string) => void;
+    }) => {
+      const entered = deferred();
+      const crashed = deferred();
+      const recorder = recordingHost();
+      const errors: unknown[] = [];
+      const hold = kernel.command({
+        identity: "life.hold",
+        route: ["hold"],
+        summary: "Hold until aborted.",
+        input: emptyInput,
+        capabilities: {},
+        run: async (_input, context) => {
+          entered.resolve();
+          await aborted(context.signal);
+          return context.result(
+            { commandIdentity: "life.hold", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Ok.", data: null, effects: unchanged },
+          );
+        },
+      });
+      const holdContract = kernel.contractFor({
+        cli: "life",
+        commands: [hold],
+      });
+      const runHold = runInProcessOn(
+        holdContract,
+        {
+          ...(options.emergencyRecord === undefined
+            ? {}
+            : { emergencyRecord: options.emergencyRecord }),
+          onCrash: (error) => {
+            options.onEvent?.("onCrash");
+            errors.push(error);
+            crashed.resolve();
+          },
+        },
+        () => recorder.host,
+      );
+      const pending = runHold(["hold"]);
+      await entered.promise;
+      recorder.crash(options.error);
+      await crashed.promise;
+      await pending;
+      return { errors, writes: recorder.writes };
+    };
+
+    const boomWithout = new Error("planted crash without hook");
+    const withoutResult = await crashInFlight({ error: boomWithout });
+    expect(withoutResult).toEqual({ errors: [boomWithout], writes: [] });
+
+    const events: string[] = [];
+    const recorded: (string | null)[] = [];
+    const boomWith = new Error("planted crash with hook");
+    const withResult = await crashInFlight({
+      error: boomWith,
+      emergencyRecord: (facts) => {
+        events.push("emergencyRecord");
+        recorded.push(facts.commandIdentity);
+      },
+      onEvent: (event) => {
+        events.push(event);
+      },
+    });
+    expect(withResult).toEqual({ errors: [boomWith], writes: [] });
+    expect(events).toEqual(["emergencyRecord", "onCrash"]);
+    expect(recorded).toEqual(["life.hold"]);
+  });
+
+  test("changing.md and menu.md: document that the menu add-on refuses inside a state transaction", () => {
+    const changingGuide = readFileSync(
+      join(skillFolder, "references/changing.md"),
+      "utf8",
+    );
+    const menuGuide = readFileSync(
+      join(skillFolder, "references/menu.md"),
+      "utf8",
+    );
+    const transactionSection = (
+      changingGuide.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
+    ).replace(/\s+/g, " ");
+    const refusal =
+      "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.";
+
+    expect(changingGuide).not.toContain(
+      "A reviewer refuses look-ups or prompts inside `work`; no check sees them.",
+    );
+    expect(changingGuide).toContain(refusal);
+    expect(menuGuide).toContain(refusal);
+    expect(transactionSection).toContain(
+      "A reviewer refuses look-ups and prompts inside `work`.",
+    );
+    expect(transactionSection).toContain(
+      "is the one prompt the kernel checks itself",
+    );
+    expect(transactionSection).toContain(
+      "look-ups and other prompts still have no runtime check.",
+    );
   });
 });

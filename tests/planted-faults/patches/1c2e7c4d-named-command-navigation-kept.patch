@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -342,7 +342,6 @@
+     if (valued) index++;
+     else if (
+       !token.startsWith(`${deadlineOption.name}=`) &&
+-      !navigationSwitches.includes(token) &&
+       unexpectedBooleanSwitch(token) === undefined
+     )
+       words.push(token);

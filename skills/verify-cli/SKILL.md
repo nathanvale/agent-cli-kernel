@@ -124,9 +124,12 @@ A scenario file:
   `stderr`; `result`, whose keys are fields of the envelope's result
   (`commandIdentity`, `causeCode`, `exitCode`, `outcome`,
   `transactionState`, `failureClass`, `retryable`, `effectClass`,
-  `effects`, `data`, `repairAction`, `next`, `runId`) or dotted paths into
+  `effects`, `data`, `repairAction`, `runId`, and when the envelope has
+  them `next`, `handoff`, `retryDelayMilliseconds`, `bindings`,
+  `idempotencyKey`, `attemptedEffect` and `superseded`, with `next` omitted
+  when `handoff` is present) or dotted paths into
   them, including numeric list indices such as `data.unfinished.0.commandIdentity`
-  and `length` for a list's size; `files`, each a `{scratch}/` path with exact
+  and `length` for a list's size; `files`, up to 32, each a `{scratch}/` path with exact
   `content` or `"absent": true`; and, on a `"runner": "bun"` step only,
   `stdoutIncludes` and `stderrIncludes`, for output with timings. An empty
   `result`, `files` or includes list does not count, and an empty string in
@@ -143,6 +146,20 @@ A scenario file:
 - A broken rule refuses the whole file with `DOMAIN_VERIFY_SCENARIO`,
   naming the rule; nothing runs. A feature already driven in this run is
   refused with `DOMAIN_VERIFY_ALREADY_DRIVEN`: launch a new run.
+
+To drive every scenario of the repository in one call, as a hosted check
+does, write the scenario settings beside the scenario folder, at
+`verify/scenario-settings.json`, and run
+`drive-scenarios verify/scenario-settings.json <runs folder>`. Each
+scenario gets its own verification run in the runs folder, its own target
+and environment, and `launch`, `drive`, `report` and `cleanup` in turn,
+two scenarios at a time. Exit 0 when every scenario is met; exit 3 names
+each unmet scenario, its first unmet step and that step's evidence file,
+and each scenario a helper command refused. `summary.json` in the
+runs folder gives each scenario's results and the stations of all of them
+together. A scenario with no settings, or settings naming a scenario with
+no file, refuses the call before anything runs. See
+[Every scenario in one call](features/every-scenario.md).
 
 ## Evidence
 
@@ -193,6 +210,13 @@ Run from the repository root; relative paths are read from the folder you run in
 bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts <command> <arguments> [--json]
 ```
 
+`verify.ts` starts the helper and its kernel import with `--no-env-file`,
+so a `.env` file in that folder does not reach them; the target's own runs
+still read it, as yours do. Bun reads that `.env` into `verify.ts` itself
+unless you start it with `bun --no-env-file`, and every child inherits what
+it read: add the flag when your `.env` sets `PATH`, `XDG_STATE_HOME` or a
+`BUN_` variable.
+
 | Command                              | What it does                                                                     |
 | ------------------------------------ | -------------------------------------------------------------------------------- |
 | `ready <target>`                     | Two probes and eight readiness checks                                            |
@@ -204,6 +228,7 @@ bun node_modules/agent-cli-kernel/skills/verify-cli/verify.ts <command> <argumen
 | `report <run folder>`                | Each station's state, unmet steps, unconfirmed process ends                      |
 | `cleanup <run folder>`               | Remove the run's scratch folder; keep evidence and state                         |
 | `pending <run folder>`               | The helper's unfinished changes to that run                                      |
+| `drive-scenarios <settings> <runs>`  | Launch, drive, report and clean up one run per scenario; one summary             |
 | `forensics <kind> <path>`            | Kernel-free read-only inspection of `run`, `state`, `diagnostics`, or `approval` |
 
 `forensics` is the forensic command on `verify.ts`: it runs before kernel
@@ -215,10 +240,16 @@ for one `verify-forensics/1` JSON line on stdout; `verify.ts forensics --help`
 prints its targets.
 
 `<target>` is the target's entry file, such as `src/cli.ts`. Add `--json`
-for the helper's envelope, before any `--`. `verify.ts <command> --help`
-shows one command. The helper calls itself `verify-cli`; there is no
-command of that name, so read it as the `verify.ts` line above. Without
-`--json`, its messages already name that line.
+for the helper's envelope, before any `--`. Without it, a refusal prints
+only its message on stderr; the cause code, such as
+`DOMAIN_VERIFY_EXPECTATION_UNMET`, is in the `--json` envelope.
+`verify.ts <command> --help` shows one command. The helper calls itself
+`verify-cli`; there is no command of that name, so read it as the
+`verify.ts` line above. Without `--json`, a message that names a command
+line gives the path Bun resolved for `verify.ts`. Under Bun's isolated
+install that is a store path such as
+`node_modules/.bun/agent-cli-kernel@github+.../verify.ts`; type the
+`node_modules/agent-cli-kernel/...` line above instead.
 
 What the helper cannot do yet: a step cannot run in another folder or with
 its own environment, a compiled target cannot be started, and a target

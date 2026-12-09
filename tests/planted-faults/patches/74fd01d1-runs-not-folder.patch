@@ -1,0 +1,12 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -391,7 +391,7 @@ type FolderProblem = {
+ function runsFolderProblem(folder: string): FolderProblem | undefined {
+   let entries: readonly string[];
+   try {
+-    if (!lstatSync(folder).isDirectory())
++    if (lstatSync(folder).isSymbolicLink())
+       return {
+         causeCode: existsCause,
+         message: `The runs folder must be new or empty: ${folder} is not a folder.`,

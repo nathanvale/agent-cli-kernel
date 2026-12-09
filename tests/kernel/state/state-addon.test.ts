@@ -415,6 +415,7 @@ test("work is refused when the state add-on published no operation for it", asyn
     transaction: (work) =>
       work({
         record: () => Promise.reject(new Error("Forged transaction.")),
+        notNeeded: () => Promise.reject(new Error("Forged transaction.")),
       }).then(() => {
         throw new Error("Forged capability.");
       }),
@@ -1493,15 +1494,31 @@ supportingTest(
   },
 );
 
+function asVersionOneStore(root: string): string {
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  for (const name of ["coordination", "operations", "staging"])
+    mkdirSync(join(root, name), { mode: 0o700 });
+  writeFileSync(
+    join(root, "format"),
+    encodeRecord("format", { journal: "contract3.state" }),
+    { mode: 0o600 },
+  );
+  return root;
+}
+
 supportingTest(
   "X23 supporting: an upgrade that fails after staging removes its staged format record",
   async () => {
+    const versionOneRoot = asVersionOneStore(
+      join(temporaryRoot("c3-state-x23-"), "state"),
+    );
     const { root, outcome } = await inTransaction(
       async (record) => {
         await record(() => Promise.resolve());
       },
       undefined,
       {
+        root: versionOneRoot,
         build: (options) =>
           stateAddonWithTestSeams(options, {
             phase: (name) =>
@@ -1524,10 +1541,14 @@ supportingTest(
 supportingTest(
   "X23 supporting: a failure after the format rename says the format was replaced",
   async () => {
+    const versionOneRoot = asVersionOneStore(
+      join(temporaryRoot("c3-state-x23-"), "state"),
+    );
     const recordOne: Scenario = async (record) => {
       await record(() => Promise.resolve());
     };
     const { root, outcome } = await inTransaction(recordOne, undefined, {
+      root: versionOneRoot,
       build: (options) =>
         stateAddonWithTestSeams(options, {
           phase: (name) =>

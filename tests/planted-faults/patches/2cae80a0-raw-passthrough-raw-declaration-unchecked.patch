@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/declaration-checks.ts b/kernel/src/kernel/declaration-checks.ts
+--- a/kernel/src/kernel/declaration-checks.ts
++++ b/kernel/src/kernel/declaration-checks.ts
+@@ -231,7 +231,6 @@
+   if (host && !preparerOf(command)) refuseRawWhereConstructorNeeded(command);
+   validatePlain(command);
+   validateHelpGroupDeclaration(command);
+-  validateStdio(command);
+ }
+ function refuseRawWhereConstructorNeeded(command: CommandDeclaration): void {
+   if (

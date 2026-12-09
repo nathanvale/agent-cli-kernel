@@ -1,0 +1,10 @@
+diff --git a/kernel/src/addons/diagnostics/custody.ts b/kernel/src/addons/diagnostics/custody.ts
+--- a/kernel/src/addons/diagnostics/custody.ts
++++ b/kernel/src/addons/diagnostics/custody.ts
+@@ -356,5 +356,5 @@ function matchingMarker(
+     if (candidate.dev === dev) return candidate.path;
+     fallback ??= candidate.path;
+   }
+-  return fallback;
++  return undefined;
+ }

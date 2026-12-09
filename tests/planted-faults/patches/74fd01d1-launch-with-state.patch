@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/drive-scenarios.ts b/skills/verify-cli/drive-scenarios.ts
+index be2d705c..ff35db47 100644
+--- a/skills/verify-cli/drive-scenarios.ts
++++ b/skills/verify-cli/drive-scenarios.ts
+@@ -194,7 +194,7 @@ async function runSteps(
+     readonly string[],
+     Environment,
+   ])[] = [
+-    ["launch", [runFolder, entry.target], launchEnvironment],
++    ["launch", [runFolder, entry.target], stateEnvironment],
+     ["drive", [runFolder, entry.file], stateEnvironment],
+     ["report", [runFolder], stateEnvironment],
+     ["cleanup", [runFolder], stateEnvironment],

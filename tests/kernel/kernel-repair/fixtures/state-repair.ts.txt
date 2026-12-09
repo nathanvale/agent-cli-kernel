@@ -97,6 +97,7 @@ function installer(name: string, issuer: StateIssuer): StateFactoryResult {
               if (await readBack(out)) confirmed.push(effect);
               return out;
             },
+            notNeeded: () => Promise.resolve(),
           });
           const [first, ...rest] = confirmed;
           const observation: StateObservation<Effect> =

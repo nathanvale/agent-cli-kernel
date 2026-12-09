@@ -32,6 +32,14 @@ const causes = {
     retryable: false,
     guidance: "next",
   },
+  DOMAIN_MOONS_OPENER_INVALID: {
+    outcome: "refused",
+    transactionState: "unchanged",
+    failureClass: "domain",
+    exitCode: 3,
+    retryable: false,
+    guidance: "next",
+  },
   DOMAIN_MOONS_VISIT_HELD: handoffRow,
   DOMAIN_MOONS_VISIT_UNRESOLVED: handoffRow,
   DOMAIN_MOONS_VISIT_UNAVAILABLE: handoffRow,
@@ -70,6 +78,9 @@ const causes = {
   tell apart need two rows.
 - `DOMAIN_PRECONDITION_UNMET` is a common row with the same shape as the one
   above. Use it when a command has a single refusal.
+- Only a `transient` row may have `retryable: true`. A `partially-completed` or
+  `unknown` row uses `guidance: "handoff"`. A malformed row throws
+  `Invalid cause row.` at start-up.
 
 ## Check commands
 
@@ -94,7 +105,7 @@ two shapes:
 
 ```ts
 station(causes, {
-  ...stationWords,
+  ...stationDefaults,
   commandIdentity: "moons.show",
   causeCode: "DOMAIN_MOONS_UNKNOWN_PLANET",
   trigger: "The planet is not one this CLI knows.",
@@ -112,15 +123,10 @@ station(causes, {
 - `guidance` is `{ next }` or `{ handoff }`, as the row says.
 - `independentObservable` names the evidence that the result happened.
   Discovery does not print it.
-- Three words are the same on almost every station. Declare them once:
-
-```ts
-const stationWords = {
-  retryDelayPolicy: { kind: "none" },
-  reachability: "required",
-  unreachableRationale: null,
-} as const;
-```
+- Three fields (`reachability: "required"`, `unreachableRationale: null` and
+  `retryDelayPolicy: { kind: "none" }`) are the same on almost every station.
+  Import `stationDefaults` from `agent-cli-kernel` and spread it into each
+  station.
 
 Write stations inline in the command's `stations` array, as the example
 does. A station list annotated with a wider type, such as
@@ -166,10 +172,15 @@ handoff's `reason`, its resource `kind` and `id`, and its `inspect` steps.
 
 ## Reachability
 
-`reachability: "required"` says a test must reach the station.
-`"declared-unreachable"`, with a reason in `unreachableRationale`, is only
-for a result that cannot happen. Unreachable means impossible, not
-untested. A result that is hard to reach stays `required`. See [testing](testing.md#reach-every-station).
+`reachability: "required"` is a test duty, not a start-up check. Prove it with
+verify-cli's `sweep` and `report`, which list every station still owed.
+Discovery lists what a command can return, not what it did. See
+`node_modules/agent-cli-kernel/skills/verify-cli/SKILL.md` and
+[testing](testing.md#reach-every-station).
+
+`"declared-unreachable"`, with a reason in `unreachableRationale`, is only for
+a result that cannot happen. Unreachable means impossible, not untested. A
+result that is hard to reach stays `required`.
 
 ## Kernel stations
 
@@ -181,14 +192,17 @@ them after yours. They need no declaration.
 
 `station` and `contractFor` throw these when the CLI starts.
 
-| Message                                                                   | Cause                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Invalid run binding placement or guidance template token.`               | A brace in repair action or guidance text. See [Braces](#braces).                                                                                                                                                                                    |
-| `Station identity is undeclared, duplicated or bound to another command.` | Two stations of one command share a cause, or a station's cause is missing from the table `contractFor` got.                                                                                                                                         |
-| `Station disagrees with the CLI cause owner.`                             | The station's cause row differs from the row for that cause in the table `contractFor` got.                                                                                                                                                          |
-| `Done requires success.`                                                  | `{ kind: "done" }` on a station that is not a success.                                                                                                                                                                                               |
-| `Wrong guidance arm.`                                                     | `next` where the row says `handoff`, or the reverse.                                                                                                                                                                                                 |
-| `Retry correlation.`                                                      | `{ kind: "retry" }` on a row that is not retryable, or another step on one that is.                                                                                                                                                                  |
-| `Guidance target is not declared with the required effect class.`         | A command step names a command that `commands` does not hold.                                                                                                                                                                                        |
-| `Approval requires the state add-on: ...`                                 | `installedAddons` lists `"approval"` without `"state"`; the message ends with the repair. The CLI stops on every invocation, even `--help`: exit code 1, nothing on stdout, the message on stderr. See [Choose add-ons](commands.md#choose-add-ons). |
-| `Unreachable needs a reviewed rationale.`                                 | `declared-unreachable` without a reason, or `required` with one.                                                                                                                                                                                     |
+| Message                                                                                                                                                             | Cause                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Invalid run binding placement or guidance template token.`                                                                                                         | A brace in repair action or guidance text. See [Braces](#braces).                                                                                                                                                                                                 |
+| `Station identity is undeclared, duplicated or bound to another command.`                                                                                           | Two stations of one command share a cause, or a station's cause is missing from the table `contractFor` got.                                                                                                                                                      |
+| `Station disagrees with the CLI cause owner.`                                                                                                                       | The station's cause row differs from the row for that cause in the table `contractFor` got.                                                                                                                                                                       |
+| `Done requires success.`                                                                                                                                            | `{ kind: "done" }` on a station that is not a success.                                                                                                                                                                                                            |
+| `Wrong guidance arm.`                                                                                                                                               | `next` where the row says `handoff`, or the reverse.                                                                                                                                                                                                              |
+| `Retry correlation.`                                                                                                                                                | `{ kind: "retry" }` on a row that is not retryable, or another step on one that is.                                                                                                                                                                               |
+| `Guidance target is not declared with the required effect class.`                                                                                                   | A command step names a command that `commands` does not hold.                                                                                                                                                                                                     |
+| `Approval requires the state add-on: ...`                                                                                                                           | `installedAddons` lists `"approval"` without `"state"`; the message ends with the repair. The CLI stops on every invocation, even `--help`: exit code 1, nothing on stdout, the message on stderr. See [Choose add-ons](commands.md#choose-add-ons).              |
+| `Unreachable needs a reviewed rationale.`                                                                                                                           | `declared-unreachable` without a reason, or `required` with one.                                                                                                                                                                                                  |
+| `Cause code <code> does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.` | A cause code in `causes` does not match the six class prefixes (`SUCCESS_`, `USAGE_`, `SCHEMA_`, `DOMAIN_`, `TRANSIENT_`, `INTERNAL_`) followed by uppercase letters, digits or underscores, or its prefix disagrees with its row's `outcome` and `failureClass`. |
+| `defaultCommand <identity> summary must include "Runs when the CLI's name is typed alone in a terminal.".`                                                          | `defaultCommand` on `contractFor` names a command whose `summary` omits `defaultCommandDisclosure`. See [Register and run](commands.md#register-and-run).                                                                                                         |
+| `<identity> runs programs and supports a deadline, so it must declare its program-stop station (programStopCause).`                                                 | A read-only `command()` declares `capabilities: { programs: true }` and `deadlineSupported: true` without a `programStopCause` station (the station must be `failed` and `unchanged`, with a `handoff`). See [Programs](commands.md#programs).                    |

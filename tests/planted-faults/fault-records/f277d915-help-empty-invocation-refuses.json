@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-empty-invocation-refuses",
+  "patch": "tests/planted-faults/patches/f277d915-help-empty-invocation-refuses.patch",
+  "testFile": "tests/kernel/default-command.test.ts",
+  "title": "without a terminal, empty argv routes to help and never runs defaultCommand",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

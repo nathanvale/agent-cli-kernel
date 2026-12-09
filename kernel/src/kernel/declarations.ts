@@ -1,6 +1,8 @@
 import { commonCauses } from "./causes.ts";
 import { bindingNames } from "./guidance.ts";
 import { programStopOf, recordProgramStop } from "./program-stop.ts";
+import { checkedCommandStdio, recordStdio } from "./raw-passthrough.ts";
+import type { CommandStdio, StdioFor } from "./raw-passthrough.ts";
 import type { InputTable } from "./future-input.ts";
 import { resultContext, checkedResult } from "./command-result.ts";
 import type {
@@ -28,12 +30,29 @@ import {
   handlerContext,
 } from "./validation/context.ts";
 import { record, text } from "./validation/primitives.ts";
+import { validateHelpGroup, recordHelpGroup } from "./validation/help.ts";
+import type { HelpGroup } from "./validation/help.ts";
 import { freeze, plainKey } from "./stations.ts";
 import type { DeclaredStation } from "./stations.ts";
 import type { Envelope, Validation } from "./types.ts";
 export type PlainEnvelope = Omit<Envelope, "diagnostics">;
 export type PlainRenderer = (envelope: PlainEnvelope) => readonly string[];
 export type ValidatedPlain = (envelope: PlainEnvelope) => unknown;
+export function validateHelpGroupDeclaration(
+  declaration: CommandDeclaration,
+): void {
+  const descriptor = Object.getOwnPropertyDescriptor(declaration, "group");
+  if (descriptor === undefined) return;
+  if (!Object.hasOwn(descriptor, "value"))
+    throw new Error(
+      `${declaration.commandIdentity}: group must be a string, or be left undefined.`,
+    );
+  const group = validateHelpGroup(
+    descriptor.value,
+    declaration.commandIdentity,
+  );
+  if (group !== undefined) recordHelpGroup(declaration, group);
+}
 export type CommandSummary<Identity extends string = string> = {
   readonly commandIdentity: Identity;
   readonly route: readonly string[];
@@ -42,6 +61,7 @@ export type CommandSummary<Identity extends string = string> = {
 };
 export type CommandDeclaration<Identity extends string = string> =
   CommandSummary<Identity> & {
+    readonly group?: HelpGroup | undefined;
     readonly input: InputSchema;
     readonly stations: readonly DeclaredStation[];
     readonly capabilities: CapabilitySelection;
@@ -52,6 +72,7 @@ export type CommandDeclaration<Identity extends string = string> =
     readonly unresolvedCaseCause?: string;
     readonly notInteractiveCause?: string;
     readonly plain?: PlainRenderer | undefined;
+    readonly stdio?: CommandStdio | undefined;
     readonly execute?: (
       argv: unknown,
       context: unknown,
@@ -253,12 +274,14 @@ function admitSpecification(spec: {
   readonly identity: string;
   readonly route: readonly string[];
   readonly input: InputSchema;
-}): void {
+  readonly group?: unknown;
+}): HelpGroup | undefined {
   freeze(spec);
   validateHostInput(spec.input);
   validateCommandIdentity(spec.identity);
   validateRootOperation(spec.route, spec.input);
   validateRouteTokens(spec.route);
+  return validateHelpGroup(spec.group, spec.identity);
 }
 function contextSnapshot(value: unknown): Record<string, unknown> | undefined {
   if (!record(value)) return undefined;
@@ -315,7 +338,9 @@ export function preparerOf(
 function register<D extends CommandDeclaration, Identity extends string>(
   declaration: D,
   prepare: Prepare<Identity>,
+  stdio: CommandStdio,
 ): D {
+  recordStdio(declaration, stdio);
   preparers.set(declaration, prepare);
   return declaration;
 }
@@ -390,6 +415,7 @@ export function command<
     readonly identity: Identity;
     readonly route: readonly string[];
     readonly summary: string;
+    readonly group?: string | undefined;
     readonly input: I;
     readonly futureBindings?: Readonly<
       Record<string, keyof ParsedInput<I> & string>
@@ -405,10 +431,12 @@ export function command<
         AbortContext &
         ResultContext<Identity, S, "inspect", C, P>,
     ) => CommandResult<Identity> | Promise<CommandResult<Identity>>;
-  } & ApprovalFor<C, I>,
+  } & ApprovalFor<C, I> &
+    StdioFor<C>,
 ) {
-  admitSpecification(spec);
+  const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
+  const stdio = checkedCommandStdio(spec, spec.identity);
   validateInspectShape({
     summary: spec.summary,
     capabilities: spec.capabilities,
@@ -463,13 +491,14 @@ export function command<
     ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
+  if (group !== undefined) recordHelpGroup(declaration, group);
   if (spec.programStopCause !== undefined)
     recordProgramStop(declaration, spec.programStopCause);
   if (spec.notInteractiveCause !== undefined)
     recordNotInteractiveCause(declaration, spec.notInteractiveCause);
   requireProgramStopStation(declaration);
   validateNotInteractiveCause(declaration);
-  return register(declaration, prepare);
+  return register(declaration, prepare, stdio);
 }
 
 export function changing<
@@ -483,6 +512,7 @@ export function changing<
     readonly identity: Identity;
     readonly route: readonly string[];
     readonly summary: string;
+    readonly group?: string | undefined;
     readonly input: I;
     readonly futureBindings?: Readonly<
       Record<string, keyof ParsedInput<I> & string>
@@ -503,10 +533,12 @@ export function changing<
           readonly state: StateCapability<Effect>;
         } & ResultContext<Identity, S, "repository-local" | "external">,
     ) => Promise<CommandResult<Identity>>;
-  } & ApprovalFor<C, I>,
+  } & ApprovalFor<C, I> &
+    StdioFor<C>,
 ) {
-  admitSpecification(spec);
+  const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
+  const stdio = checkedCommandStdio(spec, spec.identity);
   if (!isIssuedIfNoResult(spec.ifNoResult))
     throw new Error("ifNoResult must come from the state add-on descriptor.");
   validateChangingShape(spec);
@@ -565,8 +597,9 @@ export function changing<
     ...(plain === undefined ? {} : { plain: spec.plain }),
     execute: executeVia(prepare),
   });
+  if (group !== undefined) recordHelpGroup(declaration, group);
   if (spec.notInteractiveCause !== undefined)
     recordNotInteractiveCause(declaration, spec.notInteractiveCause);
   validateNotInteractiveCause(declaration);
-  return register(declaration, prepare);
+  return register(declaration, prepare, stdio);
 }

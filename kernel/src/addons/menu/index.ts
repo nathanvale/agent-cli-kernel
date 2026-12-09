@@ -254,6 +254,10 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
     if (run.signal.aborted)
       throw new Error("The run is stopping; no menu opens.");
     if (active) throw new Error("A menu is already open for this run.");
+    if (run.transactionOpen?.())
+      throw new Error(
+        "No menu opens while a state transaction holds its coordination lock. Repair: ask before state.transaction opens, as changing.md says.",
+      );
     return terminal;
   }
 

@@ -32,6 +32,7 @@ import {
   gitEnv,
   inherited,
   initRepository,
+  ownCheckout,
 } from "../../support/git-fixture.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
@@ -1952,6 +1953,7 @@ test(
 );
 
 function trackedStateTests(root: string): readonly string[] {
+  ownCheckout(root);
   return gitOutput(root, "ls-files", "-z", "--", "tests/kernel/state")
     .split("\0")
     .filter((path) => path.endsWith(".test.ts"));

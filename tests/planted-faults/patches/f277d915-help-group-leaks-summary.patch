@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/navigation.ts b/kernel/src/kernel/navigation.ts
+--- a/kernel/src/kernel/navigation.ts
++++ b/kernel/src/kernel/navigation.ts
+@@ -92,8 +92,10 @@ export function summary(command: CommandDeclaration): CommandSummary {
+ export function summary(command: CommandDeclaration): CommandSummary {
++  const group = helpGroupOf(command);
+   return {
+     commandIdentity: command.commandIdentity,
+     route: command.route,
+     summary: command.summary,
+     effectClass: command.effectClass,
++    ...(group === undefined ? {} : { group }),
+   };
+ }

@@ -13,6 +13,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -404,6 +405,121 @@ describe("readRootedFile", () => {
       reason: "over-limit",
       message: `growing.txt exceeded the ${String(limitBytes)} byte limit while reading. Repair: reduce the file size to at most ${String(limitBytes)} bytes.`,
     });
+  });
+
+  test("sizes the read buffer to the opened file and returns bytes that own their ArrayBuffer", () => {
+    const base = folder("rooted-file-owned-buffer-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, "five.txt"), "hello");
+
+    const sixtyFourMiB = 64 * 1024 * 1024;
+    const underSixtyFourMiB = readRootedFile(root, "five.txt", sixtyFourMiB);
+    expect(underSixtyFourMiB.kind).toBe("read");
+    if (underSixtyFourMiB.kind === "read") {
+      expect(text(underSixtyFourMiB.bytes)).toBe("hello");
+      expect(underSixtyFourMiB.bytes.byteLength).toBe(5);
+      expect(underSixtyFourMiB.bytes.byteOffset).toBe(0);
+      expect(underSixtyFourMiB.bytes.buffer.byteLength).toBe(5);
+      expect(underSixtyFourMiB.facts.size).toBe(5);
+    }
+
+    const oneTiB = 2 ** 40;
+    const underHugeLimit = readRootedFile(root, "five.txt", oneTiB);
+    expect(underHugeLimit.kind).toBe("read");
+    if (underHugeLimit.kind === "read") {
+      expect(text(underHugeLimit.bytes)).toBe("hello");
+      expect(underHugeLimit.bytes.byteLength).toBe(5);
+      expect(underHugeLimit.bytes.byteOffset).toBe(0);
+      expect(underHugeLimit.bytes.buffer.byteLength).toBe(5);
+      expect(underHugeLimit.facts.size).toBe(5);
+    }
+  });
+
+  test("reads a file that grows after open within the byte limit in full with an owned ArrayBuffer", () => {
+    const base = folder("rooted-file-grow-within-limit-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const growing = join(root, "growing.txt");
+    writeFileSync(growing, "start");
+    const appended =
+      "-grown-past-initial-buffer-multiple-times-to-verify-full-read";
+    const expected = `start${appended}`;
+
+    const result = readRootedFile(root, "growing.txt", limitBytes, {
+      afterOpen: () => {
+        appendFileSync(growing, appended);
+      },
+    });
+    expect(result.kind).toBe("read");
+    if (result.kind === "read") {
+      expect(text(result.bytes)).toBe(expected);
+      expect(result.bytes.byteLength).toBe(expected.length);
+      expect(result.bytes.byteOffset).toBe(0);
+      expect(result.bytes.buffer.byteLength).toBe(expected.length);
+    }
+  });
+
+  test("returns owned bytes across initial sizes, post-open growth within limit, truncation, and growth past limit", () => {
+    const base = folder("rooted-file-buffer-class-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const cases = [
+      { initialSize: 0, finalSize: 0, limit: 0 },
+      { initialSize: 0, finalSize: 1, limit: 0 },
+      { initialSize: 0, finalSize: 1, limit: 16 },
+      { initialSize: 0, finalSize: 16, limit: 16 },
+      { initialSize: 1, finalSize: 2, limit: 16 },
+      { initialSize: 5, finalSize: 5, limit: 64 * 1024 * 1024 },
+      { initialSize: 5, finalSize: 6, limit: 32 },
+      { initialSize: 5, finalSize: 32, limit: 32 },
+      { initialSize: 5, finalSize: 33, limit: 32 },
+      { initialSize: 7, finalSize: 40, limit: 64 },
+      { initialSize: 32, finalSize: 5, limit: 64 },
+      { initialSize: 32, finalSize: 32, limit: 32 },
+      { initialSize: 32, finalSize: 33, limit: 32 },
+    ] as const;
+
+    for (const [index, row] of cases.entries()) {
+      const name = `case-${String(index)}.txt`;
+      const filePath = join(root, name);
+      const initialContent = "a".repeat(row.initialSize);
+      const finalContent =
+        row.finalSize >= row.initialSize
+          ? `${initialContent}${"b".repeat(row.finalSize - row.initialSize)}`
+          : initialContent.slice(0, row.finalSize);
+      writeFileSync(filePath, initialContent);
+
+      const result = readRootedFile(root, name, row.limit, {
+        afterOpen: () => {
+          if (row.finalSize > row.initialSize)
+            appendFileSync(
+              filePath,
+              "b".repeat(row.finalSize - row.initialSize),
+            );
+          else if (row.finalSize < row.initialSize)
+            truncateSync(filePath, row.finalSize);
+        },
+      });
+
+      if (row.finalSize > row.limit) {
+        expect(result).toEqual({
+          kind: "refused",
+          path: name,
+          reason: "over-limit",
+          message: `${name} exceeded the ${String(row.limit)} byte limit while reading. Repair: reduce the file size to at most ${String(row.limit)} bytes.`,
+        });
+      } else {
+        expect(result.kind).toBe("read");
+        if (result.kind === "read") {
+          expect(text(result.bytes)).toBe(finalContent);
+          expect(result.bytes.byteLength).toBe(row.finalSize);
+          expect(result.bytes.byteOffset).toBe(0);
+          expect(result.bytes.buffer.byteLength).toBe(row.finalSize);
+        }
+      }
+    }
   });
 
   test("refuses a file replaced between open and verification with its full Repair message", () => {

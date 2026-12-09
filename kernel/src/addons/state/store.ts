@@ -8,7 +8,13 @@ import {
 } from "./framing.ts";
 import type { ParsedRecord } from "./framing.ts";
 import { createRootedStore } from "./rooted-store.ts";
-import type { RootedStore, StorePath, StoreRefusal } from "./rooted-store.ts";
+import type {
+  RootedStore,
+  StorePath,
+  StoreReadResult,
+  StoreRefusal,
+  StoreRefusalReason,
+} from "./rooted-store.ts";
 import type { CanonicalScope } from "./scope.ts";
 
 export const operationPattern = /^op-[0-9a-f]{32}$/;
@@ -63,6 +69,20 @@ function writeDurable(
 const journals = { one: "contract3.state", two: "contract3.state.2" } as const;
 type Journal = (typeof journals)[keyof typeof journals];
 
+const maxFormatReadRetries = 2;
+
+function readFormat(store: RootedStore): StoreReadResult {
+  for (let attempt = 0; ; attempt += 1) {
+    const format = store.openRead(storePaths.format);
+    if (
+      format.kind !== "refused" ||
+      format.reason !== "changed-after-open" ||
+      attempt >= maxFormatReadRetries
+    )
+      return format;
+  }
+}
+
 function parseJournalFormat(bytes: Uint8Array): Journal | undefined {
   const parsed = parseRecords(bytes);
   const record = parsed.ok && !parsed.tornTail ? parsed.records : [];
@@ -72,36 +92,91 @@ function parseJournalFormat(bytes: Uint8Array): Journal | undefined {
     : undefined;
 }
 
-export function ensureStore(root: string): RootedStore | undefined {
+export type EnsureStoreResult =
+  | { readonly kind: "ready"; readonly store: RootedStore }
+  | {
+      readonly kind: "unavailable";
+      readonly reason: StoreRefusalReason | "corrupt" | "unreadable";
+      readonly detail?: string;
+    };
+
+type EnsureStoreUnavailable = Extract<
+  EnsureStoreResult,
+  { readonly kind: "unavailable" }
+>;
+
+function refusalUnavailable(refusal: StoreRefusal): EnsureStoreUnavailable {
+  return {
+    kind: "unavailable",
+    reason: refusal.reason,
+    detail: refusal.message,
+  };
+}
+
+function bootstrapVersionTwoFormat(
+  store: RootedStore,
+): EnsureStoreUnavailable | undefined {
+  const settled = store.makeFolder(storePaths.settled);
+  if (settled.kind === "refused") return refusalUnavailable(settled);
+  flushFolder(store, storePaths.root);
+  const staged = storePaths.stagedFile(`format-${crypto.randomUUID()}`);
+  let linked: ReturnType<RootedStore["link"]>;
+  try {
+    writeDurable(
+      store,
+      staged,
+      encodeRecord("format", { journal: journals.two }),
+    );
+    linked = store.link(staged, storePaths.format);
+  } finally {
+    discardStagedFile(store, staged);
+  }
+  if (linked.kind === "refused") return refusalUnavailable(linked);
+  if (linked.kind === "missing")
+    return {
+      kind: "unavailable",
+      reason: "unreadable",
+      detail: "Staged format file vanished before link.",
+    };
+  flushFolder(store, storePaths.root);
+  return undefined;
+}
+
+export function ensureStore(root: string): EnsureStoreResult {
   try {
     const opened = createRootedStore(root);
-    if (opened.kind !== "opened") return undefined;
+    if (opened.kind === "missing")
+      return {
+        kind: "unavailable",
+        reason: "unreadable",
+        detail: "State root could not be opened.",
+      };
+    if (opened.kind === "refused") return refusalUnavailable(opened);
     const { store } = opened;
     for (const directory of [
       storePaths.coordination,
       storePaths.operations,
       storePaths.staging,
     ]) {
-      if (store.makeFolder(directory).kind === "refused") return undefined;
+      const made = store.makeFolder(directory);
+      if (made.kind === "refused") return refusalUnavailable(made);
     }
-    const format = store.openRead(storePaths.format);
-    if (format.kind === "refused") return undefined;
+    const format = readFormat(store);
+    if (format.kind === "refused") return refusalUnavailable(format);
     if (format.kind === "missing") {
-      const staged = storePaths.stagedFile(`format-${crypto.randomUUID()}`);
-      writeDurable(
-        store,
-        staged,
-        encodeRecord("format", { journal: journals.one }),
-      );
-      const linked = store.link(staged, storePaths.format);
-      store.remove(staged);
-      if (linked.kind === "refused" || linked.kind === "missing")
-        return undefined;
-      flushFolder(store, storePaths.root);
+      const failure = bootstrapVersionTwoFormat(store);
+      if (failure !== undefined) return failure;
     }
-    return storeProblem(store) === undefined ? store : undefined;
-  } catch {
-    return undefined;
+    const problem = storeProblem(store);
+    return problem === undefined
+      ? { kind: "ready", store }
+      : { kind: "unavailable", reason: problem };
+  } catch (error) {
+    return {
+      kind: "unavailable",
+      reason: "unreadable",
+      detail: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -251,7 +326,11 @@ export type Intent = {
 };
 
 const recordKinds = { intent: "intent", closure: "closure" } as const;
-const startingEventKinds = ["effect-started", "delegate-admitted"] as const;
+const startingEventKinds = [
+  "effect-started",
+  "delegate-admitted",
+  "effect-not-needed",
+] as const;
 const settlingEventKinds = [
   "effect-confirmed",
   "effect-unconfirmed",
@@ -269,12 +348,29 @@ const effectEvents: readonly EventKind[] = [
   "delegate-admitted",
   "effect-confirmed",
   "effect-unconfirmed",
+  "effect-not-needed",
 ];
-export type JournalEvent = {
-  readonly kind: EventKind;
-  readonly effect?: string;
-  readonly payload: Readonly<Record<string, unknown>>;
-};
+export const notNeededReasonLimit = 256;
+export function parseNotNeededReason(value: unknown): string | undefined {
+  if (typeof value !== "string" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
+    return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= notNeededReasonLimit
+    ? trimmed
+    : undefined;
+}
+export type JournalEvent =
+  | {
+      readonly kind: "effect-not-needed";
+      readonly effect: string;
+      readonly reason: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly kind: Exclude<EventKind, "effect-not-needed">;
+      readonly effect?: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+    };
 
 export function appendDelegateStart(
   gate: WriteGate,
@@ -337,6 +433,26 @@ function sortedUnique(value: readonly string[]): boolean {
   );
 }
 
+function parseScopeResource(
+  entry: unknown,
+): CanonicalScope["resources"][number] | undefined {
+  const item = plainObject(entry);
+  const resource = text(item?.resource);
+  const itemKeys = texts(item?.keys);
+  if (!item || !resource || !itemKeys) return undefined;
+  if (item.filesystemRoot !== undefined && item.filesystemRoot !== true)
+    return undefined;
+  const mark =
+    item.filesystemRoot === true ? { filesystemRoot: true as const } : {};
+  const path = text(item.path);
+  const key = text(item.key);
+  if (path !== undefined && key === undefined)
+    return { resource, path, ...mark, keys: itemKeys };
+  if (key !== undefined && path === undefined)
+    return { resource, key, ...mark, keys: itemKeys };
+  return undefined;
+}
+
 function parseScope(value: unknown): CanonicalScope | undefined {
   const scope = plainObject(value);
   if (!scope || typeof scope.unknown !== "boolean") return undefined;
@@ -345,17 +461,9 @@ function parseScope(value: unknown): CanonicalScope | undefined {
   if (!keys || !invariants || !Array.isArray(scope.resources)) return undefined;
   const resources: CanonicalScope["resources"][number][] = [];
   for (const entry of scope.resources) {
-    const item = plainObject(entry);
-    const resource = text(item?.resource);
-    const itemKeys = texts(item?.keys);
-    if (!item || !resource || !itemKeys) return undefined;
-    const path = text(item.path);
-    const key = text(item.key);
-    if (path !== undefined && key === undefined)
-      resources.push({ resource, path, keys: itemKeys });
-    else if (key !== undefined && path === undefined)
-      resources.push({ resource, key, keys: itemKeys });
-    else return undefined;
+    const parsed = parseScopeResource(entry);
+    if (!parsed) return undefined;
+    resources.push(parsed);
   }
   return { resources, invariants, unknown: scope.unknown, keys };
 }
@@ -448,6 +556,11 @@ function parseEvent(
     (effect === undefined || !effects.includes(effect))
   )
     return undefined;
+  if (kind === "effect-not-needed") {
+    const reason = parseNotNeededReason(record.payload.reason);
+    if (effect === undefined || reason === undefined) return undefined;
+    return { kind, effect, reason, payload: record.payload };
+  }
   return effect === undefined
     ? { kind, payload: record.payload }
     : { kind, effect, payload: record.payload };
@@ -520,9 +633,22 @@ function revisionOf(intentBytes: Uint8Array, eventBytes: Uint8Array): string {
 }
 
 function folderRefusalProblem(refusal: StoreRefusal): "corrupt" | "unreadable" {
-  return refusal.reason === "outside-root" || refusal.reason === "root-changed"
-    ? "unreadable"
-    : "corrupt";
+  switch (refusal.reason) {
+    case "outside-root":
+    case "root-changed":
+    case "changed-after-open":
+      return "unreadable";
+    case "parent-step":
+    case "symbolic-link":
+    case "linked-folder":
+    case "not-regular":
+    case "not-private":
+      return "corrupt";
+    default: {
+      const unhandled: never = refusal.reason;
+      return unhandled;
+    }
+  }
 }
 
 function caseFolderMoved(
@@ -547,6 +673,32 @@ type LeafRead =
   | { readonly kind: "moved" }
   | { readonly kind: "unreadable" };
 
+function classifyCaseLeafRefusal(
+  store: RootedStore,
+  directory: StorePath,
+  id: string,
+  reason: StoreRefusalReason,
+): LeafRead {
+  switch (reason) {
+    case "changed-after-open":
+      return caseFolderMoved(store, directory, id)
+        ? { kind: "moved" }
+        : { kind: "unreadable" };
+    case "parent-step":
+    case "outside-root":
+    case "symbolic-link":
+    case "linked-folder":
+    case "not-regular":
+    case "not-private":
+    case "root-changed":
+      return { kind: "unreadable" };
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
 function readCaseLeaf(
   store: RootedStore,
   directory: StorePath,
@@ -562,11 +714,7 @@ function readCaseLeaf(
         ? { kind: "missing" }
         : { kind: "unreadable" };
     }
-    if (result.reason === "outside-root")
-      return caseFolderMoved(store, directory, id)
-        ? { kind: "moved" }
-        : { kind: "unreadable" };
-    return { kind: "unreadable" };
+    return classifyCaseLeafRefusal(store, directory, id, result.reason);
   } catch {
     return { kind: "unreadable" };
   }
@@ -714,7 +862,7 @@ export function storeProblem(
   try {
     if (store.inspectFolder(storePaths.root).kind !== "directory")
       return "corrupt";
-    const format = store.openRead(storePaths.format);
+    const format = readFormat(store);
     if (format.kind === "refused") return "unreadable";
     if (format.kind === "missing") return "corrupt";
     const journal = parseJournalFormat(format.bytes);

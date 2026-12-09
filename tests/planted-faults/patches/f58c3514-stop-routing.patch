@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
+index 3368d0e8..1a89de68 100644
+--- a/skills/verify-cli/verify.ts
++++ b/skills/verify-cli/verify.ts
+@@ -486,7 +486,7 @@ export async function main(
+     const ending = await guardedScenarios(argv.slice(1), cwd, self, {
+       check: (words, environment) =>
+         guardedCheck(words, cwd, spawnWith(environment), limits),
+-      stopped: () => stopped() !== undefined,
++      stopped: () => false,
+       untrustedExit,
+       failureLine,
+     });

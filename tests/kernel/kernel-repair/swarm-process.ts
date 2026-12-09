@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { signalGroupIfPresent } from "../../support/signal.ts";
 import { exitBound } from "../lifecycle/harness.ts";
 
 export const entry = new URL("swarm-cli.ts", import.meta.url).pathname;
@@ -168,4 +169,125 @@ export async function runScenario(
     signalAt,
   });
   return { ...run, result: resultOf(run.stdout) };
+}
+
+const ptyGroupGoneCodes = new Set<unknown>(["ESRCH", "EPERM"]);
+
+function ptyGroupAlive(group: number): boolean {
+  try {
+    process.kill(-group, 0);
+    return true;
+  } catch (error) {
+    if (ptyGroupGoneCodes.has(Reflect.get(Object(error), "code"))) return false;
+    throw error;
+  }
+}
+
+function waitPtyGroupGone(
+  group: number,
+  milliseconds: number,
+): Promise<boolean> {
+  if (!ptyGroupAlive(group)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (gone: boolean) => {
+      clearInterval(poll);
+      clearTimeout(timer);
+      resolve(gone);
+    };
+    const poll = setInterval(() => {
+      if (!ptyGroupAlive(group)) finish(true);
+    }, 5);
+    const timer = setTimeout(() => finish(!ptyGroupAlive(group)), milliseconds);
+  });
+}
+
+async function stopPtyGroup(
+  child: Bun.Subprocess,
+  label: string,
+): Promise<void> {
+  signalGroupIfPresent(child.pid, "SIGKILL");
+  if (child.exitCode === null && child.signalCode === null)
+    child.kill("SIGKILL");
+  const exited = await settledWithin(child.exited, killedExitBound);
+  const gone = await waitPtyGroupGone(child.pid, killedExitBound);
+  if (exited === "expired" || !gone)
+    throw new Error(
+      `PTY process group ${String(child.pid)} (${label}) did not exit within ${String(killedExitBound)} ms of SIGKILL.`,
+    );
+}
+
+export async function spawnPtyBounded(
+  argv: readonly string[],
+  options: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly boundMilliseconds?: number;
+    readonly onOutput?: (
+      allOutput: string,
+      terminal: NonNullable<Bun.Subprocess["terminal"]>,
+    ) => void;
+  } = {},
+): Promise<{ readonly exitCode: number; readonly output: string }> {
+  const bound = options.boundMilliseconds ?? exitBound;
+  const label = argv.join(" ");
+  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let combined = "";
+  let callbackError: unknown;
+  let markFailed: (() => void) | undefined;
+  const failed = new Promise<"failed">((resolve) => {
+    markFailed = () => resolve("failed");
+  });
+  const child = Bun.spawn([...argv], {
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.env === undefined ? {} : { env: { ...options.env } }),
+    terminal: {
+      cols: 80,
+      rows: 24,
+      data(
+        terminal: NonNullable<Bun.Subprocess["terminal"]>,
+        data: Uint8Array,
+      ) {
+        const copy = new Uint8Array(data);
+        chunks.push(copy);
+        combined += decoder.decode(copy, { stream: true });
+        if (callbackError !== undefined) return;
+        try {
+          options.onOutput?.(combined, terminal);
+        } catch (error) {
+          callbackError = error;
+          markFailed?.();
+        }
+      },
+    },
+  });
+  try {
+    const outcome = await settledWithin(
+      Promise.race([child.exited, failed]),
+      bound,
+    );
+    if (outcome === "failed") {
+      await stopPtyGroup(child, label);
+      throw callbackError;
+    }
+    if (outcome === "expired") {
+      await stopPtyGroup(child, label);
+      throw new Error(
+        `PTY child ${label} did not exit within ${String(bound)} ms.`,
+      );
+    }
+    const gone = await waitPtyGroupGone(child.pid, killedExitBound);
+    if (!gone) await stopPtyGroup(child, label);
+    return {
+      exitCode: outcome,
+      output: new TextDecoder().decode(Buffer.concat(chunks)),
+    };
+  } finally {
+    if (
+      (child.exitCode === null && child.signalCode === null) ||
+      ptyGroupAlive(child.pid)
+    )
+      await stopPtyGroup(child, label);
+    child.terminal?.close();
+  }
 }

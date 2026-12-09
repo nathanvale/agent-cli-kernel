@@ -9,13 +9,17 @@ One import brings everything a command needs:
 
 ```ts
 import {
+  boundary,
   changing,
   command,
   commonCauses,
   contractFor,
+  emptyInput,
   station,
+  stationDefaults,
+  unchangedEffects,
 } from "agent-cli-kernel";
-import type { CauseTable } from "agent-cli-kernel";
+import type { CauseTable, ParsedPath } from "agent-cli-kernel";
 ```
 
 - `command({...})` declares a read-only command, and `changing({...})` a
@@ -28,9 +32,14 @@ import type { CauseTable } from "agent-cli-kernel";
   repository).
 - `station(causes, {...})` declares one result a command can produce. See
   [stations](stations.md).
-- `contractFor({ cli, version?, commands, causes })` checks every declaration
-  when the CLI starts, and throws on the first fault; `version` is an optional
-  non-empty string reported by `--version`.
+- `contractFor({ cli, version?, help?, commands, causes })` checks declarations
+  at start-up and throws on the first fault; `version` is an optional non-empty
+  string for `--version`, and `help` takes optional `summary` (1 to 240 chars)
+  and **Agent start block** (`agentStart`,
+  `{ note?, commands: [{ command, summary }] }`: `note` 1 to 240, 1 to 8
+  `commands` with `command` 1 to 120 and `summary` 1 to 160; all trimmed, no
+  control or format characters), shown after `Usage:` and `summary` in `--help`
+  and in `--help --json`.
 - `contractFor().boundary` is the contract boundary. Its `authority`, `resource`
   and `path` constructors validate authority identities, resource identities
   and absolute paths.
@@ -53,7 +62,7 @@ const list = command({
   route: ["list"],
   summary: "List the planets this CLI knows.",
   input: {
-    ...noInput,
+    ...emptyInput,
     options: [
       {
         name: "--at-least",
@@ -79,7 +88,7 @@ const list = command({
       {
         message: `${String(planets.length)} planets.`,
         data: { planets },
-        effects: nothingChanged,
+        effects: unchangedEffects,
       },
     );
   },
@@ -105,6 +114,9 @@ const list = command({
   singular word for the thing (as in `family`). When the CLI's own name is the
   thing, the route may be the action alone (`doorway start`).
 - `summary` is the line that help prints for the command.
+- `group` is an optional **Help group** (trimmed, 1 to 64 characters, no
+  control or format characters) that groups the command under a named heading
+  in plain `--help` and exposes `group` in `--help --json`.
 - `capabilities` is `{}` unless an add-on's guidance says otherwise.
 - `stations` is optional. Without it the command has one result, the success
   `SUCCESS_UNCHANGED`.
@@ -113,18 +125,18 @@ const list = command({
 ## Input
 
 `input` always has all six keys. Import `emptyInput` from `agent-cli-kernel`
-and spread it, or declare an equivalent object:
+and pass it directly, or spread it with the command's arguments, options,
+constraints or `deadlineSupported: true`. `emptyInput` sets each key to:
 
-```ts
-const noInput = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-```
+- `arguments`: `[]`
+- `options`: `[]`
+- `constraints`: `[]`
+- `deadlineSupported`: `false`
+- `additionalArguments`: `false`
+- `additionalOptions`: `false`
+
+`additionalArguments` and `additionalOptions` accept only `false`: the kernel
+refuses any undeclared positional argument or undeclared option.
 
 - An argument is positional, in declared order. It has four keys: `name`,
   `summary`, `required` and `value`.
@@ -152,6 +164,8 @@ const noInput = {
   `{ kind: "exclusive", members }`.
 - `deadlineSupported: true` makes the command accept `--deadline-ms <n>`.
   Its handler then stops starting work once `context.signal` aborts.
+- A stop request aborts `context.signal` even when the command sets no
+  deadline; start no new work after it aborts.
 
 The handler only ever sees input that fits the declaration. For anything
 else the kernel refuses with `USAGE_INVALID_INVOCATION` and exit code 2
@@ -167,17 +181,27 @@ before the handler runs.
   `carriesData: true`; `null` otherwise. Build it from a literal or a `type`
   alias. An `interface` compiles there only when it declares a string index
   signature of `JsonValue`.
-- `effects`: always this constant, because a read-only command changes
-  nothing.
+- `effects`: `unchangedEffects`, imported from `agent-cli-kernel`, because a
+  read-only command changes nothing. An `effects` value has four fields, and
+  `unchangedEffects` sets them to:
+  - `completed`: sorted effect identifiers whose change was confirmed (`[]`).
+  - `remaining`: sorted declared effect identifiers that never started (`[]`).
+  - `uncertain`: sorted effect identifiers that started and were not confirmed
+    (`[]`).
+  - `inventoryComplete`: whether the three lists account for every effect the
+    command could have made (`true`; `false` only on an `unknown` transaction
+    state when the inventory is incomplete).
 
-```ts
-const nothingChanged = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
-```
+The kernel redacts the secrets your run setup declares from message and data.
+It cannot find a secret you did not declare, and it does not redact transaction
+facts or scope keys. Configured through `publicRedaction`, redaction replaces
+each declared secret value with `[REDACTED]` before validation and plain
+rendering across `message`, `data` (strings and object keys), `bindings`,
+`idempotencyKey`, rendered guidance (`repairAction`, `next` and `handoff`) and
+usage refusals. Built-in navigation envelopes (`--help`, `--version`,
+`--discover*`) are not redacted. See [diagnostics](diagnostics.md) for
+configuring `publicRedaction` and passing one `SecretSources` to both public
+output and diagnostics.
 
 ## Plain output
 
@@ -270,6 +294,23 @@ await runProcess(contract, setup)(process.argv.slice(2));
 A CLI of read-only commands needs neither: it exports
 `contractFor({ cli, commands, causes })` and runs `runProcess(contract)`.
 
+- Build declarations without reading settings or opening providers. Check a
+  setting, a path or a provider inside the handler that needs it, so a bad
+  setting never breaks `--help` or another command.
+- An error thrown while the module loads, before `runProcess` runs, prints a
+  native error and no envelope. Keep module load free of checks that can fail.
+- `defaultCommand` on `contractFor` names a command that runs when the CLI's
+  name is typed alone in an interactive terminal; its summary must include
+  `defaultCommandDisclosure`. Any other empty invocation without `--json` or
+  `--deadline-ms` prints plain help and exits 0, while `--json` alone still
+  refuses with `USAGE_INVALID_INVOCATION`.
+- `help` on `contractFor` accepts optional `summary` (replacing the default
+  `Commands for <cli>.` line) and optional `agentStart` (`{ note?, commands }`,
+  printed under `Start here (for AI agents):` right after `Usage:` and
+  `summary`, before command groups, with `commands` aligned in two columns).
+  Both are validated at start-up, carried in `--help --json`, and omitted from
+  `--discover`, `--discover-all`, and `--discover-command`.
+
 ## Choose add-ons
 
 `installedAddons` on `contractFor` is the one place a CLI chooses add-ons.
@@ -283,109 +324,90 @@ it out and the CLI uses none.
   without it the CLI throws at start-up. See
   [stations](stations.md#start-up-throws).
 
+## Programs
+
+To run an external program from a command, list `"programs"` in
+`installedAddons`, set `capabilities: { programs: true }` on the command, and
+pass `addons: { programs: programsAddon() }` (from
+`agent-cli-kernel/addons/programs`) in `setup`.
+
+- Use `context.programs.inspect(request)` for a read-only tool.
+- Use `context.programs.supplied(request)` for a program the caller names. The
+  command's `summary` must include `callerProgramDisclosure` (from
+  `agent-cli-kernel/addons/programs`), or `supplied` rejects before starting the
+  program.
+- A read-only `command()` with `capabilities: { programs: true }` and
+  `deadlineSupported: true` must declare `programStopCause` pointing to a
+  `failed`, `unchanged` station with `guidance: { handoff }` (or start-up
+  throws; see [stations](stations.md#start-up-throws)). `changing()` takes no
+  `programStopCause`.
+- Check `exitCode`, `terminationConfirmed` and `outputTruncated` on the
+  returned `ProgramResult` before trusting a program's output.
+
 ## What the kernel adds
 
 - Every CLI accepts `--json`, `--help` (`-h`), `--version`, `--discover`,
   `--discover-all` and `--discover-command <identity>`. With `--json` the
   result is one JSON envelope on stdout.
-- Without `--json`, a success of one of your commands prints its message
-  to stdout, then its data unless the data is `null`, or the lines of its
-  [plain renderer](#plain-output). Any other result prints one line to
-  stderr.
+- Without `--json`, a success prints its message to stdout, then its data
+  unless `null`, or its [plain renderer](#plain-output) lines. Any other
+  result prints one stderr line.
 - With the diagnostics add-on, plain output ends with a `Diagnostics:` line
-  on stdout that names the log file or what went wrong. A success with no
-  log file, no sink failure and no dropped, unflushed, truncated or
-  uncounted record prints no `Diagnostics:` line; `--json` still carries the
-  status.
-- `--help` (or `-h`) lists the commands with their identities. `<command> --help`
-  answers with exit code 0 and that command's discovery: its arguments,
-  options and possible results, the same as
-  `--discover-command <identity>`.
-- An unknown command is refused with `USAGE_UNKNOWN_COMMAND` and exit code
-  2, with or without `--help`. The message never repeats what was typed; it
-  suggests the closest declared route when one is near:
-  `No declared command matches this invocation. Did you mean "read"?`
-- `--version` reports `{ cli, version }` (or `<cli> <version> (kernel contract 3.0.0)`
-  in plain output, with `version not declared` when `version` is omitted).
-- `--discover-all` returns every command's input and results in one call,
-  without the prose fields `trigger`, `guidance` and `repairAction`, which
-  `--discover-command <identity>` gives.
-- A usage refusal's message names what was wrong, such as a missing
-  argument or an option the command does not declare.
-- The exit code comes from the result's cause: 0 success, 1 internal,
-  2 usage, 3 domain, 4 schema, 75 transient.
+  on stdout naming the log file or failure. A clean success (no log file, no
+  sink failure, zero dropped/unflushed/truncated/uncounted records) omits it;
+  `--json` still carries the status.
+- `--help` (`-h`) lists commands grouped and aligned in two columns without
+  repeating internal identities (`--help --json` and `--discover*` keep them).
+  `<command> --help` exits 0 with that command's discovery (same as
+  `--discover-command <identity>`).
+- A **Route prefix** (leading route words shared by discoverable commands
+  with no declared route as a leading part) scopes help: `<prefix> --help`,
+  `<prefix> -h`, `--help <prefix>`, and `-h <prefix>` exit 0 with only
+  matching commands (omitting `agentStart`, keeping declared **Help group**
+  headings, coalescing others under `Commands:`). A bare **Route prefix**
+  without `--json` or `--deadline-ms` prints that scoped plain help (exit 0);
+  with `--json` or `--deadline-ms`, it refuses exit 2 (`USAGE_UNKNOWN_COMMAND`)
+  suggesting the first matching command in canonical order.
+- An unknown command refuses with `USAGE_UNKNOWN_COMMAND` (exit 2), with or
+  without `--help`, never echoing input, suggesting the closest route when
+  near: `No declared command matches this invocation. Did you mean "read"?`
+- `--version` reports `{ cli, version }` (plain:
+  `<cli> <version> (kernel contract 3.0.0)`, or `version not declared`).
+- `--discover-all` returns every command's input and results without the
+  prose fields `trigger`, `guidance` and `repairAction` (which
+  `--discover-command <identity>` gives).
+- Usage refusals name what was wrong (e.g. a missing argument or undeclared
+  option).
+- Exit codes come from the cause: 0 success, 1 internal, 2 usage, 3 domain,
+  4 schema, 75 transient.
 
 ## Rooted files
 
 Use `readRootedFile(root, path, limitBytes)` from
-`agent-cli-kernel/rooted-file` instead of `node:fs` whenever a command reads a
-single file inside a folder root from an externally derived or user-given
-path. `kernelLint` does not enforce this in consumer repositories; review
-checks it.
+`agent-cli-kernel/rooted-file` instead of `node:fs` when reading a single
+file inside a folder root from an externally derived or user-given path
+(checked in review, not `kernelLint`).
 
 - `readRootedFile` returns a `RootedFileResult`:
-  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array` and `facts`
+  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array`; `facts`
     holds `dev`, `ino`, `uid`, `gid`, `mode`, `size` and `mtimeMs`. Decode
-    text with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
+    with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
     when invalid UTF-8 must be refused.
-  - `{ kind: "missing" }`: the root, a parent folder or the file does not
-    exist.
-  - `{ kind: "refused", path, reason, message }`: `reason` is one of
+  - `{ kind: "missing" }`: the root, a parent folder or the file is absent.
+  - `{ kind: "refused", path, reason, message }`: `reason` is
     `"parent-step"`, `"outside-root"`, `"symbolic-link"`, `"linked-folder"`,
-    `"hard-link"`, `"not-regular"` or `"over-limit"`, and `message` ends
-    with a `Repair:` line.
-- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, so FIFOs
-  do not block, and checks for post-open swaps. It throws `RangeError` when
-  `limitBytes` is not a non-negative safe integer.
-- Walking a folder: `readRootedFile` reads one named file, and the kernel has
-  no folder-walking helper. Resolve the root with `realpath`, list entries
-  with `readdir`, and check every entry with `lstat` before recursing or
-  opening. Recurse only into real folders (`isDirectory()` and not
-  `isSymbolicLink()`), refuse symbolic links, FIFOs, sockets and devices
-  without opening them, and read each regular file with `readRootedFile`.
-- Rooted writes and deletes: `writeRootedFile(root, path, bytes)` writes one
-  file inside a root, refusing what `readRootedFile` refuses; the kernel has
-  no rooted delete.
+    `"hard-link"`, `"not-regular"` or `"over-limit"`; `message` ends with a
+    `Repair:` line.
+- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, checks
+  for post-open swaps, and throws `RangeError` if `limitBytes` is not a
+  non-negative safe integer.
+- Walking a folder: resolve the root with `realpath`, `readdir`, `lstat`
+  every entry, recurse only into real folders (`isDirectory()` and not
+  `isSymbolicLink()`), refuse symlinks, FIFOs, sockets and devices, and read
+  regular files with `readRootedFile`.
+- `writeRootedFile(root, path, bytes)` writes one file inside a root,
+  refusing what `readRootedFile` refuses; the kernel has no rooted delete.
 
 ## What the kernel's lint refuses
 
-The package exports its lint as `kernelLint` from `agent-cli-kernel/lint`.
-Where your repository uses it, it checks every file in `src/`, including
-`src/kernel/` and `src/addons/`, and the test folders you name, and it
-ignores inline `eslint-disable` comments. In `src/` it refuses:
-
-- A file that is not TypeScript: `.js`, `.mjs`, `.cjs`, `.jsx` or `.tsx`.
-  Write source as `.ts`, `.mts` or `.cts`.
-- `console`, `process.stdout` and `process.stderr`. Return `data` and let
-  the kernel write it.
-- `Bun.spawn`, `Bun.spawnSync`, `Bun.$` and `node:child_process`. Starting a
-  program belongs to the programs add-on.
-- The same streams and program starts by another route. From `Bun` and
-  `process`, read or import only allowlisted members such as `Bun.file(path)`,
-  `Bun.which`, `Bun.YAML`, `Bun.markdown`, `process.env`, `process.argv` and
-  `process.exit`, and call chainable `process` listener methods such as
-  `process.on` only when discarding the result; the lint refuses streams such
-  as `Bun.stdout` with the stream message, program starts with the
-  program-start message, and unlisted `Bun` or `process` members such as
-  `Bun.gc` or `process.emitWarning` as not on the kernel's runtime allowlist.
-  It also refuses a default, namespace or
-  side-effect import of `"bun"`, `node:process` or `node:console`, any
-  non-type import or re-export of `node:module`, `globalThis.process`,
-  `stdout` destructured from `process`, a dynamic `import()`, `require()`
-  or `import.meta.require()` of those modules or of `node:child_process`,
-  aliasing `require` or `import.meta.require`, computed keys on
-  `import.meta`, and `Bun`, `process` or `console` passed on as a value.
-  Type-only imports from `"bun"`, `node:process` and `node:module` pass.
-- The `in` operator on a key the type does not declare, such as
-  `"code" in error` in a `catch`. Read the value with `Object.hasOwn` and
-  `Reflect.get`.
-- A kernel cause code written as a free string, such as
-  `causeCode: "SUCCESS_UNCHANGED"`. Write
-  `"SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses`, so a renamed
-  or removed code fails the type check. Your own codes, such as
-  `DOMAIN_MOONS_UNKNOWN_PLANET`, need no change.
-
-In `src/` and in tests it refuses:
-
-- A type assertion with `as`, except `as const`.
-- `any`, a non-null `!`, and a type predicate (`value is T`).
+See [lint](lint.md).

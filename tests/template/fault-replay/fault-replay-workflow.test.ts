@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { processWatchdog, spawnBounded } from "../../support/process.ts";
-import { type Job, jobOf } from "../../support/workflows.ts";
+import {
+  type Job,
+  jobOf,
+  workflowFiles,
+  workflowText,
+} from "../../support/workflows.ts";
 
 const job = (name: string): Job => jobOf("ci.yml", name);
 
@@ -43,6 +48,23 @@ describe("the fault-replay gate in Hosted check", () => {
     });
   });
 
+  test("no workflow reads pull_request.base.sha, and fault-replay-shard passes HEAD^1", () => {
+    const files = workflowFiles();
+    expect(files).toContain("ci.yml");
+
+    const readers = files.filter((file) =>
+      workflowText(file).includes("pull_request.base.sha"),
+    );
+    expect(readers).toEqual([]);
+
+    const shard = job("fault-replay-shard");
+    const replayStep = shard.steps.find((step) =>
+      step.run?.includes("fault-replay"),
+    );
+    expect(replayStep?.env).toEqual({ BASE: "HEAD^1" });
+    expect(replayStep?.run).toContain('--tooling-changed-since "$BASE"');
+  });
+
   test(
     "the fault-replay gate passes only when test and the shards both succeeded, and ends with a Repair line when either did not",
     async () => {
@@ -71,4 +93,16 @@ describe("the fault-replay gate in Hosted check", () => {
     },
     processWatchdog(8),
   );
+});
+
+describe("fault-replay-all in Linux nightly", () => {
+  test("sets timeout-minutes to at least fault-replay-shard", () => {
+    const shardLimit = job("fault-replay-shard")["timeout-minutes"];
+    const nightlyLimit = jobOf("linux-nightly.yml", "fault-replay-all")[
+      "timeout-minutes"
+    ];
+
+    expect(shardLimit).toBeDefined();
+    expect(nightlyLimit).toBeGreaterThanOrEqual(shardLimit ?? 0);
+  });
 });

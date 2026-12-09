@@ -36,8 +36,11 @@ import { commonCauses } from "./causes.ts";
 
 import { classifyVersion, contractVersion } from "./validation/version.ts";
 import { validateEnvelope } from "./validation/envelope.ts";
+import type { ValidateEnvelopeOptions } from "./validation/envelope.ts";
 import { renderGuidance } from "./guidance.ts";
 import { wireResult } from "./validation/result.ts";
+import { validateContractHelp } from "./validation/help.ts";
+import type { ContractHelpInput } from "./validation/help.ts";
 import { record, text } from "./validation/primitives.ts";
 
 export { command, changing } from "./declarations.ts";
@@ -48,6 +51,7 @@ export type {
   EmergencyFacts,
   InProcessResult,
   InProcessSetup,
+  ProgramExit,
   RunInProcess,
   RunAddon,
   RunControl,
@@ -102,12 +106,14 @@ export function contractFor<
 >(spec: {
   readonly cli: Cli;
   readonly version?: string;
+  readonly help?: ContractHelpInput;
   readonly commands: D & ValidatedCommands<D, Cli>;
   readonly defaultCommand?: NoInfer<D[number]>;
   readonly state?: StateAddonDescriptor;
   readonly causes?: CauseTable;
   readonly installedAddons?: readonly AddonName[];
 }) {
+  const cliHelp = validateContractHelp(spec);
   freeze(spec);
   const cliVersion = validateVersion(spec.version);
   const installed = spec.installedAddons ?? [];
@@ -175,14 +181,21 @@ export function contractFor<
   );
   const acceptedResults = new WeakSet<object>();
   const forgetters = new WeakMap<Enter, () => void>();
-  const navigation = navigationData(spec.cli, commands, stationMap, cliVersion);
-  async function validate(value: unknown) {
+  const navigation = navigationData(
+    spec.cli,
+    commands,
+    stationMap,
+    cliVersion,
+    cliHelp,
+  );
+  async function validate(value: unknown, options?: ValidateEnvelopeOptions) {
     const checked = await validateEnvelope(
       spec.cli,
       value,
       causes,
       commands,
       stationMap,
+      options,
     );
     return checked.ok && !navigation.validData(checked.value.result)
       ? ({
@@ -649,6 +662,7 @@ export type {
   Constraint,
 } from "./input-types.ts";
 export type { CommandDeclaration, CommandSummary } from "./declarations.ts";
+export type { CommandStdio } from "./raw-passthrough.ts";
 export type {
   DeclaredStation,
   StationInput,
@@ -678,6 +692,7 @@ export type {
 export { exits } from "./types.ts";
 export { versionReader } from "./validation/version.ts";
 export type { MinorFields } from "./validation/version.ts";
+export type { ValidateEnvelopeOptions } from "./validation/envelope.ts";
 
 function commandsArray(value: unknown): boolean {
   return Array.isArray(value);
@@ -691,3 +706,7 @@ export type {
 } from "./command-result.ts";
 export type { InputTable } from "./future-input.ts";
 export type { SecretSources } from "../shared/secrets.ts";
+export type {
+  AgentStartCommand,
+  ContractHelpInput,
+} from "./validation/help.ts";

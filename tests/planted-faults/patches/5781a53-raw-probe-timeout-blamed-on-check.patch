@@ -1,11 +1,11 @@
 diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
-index ea4197f..8661a05 100644
+index 73d6e123..1a22b6d7 100644
 --- a/skills/verify-cli/verify.ts
 +++ b/skills/verify-cli/verify.ts
-@@ -358,6 +358,11 @@ async function probeRound(
-         ),
-       ),
-     );
+@@ -305,6 +305,11 @@ async function probeRound(
+     raw.push(probeResult(argv, ran));
+     rawTimedOut.push(ran.timedOut);
+   }
 +  if (raw.some((seen) => seen.exitCode === null))
 +    return {
 +      kind: "failed",

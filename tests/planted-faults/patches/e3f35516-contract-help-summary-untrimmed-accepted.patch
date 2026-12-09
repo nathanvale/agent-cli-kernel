@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/validation/help.ts b/kernel/src/kernel/validation/help.ts
+--- a/kernel/src/kernel/validation/help.ts
++++ b/kernel/src/kernel/validation/help.ts
+@@ -189,7 +189,5 @@ function validateHelpText(
+         : `${label} must be a string.`,
+     );
+-  if (value.length === 0 || value !== value.trim())
+-    throw new Error(`${label} must be trimmed and non-empty.`);
+   if (value.length > maxLength)
+     throw new Error(
+       `${label} must be at most ${String(maxLength)} characters.`,

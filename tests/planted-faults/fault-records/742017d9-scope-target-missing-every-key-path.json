@@ -1,0 +1,7 @@
+{
+  "id": "742017d9-scope-target-missing-every-key-path",
+  "patch": "tests/planted-faults/patches/742017d9-scope-target-missing-every-key-path.patch",
+  "testFile": "tests/kernel/state/scope-target-missing.test.ts",
+  "title": "^K12\\.c-unmarked-key-refuses$",
+  "source": "742017d9 feat(state): close an unresolved case whose scope target no longer exists"
+}

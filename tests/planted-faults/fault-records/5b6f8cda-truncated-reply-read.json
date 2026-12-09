@@ -1,0 +1,7 @@
+{
+  "id": "5b6f8cda-truncated-reply-read",
+  "patch": "tests/planted-faults/patches/5b6f8cda-truncated-reply-read.patch",
+  "testFile": "tests/kernel/verify-skill/run-trust.test.ts",
+  "title": "a helper reply cut at the check's output limit is refused as truncated",
+  "source": "5b6f8cda fix(verify-cli): a helper reply cut at the output limit is refused as truncated"
+}

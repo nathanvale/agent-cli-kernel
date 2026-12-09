@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-scenario-name",
+  "patch": "tests/planted-faults/patches/f58c3514-scenario-name.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios refuses a scenario file whose name cannot name a run folder",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "c19faf0d-own-checkout-accepts-non-checkout",
+  "patch": "tests/planted-faults/patches/c19faf0d-own-checkout-accepts-non-checkout.patch",
+  "testFile": "tests/template/test-helpers/git-fixture.test.ts",
+  "title": "^ownCheckout fails with one Repair line in a folder with no \\.git and in a git archive copy$",
+  "source": "c19faf0d fix(tests): name the checkout repair outside a git repository"
+}

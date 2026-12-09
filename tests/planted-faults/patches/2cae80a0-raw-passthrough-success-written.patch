@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -937,8 +937,6 @@
+     stopping: () => run.stopped !== undefined,
+     columns,
+     publicRedaction,
+-    silent: (envelope) =>
+-      stdio.run !== undefined && staysSilent(stdio.run, envelope),
+   });
+   const delivery = await route(run, resolution);
+   if (!delivery) return 1;

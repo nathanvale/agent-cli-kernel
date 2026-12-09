@@ -1,0 +1,7 @@
+{
+  "id": "a274817f-custody-marker-dev-match",
+  "patch": "tests/planted-faults/patches/a274817f-custody-marker-dev-match.patch",
+  "testFile": "tests/kernel/diagnostics/custody.test.ts",
+  "title": "AC-01: a folder whose 49 closed markers carry another dev number admits a new run and prunes the oldest$",
+  "source": "a274817f fix(diagnostics): match closed markers on inode and size across device changes"
+}

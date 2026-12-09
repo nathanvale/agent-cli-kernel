@@ -7,6 +7,7 @@ import {
   attachedRunCount,
   closeAtDeadline,
   createStateAddon,
+  hasOpenTransaction,
   issuedProof,
   issuedSuperseded,
   knownProof,
@@ -102,6 +103,7 @@ function recordingState() {
                 begin(),
               ),
             ),
+          notNeeded: () => Promise.resolve(),
         });
         throw new Error("The test transaction proves nothing.");
       },
@@ -209,6 +211,7 @@ test("a refused reuse keeps the live run's proof as its trusted summary but refu
       transaction: async (work) => {
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -327,6 +330,7 @@ test("superseded records closed operation ids immediately and requires the activ
           seenDuringWork = issuedSuperseded(runId, descriptor);
           await work({
             record: () => Promise.reject(new Error("Not recorded here.")),
+            notNeeded: () => Promise.reject(new Error("Not recorded here.")),
           });
           return issuer.transactionProof(runId, {
             transactionState: "unchanged",
@@ -385,6 +389,7 @@ test("superseded refuses once the attachment is closed and never runs its commit
         );
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -448,6 +453,7 @@ test("ifOpen runs a synchronous commit while open, refuses once closed, and refu
         );
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -472,4 +478,75 @@ test("ifOpen runs a synchronous commit while open, refuses once closed, and refu
     "The state capability closed at the deadline.",
   ]);
   attached.forget();
+});
+
+test("hasOpenTransaction is true synchronously during attached.transaction and clears on resolve, reject, and synchronous throw", async () => {
+  const observed: boolean[] = [];
+  let mode: "resolve" | "reject" | "sync-throw" = "resolve";
+  const descriptor = createStateAddon((issuer) => ({
+    ifNoResult: issuer.ifNoResult({
+      kind: "command",
+      command: "specimen.pending",
+      args: [],
+    }),
+    attach: (runId) => ({
+      transaction: (work) => {
+        observed.push(hasOpenTransaction(runId));
+        if (mode === "sync-throw") throw new Error("sync-transaction-throw");
+        if (mode === "reject")
+          return Promise.reject(new Error("async-transaction-reject"));
+        return Promise.resolve(
+          work({
+            record: () => Promise.reject(new Error("Not recorded here.")),
+            notNeeded: () => Promise.reject(new Error("Not recorded here.")),
+          }),
+        ).then(() =>
+          issuer.transactionProof(runId, {
+            transactionState: "unchanged",
+            effects: unchanged,
+          }),
+        );
+      },
+    }),
+  }));
+
+  mode = "resolve";
+  const resolvedRun = attachState(descriptor, "run-tx-resolve", [
+    "specimen.note",
+  ]);
+  if (!resolvedRun) throw new Error("The state did not attach.");
+  expect(hasOpenTransaction("run-tx-resolve")).toBe(false);
+  await resolvedRun.capability.transaction(() => Promise.resolve());
+  expect(hasOpenTransaction("run-tx-resolve")).toBe(false);
+  resolvedRun.forget();
+
+  mode = "reject";
+  const rejectedRun = attachState(descriptor, "run-tx-reject", [
+    "specimen.note",
+  ]);
+  if (!rejectedRun) throw new Error("The state did not attach.");
+  expect(hasOpenTransaction("run-tx-reject")).toBe(false);
+  let rejectedMessage = "";
+  try {
+    await rejectedRun.capability.transaction(() => Promise.resolve());
+  } catch (error) {
+    rejectedMessage = error instanceof Error ? error.message : String(error);
+  }
+  expect(rejectedMessage).toBe("async-transaction-reject");
+  expect(hasOpenTransaction("run-tx-reject")).toBe(false);
+  rejectedRun.forget();
+
+  mode = "sync-throw";
+  const syncThrowRun = attachState(descriptor, "run-tx-sync-throw", [
+    "specimen.note",
+  ]);
+  if (!syncThrowRun) throw new Error("The state did not attach.");
+  expect(hasOpenTransaction("run-tx-sync-throw")).toBe(false);
+  expect(() =>
+    syncThrowRun.capability.transaction(() => Promise.resolve()),
+  ).toThrow("sync-transaction-throw");
+  expect(hasOpenTransaction("run-tx-sync-throw")).toBe(false);
+  syncThrowRun.forget();
+
+  expect(observed).toEqual([true, true, true]);
 });

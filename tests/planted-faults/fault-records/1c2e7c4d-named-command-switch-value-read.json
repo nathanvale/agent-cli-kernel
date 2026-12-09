@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-named-command-switch-value-read",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-named-command-switch-value-read.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "the command's route as a deadline value keeps stdout and exits at once",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

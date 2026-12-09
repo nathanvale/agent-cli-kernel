@@ -17,6 +17,7 @@ import {
   gitOutput,
   inherited,
   initRepository,
+  ownCheckout,
 } from "../support/git-fixture.ts";
 import { testFolder } from "../support/test-folder.ts";
 import { spawnBounded } from "./kernel-repair/swarm-process.ts";
@@ -447,6 +448,9 @@ const applicationFiles = {
   "src/addons/diagnostics/log.ts":
     'export { getLogger } from "@logtape/logtape";',
   "src/addons/state/linux-flock.ts": 'export { dlopen } from "bun:ffi";',
+  "src/shared/linux-broker-ffi.ts": 'export { dlopen } from "bun:ffi";',
+  "src/shared/linux-broker-socket.ts":
+    "export const pair = [Bun.listen, Bun.connect];",
   "src/app/cause.ts":
     'export const needed = (codes: string[]) => codes.includes("DOMAIN_DEADLINE_UNKNOWN");',
   "src/app/typed.ts": [
@@ -482,6 +486,7 @@ function writeConsumerLint(consumer: string): void {
 }
 
 beforeAll(async () => {
+  ownCheckout(repository);
   world.base = testFolder("pinned-commit-");
   world.kernel = join(world.base, "kernel");
   world.consumer = join(world.base, "consumer");
@@ -529,11 +534,35 @@ beforeAll(async () => {
   writeFileSync(join(world.consumer, "src/xdg-base-check.ts"), xdgBaseCheck);
   writeFileSync(join(world.consumer, "src/testing-check.ts"), testingCheck);
   writeFileSync(
+    join(world.consumer, "src/linux-broker-types.ts"),
+    [
+      "import {",
+      "  connectLinuxBrokerSocket,",
+      "  hardenLinuxBrokerProcess,",
+      "  startLinuxBrokerSocketServer,",
+      "  type LinuxBrokerHardeningResult,",
+      "  type LinuxBrokerSocketClient,",
+      "  type LinuxBrokerSocketServer,",
+      '} from "agent-cli-kernel/linux-broker";',
+      "export const arity: readonly [number, number, number] = [",
+      "  hardenLinuxBrokerProcess.length,",
+      "  startLinuxBrokerSocketServer.length,",
+      "  connectLinuxBrokerSocket.length,",
+      "];",
+      "export type BrokerTypes = readonly [",
+      "  LinuxBrokerHardeningResult,",
+      "  LinuxBrokerSocketServer,",
+      "  LinuxBrokerSocketClient,",
+      "];",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
     join(world.consumer, "tsconfig.rooted-file.json"),
     `${JSON.stringify({
       extends: "./tsconfig.json",
       compilerOptions: { types: ["bun"] },
-      include: ["src/rooted-file-types.ts"],
+      include: ["src/rooted-file-types.ts", "src/linux-broker-types.ts"],
     })}\n`,
   );
   writeConsumerLint(world.consumer);
@@ -597,6 +626,7 @@ test("the kernel repository's manifest names agent-cli-kernel, is a module with 
     "./lint",
     "./lint-rules",
     "./kernel-declaration.json",
+    "./linux-broker",
     "./package.json",
   ]);
   expect(Object.keys(record(manifest.dependencies))).toEqual([
@@ -893,7 +923,7 @@ async function consumerFindings(config = "eslint.config.mjs") {
         config,
         "--format",
         "json",
-        ...["src/kernel", "src/addons", "src/app"],
+        ...["src/kernel", "src/addons", "src/shared", "src/app"],
       ],
       world.consumer,
       lintBound,
@@ -961,6 +991,18 @@ const kernelPathFindings = [
   {
     file: "src/kernel/validation/brand.ts",
     ruleId: "no-restricted-syntax",
+  },
+  {
+    file: "src/shared/linux-broker-ffi.ts",
+    ruleId: "no-restricted-imports",
+  },
+  {
+    file: "src/shared/linux-broker-socket.ts",
+    ruleId: "repository/no-process-reach",
+  },
+  {
+    file: "src/shared/linux-broker-socket.ts",
+    ruleId: "repository/no-process-reach",
   },
 ];
 

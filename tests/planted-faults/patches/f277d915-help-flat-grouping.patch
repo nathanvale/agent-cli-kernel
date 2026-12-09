@@ -1,0 +1,33 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -231,22 +231,12 @@ function groupUndeclaredScoped(
+ function groupCommands(
+   commands: readonly HelpCommand[],
+   scope: "root" | "prefix",
+ ): readonly HelpSection[] {
+-  const declared = new Map<string, HelpRow[]>();
+-  const undeclared: HelpCommand[] = [];
+-  for (const item of commands) {
+-    if (item.group !== undefined)
+-      pushGrouped(declared, item.group, {
+-        label: item.route,
+-        summary: item.summary,
+-      });
+-    else undeclared.push(item);
+-  }
+-  const fallbackSections =
+-    scope === "prefix"
+-      ? groupUndeclaredScoped(undeclared, declared)
+-      : groupUndeclared(undeclared, declared);
+-  return [
+-    ...sectionsFromMap(declared, (heading) => heading),
+-    ...fallbackSections,
+-  ];
++  void scope;
++  const flat = sortedSection(
++    "Commands",
++    commands.map((item) => ({ label: item.route, summary: item.summary })),
++  );
++  return flat === undefined ? [] : [flat];
+ }

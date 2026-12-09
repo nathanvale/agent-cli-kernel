@@ -1,0 +1,7 @@
+{
+  "id": "d80f6f24-fault-replay-base-sha",
+  "patch": "tests/planted-faults/patches/d80f6f24-fault-replay-base-sha.patch",
+  "testFile": "tests/template/fault-replay/fault-replay-workflow.test.ts",
+  "title": "no workflow reads pull_request\\.base\\.sha, and fault-replay-shard passes HEAD\\^1",
+  "source": "d80f6f24 feat(fault-replay): select changed faults from HEAD^1 and print rerun command"
+}

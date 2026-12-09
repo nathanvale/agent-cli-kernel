@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/helper/scenario.ts b/skills/verify-cli/helper/scenario.ts
+index 3ac9bf7b..413e9a78 100644
+--- a/skills/verify-cli/helper/scenario.ts
++++ b/skills/verify-cli/helper/scenario.ts
+@@ -202,7 +202,7 @@ function fileExpectations(value: unknown, where: string) {
+   const items = Array.isArray(value)
+     ? listOf(value)
+     : fail("bad-value", `${where} must be a list`);
+-  if (items.length > fileCountLimit)
++  if (items.length > Number.MAX_SAFE_INTEGER)
+     fail(
+       "limit-out-of-range",
+       `${where} lists ${String(items.length)} files; a step checks at most ${String(fileCountLimit)}`,

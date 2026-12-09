@@ -1,0 +1,7 @@
+{
+  "id": "74fd01d1-launch-refused-drives",
+  "patch": "tests/planted-faults/patches/74fd01d1-launch-refused-drives.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios does not drive a scenario whose launch is refused",
+  "source": "74fd01d1 feat(verify-cli): drive every scenario of a repository in one call"
+}

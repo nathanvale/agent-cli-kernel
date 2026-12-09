@@ -1,0 +1,90 @@
+diff --git a/tests/kernel/author-guide/example/src/commands.ts.txt b/tests/kernel/author-guide/example/src/commands.ts.txt
+index a74a5aa1..8767c5fd 100644
+--- a/tests/kernel/author-guide/example/src/commands.ts.txt
++++ b/tests/kernel/author-guide/example/src/commands.ts.txt
+@@ -1,17 +1,16 @@
+ import { mkdir, readFile, writeFile } from "node:fs/promises";
+ import { join } from "node:path";
+ import {
+-  boundary,
+   changing,
+   command,
+   commonCauses,
+   contractFor,
+   emptyInput,
+   station,
+   stationDefaults,
+   unchangedEffects,
+ } from "agent-cli-kernel";
+-import type { CauseTable, ParsedPath } from "agent-cli-kernel";
++import type { CauseTable } from "agent-cli-kernel";
+ import {
+   programDetails,
+   programsAddon,
+@@ -40,14 +39,6 @@ const causes = {
+     retryable: false,
+     guidance: "next",
+   },
+-  DOMAIN_MOONS_OPENER_INVALID: {
+-    outcome: "refused",
+-    transactionState: "unchanged",
+-    failureClass: "domain",
+-    exitCode: 3,
+-    retryable: false,
+-    guidance: "next",
+-  },
+   DOMAIN_MOONS_VISIT_HELD: handoffRow,
+   DOMAIN_MOONS_VISIT_UNRESOLVED: handoffRow,
+   DOMAIN_MOONS_VISIT_UNAVAILABLE: handoffRow,
+@@ -261,20 +252,6 @@ export function moonsCli(home: string, opener: string) {
+         guidance: { next: { kind: "done" } },
+         independentObservable: "moons.visit:shown",
+       }),
+-      station(causes, {
+-        ...stationDefaults,
+-        commandIdentity: "moons.visit",
+-        causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+-        trigger: "The opener setting is not a valid absolute path.",
+-        repairAction: "Set MOONS_OPENER to an absolute path, then visit again.",
+-        guidance: {
+-          next: {
+-            kind: "instruction",
+-            text: "Set MOONS_OPENER to an absolute path, then visit again.",
+-          },
+-        },
+-        independentObservable: "moons.visit:opener-invalid",
+-      }),
+       station(causes, {
+         ...stationDefaults,
+         commandIdentity: "moons.visit",
+@@ -374,22 +351,6 @@ export function moonsCli(home: string, opener: string) {
+       }),
+     ],
+     run: async (input, context) => {
+-      let viewer: ParsedPath;
+-      try {
+-        viewer = boundary.path(opener);
+-      } catch {
+-        return context.result(
+-          {
+-            commandIdentity: "moons.visit",
+-            causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+-          },
+-          {
+-            message: "The opener must be a valid absolute path.",
+-            data: null,
+-            effects: unchangedEffects,
+-          },
+-        );
+-      }
+       const count = moons.get(input.planet) ?? 0;
+       const page = join(home, "visits", `${input.planet}.txt`);
+       const text = `${input.planet} has ${String(count)} moons.\n`;
+@@ -608,6 +569,7 @@ export function moonsCli(home: string, opener: string) {
+     state: state.descriptor,
+     installedAddons: ["state", "programs"],
+   });
++  const viewer = contract.boundary.path(opener);
+   return {
+     contract,
+     setup: {

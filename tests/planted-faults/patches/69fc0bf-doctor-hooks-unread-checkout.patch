@@ -9,5 +9,5 @@ index b355d6b..97f83a0 100644
 -  if (checkout.exitCode !== 0 && /not a git repository/.test(checkout.reason))
 +  if (checkout.exitCode !== 0)
      return {
-       status: "ok",
+       status: "WARN",
        check: "hooks",

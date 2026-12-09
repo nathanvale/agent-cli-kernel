@@ -34,7 +34,10 @@ import type {
   RunAddon,
 } from "../../../../kernel/src/kernel/index.ts";
 import { stateAddon } from "../../../../kernel/src/addons/state/index.ts";
-import type { Observer } from "../../../../kernel/src/addons/state/index.ts";
+import type {
+  Observer,
+  ResourceDeclaration,
+} from "../../../../kernel/src/addons/state/index.ts";
 import { stateAddonWithTestSeams } from "../../../../kernel/src/addons/state/fixture.ts";
 import type {
   CapabilityQualificationRow,
@@ -842,14 +845,43 @@ function resolveId(id: string): string {
   return typeof mapped === "string" ? mapped : id;
 }
 
+function parseOverrideResource(entry: unknown): ResourceDeclaration {
+  const resource = own(entry, "resource");
+  const path = own(entry, "path");
+  const key = own(entry, "key");
+  const mark = own(entry, "filesystemRoot");
+  if (typeof resource !== "string")
+    throw new Error("SX_SCOPE_RESOURCES entry requires string resource.");
+  const base: ResourceDeclaration =
+    typeof path === "string"
+      ? { resource, path }
+      : typeof key === "string"
+        ? { resource, key }
+        : (() => {
+            throw new Error("SX_SCOPE_RESOURCES entry requires path or key.");
+          })();
+  if (mark !== undefined) Reflect.set(base, "filesystemRoot", mark);
+  return base;
+}
+
+function overrideScopeResources(): readonly ResourceDeclaration[] | undefined {
+  const raw = process.env.SX_SCOPE_RESOURCES;
+  if (raw === undefined) return undefined;
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed))
+    throw new Error("SX_SCOPE_RESOURCES must be a JSON array.");
+  return parsed.map(parseOverrideResource);
+}
+
 function noteDeclaration(command: string, input: NoteInput) {
   mkdirSync(notes, { recursive: true });
   const name =
     input["--id"] === undefined ? input.name : resolveId(input["--id"]);
   const path = input["--path"] ?? join(notes, name);
   const also = input["--also"];
+  const overridden = overrideScopeResources();
   const known = {
-    resources: [
+    resources: overridden ?? [
       { resource: `note:${name}`, path },
       ...(also ? [{ resource: `note:${also}`, path: join(notes, also) }] : []),
     ],
@@ -1836,33 +1868,44 @@ const pending = command({
     }),
     unreadable("sx.pending"),
   ],
-  run: (_input, context) => {
+  run: async (_input, context) => {
     const report = state.report();
-    return report.ok
-      ? context.result(
-          { commandIdentity: "sx.pending", causeCode: "SUCCESS_UNCHANGED" },
-          {
-            message: "Unfinished operations.",
-            data: {
-              unfinished: report.unfinished.map((entry) => ({
-                ...entry,
-                effects: [...entry.effects],
-              })),
-            },
-            effects: empty,
-          },
-        )
-      : context.result(
-          {
-            commandIdentity: "sx.pending",
-            causeCode: "SCHEMA_SX_STATE_UNREADABLE",
-          },
-          {
-            message: `The journal is ${report.reason}${report.detail ? ` (${report.detail})` : ""}.`,
-            data: null,
-            effects: empty,
-          },
-        );
+    if (!report.ok)
+      return context.result(
+        {
+          commandIdentity: "sx.pending",
+          causeCode: "SCHEMA_SX_STATE_UNREADABLE",
+        },
+        {
+          message: `The journal is ${report.reason}${report.detail ? ` (${report.detail})` : ""}.`,
+          data: null,
+          effects: empty,
+        },
+      );
+    const unfinished = await Promise.all(
+      report.unfinished.map(async (entry) => {
+        const found = await state.history(entry.operationId);
+        const repair =
+          found.ok && found.history.scopeTargetMissing
+            ? {
+                repairAction: `Close with sx.close ${entry.operationId} outcome-unknown (its marked filesystem root no longer exists).`,
+              }
+            : {};
+        return {
+          ...entry,
+          effects: [...entry.effects],
+          ...repair,
+        };
+      }),
+    );
+    return context.result(
+      { commandIdentity: "sx.pending", causeCode: "SUCCESS_UNCHANGED" },
+      {
+        message: "Unfinished operations.",
+        data: { unfinished },
+        effects: empty,
+      },
+    );
   },
 });
 

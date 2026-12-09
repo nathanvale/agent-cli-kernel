@@ -289,9 +289,27 @@ function isUnlistedRuntimeMember(owner, key) {
   return !(owner === "process" && chainableProcess.has(key));
 }
 
-function isAllowedRuntimeMember(owner, key, route) {
+const bunSocketMembers = new Set(["listen", "connect"]);
+
+function isAllowedBunOptIn(owner, key, allowBunSecrets, allowBunSockets) {
+  if (owner !== "Bun") return false;
+  return (
+    (allowBunSecrets && key === "secrets") ||
+    (allowBunSockets && bunSocketMembers.has(key))
+  );
+}
+
+function isAllowedRuntimeMember(
+  owner,
+  key,
+  route,
+  allowBunSecrets = false,
+  allowBunSockets = false,
+) {
   if (allowedRuntimeMembers[owner].has(key)) return true;
   if (route === "export") return false;
+  if (isAllowedBunOptIn(owner, key, allowBunSecrets, allowBunSockets))
+    return true;
   if (owner === "console") return route === "member";
   return (
     (streamOwners.has(owner) && dedicatedStreamMembers.has(key)) ||
@@ -576,7 +594,16 @@ export default {
     "no-process-reach": {
       meta: {
         type: "problem",
-        schema: [],
+        schema: [
+          {
+            type: "object",
+            properties: {
+              allowBunSecrets: { type: "boolean" },
+              allowBunSockets: { type: "boolean" },
+            },
+            additionalProperties: false,
+          },
+        ],
         messages: {
           program: programStartMessage,
           output: outputMessage,
@@ -584,6 +611,8 @@ export default {
         },
       },
       create(context) {
+        const allowBunSecrets = context.options[0]?.allowBunSecrets === true;
+        const allowBunSockets = context.options[0]?.allowBunSockets === true;
         const report = (node, owner, member) => {
           if (isUnlistedRuntimeMember(owner, member)) {
             context.report({
@@ -612,7 +641,14 @@ export default {
           const key = specifierKey(specifier);
           return (
             typeOnly(specifier) ||
-            (key !== undefined && isAllowedRuntimeMember(owner, key, route))
+            (key !== undefined &&
+              isAllowedRuntimeMember(
+                owner,
+                key,
+                route,
+                allowBunSecrets,
+                allowBunSockets,
+              ))
           );
         };
         const specifiersUse = (node, route) => {
@@ -660,7 +696,13 @@ export default {
         const refused = (name, key, route) =>
           globalHolders.has(name)
             ? Object.hasOwn(runtimeGlobals, key)
-            : !isAllowedRuntimeMember(name, key, route);
+            : !isAllowedRuntimeMember(
+                name,
+                key,
+                route,
+                allowBunSecrets,
+                allowBunSockets,
+              );
         const memberUse = (member, name, ambient) => {
           const key = staticKey(member.property, member.computed);
           if (name === "process" && chainableProcess.has(key)) {

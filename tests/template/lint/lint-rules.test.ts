@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { ESLint } from "eslint";
@@ -8,6 +7,7 @@ import tseslint from "typescript-eslint";
 import kernelRepositoryRuleSet from "../../../config/kernel-repository-rules.mjs";
 import platformRuleSet from "../../../config/platform-rules.mjs";
 import templateRuleSet from "../../../config/template-rules.mjs";
+import { gitOutput, ownCheckout } from "../../support/git-fixture.ts";
 import { commentCases } from "../../support/lint-comment-cases.ts";
 import {
   hits,
@@ -23,13 +23,23 @@ const templateRules = [
   ...Object.keys(platformRuleSet.rules),
   "no-in-operator",
 ];
-const tracked = execFileSync(
-  "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard"],
-  { cwd: root, encoding: "utf8" },
-)
-  .split("\n")
-  .filter((path) => path !== "" && existsSync(resolve(root, path)));
+
+let trackedCache: readonly string[] | undefined;
+
+function trackedFiles(): readonly string[] {
+  if (trackedCache !== undefined) return trackedCache;
+  ownCheckout(root);
+  trackedCache = gitOutput(
+    root,
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+  )
+    .split("\n")
+    .filter((path) => path !== "" && existsSync(resolve(root, path)));
+  return trackedCache;
+}
 
 const config = ts.parseJsonConfigFileContent(
   ts.readConfigFile(resolve(root, "tsconfig.json"), (path) =>
@@ -453,6 +463,7 @@ test("every template rule refuses a case on a template file", async () => {
 });
 
 test("every template rule is on for a tracked template file", async () => {
+  const tracked = trackedFiles();
   const off: string[] = [];
   for (const rule of templateRules) {
     let on = false;
@@ -467,6 +478,7 @@ test("every template rule is on for a tracked template file", async () => {
 });
 
 test("every recorded hit names a tracked file with that rule on", async () => {
+  const tracked = trackedFiles();
   const recorded = (await Bun.file(
     resolve(root, "eslint-suppressions.json"),
   ).json()) as Record<string, Record<string, unknown>>;

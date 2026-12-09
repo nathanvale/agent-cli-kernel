@@ -1,5 +1,5 @@
 diff --git a/skills/verify-cli/helper/drive.ts b/skills/verify-cli/helper/drive.ts
-index ee5efdeb..a635e911 100644
+index e6aeb634..d7693d59 100644
 --- a/skills/verify-cli/helper/drive.ts
 +++ b/skills/verify-cli/helper/drive.ts
 @@ -1,22 +1,6 @@
@@ -24,10 +24,10 @@ index ee5efdeb..a635e911 100644
 -} from "node:path";
 +import { appendFile, mkdir, open, readFile, writeFile } from "node:fs/promises";
 +import { join } from "node:path";
- import { changing, station } from "agent-cli-kernel";
- import type { ParsedPath, ProgramResult } from "agent-cli-kernel";
  import {
-@@ -62,75 +46,10 @@ function notFile(kind: Exclude<FileSeen["kind"], "file">): FileSeen {
+   changing,
+   emptyInput,
+@@ -65,75 +49,10 @@ function notFile(kind: Exclude<FileSeen["kind"], "file">): FileSeen {
    return { kind, content: null };
  }
  
@@ -103,7 +103,7 @@ index ee5efdeb..a635e911 100644
    if (info.isDirectory()) return notFile("folder");
    if (!info.isFile()) return notFile("other");
    if (info.size > fileReadLimit) return notFile("too-large");
-@@ -143,160 +62,20 @@ async function openedFile(
+@@ -146,160 +65,20 @@ async function openedFile(
    };
  }
  
@@ -271,20 +271,21 @@ index ee5efdeb..a635e911 100644
    } finally {
      await handle.close();
    }
-@@ -330,11 +109,10 @@ export async function keptStep(
+@@ -333,12 +112,11 @@ export async function keptStep(
    step: ScenarioStep,
    ran: ProgramResult,
    repository: RepositoryFacts,
 -  scratch?: string,
  ): Promise<Written> {
    const observed = stepRunOf(ran);
-   const files = await Promise.all(
--    (step.expect.files ?? []).map((file) => fileSeen(file.path, scratch)),
-+    (step.expect.files ?? []).map((file) => fileSeen(file.path)),
-   );
+   const files: FileSeen[] = [];
+   for (const file of step.expect.files ?? [])
+-    files.push(await fileSeen(file.path, scratch));
++    files.push(await fileSeen(file.path));
    const kept = stepFile(feature, step, observed, files);
    const file = join(feature, `${step.name}.json`);
-@@ -591,7 +369,6 @@ export function driveCommand(
+   const content = stepText({ ...kept, repository });
+@@ -594,7 +372,6 @@ export function driveCommand(
                      step,
                      ran,
                      repository,

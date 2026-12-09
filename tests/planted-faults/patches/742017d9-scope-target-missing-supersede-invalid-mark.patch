@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..38986ab1 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -1274,7 +1274,6 @@ function readFlaggedDeclaration(
+   const approval = snapshotApproval(declaration, reader);
+   if (approval === "invalid") return undefined;
+   const plainScope = readPlainScope(scopeEntry.value, reader);
+-  if (plainScope.kind === "invalid-mark") return undefined;
+   const scope = canonicalisePlain(plainScope);
+   const revisions = snapshotRevisions(
+     reader.field(declaration, "revisions"),

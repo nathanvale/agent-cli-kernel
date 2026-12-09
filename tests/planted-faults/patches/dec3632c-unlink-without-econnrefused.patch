@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -473,10 +473,6 @@ async function prepareSocketPath(
+     throw new Error(
+       `EADDRINUSE: Socket path ${socketPath} is already in use by a live server.`,
+     );
+-  if (probe !== "refused")
+-    throw new Error(
+-      `Refusing to unlink socketPath ${socketPath} without ECONNREFUSED confirmation.`,
+-    );
+   unlinkFn(socketPath);
+ }
+ 

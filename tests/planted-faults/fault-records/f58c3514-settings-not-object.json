@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-settings-not-object",
+  "patch": "tests/planted-faults/patches/f58c3514-settings-not-object.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios refuses settings that are not a JSON object",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

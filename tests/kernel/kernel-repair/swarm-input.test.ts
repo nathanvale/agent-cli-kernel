@@ -181,6 +181,6 @@ test("X-K1-12.dispatch-step: `<cli>.dispatch` with no arguments is an admitted c
   });
   const runtime = runtimeOf(contract);
   if (!runtime) throw new Error("No resolve.");
-  const resolved: unknown = await runtime.resolve([]);
+  const resolved: unknown = await runtime.resolve(["--json"]);
   expect(resolved).toMatchObject({ commandIdentity: "x.dispatch" });
 });

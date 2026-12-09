@@ -1,0 +1,7 @@
+{
+  "id": "7b1e6ccc-scoped-plain-help-renders-agent-start",
+  "patch": "tests/planted-faults/patches/7b1e6ccc-scoped-plain-help-renders-agent-start.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "^plain help width resolution, wrapping, and grouping renderHuman omits Start here for a scoped help envelope even when data carries agentStart$",
+  "source": "7b1e6ccc feat(kernel): add route prefix scoped help and bare-prefix handling"
+}

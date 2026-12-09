@@ -146,6 +146,31 @@ test("an unconfirmed page skips the opener, leaves a case pending names by plane
   });
 });
 
+test("a relative opener still lets list and show run while visit refuses before opening a transaction", async () => {
+  const home = newHome();
+  const run = moonsIn(home, "relative/opener");
+  expect(await run(["list"])).toMatchObject({
+    exitCode: 0,
+    causeCode: "SUCCESS_UNCHANGED",
+    data: { planets: ["venus", "earth", "mars"] },
+  });
+  expect(await run(["show", "earth"])).toMatchObject({
+    exitCode: 0,
+    causeCode: "SUCCESS_UNCHANGED",
+    data: { planet: "earth", moons: 1 },
+  });
+  expect(await run(["visit", "earth"])).toMatchObject({
+    exitCode: 3,
+    outcome: "refused",
+    transactionState: "unchanged",
+    causeCode: "DOMAIN_MOONS_OPENER_INVALID",
+    data: null,
+  });
+  expect(await run(["pending"])).toMatchObject({
+    data: { unfinished: [] },
+  });
+});
+
 test("a state declaration may set supersedeUnresolved for a command safe to run again", () => {
   const declaration: Declaration = {
     command: "moons.visit",
@@ -161,7 +186,15 @@ test("a state declaration may set supersedeUnresolved for a command safe to run 
 
 ```ts
 import { expect, setDefaultTimeout, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readProcessResult } from "agent-cli-kernel/testing";
+import { moonsCli } from "../src/commands.ts";
+
+const { contract } = moonsCli(
+  join(tmpdir(), "moons-contract"),
+  "/usr/bin/true",
+);
 
 const cli = join(import.meta.dir, "../src/cli.ts");
 
@@ -178,17 +211,19 @@ function invoke(...argv: string[]) {
   };
 }
 
-test("show --json writes one envelope to stdout and exits 0", () => {
+test("show --json writes one envelope to stdout and exits 0", async () => {
   const ran = invoke("show", "mars", "--json");
-  const envelope: unknown = JSON.parse(ran.stdout);
-  expect(ran.exitCode).toBe(0);
-  expect(ran.stderr).toBe("");
-  expect(envelope).toMatchObject({
-    contractVersion: "3.0.0",
-    result: {
-      commandIdentity: "moons.show",
-      causeCode: "SUCCESS_UNCHANGED",
-      data: { planet: "mars", moons: 2 },
+  const reading = await readProcessResult(contract, ran);
+  expect(reading).toMatchObject({
+    kind: "valid",
+    envelope: {
+      contractVersion: "3.0.0",
+      result: {
+        commandIdentity: "moons.show",
+        causeCode: "SUCCESS_UNCHANGED",
+        transactionState: "unchanged",
+        data: { planet: "mars", moons: 2 },
+      },
     },
   });
 });
@@ -224,12 +259,18 @@ test("list without --json prints the message, then one planet per line", () => {
   expect(ran.stdout).toBe("2 planets.\n  earth\n  mars\n");
 });
 
-test("list runs through the real entry", () => {
+test("list runs through the real entry", async () => {
   const ran = invoke("list", "--at-least", "1", "--json");
-  const envelope: unknown = JSON.parse(ran.stdout);
-  expect(ran.exitCode).toBe(0);
-  expect(envelope).toMatchObject({
-    result: { data: { planets: ["earth", "mars"] } },
+  const reading = await readProcessResult(contract, ran);
+  expect(reading).toMatchObject({
+    kind: "valid",
+    envelope: {
+      result: {
+        causeCode: "SUCCESS_UNCHANGED",
+        transactionState: "unchanged",
+        data: { planets: ["earth", "mars"] },
+      },
+    },
   });
 });
 ```

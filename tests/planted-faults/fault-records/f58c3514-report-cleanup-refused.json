@@ -1,0 +1,7 @@
+{
+  "id": "f58c3514-report-cleanup-refused",
+  "patch": "tests/planted-faults/patches/f58c3514-report-cleanup-refused.patch",
+  "testFile": "tests/kernel/verify-skill/drive-scenarios.test.ts",
+  "title": "drive-scenarios fails a scenario whose (report|cleanup) is refused",
+  "source": "f58c3514 fix(verify-cli): drive-scenarios stops, bounds, and judges every helper command"
+}

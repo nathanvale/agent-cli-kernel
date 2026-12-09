@@ -3,12 +3,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import { withoutRepositoryLocation } from "../../../scripts/process-runner.ts";
+import { gitEnv, ownCheckout } from "../../support/git-fixture.ts";
 import { stateCases } from "./cases.ts";
 import type { StateCase } from "./cases.ts";
 
 export const recordSchema = "capability-qualification-record/1";
 export const reviewRecordSchema = "capability-qualification-review/1";
 export const recordFolder = "tests/kernel/state/capability-qualification";
+export const qualificationRunCommand =
+  "SX_QUALIFICATION_SESSION=<session-id> bun run capability-qualification-run <candidate row file> <state root parent> [--entry fixture.ts|index.ts]";
 
 export function recordPath(rowId: string): string {
   return `${recordFolder}/${rowId}.json`;
@@ -245,13 +248,45 @@ export const qualifiedDirectImports = [
   "kernel/validation/result.ts",
 ] as const;
 
+const qualifiedExplicitPaths: ReadonlySet<string> = new Set([
+  stateSeam,
+  errorCodeHelper,
+  rootedAncestorsHelper,
+  ...qualifiedDirectImports,
+]);
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function byText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 function byPath(left: SourceFile, right: SourceFile): number {
-  if (left.path === right.path) return 0;
-  return left.path < right.path ? -1 : 1;
+  return byText(left.path, right.path);
+}
+
+function isQualifiedSourceFile(relativePath: string): boolean {
+  if (relativePath === tableFile) return false;
+  if (qualifiedExplicitPaths.has(relativePath)) return true;
+  return qualifiedFolders.some((folder) => {
+    const prefix = `${folder}/`;
+    if (!relativePath.startsWith(prefix)) return false;
+    const name = relativePath.slice(prefix.length);
+    return (
+      !name.includes("/") && name.endsWith(".ts") && !name.endsWith(".d.ts")
+    );
+  });
+}
+
+function isQualifiedRepoPath(repoPath: string): boolean {
+  const prefix = `${kernelSourceFolder}/`;
+  return (
+    repoPath.startsWith(prefix) &&
+    isQualifiedSourceFile(repoPath.slice(prefix.length))
+  );
 }
 
 export function qualifiedSourceFiles(
@@ -560,10 +595,74 @@ function repeated(values: Iterable<string>): readonly string[] {
   return [...duplicates];
 }
 
+type ChangedQualifiedFiles =
+  | {
+      readonly status: "found";
+      readonly files: readonly [string, ...string[]];
+    }
+  | { readonly status: "commit-missing" }
+  | { readonly status: "none-in-diff" };
+
+function changedQualifiedFiles(
+  checkoutRoot: string,
+  commit: string,
+  bound: GitBound,
+): ChangedQualifiedFiles {
+  const result = runGit(
+    checkoutRoot,
+    ["diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--"],
+    bound.diffMilliseconds === undefined
+      ? bound
+      : { ...bound, milliseconds: bound.diffMilliseconds },
+  );
+  if (result.signalCode !== null && result.signalCode !== undefined)
+    throw new Error(`git diff failed: signal ${String(result.signalCode)}`);
+  if (result.exitCode !== 0) {
+    const stderr = result.stderr.toString("utf8").replace(/\s+/g, " ").trim();
+    if (/bad object|unknown revision/i.test(stderr))
+      return { status: "commit-missing" };
+    const detail = stderr !== "" ? stderr : `exit ${String(result.exitCode)}`;
+    throw new Error(`git diff failed: ${detail}`);
+  }
+  const paths = result.stdout
+    .toString("utf8")
+    .split("\0")
+    .filter((path) => path !== "" && isQualifiedRepoPath(path))
+    .sort(byText);
+  const [first, ...rest] = paths;
+  return first === undefined
+    ? { status: "none-in-diff" }
+    : { status: "found", files: [first, ...rest] };
+}
+
+function staleSourceHashProblem(
+  run: CapabilityQualificationRun,
+  currentHash: string,
+  checkoutRoot: string,
+  bound: GitBound,
+): string {
+  const base = `the ${run.entry} run's sourceHash ${run.sourceHash} is not the qualified source's ${currentHash}`;
+  const changed = changedQualifiedFiles(checkoutRoot, run.commit, bound);
+  switch (changed.status) {
+    case "found":
+      return `${base}; changed qualified files: ${changed.files.join(", ")}. Repair: ${qualificationRunCommand}`;
+    case "commit-missing":
+      return `${base}; cannot name changed qualified files (commit ${run.commit} is not in this checkout). Repair: ${qualificationRunCommand}`;
+    case "none-in-diff":
+      return `${base}; cannot name changed qualified files (no qualified file changed between ${run.commit} and HEAD). Repair: ${qualificationRunCommand}`;
+    default: {
+      const unhandled: never = changed;
+      return unhandled;
+    }
+  }
+}
+
 function runProblems(
   record: CapabilityQualificationRecord,
   currentHash: string,
   cases: readonly StateCase[],
+  checkoutRoot: string,
+  bound: GitBound,
 ): readonly string[] {
   const entries = record.runs.map((run) => run.entry);
   const shape =
@@ -578,9 +677,7 @@ function runProblems(
     ...record.runs.flatMap((run) => [
       ...(run.sourceHash === currentHash
         ? []
-        : [
-            `the ${run.entry} run's sourceHash ${run.sourceHash} is not the qualified source's ${currentHash}`,
-          ]),
+        : [staleSourceHashProblem(run, currentHash, checkoutRoot, bound)]),
       ...repeated(run.cases.map(({ id }) => id)).map(
         (id) => `the ${run.entry} run lists ${id} more than once`,
       ),
@@ -750,26 +847,43 @@ const gitMilliseconds = 4_000;
 export type GitBound = {
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly milliseconds?: number;
+  readonly diffMilliseconds?: number;
 };
 
+function runGit(
+  checkoutRoot: string,
+  args: readonly string[],
+  bound: GitBound,
+): Bun.SyncSubprocess<"pipe", "pipe"> {
+  const limit = bound.milliseconds ?? gitMilliseconds;
+  const subcommand = args[0] ?? "git";
+  const result = Bun.spawnSync(["git", "-C", checkoutRoot, ...args], {
+    env: {
+      ...withoutRepositoryLocation(bound.environment ?? process.env),
+      ...gitEnv,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: limit,
+    killSignal: "SIGKILL",
+  });
+  if (result.exitedDueToTimeout)
+    throw new Error(
+      `git ${subcommand} did not finish within ${String(limit)} ms`,
+    );
+  return result;
+}
+
 function committedText(
-  root: string,
+  checkoutRoot: string,
   path: string,
   bound: GitBound,
 ): string | undefined {
-  const limit = bound.milliseconds ?? gitMilliseconds;
-  const result = Bun.spawnSync(
-    ["git", "-C", root, "cat-file", "blob", `HEAD:${path}`],
-    {
-      env: withoutRepositoryLocation(bound.environment ?? process.env),
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: limit,
-      killSignal: "SIGKILL",
-    },
+  const result = runGit(
+    checkoutRoot,
+    ["cat-file", "blob", `HEAD:${path}`],
+    bound,
   );
-  if (result.exitedDueToTimeout)
-    throw new Error(`git cat-file did not finish within ${String(limit)} ms`);
   return result.exitCode === 0 ? result.stdout.toString("utf8") : undefined;
 }
 
@@ -785,7 +899,8 @@ export function rowProblems(
     return [
       `${row.id} cites ${row.evidence.record}; a row cites its committed capability qualification record ${expected}`,
     ];
-  const committed = committedText(root, expected, bound);
+  const checkoutRoot = ownCheckout(root);
+  const committed = committedText(checkoutRoot, expected, bound);
   if (committed === undefined)
     return [
       `${row.id}: no committed capability qualification record at ${expected}`,
@@ -809,8 +924,8 @@ export function rowProblems(
       : [
           "the boot identity was unreadable in the capability qualification run",
         ]),
-    ...runProblems(record, currentHash, cases),
-    ...reviewProblems(row, record, root, bound),
+    ...runProblems(record, currentHash, cases, checkoutRoot, bound),
+    ...reviewProblems(row, record, checkoutRoot, bound),
   ];
   return problems.map((problem) => `${row.id}: ${problem}`);
 }

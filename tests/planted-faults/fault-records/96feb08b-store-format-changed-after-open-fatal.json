@@ -1,0 +1,7 @@
+{
+  "id": "96feb08b-store-format-changed-after-open-fatal",
+  "patch": "tests/planted-faults/patches/96feb08b-store-format-changed-after-open-fatal.patch",
+  "testFile": "tests/kernel/state/format-upgrade-race.test.ts",
+  "title": "^AC-02: ensureStore, state\\.report, and state\\.history",
+  "source": "96feb08b fix(state): eliminate concurrent first-creation race on format upgrade"
+}

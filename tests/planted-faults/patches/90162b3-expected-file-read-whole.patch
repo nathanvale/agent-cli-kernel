@@ -1,15 +1,12 @@
 diff --git a/skills/verify-cli/helper/drive.ts b/skills/verify-cli/helper/drive.ts
-index 1111a19..881fa00 100644
+index e6aeb634..04664a39 100644
 --- a/skills/verify-cli/helper/drive.ts
 +++ b/skills/verify-cli/helper/drive.ts
-@@ -52,10 +52,8 @@ async function openedFile(
-   const info = await handle.stat();
+@@ -136,7 +136,6 @@ async function openedFile(
+   if (verified !== "ok") return notFile(verified);
    if (info.isDirectory()) return notFile("folder");
    if (!info.isFile()) return notFile("other");
 -  if (info.size > fileReadLimit) return notFile("too-large");
-   const buffer = Buffer.alloc(fileReadLimit + 1);
+   const buffer = Buffer.alloc(info.size + 1);
    const { bytesRead } = await handle.read(buffer, 0, buffer.byteLength, 0);
--  if (bytesRead > fileReadLimit) return notFile("too-large");
-   return {
-     kind: "file",
-     content: buffer.subarray(0, bytesRead).toString("utf8"),
+   if (bytesRead > info.size) return notFile("unreadable");

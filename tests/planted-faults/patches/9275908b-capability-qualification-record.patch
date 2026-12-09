@@ -2,19 +2,27 @@ diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kerne
 index 2d6d131c..d8f69d08 100644
 --- a/tests/kernel/state/capability-qualification-record.ts
 +++ b/tests/kernel/state/capability-qualification-record.ts
-@@ -117,7 +117,6 @@ export type SourceFile = { readonly path: string; readonly bytes: Uint8Array };
+@@ -232,7 +232,6 @@ export type SourceFile = { readonly path: string; readonly bytes: Uint8Array };
  const kernelSourceFolder = "kernel/src";
  const qualifiedFolders = ["addons/programs", "addons/state"] as const;
  const stateSeam = "kernel/state-seam.ts";
 -const errorCodeHelper = "shared/error-code.ts";
+ const rootedAncestorsHelper = "shared/rooted-ancestors.ts";
  const tableFile = "addons/state/capability-qualification-table.ts";
+ export const qualifiedDirectImports = [
+@@ -245,7 +244,6 @@ export const qualifiedDirectImports = [
  
- export function messageOf(error: unknown): string {
-@@ -141,7 +140,6 @@ export function qualifiedSourceFiles(
+ const qualifiedExplicitPaths: ReadonlySet<string> = new Set([
+   stateSeam,
+-  errorCodeHelper,
+   rootedAncestorsHelper,
+   ...qualifiedDirectImports,
+ ]);
+@@ -295,7 +293,6 @@ export function qualifiedSourceFiles(
          .map((entry) => `${folder}/${entry.name}`),
      ),
      stateSeam,
 -    errorCodeHelper,
+     rootedAncestorsHelper,
+     ...qualifiedDirectImports,
    ].filter((path) => path !== tableFile);
-   return paths
-     .map((path) => ({ path, bytes: readFileSync(join(sourceRoot, path)) }))

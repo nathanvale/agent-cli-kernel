@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -538,7 +538,7 @@
+ ) {
+   const group = admitSpecification(spec);
+   const plain = plainOf(spec, spec.identity);
+-  const stdio = checkedCommandStdio(spec, spec.identity);
++  const stdio: CommandStdio = "envelope";
+   if (!isIssuedIfNoResult(spec.ifNoResult))
+     throw new Error("ifNoResult must come from the state add-on descriptor.");
+   validateChangingShape(spec);

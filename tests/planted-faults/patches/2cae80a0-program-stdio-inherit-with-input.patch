@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -265,7 +265,6 @@
+ 
+ function checkedStdio(stdio: unknown, input: unknown): CheckedStdio {
+   if (stdio === "inherit") {
+-    if (input !== undefined) throw new Error(inheritInputRefusal);
+     return { kind: "inherit" };
+   }
+   if (stdio !== undefined && stdio !== "buffered")

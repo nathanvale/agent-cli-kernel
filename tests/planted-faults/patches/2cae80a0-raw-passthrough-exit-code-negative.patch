@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -82,7 +82,6 @@
+   switch (exit.kind) {
+     case "exited":
+       return Number.isInteger(exit.code) &&
+-        exit.code >= 0 &&
+         exit.code <= highestExitCode
+         ? exit.code
+         : generalFailure;

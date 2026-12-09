@@ -2,19 +2,19 @@ diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/instal
 index 11111111..22222222 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1748,12 +1748,14 @@ export function install(options: StateOptions, seams: Seams) {
+@@ -1829,12 +1829,14 @@ export function install(options: StateOptions, seams: Seams) {
        }
        recording.ended = true;
        await settled(recording.records);
 -      const observation = finish(
 -        store,
 -        held.events,
--        observationOf(declared, recording.confirmed, recording.started),
+-        observationOf(declared, recording.started, recording.outcomes),
 -        (error) => recordStorageFailure(recording, error),
 +      const observation = observationOf(
 +        declared,
-+        recording.confirmed,
 +        recording.started,
++        recording.outcomes,
 +      );
 +      finish(store, held.events, observation, (error) =>
 +        recordStorageFailure(recording, error),

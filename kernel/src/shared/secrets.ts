@@ -21,7 +21,13 @@ function closeDescriptor(descriptor: number): void {
   }
 }
 
-function ownProperty<T extends object, K extends keyof T>(
+export function nullPrototypeRecord<V = unknown>(): Record<string, V> {
+  const result: Record<string, V> = {};
+  Object.setPrototypeOf(result, null);
+  return result;
+}
+
+export function ownProperty<T extends object, K extends keyof T>(
   record: T,
   key: K,
 ): T[K] | undefined {
@@ -40,9 +46,7 @@ function ownStrings(items: readonly string[] | undefined): readonly string[] {
   return result;
 }
 
-function ownArgv(
-  items: readonly string[] | undefined,
-): readonly (string | undefined)[] {
+function ownArgv(items: unknown): readonly (string | undefined)[] {
   if (!Array.isArray(items)) return [];
   const { length } = items;
   const result: (string | undefined)[] = Array.from({ length });
@@ -101,11 +105,23 @@ function fileSecret(path: string): string[] | undefined {
   }
 }
 
-export function secretValues(input: {
+export type SecretInputSnapshot = {
   readonly environment: Readonly<Record<string, string | undefined>>;
-  readonly argv?: readonly string[];
-  readonly secrets?: SecretSources;
-}): string[] | undefined {
+  readonly argv: readonly (string | undefined)[];
+  readonly secrets: {
+    readonly options: readonly string[];
+    readonly fileOptions: readonly string[];
+    readonly environment: readonly string[];
+  };
+};
+
+export function snapshotSecretInput(input: {
+  readonly environment?:
+    | Readonly<Record<string, string | undefined>>
+    | undefined;
+  readonly argv?: unknown;
+  readonly secrets?: SecretSources | undefined;
+}): SecretInputSnapshot {
   const environment = ownProperty(input, "environment");
   const argv = ownArgv(ownProperty(input, "argv"));
   const sources = ownProperty(input, "secrets");
@@ -118,16 +134,36 @@ export function secretValues(input: {
   const environmentNames = sources
     ? [...new Set(ownStrings(ownProperty(sources, "environment")))]
     : [];
-  const files = optionValues(argv, fileOptions).map(fileSecret);
+  const environmentSnapshot = nullPrototypeRecord<string | undefined>();
+  for (const name of environmentNames) {
+    if (environment === undefined || !Object.hasOwn(environment, name))
+      continue;
+    const value = environment[name];
+    if (typeof value === "string") environmentSnapshot[name] = value;
+  }
+  return {
+    environment: environmentSnapshot,
+    argv,
+    secrets: { options, fileOptions, environment: environmentNames },
+  };
+}
+
+export function secretValues(input: {
+  readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly argv?: readonly (string | undefined)[] | undefined;
+  readonly secrets?: SecretSources | undefined;
+}): string[] | undefined {
+  const snapshot = snapshotSecretInput(input);
+  const files = optionValues(snapshot.argv, snapshot.secrets.fileOptions).map(
+    fileSecret,
+  );
   if (files.some((contents) => contents === undefined)) return undefined;
   return [
-    ...optionValues(argv, options),
+    ...optionValues(snapshot.argv, snapshot.secrets.options),
     ...files.flatMap((contents) => contents ?? []),
-    ...environmentNames.flatMap((name) => {
-      if (environment === undefined || !Object.hasOwn(environment, name))
-        return [];
-      const value = environment[name];
-      return typeof value === "string" ? [value] : [];
+    ...snapshot.secrets.environment.flatMap((name) => {
+      const value = snapshot.environment[name];
+      return value !== undefined ? [value] : [];
     }),
   ].filter((value) => value.length > 0);
 }

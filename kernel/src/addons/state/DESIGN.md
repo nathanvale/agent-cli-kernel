@@ -271,7 +271,8 @@ route per platform, behind one interface (`coordination.ts`):
   `LOCK_EX` (2) and `LOCK_NB` (4), and reading `errno` through
   `__errno_location` straight after a failed call. Nothing else in the
   add-on imports `bun:ffi`, and lint bans it everywhere else in contract
-  source. A lock is held only when `flock` returns 0, so a misread `errno`
+  source except `shared/linux-broker-ffi.ts`. A lock is held only when `flock`
+  returns 0, so a misread `errno`
   can only become a refusal.
 - Start-up self-check (Linux): when the add-on is installed it loads the
   library, resolves both symbols and calls `flock(-1, LOCK_EX | LOCK_NB)`,
@@ -314,7 +315,7 @@ route per platform, behind one interface (`coordination.ts`):
     through the C library's `system()`, which inherits every descriptor
     without it. Without the flag that observation was seen failing on Bun
     1.4.0 (macOS) and 1.4.2 (Linux) and passing on Bun 1.4.4, which sets
-    the flag itself; the supported runtime is the pinned Bun 1.4.4.
+    the flag itself; the supported runtime is the pinned Bun (1.4.5).
 - Qualified where (observed, never implied beyond it):
   - Darwin: lock probe, 16 November 2026, macOS 26.6, APFS local volume,
     Bun 1.4.4.
@@ -475,12 +476,13 @@ must name OS and version, filesystem, primitive, process and boot identity,
 namespace, delegated-writer handling, failure cases and evidence. The
 foundation table is empty. Capabilities:
 
-| Capability                                              | Production foundation default                             |
-| ------------------------------------------------------- | --------------------------------------------------------- |
-| Runtime stopped-owner proof (closure of a crashed case) | unavailable, handoff                                      |
-| Automatic reclaim                                       | unavailable, handoff (no reclaim step exists)             |
-| Human-assisted takeover (REC-7a)                        | unavailable, handoff                                      |
-| Human `outcome-unknown` closure                         | unavailable without a qualified authority source, handoff |
+| Capability                                              | Production foundation default                                                                                      |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Runtime stopped-owner proof (closure of a crashed case) | unavailable, handoff                                                                                               |
+| Automatic reclaim                                       | unavailable, handoff (no reclaim step exists)                                                                      |
+| Human-assisted takeover (REC-7a)                        | unavailable, handoff                                                                                               |
+| Human `outcome-unknown` closure                         | unavailable without a qualified authority source, handoff (except `supersedeUnresolved` or `scope-target-missing`) |
+| Scope-target-missing `outcome-unknown` closure (REC-5)  | opt-in per resource (`filesystemRoot: true`), available under key locks, `owner.lease`, and local-lock gate        |
 
 ### REC-5 and REC-7a exception: opt-in same-command superseding closure
 
@@ -542,6 +544,34 @@ recorded superseded set so the new run's envelope names every cleared operation
 id in `result.superseded` (working field name; omitted when no case was
 cleared). Every other conflicting unresolved case, and every command without
 `supersedeUnresolved: true`, continues to refuse as before.
+
+### REC-5 exception: scope-target-missing closure
+
+**Exception (decided by Nathan, 9 December 2026, 13:19)**: a command author may
+mark a declared resource (path or key form) with `filesystemRoot: true`,
+promising that every effect of the command lies inside that folder and that the
+declared path names the folder itself. The mark is recorded on the resource
+entry in the intent record (unmarked entries omit the key; no new journal
+version). When an unresolved case is closed through `state.close` with
+`disposition: "outcome-unknown"` and no authority, and all of the following hold
+on the case re-read under its key locks, `case:<id>`, and `owner.lease`:
+
+1. `owner.lease` was taken by this closure (busy refuses `owner-live`);
+2. no record hides in a torn tail and no `delegate-admitted` may still run
+   (same-boot or missing boot identity refuses);
+3. the recorded scope is known, has at least one resource, has no invariant, and
+   every resource carries `filesystemRoot: true` with an absolute path;
+4. every recorded path is absent by `inspectHostPath` (`missing`; a failed
+   inspection is not absent); and
+5. the state root passes the local-lock filesystem gate,
+
+the kernel links an honest closure with `disposition: "outcome-unknown"`,
+`authority: null`, one `{ effect: "scope:<resource>", observation: "absent:<path>" }`
+evidence entry per marked resource in recorded order, and qualification label
+`scope-target-missing`, keeping the original intent and events readable (REC-4).
+If any condition fails, `state.close` falls through to the existing chain
+unchanged. `state.history()` evaluates the same predicate without locks and
+reports it as `scopeTargetMissing`.
 
 A labelled test-only fixture module may supply a fixture qualification to a
 test host. It never alters the production table; any closure it enables is

@@ -72,7 +72,7 @@ describe("sweep", () => {
         stderr: "",
       });
       expect(ran.stdout.split("\n")[0]).toBe(
-        "62 checks passed. Stations owed: 10.",
+        "62 checks passed. Stations owed: 11.",
       );
     },
     watchdog(0, 1),
@@ -88,6 +88,7 @@ describe("sweep", () => {
         { command: "moons.show", cause: "SUCCESS_UNCHANGED" },
         { command: "moons.show", cause: "DOMAIN_MOONS_UNKNOWN_PLANET" },
         { command: "moons.visit", cause: "SUCCESS_COMPLETED" },
+        { command: "moons.visit", cause: "DOMAIN_MOONS_OPENER_INVALID" },
         { command: "moons.visit", cause: "DOMAIN_MOONS_VISIT_NOT_OPENED" },
         { command: "moons.visit", cause: "DOMAIN_MOONS_VISIT_PARTIAL" },
         { command: "moons.visit", cause: "DOMAIN_MOONS_VISIT_UNCONFIRMED" },
@@ -118,6 +119,24 @@ describe("sweep", () => {
       });
     },
     watchdog(1),
+  );
+
+  test(
+    "sweep passes a CLI that declares help summary and agentStart because Usage stays on line 1",
+    async () => {
+      const at = world();
+      const ran = await helper(at, ["sweep", fixture(at, "help-start-cli.ts")]);
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        owed: field(ran.result, "data", "owed"),
+      }).toEqual({
+        exit: 0,
+        cause: "SUCCESS_UNCHANGED",
+        owed: [],
+      });
+    },
+    watchdog(0, 1),
   );
 
   test(

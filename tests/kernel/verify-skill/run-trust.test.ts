@@ -1,11 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import {
-  defaultLimits,
-  kernelFreeCheck,
-} from "../../../skills/verify-cli/verify.ts";
-import type { Ran, Spawn } from "../../../skills/verify-cli/verify.ts";
+import { kernelFreeCheck } from "../../../skills/verify-cli/verify.ts";
+import { defaultLimits } from "../../../skills/verify-cli/process-runner.ts";
+import type { Ran, Spawn } from "../../../skills/verify-cli/process-runner.ts";
 import {
   causeOf,
   helper,
@@ -103,7 +101,7 @@ describe("the check on a run already launched", () => {
       );
       expect(existsSync(join(run, "scratch"))).toBe(true);
     },
-    watchdog(2, 3),
+    watchdog(0, 5),
   );
 
   test(
@@ -139,7 +137,7 @@ describe("the check on a run already launched", () => {
         ]),
       ).toEqual(untrusted("evidence-mismatch"));
     },
-    watchdog(2, 1),
+    watchdog(0, 3),
   );
 
   test(
@@ -162,7 +160,7 @@ describe("the check on a run already launched", () => {
         untrusted("evidence-mismatch"),
       );
     },
-    watchdog(2, 1),
+    watchdog(0, 3),
   );
 });
 
@@ -187,7 +185,7 @@ describe("a run whose repository has moved", () => {
       }
       expect(existsSync(join(run, "scratch"))).toBe(false);
     },
-    watchdog(2, 3),
+    watchdog(0, 5),
   );
 });
 
@@ -237,6 +235,7 @@ function answering(
         stdout: "",
         stderr: "",
         timedOut: false,
+        truncated: false,
         ...answer(args),
       });
     },
@@ -265,11 +264,11 @@ describe("the check's steps on a run, in process", () => {
           "trusted",
         );
         expect(
-          made.find((call) => call.args[2] === argv[0])?.milliseconds,
+          made.find((call) => call.args[3] === argv[0])?.milliseconds,
         ).toBe(milliseconds);
       }
     },
-    watchdog(2),
+    watchdog(0, 2),
   );
 
   test(
@@ -278,7 +277,7 @@ describe("the check's steps on a run, in process", () => {
       const at = world();
       const run = await driven(at);
       const { spawn } = answering(at.example, (args) => {
-        if (args[2] === "cleanup")
+        if (args[3] === "cleanup")
           appendFileSync(
             evidenceFile(run, "read-only-command", "show-known-planet"),
             " ",
@@ -297,6 +296,31 @@ describe("the check's steps on a run, in process", () => {
           : [],
       ).toEqual(["evidence-mismatch"]);
     },
-    watchdog(2),
+    watchdog(0, 2),
+  );
+
+  test(
+    "a helper reply cut at the check's output limit is refused as truncated, not read",
+    async () => {
+      const at = world();
+      const run = await driven(at);
+      const { spawn } = answering(at.example, (args) =>
+        args[3] === "report" ? { truncated: true } : {},
+      );
+      const checked = await kernelFreeCheck(
+        ["report", run],
+        at.repo,
+        spawn,
+        limits,
+      );
+      expect(checked.kind === "untrusted" ? checked.failures : []).toEqual([
+        {
+          id: "helper-output-truncated",
+          detail:
+            "the helper's report command wrote more than the check keeps of one stream, so its envelope was cut.",
+        },
+      ]);
+    },
+    watchdog(0, 2),
   );
 });

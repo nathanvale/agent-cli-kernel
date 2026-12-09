@@ -1,0 +1,7 @@
+{
+  "id": "e901d216-forensics-diagnostics-mismatched-markers",
+  "patch": "tests/planted-faults/patches/e901d216-forensics-diagnostics-mismatched-markers.patch",
+  "testFile": "tests/kernel/verify-skill/forensics.test.ts",
+  "title": "AC-04: forensics diagnostics on the 49-log dev-changed fixture names every mismatched marker$",
+  "source": "e901d216 feat(verify-cli): name mismatched closed markers in diagnostics forensics"
+}

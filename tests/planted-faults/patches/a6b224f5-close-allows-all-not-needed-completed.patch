@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2694,10 +2694,7 @@
+       request.disposition === "completed" ? "completed" : "remaining";
+     const values = Object.values(classes);
+-    if (
+-      values.some((value) => value !== wanted && value !== "not-needed") ||
+-      (wanted === "completed" && !values.includes("completed"))
+-    )
++    if (values.some((value) => value !== wanted && value !== "not-needed"))
+       return { kind: "evidence-insufficient", classes };
+     return {
+       operationId: target.intent.operationId,

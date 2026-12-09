@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-accept-any-value",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-accept-any-value.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "refuses each value that is not \"buffered\" or \"inherit\"",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

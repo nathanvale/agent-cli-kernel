@@ -11,13 +11,14 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: File size
         run: bun run check:file-size
@@ -38,6 +39,7 @@ jobs:
         run: bun run --silent quality:fallow --base "${{ github.event.before }}" --fail-on-baseline-growth
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -48,12 +50,15 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Test
         env:
           TEST_SHARD: ${{ matrix.shard }}/3
         run: bun run test --shard="$TEST_SHARD" --timings=tests/test-timings.json --update-timings
+      - name: Root privilege-drop check
+        if: matrix.shard == 1
+        run: sudo --preserve-env=PATH "$(which bun)" test tests/kernel/programs/program-uid-gid-root.test.ts
       - name: Upload shard timings
         uses: actions/upload-artifact@v4
         with:
@@ -96,7 +101,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
       - id: carry
         env:
@@ -121,7 +126,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
       - run: bun install --frozen-lockfile
       - env:
@@ -176,9 +181,9 @@ jobs:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: HEAD^1
         run: bun run fault-replay --shard ${{ matrix.shard }}/4 --tooling-changed-since "$BASE" --update-timings="$RUNNER_TEMP/fault-timings"
       - name: Upload shard timings
         if: always()

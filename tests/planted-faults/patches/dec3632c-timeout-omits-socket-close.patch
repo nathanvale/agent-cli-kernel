@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -973,11 +973,10 @@ export async function connectLinuxBrokerSocket(
+       const activeWriter = writer;
+       return new Promise<Uint8Array>((resolve, reject) => {
+         const timer = setTimeout(() => {
+-          failClient(
++          reject(
+             new Error(
+               `Linux broker socket request timed out after ${config.requestTimeoutMilliseconds} ms.`,
+             ),
+           );
+         }, config.requestTimeoutMilliseconds);
+         waiters.push({ resolve, reject, timer });

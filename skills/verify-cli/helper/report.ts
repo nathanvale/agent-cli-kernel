@@ -15,8 +15,13 @@ import {
   unchangedSuccess,
   unreadableStation,
 } from "./causes.ts";
-import { at, listOf, readJsonFile } from "./json.ts";
-import { readIndex, stepSchema, verificationRun } from "./place.ts";
+import { at, listOf, parseJson } from "./json.ts";
+import {
+  readIndex,
+  readStepEvidence,
+  stepSchema,
+  verificationRun,
+} from "./place.ts";
 import type { VerificationRun, StepRow } from "./place.ts";
 import { sweep } from "./sweep.ts";
 import type { Station, Sweep } from "./sweep.ts";
@@ -68,16 +73,19 @@ export function stepDetails(
 ): Details {
   const details: StepDetail[] = [];
   for (const row of steps) {
-    const path = join(place.evidence, row.file);
-    const read = readJsonFile(path);
+    const read = readStepEvidence(place, row);
+    const { path } = read;
     if (read.kind !== "read")
       return {
         kind: "unreadable",
         reason: read.kind === "missing" ? `${path} is missing` : read.reason,
       };
-    const listed = at(read.value, "unmet");
+    const parsed = parseJson(path, read.bytes.toString("utf8"));
+    if (parsed.kind !== "read") return parsed;
+    const { value } = parsed;
+    const listed = at(value, "unmet");
     if (
-      at(read.value, "schema") !== stepSchema ||
+      at(value, "schema") !== stepSchema ||
       !Array.isArray(listed) ||
       (listed.length === 0) !== (row.verdict === "met")
     )
@@ -90,7 +98,7 @@ export function stepDetails(
       step: `${row.feature}/${row.step}`,
       unmet,
       terminationConfirmed:
-        at(read.value, "observed", "terminationConfirmed") === true,
+        at(value, "observed", "terminationConfirmed") === true,
     });
   }
   return { kind: "read", steps: details };

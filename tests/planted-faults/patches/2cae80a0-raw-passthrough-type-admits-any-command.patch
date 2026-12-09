@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -14,7 +14,7 @@
+   readonly programs: true;
+ }
+   ? { readonly stdio?: CommandStdio | undefined }
+-  : { readonly stdio?: "envelope" | undefined };
++  : { readonly stdio?: CommandStdio | undefined };
+ 
+ const stdioKey = "stdio";
+ 

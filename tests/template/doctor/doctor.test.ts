@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { nonCheckoutRepair } from "../../../scripts/doctor.ts";
 import {
   fallowDoctor,
   readyFallowReport,
@@ -314,6 +315,22 @@ describe("doctor", () => {
       "FAIL hooks: core.hooksPath is not set, so this checkout's pre-commit and pre-push hooks do not run. Repair: git config core.hooksPath .githooks.",
     );
     expect(result.stdout).toEndWith("\nDone when bun run doctor passes.\n");
+  });
+
+  test("a non-checkout folder with .githooks warns with the checkout repair and still exits 0", () => {
+    const root = withToolchain("6.0.2", {
+      ".githooks/pre-commit": "#!/bin/sh\n",
+    });
+    const result = run(root, doctor, [], undefined, {
+      ...isolatedGit,
+      CI: "",
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.lines).toContain(
+      `WARN hooks: not a git checkout, so git hooks do not apply and tests that read git will fail. ${nonCheckoutRepair}`,
+    );
+    expect(result.stdout).not.toContain("Done when");
   });
 
   test("an installed toolchain without fallow fails with the install repair", () => {

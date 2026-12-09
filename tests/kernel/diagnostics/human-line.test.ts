@@ -1,6 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
-import { statSync } from "node:fs";
-import { cleanTrees, get, run, tree } from "./harness.ts";
+import { chmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderHuman } from "../../../kernel/src/kernel/human.ts";
+import type {
+  Diagnostics,
+  Envelope,
+} from "../../../kernel/src/kernel/types.ts";
+import { cleanTrees, dojo, get, run, tree } from "./harness.ts";
 import { machine } from "./support.ts";
 
 afterAll(cleanTrees);
@@ -46,3 +52,174 @@ test("KF6.f clean-success-no-line: the real add-on with zero records reports clo
     closed: false,
   });
 }, 60_000);
+
+function sampleEnvelope(
+  diagnostics: Diagnostics,
+  outcome: Envelope["result"]["outcome"] = "success",
+): Envelope {
+  return {
+    contractVersion: "3.0",
+    message: outcome === "success" ? "Done." : "Failed.",
+    availablePaths: [],
+    result: {
+      runId: "run-1",
+      commandIdentity: "dxs.read",
+      outcome,
+      effectClass: "inspect",
+      transactionState: "unchanged",
+      causeCode:
+        outcome === "success"
+          ? "SUCCESS_UNCHANGED"
+          : "INTERNAL_RESULT_UNCHANGED",
+      failureClass: outcome === "success" ? null : "internal",
+      exitCode: outcome === "success" ? 0 : 1,
+      data: null,
+      retryable: false,
+      repairAction: outcome === "success" ? null : "Retry.",
+      effects: {
+        completed: [],
+        remaining: [],
+        uncertain: [],
+        inventoryComplete: true,
+      },
+      next: { kind: "done" },
+    },
+    diagnostics,
+  };
+}
+
+function diagnosticsOutputLine(
+  diagnostics: Diagnostics,
+  outcome: Envelope["result"]["outcome"] = "success",
+): string {
+  const writes = renderHuman("dxs", sampleEnvelope(diagnostics, outcome));
+  const line = writes.find((item) => item.text.startsWith("Diagnostics: "));
+  if (!line) throw new Error("Expected a Diagnostics human line.");
+  return line.text;
+}
+
+test("AC-03: the human line for capacity clarifies the diagnostics log folder limit and lock wait, and gives a repair sentence", async () => {
+  const expectedLine =
+    "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.";
+  const where = tree();
+  mkdirSync(where.dir, { recursive: true, mode: 0o700 });
+  for (const path of [
+    where.state,
+    join(where.state, dojo),
+    join(where.state, dojo, "dxs"),
+    where.dir,
+  ])
+    chmodSync(path, 0o700);
+  for (let index = 0; index < 10; index += 1) {
+    const filePath = join(where.dir, `open-${index}.jsonl`);
+    writeFileSync(filePath, "{}\n", { mode: 0o600 });
+    chmodSync(filePath, 0o600);
+  }
+
+  const human = await run({ argv: ["read"], tree: where });
+  expect({ exit: human.exit, stderr: human.stderr }).toEqual({
+    exit: 0,
+    stderr: "",
+  });
+  const line = human.stdout.split("\n").at(-2) ?? "";
+  expect(line).toBe(expectedLine);
+
+  const lockTree = tree();
+  mkdirSync(join(lockTree.dir, ".allocation-lock"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  for (const path of [
+    lockTree.state,
+    join(lockTree.state, dojo),
+    join(lockTree.state, dojo, "dxs"),
+    lockTree.dir,
+    join(lockTree.dir, ".allocation-lock"),
+  ])
+    chmodSync(path, 0o700);
+  writeFileSync(join(lockTree.dir, ".allocation-lock", "holder"), "");
+  const locked = await run({ argv: ["read"], tree: lockTree });
+  expect({ exit: locked.exit, stderr: locked.stderr }).toEqual({
+    exit: 0,
+    stderr: "",
+  });
+  const lockedLine = locked.stdout.split("\n").at(-2) ?? "";
+  expect(lockedLine).toBe(expectedLine);
+}, 60_000);
+
+test("AC-03.class: renderHuman keeps every non-capacity diagnostics message byte-identical and prints the capacity wording without a path", () => {
+  const baseFacts = {
+    droppedRecords: 1,
+    unflushedRecords: 0,
+    truncatedRecords: 0,
+    countsComplete: true,
+    closed: false,
+  } as const;
+
+  expect(
+    diagnosticsOutputLine(
+      { status: "available", file: null, sinkFailure: null, ...baseFacts },
+      "failed",
+    ),
+  ).toBe("Diagnostics: no log file\n");
+
+  for (const failure of ["setup", "write", "flush-timeout", "close"] as const)
+    expect(
+      diagnosticsOutputLine({
+        status: "available",
+        file: null,
+        sinkFailure: failure,
+        ...baseFacts,
+      }),
+    ).toBe(`Diagnostics: no log file (${failure})\n`);
+
+  expect(
+    diagnosticsOutputLine({
+      status: "available",
+      file: "/var/tmp/run.jsonl",
+      sinkFailure: null,
+      ...baseFacts,
+    }),
+  ).toBe("Diagnostics: /var/tmp/run.jsonl\n");
+
+  for (const failure of [
+    "capacity",
+    "setup",
+    "write",
+    "flush-timeout",
+    "close",
+  ] as const)
+    expect(
+      diagnosticsOutputLine({
+        status: "available",
+        file: "/var/tmp/run.jsonl",
+        sinkFailure: failure,
+        ...baseFacts,
+      }),
+    ).toBe(`Diagnostics: /var/tmp/run.jsonl (incomplete: ${failure})\n`);
+
+  for (const reason of ["status-invalid", "status-unavailable"] as const) {
+    expect(
+      diagnosticsOutputLine({ status: "unavailable", reason, trusted: {} }),
+    ).toBe(`Diagnostics: unavailable (${reason})\n`);
+    expect(
+      diagnosticsOutputLine({
+        status: "unavailable",
+        reason,
+        trusted: { file: "/var/tmp/run.jsonl" },
+      }),
+    ).toBe(
+      `Diagnostics: unavailable (${reason}); log file /var/tmp/run.jsonl\n`,
+    );
+  }
+
+  const capacityLine = diagnosticsOutputLine({
+    status: "available",
+    file: null,
+    sinkFailure: "capacity",
+    ...baseFacts,
+  });
+  expect(capacityLine).toBe(
+    "Diagnostics: no log file (capacity: the diagnostics log folder reached its own limit, not the disk, or another run held its allocation lock). Wait for other runs to finish, or delete old logs and their markers in the diagnostics folder.\n",
+  );
+});

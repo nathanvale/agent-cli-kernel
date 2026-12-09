@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-not-needed-accepts-invalid-reason",
+  "patch": "tests/planted-faults/patches/a6b224f5-not-needed-accepts-invalid-reason.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^invalid notNeeded reasons are refused across the entire invalid-reason class and valid boundary lengths pass$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

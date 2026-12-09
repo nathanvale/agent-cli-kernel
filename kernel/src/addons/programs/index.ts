@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import type {
   AttachedAddon,
+  ProgramExit,
   ProgramRequest,
   ProgramResult,
   ProgramsCapability,
@@ -60,6 +61,19 @@ const workingFolderPathRefusal =
   "A program's working folder must be an absolute path string without NUL; pass an absolute folder path.";
 const workingFolderAccessRefusal =
   "A program's working folder must be an existing folder with execute permission; pass an enterable folder path.";
+const maxPosixId = 2_147_483_647;
+const uidRefusal =
+  "A program's uid must be an integer between 1 and 2147483647.";
+const gidRefusal =
+  "A program's gid must be an integer between 1 and 2147483647.";
+const stdioRefusal =
+  'A program\'s stdio must be "buffered" or "inherit"; pass one of them or leave it out.';
+const inheritInputRefusal =
+  "A program with inherited stdio takes no input; drop the input or use buffered stdio.";
+const inheritRunRefusal =
+  'Only a raw passthrough command run as a process starts a program with inherited stdio; declare stdio: "raw-passthrough" on the command or use buffered stdio.';
+const inheritOnceRefusal =
+  "A raw passthrough run starts one program with inherited stdio; start any other program with buffered stdio.";
 
 const killObservationMilliseconds = 200;
 const pollMilliseconds = 10;
@@ -229,15 +243,80 @@ function checkedWorkingFolder(value: unknown): string | undefined {
   return value;
 }
 
+function checkedPosixId(value: unknown, refusal: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > maxPosixId
+  )
+    throw new Error(refusal);
+  return value;
+}
+
+// Accepted decision (Nathan, 9 December 2026, 22:21 and 22:28 AEDT; ADR 0005):
+// "inherit" is the scoped exception to CMD-14 for a raw passthrough command.
+// A buffered program keeps CMD-14: bounded input or a closed stdin, and
+// captured output.
+type CheckedStdio =
+  | { readonly kind: "buffered"; readonly stdin: Uint8Array | "ignore" }
+  | { readonly kind: "inherit" };
+
+function checkedStdio(stdio: unknown, input: unknown): CheckedStdio {
+  if (stdio === "inherit") {
+    if (input !== undefined) throw new Error(inheritInputRefusal);
+    return { kind: "inherit" };
+  }
+  if (stdio !== undefined && stdio !== "buffered")
+    throw new Error(stdioRefusal);
+  return {
+    kind: "buffered",
+    stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",
+  };
+}
+
+function wiring(stdio: CheckedStdio): {
+  readonly stdin: Uint8Array | "ignore" | "inherit";
+  readonly stdout: "pipe" | "inherit";
+  readonly stderr: "pipe" | "inherit";
+} {
+  switch (stdio.kind) {
+    case "buffered":
+      return { stdin: stdio.stdin, stdout: "pipe", stderr: "pipe" };
+    case "inherit":
+      return { stdin: "inherit", stdout: "inherit", stderr: "inherit" };
+    default: {
+      const unhandled: never = stdio;
+      return unhandled;
+    }
+  }
+}
+
+type ExitedProgram = {
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | number | null;
+};
+
+function programExit(child: ExitedProgram): ProgramExit | undefined {
+  if (child.signalCode !== null)
+    return { kind: "signalled", signal: child.signalCode };
+  return child.exitCode === null
+    ? undefined
+    : { kind: "exited", code: child.exitCode };
+}
+
 type CheckedRequest = {
   readonly executable: string;
   readonly args: readonly string[];
   readonly timeoutMilliseconds: number;
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;
-  readonly stdin: Uint8Array | "ignore";
+  readonly stdio: CheckedStdio;
   readonly environment: Readonly<Record<string, string>> | undefined;
   readonly workingFolder: string | undefined;
+  readonly uid: number | undefined;
+  readonly gid: number | undefined;
 };
 
 // Interface: Reads each request field once into a frozen own copy, checks that
@@ -252,9 +331,12 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
     shutdownMilliseconds: request.shutdownMilliseconds,
   };
   const args = stringList(read.args);
+  const stdio: unknown = request.stdio;
   const input: unknown = request.input;
   const environment: unknown = request.environment;
   const workingFolder: unknown = request.workingFolder;
+  const uid: unknown = request.uid;
+  const gid: unknown = request.gid;
   const problem =
     (args === undefined ? commandProblem : undefined) ??
     requestProblem({ ...read, args: args ?? [] }) ??
@@ -262,12 +344,17 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
   if (problem) throw new Error(problem);
   const checkedFolder = checkedWorkingFolder(workingFolder);
   const checkedEnv = checkedEnvironment(environment);
+  const checkedUid = checkedPosixId(uid, uidRefusal);
+  const checkedGid = checkedPosixId(gid, gidRefusal);
+  const checkedStreams = checkedStdio(stdio, input);
   return Object.freeze({
     ...read,
     args: args ?? [],
-    stdin: input instanceof Uint8Array ? new Uint8Array(input) : "ignore",
+    stdio: checkedStreams,
     environment: checkedEnv,
     workingFolder: checkedFolder,
+    uid: checkedUid,
+    gid: checkedGid,
   });
 }
 
@@ -335,10 +422,11 @@ class OwnedGroup {
 }
 
 async function capture(
-  stream: ReadableStream<Uint8Array>,
+  stream: ReadableStream<Uint8Array> | undefined,
   limit: number,
   abandon: Promise<void>,
 ): Promise<{ readonly text: string; readonly truncated: boolean }> {
+  if (stream === undefined) return { text: "", truncated: false };
   const reader = stream.getReader();
   const kept: Uint8Array[] = [];
   let size = 0;
@@ -376,9 +464,26 @@ async function capture(
 function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
   const owned = new Set<OwnedGroup>();
 
+  function admissible(request: ProgramRequest): CheckedRequest {
+    const checked = checkedRequest(request);
+    if (checked.stdio.kind === "inherit" && run.inheritStdio === undefined)
+      throw new Error(inheritRunRefusal);
+    return checked;
+  }
+
+  function claimedStdio(stdio: CheckedStdio): (child: ExitedProgram) => void {
+    if (stdio.kind === "buffered") return () => undefined;
+    const report = run.inheritStdio?.();
+    if (report === undefined) throw new Error(inheritOnceRefusal);
+    return (child) => {
+      const exit = programExit(child);
+      if (exit !== undefined) report(exit);
+    };
+  }
+
   function start(request: ProgramRequest): Promise<ProgramResult> {
     try {
-      return launch(checkedRequest(request));
+      return launch(admissible(request));
     } catch (error) {
       return Promise.reject(
         error instanceof Error ? error : new Error("Invalid program request."),
@@ -389,18 +494,19 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
   async function launch(request: CheckedRequest): Promise<ProgramResult> {
     if (run.signal.aborted)
       throw new Error("The run is stopping; no new program starts.");
+    const reportExit = claimedStdio(request.stdio);
     const started = performance.now();
     const child = Bun.spawn([request.executable, ...request.args], {
       detached: true,
-      stdin: request.stdin,
-      stdout: "pipe",
-      stderr: "pipe",
+      ...wiring(request.stdio),
       ...(request.environment !== undefined
         ? { env: request.environment }
         : {}),
       ...(request.workingFolder !== undefined
         ? { cwd: request.workingFolder }
         : {}),
+      ...(request.uid !== undefined ? { uid: request.uid } : {}),
+      ...(request.gid !== undefined ? { gid: request.gid } : {}),
     });
     const group = new OwnedGroup(
       child.pid,
@@ -426,6 +532,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
     });
     await child.exited;
     cancelTimeout();
+    reportExit(child);
     const groupEmpty = await group.stop();
     const cancelDrain = afterDelay(request.shutdownMilliseconds, release);
     const [stdout, stderr] = await output;
@@ -472,7 +579,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
             );
           let checked: CheckedRequest;
           try {
-            checked = checkedRequest(request);
+            checked = admissible(request);
           } catch (error) {
             return Promise.reject(
               error instanceof Error

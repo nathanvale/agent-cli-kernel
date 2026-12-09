@@ -1,0 +1,7 @@
+{
+  "id": "203d19c1-ready-drops-pin-hash",
+  "patch": "tests/planted-faults/patches/203d19c1-ready-drops-pin-hash.patch",
+  "testFile": "tests/kernel/verify-skill/ready.test.ts",
+  "title": "the toolchain pin drops a packageManager hash",
+  "source": "203d19c1 fix(verify-cli): ready checks a Bun pin given in devEngines.packageManager"
+}

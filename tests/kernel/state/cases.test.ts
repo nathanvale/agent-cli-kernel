@@ -18,7 +18,7 @@ const briefFamilies = [
   "Q01",
 ];
 const journalVersionTwoFamilies = [
-  ...["J08", "L07", "L08", "K10", "K11"],
+  ...["J08", "L07", "L08", "K10", "K11", "K12"],
   ...["Q02", "Q03"],
 ];
 
@@ -48,9 +48,9 @@ test("the frozen T3 case table keeps its admitted identities and counts", () => 
     "S04",
     "S05",
   ]);
-  expect(stateCases.length).toBe(153);
+  expect(stateCases.length).toBe(163);
   const executable = stateCases.filter((row) => row.status === "executable");
-  expect(executable.length).toBe(146);
+  expect(executable.length).toBe(156);
   for (const row of executable)
     if (row.status === "executable")
       expect(["coordination", "any"]).toContain(row.platform);
@@ -61,6 +61,7 @@ test("the frozen T3 case table keeps its admitted identities and counts", () => 
       .sort(),
   ).toEqual([
     "K06.h-unreadable-case-unavailable",
+    "K12.f-other-scopes-refuse",
     "L04.a-corrupt-journal-refuses",
     "L07.b-admission-does-not-read-settled",
     "L07.g-failed-move-keeps-outcome",
@@ -153,7 +154,7 @@ caseTest("Q01.c-transitions-mapped", async () => {
     transitionDesigns.map(transitionRows),
   );
   expect(versionOne?.length).toBe(22);
-  expect(versionTwo?.length).toBe(8);
+  expect(versionTwo?.length).toBe(9);
   const rows = [...(versionOne ?? []), ...(versionTwo ?? [])];
   const known = new Set(
     stateCases.map((row) => row.id.replace(/^([A-Z]\d\d\.[a-z]).*$/, "$1")),
@@ -168,7 +169,7 @@ caseTest("Q01.c-transitions-mapped", async () => {
   }
   expect(rows.map((row) => row[1])).toEqual(
     Array.from(
-      { length: 30 },
+      { length: 31 },
       (_, index) => `X${String(index + 1).padStart(2, "0")}`,
     ),
   );
@@ -184,6 +185,7 @@ test("every executable case is registered once and no pending case is claimed", 
     "state-addon.test.ts",
     "seams.test.ts",
     "route.test.ts",
+    "scope-target-missing.test.ts",
     "capability-qualification-record.test.ts",
     "capability-qualification-run.test.ts",
   ];

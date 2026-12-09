@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -67,9 +67,7 @@
+ 
+ function signalNumber(signal: unknown): number | undefined {
+   const number: unknown =
+-    typeof signal === "string"
+-      ? Reflect.get(constants.signals, signal)
+-      : signal;
++    signal;
+   return typeof number === "number" &&
+     Number.isInteger(number) &&
+     number >= 1 &&

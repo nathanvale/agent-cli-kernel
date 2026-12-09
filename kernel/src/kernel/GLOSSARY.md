@@ -28,7 +28,39 @@ _Avoid_: formatter, output hook
 **Full discovery**:
 `--discover-all`: every command's `--discover-command` data, less station prose.
 
+**Public redaction**:
+Replacing each secret value a run setup declares with `[REDACTED]` in a result's message and data before the kernel writes it.
+
+**Help group**:
+An optional, trimmed, non-empty heading (1 to 64 characters, with no control or format characters) declared as `group` on a command to group it under a named section in plain `--help` and expose that grouping in `--help --json`. See also: **Route prefix**.
+_Avoid_: category, section (for a command's declared help group)
+
+**Route prefix**:
+A non-empty leading sequence of route words shared by one or more discoverable commands when no declared command route (including a root operation's `[]`) is a leading part of those words. See also: **Subject**, **Help group**.
+_Avoid_: group word
+
+**Agent start block**:
+An optional object (`help.agentStart` on `contractFor`) with an optional `note` (trimmed, 1 to 240 characters) and a non-empty `commands` list of 1 to 8 `{ command, summary }` entries (trimmed, 1 to 120 and 1 to 160 characters, with no control or format characters). Plain `--help` prints it under `Start here (for AI agents):` right after `Usage:` and the CLI summary, with `commands` aligned in two columns, and `--help --json` carries it as `agentStart`.
+_Avoid_: agent banner, quickstart block (for the declared agent start block)
+
+**Command stdio**:
+A command's declared `stdio`: `envelope` (the default, where the kernel writes
+the command result to stdout) or `raw-passthrough`. See also: **Raw
+passthrough command**.
+_Avoid_: output mode, stream mode (for a command's declared stdio)
+
+**Raw passthrough command**:
+A command declared with `stdio: "raw-passthrough"`. On its process run it may
+start one program with inherited stdio, the kernel writes nothing to stdout,
+and the process exits with that program's exit status (ADR 0005). It is the
+only exception to CMD-14.
+_Avoid_: streaming command, proxy command, raw mode (raw mode is how a terminal adapter reads keys)
+
 ### Interactive runs
+
+**Empty invocation**:
+Running a CLI with no command words, no switches, no `--json`, and no `--deadline-ms`. It runs the interactive **Default command** when one applies and otherwise prints plain help with exit code 0.
+_Avoid_: bare run, no-args run
 
 **Default command**:
 The one ordinary command a CLI names, with `defaultCommand`, to run when no
@@ -48,7 +80,7 @@ The kernel's seam for reading keys from and drawing on a terminal: the
 
 **Subject**:
 The domain noun a group of commands acts on, named by the first word of their
-route.
+route. See also: **Route prefix**.
 _Avoid_: feature (for a subject), resource (a resource is a state add-on coordination lock target), domain (for a subject), slice, topic
 
 **Shared edge**:

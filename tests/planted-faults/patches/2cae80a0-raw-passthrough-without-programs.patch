@@ -1,0 +1,18 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -35,13 +35,7 @@
+ ): CommandStdio {
+   const stdio = declaredStdio(declaration, identity);
+   const capabilities = declaration.capabilities;
+-  if (
+-    stdio === "raw-passthrough" &&
+-    !(record(capabilities) && capabilities.programs === true)
+-  )
+-    throw new Error(
+-      `${String(identity)}: a raw passthrough command must declare capabilities.programs.`,
+-    );
++  void capabilities;
+   return stdio;
+ }
+ 

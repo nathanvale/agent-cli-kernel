@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/validation/envelope.ts b/kernel/src/kernel/validation/envelope.ts
+--- a/kernel/src/kernel/validation/envelope.ts
++++ b/kernel/src/kernel/validation/envelope.ts
+@@ -145,8 +145,11 @@ export async function validateEnvelope<C extends CauseTable>(
+   const read = readExternal(value, options);
+   if (!read.ok) return read;
+   const snapshot = read.value;
+-  if (!declaredEnvelope(snapshot, causes))
++  if (!declaredEnvelope(snapshot, causes)) {
++    if (record(snapshot) && snapshot.contractVersion !== "3.0.0")
++      return { ok: true, value: freeze(snapshot) };
+     return reject("$", "invalid envelope shape or correlation");
++  }
+   const command = commands.find(
+     (item) => item.commandIdentity === snapshot.result.commandIdentity,
+   );

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { recordFile } from "../../../scripts/planted-faults.ts";
-import { git } from "../../support/git-fixture.ts";
+import { git, ownCheckout } from "../../support/git-fixture.ts";
 import {
   citationProblems,
   linkProblems,
@@ -22,6 +22,7 @@ import {
 const fixture = standardsFixture();
 
 test("every commit cited in the rule table and its guides is an ancestor of HEAD", async () => {
+  ownCheckout(root);
   expect(await citationProblems(root)).toEqual([]);
 });
 

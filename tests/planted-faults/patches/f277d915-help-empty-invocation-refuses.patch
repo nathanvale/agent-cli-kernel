@@ -1,0 +1,10 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -300,6 +300,6 @@ function decideEmptyInvocation(
+   if (machine || deadlineMilliseconds !== undefined) return { kind: "refuse" };
+   if (facts?.interactive === true && facts.defaultCommand)
+     return { kind: "default-command", command: facts.defaultCommand };
+-  return { kind: "empty-help" };
++  return { kind: "refuse" };
+ }

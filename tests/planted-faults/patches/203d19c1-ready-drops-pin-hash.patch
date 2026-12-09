@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
+index 21f56acb..86d1eca2 100644
+--- a/skills/verify-cli/helper/ready.ts
++++ b/skills/verify-cli/helper/ready.ts
+@@ -43,7 +43,7 @@ export type ToolchainPin =
+ function packageManagerBun(manager: unknown): string | undefined {
+   if (typeof manager !== "string" || !manager.startsWith("bun@"))
+     return undefined;
+-  return manager.slice("bun@".length).split("+")[0];
++  return manager.slice("bun@".length);
+ }
+ 
+ function devEnginesBun(engines: unknown): readonly string[] {

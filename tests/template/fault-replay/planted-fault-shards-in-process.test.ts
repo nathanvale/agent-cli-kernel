@@ -5,6 +5,7 @@ import {
   extractUpdateTimings,
   faultSeconds,
   faultsInShard,
+  missingFaultTimings,
   readTimings,
   shardIds,
   shardOf,
@@ -12,6 +13,7 @@ import {
   timingFile,
   timingsPath,
   unlistedSeconds,
+  updateTimingsOption,
   writeTiming,
 } from "../../../scripts/planted-fault-shards.ts";
 import { readRecords } from "../../../scripts/planted-faults.ts";
@@ -319,6 +321,64 @@ describe("readTimings", () => {
     const listed = [...readTimings(repository).keys()];
     expect(listed.length).toBeGreaterThan(0);
     expect(listed.filter((id) => !ids.has(id))).toEqual([]);
+  });
+});
+
+describe("missingFaultTimings", () => {
+  const expectedMissing = (id: string): string =>
+    `${timingFile(id)} is missing for fault record ${id}. Repair: run bun run fault-replay ${updateTimingsOption} ${id} to record its fault timing.`;
+
+  test("every fault record in this repository has a fault timing file", () => {
+    const records = readRecords(repository);
+    expect(records.length).toBeGreaterThan(0);
+    expect(missingFaultTimings(records, readTimings(repository))).toEqual([]);
+  });
+
+  test("refuses a planted untimed slow fault counted at the 1.7 s default, naming its id and repair command", () => {
+    const slowId = "abc1234-untimed-slow";
+    const faults = faultsNamed("abc1234-timed-fast", slowId);
+    const timings = new Map([["abc1234-timed-fast", 0.4]]);
+
+    expect(faultSeconds(slowId, timings)).toBe(unlistedSeconds);
+    expect(missingFaultTimings(faults, timings)).toEqual([
+      expectedMissing(slowId),
+    ]);
+  });
+
+  test("generated fault record and timing sets refuse exactly the untimed records in order", () => {
+    const sizes = [0, 1, 2, 5, 12];
+    for (const size of sizes) {
+      const faults = Array.from({ length: size }, (_, index) => ({
+        id: `case-${size}-fault-${index}`,
+      }));
+      for (const mode of [
+        "all-timed",
+        "none-timed",
+        "even-timed",
+        "extra-timing",
+      ] as const) {
+        const timings = new Map<string, number>();
+        for (const [index, { id }] of faults.entries()) {
+          if (
+            mode === "all-timed" ||
+            mode === "extra-timing" ||
+            (mode === "even-timed" && index % 2 === 0)
+          )
+            timings.set(id, (index + 1) * 0.5);
+        }
+        if (mode === "extra-timing") timings.set("orphan-fault", 2.1);
+
+        const expectedUntimed = faults
+          .filter(({ id }) => !timings.has(id))
+          .map(({ id }) => id);
+        const problems = missingFaultTimings(faults, timings);
+
+        expect(problems.length).toBe(expectedUntimed.length);
+        for (const [index, id] of expectedUntimed.entries()) {
+          expect(problems[index]).toBe(expectedMissing(id));
+        }
+      }
+    }
   });
 });
 

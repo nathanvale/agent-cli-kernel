@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/process-runner.ts b/skills/verify-cli/process-runner.ts
+index 4b833777..dcee4127 100644
+--- a/skills/verify-cli/process-runner.ts
++++ b/skills/verify-cli/process-runner.ts
+@@ -124,7 +124,7 @@ export function processRunner(
+       stdin: "ignore",
+       stdout: "pipe",
+       stderr: "pipe",
+-      detached: true,
++      detached: false,
+     });
+     running.add(child);
+     let timedOut = false;

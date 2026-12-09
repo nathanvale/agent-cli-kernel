@@ -1,0 +1,7 @@
+{
+  "id": "f277d915-help-commands-md-stale-refusal",
+  "patch": "tests/planted-faults/patches/f277d915-help-commands-md-stale-refusal.patch",
+  "testFile": "tests/kernel/author-guide/author-guide.test.ts",
+  "title": "references/commands\\.md and references/stations\\.md hold the lazy set-up, load-time error, defaultCommand, stop signal, Programs and start-up throw rows",
+  "source": "f277d915 feat(kernel): align plain help, add help groups, wrap descriptions, and print help on empty invocation"
+}

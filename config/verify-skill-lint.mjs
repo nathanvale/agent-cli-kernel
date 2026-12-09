@@ -3,7 +3,7 @@ import repository from "../eslint-rules.mjs";
 import platformRules from "./platform-rules.mjs";
 
 const skill = "skills/verify-cli";
-const kernelFreeCheck = `${skill}/verify.ts`;
+const kernelFreeCheck = [`${skill}/verify.ts`, `${skill}/process-runner.ts`];
 const kernelFreeForensics = [
   `${skill}/forensics.ts`,
   `${skill}/forensics/**/*.ts`,
@@ -65,14 +65,14 @@ export default [
     },
   },
   {
-    files: [kernelFreeCheck, ...kernelFreeForensics],
+    files: [...kernelFreeCheck, ...kernelFreeForensics],
     plugins: { "kernel-free": kernelFreeRules },
     rules: {
       "kernel-free/no-kernel-import": "error",
     },
   },
   {
-    files: [kernelFreeCheck],
+    files: kernelFreeCheck,
     rules: {
       "no-restricted-properties": [
         "error",

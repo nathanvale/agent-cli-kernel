@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-offered-in-process",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-offered-in-process.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "offers no inherited stdio and returns its envelope",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

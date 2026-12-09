@@ -510,6 +510,7 @@ async function listedOnce(world: World): Promise<void> {
       commandIdentity: "sx.apply",
       runId: str(operation.intent.runId),
       effects: ["note.write"],
+      notNeeded: [],
     },
   ]);
 }
@@ -915,6 +916,9 @@ caseTest(
     const accepted = ["completed"];
     writeFileSync(format, versionOneFormat);
     expect(versionOneReader(world.root)).toEqual(accepted);
+    expectCompleted(await world.run(apply("upgrade")));
+    expect(formatText(world)).toBe(versionTwoFormat);
+    expect(versionOneReader(world.root)).toBe("corrupt");
     writeFileSync(
       format,
       framed("format", { journal: journals.one, version: 2 }),

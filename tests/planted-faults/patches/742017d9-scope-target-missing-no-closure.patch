@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..336b1bb8 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -3017,6 +3017,12 @@ export function install(options: StateOptions, seams: Seams) {
+         runId,
+       );
+       if (!("closureId" in decision)) return stop(decision);
++      if (decision.qualification === scopeTargetMissingQualification)
++        return stop({
++          kind: "closed",
++          closure: decision,
++          recoveryOperationId: runId,
++        });
+       const intent = closureIntentOf(
+         request,
+         effect,

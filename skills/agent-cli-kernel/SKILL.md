@@ -39,6 +39,8 @@ to one commit. This skill ships inside that package, at
 - Testing a command: read [testing](references/testing.md).
 - Showing a list of rows for a person to choose from in an interactive run:
   read [menu](references/menu.md).
+- Recording diagnostics or keeping declared secrets out of public output and
+  logs (public redaction): read [diagnostics](references/diagnostics.md).
 - Starting a CLI, or wanting whole source files to copy: read
   [example](references/example.md).
 - Reading the example's whole test files: read
@@ -51,3 +53,6 @@ to one commit. This skill ships inside that package, at
 - Adding a second subject to a CLI, placing a command, rule or shared edge
   file, or repairing a boundary violation: read
   [source layout](references/source-layout.md).
+- Hardening a privilege-separated Linux broker process or serving and calling
+  a `SO_PEERCRED`-authenticated Unix socket (`agent-cli-kernel/linux-broker`):
+  read [linux broker](references/linux-broker.md).

@@ -1,0 +1,7 @@
+{
+  "id": "e3f35516-contract-help-human-omits-agent-start",
+  "patch": "tests/planted-faults/patches/e3f35516-contract-help-human-omits-agent-start.patch",
+  "testFile": "tests/kernel/writer/human-text.test.ts",
+  "title": "renders declared help summary and Agent start block after Usage and before command groups, wrapping cleanly across 60\\.\\.100 columns",
+  "source": "e3f35516 feat(kernel): add optional help summary and agent start block on contractFor"
+}

@@ -1,8 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  copyFileSync,
+  cpSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -10,9 +14,11 @@ import { join } from "node:path";
 import {
   absoluteArgv,
   bound,
-  bunSpawn,
+  runCommands,
+  targetCommands,
+} from "../../../skills/verify-cli/helper/place.ts";
+import {
   compared,
-  defaultLimits,
   envelopeFailures,
   evidenceFailures,
   failureLine,
@@ -22,15 +28,16 @@ import {
   main,
   probeFailures,
   relayed,
-  stopExit,
   timeoutFailure,
   untrustedExit,
 } from "../../../skills/verify-cli/verify.ts";
-import type {
-  FailureId,
-  Ran,
-  Spawn,
-} from "../../../skills/verify-cli/verify.ts";
+import type { FailureId } from "../../../skills/verify-cli/verify.ts";
+import {
+  defaultLimits,
+  processRunner,
+  stopExit,
+} from "../../../skills/verify-cli/process-runner.ts";
+import type { Ran, Spawn } from "../../../skills/verify-cli/process-runner.ts";
 import {
   probeResult,
   sha256,
@@ -45,10 +52,13 @@ import {
   field,
   fixtures,
   helper,
+  helperAlone,
   checkEntry,
   helperBound,
+  helperEntry,
   installedCopy,
   makeFifo,
+  parsed,
   plantFault,
   rawFailIds,
   readOnlyScenario,
@@ -429,6 +439,109 @@ describe("evidence the check confirms", () => {
   );
 
   test(
+    "evidence reached through a link, or named outside the evidence folder, is refused even when its bytes match",
+    async () => {
+      const at = world();
+      const { run, file } = await driven(at);
+      const place = verificationRun(run);
+      const feature = join(place.evidence, "read-only-command");
+      expect(evidenceFailures(place)).toEqual([]);
+
+      const outside = join(run, "outside.json");
+      copyFileSync(file, outside);
+      renameSync(file, `${file}.kept`);
+      symlinkSync(outside, file);
+      expect(evidenceFailures(place)).toEqual([
+        { id: "evidence-mismatch", detail: `${file} is a symbolic link` },
+      ]);
+      rmSync(file);
+      renameSync(`${file}.kept`, file);
+
+      const index = readFileSync(place.index, "utf8");
+      writeFileSync(
+        place.index,
+        index.replace(
+          '"file":"read-only-command/show-known-planet.json"',
+          '"file":"../outside.json"',
+        ),
+      );
+      expect(evidenceFailures(place)).toEqual([
+        {
+          id: "evidence-mismatch",
+          detail: `${outside} is not a file inside the evidence folder: step path contains traversal or empty segments`,
+        },
+      ]);
+      writeFileSync(place.index, index);
+
+      cpSync(feature, join(run, "feature-copy"), { recursive: true });
+      rmSync(feature, { recursive: true });
+      symlinkSync(join(run, "feature-copy"), feature);
+      expect(evidenceFailures(place)).toEqual(
+        ["show-known-planet.json", "show-unknown-planet.json"].map((name) => ({
+          id: "evidence-mismatch",
+          detail: `${join(feature, name)} is not a file inside the evidence folder: Evidence subdirectory ${feature} is not a real directory.`,
+        })),
+      );
+      rmSync(feature);
+      renameSync(join(run, "feature-copy"), feature);
+
+      copyFileSync(place.index, join(run, "index-copy.jsonl"));
+      rmSync(place.index);
+      symlinkSync(join(run, "index-copy.jsonl"), place.index);
+      expect(evidenceFailures(place)).toEqual([
+        {
+          id: "evidence-mismatch",
+          detail: `${place.index} is a symbolic link`,
+        },
+      ]);
+    },
+    watchdog(2),
+  );
+
+  test(
+    "a linked evidence folder is refused by the check and by report even when its files match",
+    async () => {
+      const at = world();
+      const { run } = await driven(at);
+      const place = verificationRun(run);
+      expect(evidenceFailures(place)).toEqual([]);
+
+      const evidenceCopy = join(run, "evidence-copy");
+      cpSync(place.evidence, evidenceCopy, { recursive: true });
+      rmSync(place.evidence, { recursive: true });
+      symlinkSync(evidenceCopy, place.evidence);
+
+      const expectedReason = `Evidence folder ${place.evidence} is not a real directory.`;
+      expect(evidenceFailures(place)).toEqual([
+        { id: "evidence-mismatch", detail: expectedReason },
+      ]);
+
+      const checked = await viaKernelFreeCheck(at, ["report", run, "--json"]);
+      expect({
+        exit: checked.exit,
+        stdout: checked.stdout,
+        ids: rawFailIds(checked.stderr),
+        named: checked.stderr.includes(expectedReason),
+      }).toEqual({
+        exit: 70,
+        stdout: "",
+        ids: ["evidence-mismatch"],
+        named: true,
+      });
+
+      const reported = await helperAlone(at, ["report", run]);
+      expect({
+        cause: causeOf(reported),
+        message: field(parsed(reported.stdout), "message"),
+      }).toEqual({
+        cause: "DOMAIN_VERIFY_EVIDENCE_UNREADABLE",
+        message: expectedReason,
+      });
+    },
+    watchdog(2, 2),
+  );
+
+  test(
     "an evidence file swapped for a named pipe does not hold the check",
     async () => {
       const at = world();
@@ -459,6 +572,7 @@ type Call = {
   readonly cwd: string;
   readonly milliseconds: number;
   readonly outputBytes: number | undefined;
+  readonly graceMilliseconds: number | undefined;
 };
 
 function fake(answers: (args: readonly string[]) => Partial<Ran>): {
@@ -471,15 +585,16 @@ function fake(answers: (args: readonly string[]) => Partial<Ran>): {
   return {
     calls,
     made,
-    spawn: (args, cwd, milliseconds, outputBytes) => {
+    spawn: (args, cwd, milliseconds, outputBytes, graceMilliseconds) => {
       calls.push(args);
-      made.push({ args, cwd, milliseconds, outputBytes });
+      made.push({ args, cwd, milliseconds, outputBytes, graceMilliseconds });
       return Promise.resolve({
         exitCode: 0,
         signal: null,
         stdout: "",
         stderr: "",
         timedOut: false,
+        truncated: false,
         ...answers(args),
       });
     },
@@ -496,7 +611,7 @@ describe("the check's own steps, in process", () => {
       ["ready", "/t.ts"],
       ["ready", "/t.ts", "--json"],
     ]) {
-      const ran = await main(argv, "/", spawn);
+      const ran = await main(argv, "/", () => spawn);
       expect(ran.exit).toBe(70);
       expect(ran.writes.map((write) => write.stream)).toEqual([
         "stderr",
@@ -510,8 +625,10 @@ describe("the check's own steps, in process", () => {
   });
 
   test("the check reports its own failure", async () => {
-    const ran = await main(["ready", "/t.ts"], "/", () =>
-      Promise.reject(new Error("the spawn broke")),
+    const ran = await main(
+      ["ready", "/t.ts"],
+      "/",
+      () => () => Promise.reject(new Error("the spawn broke")),
     );
     expect(ran).toEqual({
       exit: 70,
@@ -538,7 +655,7 @@ describe("the check's own steps, in process", () => {
       const ran = await main(
         ["--help"],
         "/",
-        bunSpawn(process.env, limits),
+        processRunner(process.env, limits).spawnWith,
         limits,
       );
       expect(ran.exit).toBe(70);
@@ -556,7 +673,7 @@ describe("the check's own steps, in process", () => {
       const ledger = join(at.folder, "stubborn-ledger");
       const limits = { ...defaultLimits, graceMilliseconds: 300 };
       const started = performance.now();
-      const ran = await bunSpawn(at.env, limits)(
+      const ran = await processRunner(at.env, limits).spawn(
         [join(fixtures, "stubborn-cli.ts"), ledger],
         fixtures,
         1_000,
@@ -592,7 +709,12 @@ describe("the check's own steps, in process", () => {
       },
     ]);
     expect(calls).toEqual([
-      ["--no-install", "-e", 'await import("agent-cli-kernel");'],
+      [
+        "--no-install",
+        "--no-env-file",
+        "-e",
+        'await import("agent-cli-kernel");',
+      ],
     ]);
     expect(
       await kernelImport(fake(() => ({})).spawn, "/skill", defaultLimits),
@@ -748,17 +870,48 @@ describe("the check's own steps, in process", () => {
     expect(raw.length).toBeGreaterThan(0);
     expect(
       new Set(
-        raw.map((call) => [call.milliseconds, call.outputBytes].join(" ")),
+        raw.map((call) =>
+          [call.milliseconds, call.outputBytes, call.graceMilliseconds].join(
+            " ",
+          ),
+        ),
       ),
     ).toEqual(
       new Set([
-        [targetLimits.timeoutMilliseconds, targetLimits.outputLimitBytes].join(
-          " ",
-        ),
+        [
+          targetLimits.timeoutMilliseconds,
+          targetLimits.outputLimitBytes,
+          targetLimits.shutdownMilliseconds,
+        ].join(" "),
       ]),
     );
     expect(new Set(made.slice(1).map((call) => call.cwd))).toEqual(
       new Set([repository]),
+    );
+  });
+
+  test("the helper and the kernel import start with no .env file, and the target's raw runs start as the user's would", async () => {
+    const target = join(fixtures, "liar-cli.ts");
+    const { spawn, calls } = fake((args) => {
+      if (args.includes("-e")) return {};
+      return args.includes("probe")
+        ? { stdout: envelope(0, { probes: [] }) }
+        : { exitCode: 2, stdout: envelope(2) };
+    });
+    await kernelFreeCheck(["ready", target], "/", spawn);
+    const ours = calls.filter(
+      (args) => args.includes("-e") || args.includes(helperEntry),
+    );
+    expect(ours.map((args) => args.slice(0, 2))).toEqual(
+      ours.map(() => ["--no-install", "--no-env-file"]),
+    );
+    expect(ours.length).toBeGreaterThanOrEqual(3);
+    const raw = calls.filter((args) => args[1] === target);
+    expect(new Set(raw.map((args) => args.join(" ")))).toEqual(
+      new Set([
+        `--no-install ${target} --verify-cli-undeclared-option`,
+        `--no-install ${target} --discover --json`,
+      ]),
     );
   });
 
@@ -816,10 +969,114 @@ describe("the check's own steps, in process", () => {
         : { exitCode: null, timedOut: true, stdout: "" },
     );
     expect(
-      (await probeFailures(stopped.spawn, "/t.ts", "/", defaultLimits)).map(
-        (failure) => failure.id,
+      await probeFailures(stopped.spawn, "/t.ts", "/", defaultLimits),
+    ).toEqual(
+      [["--verify-cli-undeclared-option"], ["--discover", "--json"]].map(
+        (argv) => ({
+          id: "target-timeout",
+          detail: `a raw run of the target with ${JSON.stringify(argv)} ran past its limit of ${String(targetLimits.timeoutMilliseconds)} ms, so the helper's observation cannot be confirmed.`,
+        }),
       ),
-    ).toEqual(["observation-mismatch", "observation-mismatch"]);
+    );
+    expect(stopped.calls).toHaveLength(3);
+    const slowButSame = fake((args) =>
+      args.includes("probe")
+        ? { stdout: helperSaw(empty) }
+        : args.includes("--discover")
+          ? { exitCode: 0, timedOut: true }
+          : { exitCode: 2, stderr: "" },
+    );
+    expect(
+      await probeFailures(slowButSame.spawn, "/t.ts", "/", defaultLimits),
+    ).toEqual([]);
+  });
+
+  test("a raw probe timeout beside a steady observation mismatch keeps both failures and exits 70", async () => {
+    const empty =
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    const helperSaw = envelope(0, {
+      probes: [
+        {
+          argv: ["--verify-cli-undeclared-option"],
+          exitCode: 2,
+          stdoutBytes: 0,
+          stdoutSha256: empty,
+          stderrSha256: empty,
+        },
+        {
+          argv: ["--discover", "--json"],
+          exitCode: 0,
+          stdoutBytes: 0,
+          stdoutSha256: empty,
+          stderrSha256: empty,
+        },
+      ],
+    });
+    const allTimedOut = fake((args) => {
+      if (args.includes("-e")) return { exitCode: 0 };
+      if (args.includes("verify-cli-undeclared-command"))
+        return { exitCode: 2, stdout: envelope(2) };
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return { exitCode: null, timedOut: true, stdout: "" };
+    });
+    const onlyTimeoutRun = await main(
+      ["ready", "/t.ts"],
+      "/",
+      () => allTimedOut.spawn,
+      defaultLimits,
+    );
+    expect(onlyTimeoutRun.exit).toBe(3);
+
+    const mixedFirstTimeout = fake((args) => {
+      if (args.includes("-e")) return { exitCode: 0 };
+      if (args.includes("verify-cli-undeclared-command"))
+        return { exitCode: 2, stdout: envelope(2) };
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return args.includes("--discover")
+        ? { exitCode: 0, stderr: "differ\n" }
+        : { exitCode: null, timedOut: true, stdout: "" };
+    });
+    const mixedFailures = await probeFailures(
+      mixedFirstTimeout.spawn,
+      "/t.ts",
+      "/",
+      defaultLimits,
+    );
+    expect(mixedFailures.map((failure) => failure.id)).toEqual([
+      "target-timeout",
+      "observation-mismatch",
+    ]);
+    const mixedRun = await main(
+      ["ready", "/t.ts"],
+      "/",
+      () => mixedFirstTimeout.spawn,
+      defaultLimits,
+    );
+    expect(mixedRun.exit).toBe(70);
+    expect(mixedRun.writes.map((write) => write.text).join("")).toContain(
+      "TARGET FAIL target-timeout",
+    );
+    expect(mixedRun.writes.map((write) => write.text).join("")).toContain(
+      "RAW FAIL observation-mismatch",
+    );
+
+    const mixedSecondTimeout = fake((args) => {
+      if (args.includes("probe")) return { stdout: helperSaw };
+      return args.includes("--discover")
+        ? { exitCode: null, timedOut: true, stdout: "" }
+        : { exitCode: 2, stderr: "differ\n" };
+    });
+    const reversedFailures = await probeFailures(
+      mixedSecondTimeout.spawn,
+      "/t.ts",
+      "/",
+      defaultLimits,
+    );
+    expect(reversedFailures.map((failure) => failure.id)).toEqual([
+      "observation-mismatch",
+      "target-timeout",
+    ]);
+    expect(untrustedExit(reversedFailures)).toBe(70);
   });
 
   test("a target that runs past the helper's own limit on a probe is the helper's to judge, not a timeout of the check", async () => {
@@ -846,7 +1103,7 @@ describe("the check's own steps, in process", () => {
     expect(await probeFailures(spawn, "/t.ts", "/", defaultLimits)).toEqual([]);
   });
 
-  test("a target that is not repeatable exits 3, and any other failure with it exits 70", () => {
+  test("a target that is not repeatable or runs past its limit exits 3, and any other failure with it exits 70", () => {
     const line = (id: FailureId) => failureLine({ id, detail: "d." });
     expect(line("target-not-repeatable")).toMatch(
       /^verify-cli: TARGET FAIL target-not-repeatable: d\. Repair: .+\n$/,
@@ -854,6 +1111,10 @@ describe("the check's own steps, in process", () => {
     expect(untrustedExit([{ id: "target-not-repeatable", detail: "" }])).toBe(
       3,
     );
+    expect(line("target-timeout")).toMatch(
+      /^verify-cli: TARGET FAIL target-timeout: d\. Repair: .+\n$/,
+    );
+    expect(untrustedExit([{ id: "target-timeout", detail: "" }])).toBe(3);
     expect(
       untrustedExit([
         { id: "target-not-repeatable", detail: "" },
@@ -894,6 +1155,7 @@ describe("the check's own steps, in process", () => {
       stdout: envelope(0),
       stderr: "",
       timedOut: false,
+      truncated: false,
     };
     expect(envelopeFailures(ok, "x").failures).toEqual([]);
     expect(
@@ -908,6 +1170,30 @@ describe("the check's own steps, in process", () => {
       {
         id: "helper-no-envelope",
         detail: "x exited 0 without exactly one envelope on stdout. stderr: ",
+      },
+    ]);
+    expect(
+      envelopeFailures(
+        { ...ok, exitCode: null, signal: "SIGKILL", stdout: "" },
+        "x",
+      ).failures,
+    ).toEqual([
+      {
+        id: "helper-no-envelope",
+        detail:
+          "x was stopped by SIGKILL without exactly one envelope on stdout. stderr: ",
+      },
+    ]);
+    expect(
+      envelopeFailures(
+        { ...ok, exitCode: null, signal: "SIGTERM", stdout: envelope(0) },
+        "x",
+      ).failures,
+    ).toEqual([
+      {
+        id: "helper-exit-mismatch",
+        detail:
+          "x's envelope says exit 0, but its process was stopped by SIGTERM.",
       },
     ]);
   });
@@ -933,6 +1219,7 @@ describe("the check's own steps, in process", () => {
       stdout: `${JSON.stringify({ message: "Said.", result: { exitCode, data } })}\n`,
       stderr: "",
       timedOut: false,
+      truncated: false,
     });
     expect(relayed(ran(0, { a: 1 }), true, "bun v.ts")).toEqual({
       stream: "stdout",
@@ -959,6 +1246,7 @@ describe("the check's own steps, in process", () => {
       stdout: "",
       stderr: "",
       timedOut: true,
+      truncated: false,
     };
     expect(timeoutFailure(ran, "a probe", 5)).toEqual([
       {
@@ -969,8 +1257,32 @@ describe("the check's own steps, in process", () => {
     expect(timeoutFailure({ ...ran, timedOut: false }, "a probe", 5)).toEqual(
       [],
     );
-    expect(stopExit()).toBeUndefined();
+    expect(processRunner(process.env).stopped()).toBeUndefined();
+    expect([
+      stopExit(undefined),
+      stopExit("SIGTERM"),
+      stopExit("SIGINT"),
+    ]).toEqual([undefined, 143, 130]);
   });
+
+  test(
+    "the check binds exactly the commands the helper declares, each as a target or a run command",
+    async () => {
+      const at = world();
+      const discovered = await helperAlone(at, ["--discover"]);
+      const commands = field(discovered.result, "data", "commands");
+      const own = (Array.isArray(commands) ? commands : [])
+        .map((entry: unknown) => field(entry, "route"))
+        .flatMap((route) =>
+          Array.isArray(route) && route.length === 1 ? [String(route[0])] : [],
+        )
+        .filter((word) => !word.startsWith("-"))
+        .sort();
+      expect(own.length).toBeGreaterThan(0);
+      expect([...targetCommands, ...runCommands].sort()).toEqual(own);
+    },
+    watchdog(1),
+  );
 
   test(
     "the repository root and target come from the target, or from the run's index",
@@ -1018,7 +1330,7 @@ describe("the check's own steps, in process", () => {
       return { exitCode: 0, stdout: envelope(0) };
     });
     await kernelFreeCheck(["--help", "--", "--json"], "/w", spawn);
-    expect(calls.at(-1)?.slice(2)).toEqual([
+    expect(calls.at(-1)?.slice(3)).toEqual([
       "--help",
       "--json",
       "--",
@@ -1033,6 +1345,7 @@ describe("the check's own steps, in process", () => {
       stdout: `${JSON.stringify({ message: "No command was given. Run verify-cli --help to list the commands.", result: { exitCode: 2, data: null } })}\n`,
       stderr: "",
       timedOut: false,
+      truncated: false,
     };
     expect(relayed(ran, false, "bun x/verify.ts")).toEqual({
       stream: "stderr",

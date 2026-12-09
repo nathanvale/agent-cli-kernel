@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -474,7 +474,7 @@
+   function claimedStdio(stdio: CheckedStdio): (child: ExitedProgram) => void {
+     if (stdio.kind === "buffered") return () => undefined;
+     const report = run.inheritStdio?.();
+-    if (report === undefined) throw new Error(inheritOnceRefusal);
++    if (report === undefined) return () => undefined;
+     return (child) => {
+       const exit = programExit(child);
+       if (exit !== undefined) report(exit);

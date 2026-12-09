@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-not-needed-not-journaled",
+  "patch": "tests/planted-faults/patches/a6b224f5-not-needed-not-journaled.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^AC-04: history shows the not-needed mark, its reason, and classifies it as not-needed$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

@@ -10,6 +10,7 @@ import {
   validatePlain,
   validateChangingShape,
   validateCommandIdentity,
+  validateHelpGroupDeclaration,
   validateInspectShape,
   validateNotInteractiveCause,
   preparerOf,
@@ -17,7 +18,8 @@ import {
   validateRouteTokens,
 } from "./declarations.ts";
 import { commonCauses } from "./causes.ts";
-import type { CauseTable } from "./types.ts";
+import { validateStdio } from "./raw-passthrough.ts";
+import type { CauseRow, CauseTable } from "./types.ts";
 import { causeRow } from "./validation/result.ts";
 import { bindingNames, guidanceTargets } from "./guidance.ts";
 import { validateHostInput } from "./host-input.ts";
@@ -41,11 +43,22 @@ function sameCauseRow(
     )
   );
 }
+const causeShape =
+  /^(?:SUCCESS|USAGE|SCHEMA|DOMAIN|TRANSIENT|INTERNAL)_[A-Z0-9_]+$/;
+function expectedCausePrefix(row: CauseRow): string {
+  return row.outcome === "success"
+    ? "SUCCESS_"
+    : `${row.failureClass.toUpperCase()}_`;
+}
 export function validateCauses(causes: CauseTable): void {
   for (const [code, row] of Object.entries(causes)) {
     if (!text(code) || !causeRow(row))
       throw new Error(
         "Invalid cause row. Repair: declare outcome, transactionState, failureClass, exitCode, retryable and guidance matching Command Contract 3; carriesData: true is allowed only on an unchanged domain refusal.",
+      );
+    if (!causeShape.test(code) || !code.startsWith(expectedCausePrefix(row)))
+      throw new Error(
+        `Cause code ${code} does not agree with its row. Repair: start a success code with SUCCESS_ and any other code with its failure class in capitals, such as DOMAIN_.`,
       );
   }
   for (const [code, expected] of Object.entries(commonCauses)) {
@@ -217,6 +230,8 @@ function admitCommand(
     throw new Error("Host command needs an executable handler.");
   if (host && !preparerOf(command)) refuseRawWhereConstructorNeeded(command);
   validatePlain(command);
+  validateHelpGroupDeclaration(command);
+  validateStdio(command);
 }
 function refuseRawWhereConstructorNeeded(command: CommandDeclaration): void {
   if (

@@ -1,12 +1,12 @@
-diff --git a/skills/verify-cli/verify.ts b/skills/verify-cli/verify.ts
-index 3e6bae5..e630a1c 100644
---- a/skills/verify-cli/verify.ts
-+++ b/skills/verify-cli/verify.ts
-@@ -609,7 +609,6 @@ export function forwardStops(
-   for (const signal of ["SIGTERM", "SIGINT"] as const)
-     listen(signal, () => {
-       received ??= signal;
--      for (const child of running) signalGroup(child, "SIGTERM");
-       setTimeout(() => {
-         for (const child of running) signalGroup(child, "SIGKILL");
-       }, limits.graceMilliseconds).unref();
+diff --git a/skills/verify-cli/process-runner.ts b/skills/verify-cli/process-runner.ts
+index f39009c8..54abadb1 100644
+--- a/skills/verify-cli/process-runner.ts
++++ b/skills/verify-cli/process-runner.ts
+@@ -171,7 +171,6 @@ export function processRunner(
+     for (const signal of ["SIGTERM", "SIGINT"] as const)
+       listen(signal, () => {
+         received ??= signal;
+-        for (const child of running) signalGroup(child, "SIGTERM");
+         setTimeout(() => {
+           for (const child of running) signalGroup(child, "SIGKILL");
+         }, limits.graceMilliseconds).unref();
