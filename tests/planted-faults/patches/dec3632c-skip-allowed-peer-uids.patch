@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -668,10 +668,9 @@ export async function startLinuxBrokerSocketServer(
+         const cred = ffi.peerCred(fileDescriptor);
+         if (
+           cred.kind !== "ok" ||
+-          cred.pid <= 0 ||
+-          !config.allowedPeerUids.has(cred.uid)
++          cred.pid <= 0
+         ) {
+           socket.terminate();
+           return;
+         }

@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -288,10 +288,6 @@ export function createFrameDecoder(maxFrameBytes: number): FrameDecoder {
+           linuxBrokerFrameHeaderBytes,
+         );
+         const payloadLength = view.getUint32(1, false);
+-        if (payloadLength > maxFrameBytes) {
+-          buffered = new Uint8Array(0);
+-          return { kind: "error", reason: "oversized-frame" };
+-        }
+         const totalLength = linuxBrokerFrameHeaderBytes + payloadLength;
+         if (buffered.byteLength - offset < totalLength) break;
+         frames.push(

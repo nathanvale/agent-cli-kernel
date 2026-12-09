@@ -1,0 +1,7 @@
+{
+  "id": "7ec5a17b-skip-outbound-backpressure",
+  "patch": "tests/planted-faults/patches/7ec5a17b-skip-outbound-backpressure.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "pauses onRequest when outbound write\\(\\) stalls, resumes on drain, and terminates on queue overflow",
+  "source": "7ec5a17b fix(linux-broker): bound reply backpressure, gate Linux tests, and test seams"
+}

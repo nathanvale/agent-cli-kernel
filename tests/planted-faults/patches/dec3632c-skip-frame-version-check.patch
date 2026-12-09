@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -278,10 +278,6 @@ export function createFrameDecoder(maxFrameBytes: number): FrameDecoder {
+ 
+       while (buffered.byteLength - offset >= linuxBrokerFrameHeaderBytes) {
+         const version = buffered[offset];
+-        if (version !== linuxBrokerFrameVersion) {
+-          buffered = new Uint8Array(0);
+-          return { kind: "error", reason: "bad-version" };
+-        }
+         const view = new DataView(
+           buffered.buffer,
+           buffered.byteOffset + offset,

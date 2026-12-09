@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/linux-broker-process.ts b/kernel/src/shared/linux-broker-process.ts
+--- a/kernel/src/shared/linux-broker-process.ts
++++ b/kernel/src/shared/linux-broker-process.ts
+@@ -197,7 +197,7 @@ function verifyProcSelfStatus(
+       "Linux broker hardening could not parse CapAmb and CapInh from /proc/self/status.",
+     );
+ 
+-  if (capAmb !== 0n || capInh !== 0n)
++  if (capAmb !== 0n)
+     return refused(
+       "capabilities-unverified",
+       "Linux broker hardening observed non-zero CapAmb or CapInh after clearing.",

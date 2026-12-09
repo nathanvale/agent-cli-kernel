@@ -1,0 +1,12 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -387,7 +387,7 @@ export function kernelLint(options) {
+         rules: hostRules({ banFfi: false }),
+       },
+       {
+-        files: [brokerSocketRoute],
++        files: [source],
+         plugins: { repository },
+         rules: {
+           "repository/no-process-reach": ["error", { allowBunSockets: true }],
