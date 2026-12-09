@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..95b3a58c 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -3201,7 +3201,7 @@ export function install(options: StateOptions, seams: Seams) {
+             }
+           : null,
+         closureDamaged: operation.closureDamaged,
+-        scopeTargetMissing: scopeTargetMissingEvidence(operation) !== undefined,
++        scopeTargetMissing: filesystemRootTargets(operation.intent.scope) !== undefined,
+       },
+     };
+   }

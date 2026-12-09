@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/scope.ts b/kernel/src/addons/state/scope.ts
+index 2e4bf0ad..8ef1fb15 100644
+--- a/kernel/src/addons/state/scope.ts
++++ b/kernel/src/addons/state/scope.ts
+@@ -487,11 +487,7 @@ export function canonicalisePlain(plain: PlainScope): CanonicalScope {
+ export function filesystemRootTargets(
+   scope: CanonicalScope,
+ ): readonly FilesystemRootTarget[] | undefined {
+-  if (
+-    scope.unknown ||
+-    scope.resources.length === 0 ||
+-    scope.invariants.length > 0
+-  )
++  if (scope.unknown || scope.resources.length === 0)
+     return undefined;
+   const targets: FilesystemRootTarget[] = [];
+   for (const item of scope.resources) {

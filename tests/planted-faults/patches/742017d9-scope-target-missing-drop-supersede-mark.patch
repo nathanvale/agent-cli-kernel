@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/scope.ts b/kernel/src/addons/state/scope.ts
+index 2e4bf0ad..6d355114 100644
+--- a/kernel/src/addons/state/scope.ts
++++ b/kernel/src/addons/state/scope.ts
+@@ -438,8 +438,7 @@ function plainResourceKeys(
+   item: PlainResource,
+ ): CanonicalScope["resources"][number] | undefined {
+   if (!textPattern.test(item.resource)) return undefined;
+-  const mark =
+-    item.filesystemRoot === true ? { filesystemRoot: true as const } : {};
++  const mark = {};
+   if (item.kind === "path") {
+     const keys = pathKeys(item.path);
+     return keys

@@ -1,0 +1,7 @@
+{
+  "id": "742017d9-scope-target-missing-failed-inspection-absent",
+  "patch": "tests/planted-faults/patches/742017d9-scope-target-missing-failed-inspection-absent.patch",
+  "testFile": "tests/kernel/state/scope-target-missing.test.ts",
+  "title": "^K12\\.f-other-scopes-refuse$",
+  "source": "742017d9 feat(state): close an unresolved case whose scope target no longer exists"
+}

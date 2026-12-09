@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..8c7f2547 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2235,11 +2235,7 @@ export function install(options: StateOptions, seams: Seams) {
+   ): Promise<TransactionProof<Effect>> {
+     const gate = unflaggedWriteGate();
+     const declaration = slot.declaration;
+-    if (
+-      declared.length === 0 ||
+-      declaration.command.length === 0 ||
+-      scopeDeclarationProblem(declaration.scope) !== undefined
+-    )
++    if (declared.length === 0 || declaration.command.length === 0)
+       return refuse({ kind: "unavailable", reason: "declaration" });
+     const scope: CanonicalScope = canonicalise(declaration.scope);
+     const keys = scope.unknown ? undefined : scope.keys;
