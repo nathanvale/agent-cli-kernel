@@ -271,7 +271,8 @@ route per platform, behind one interface (`coordination.ts`):
   `LOCK_EX` (2) and `LOCK_NB` (4), and reading `errno` through
   `__errno_location` straight after a failed call. Nothing else in the
   add-on imports `bun:ffi`, and lint bans it everywhere else in contract
-  source. A lock is held only when `flock` returns 0, so a misread `errno`
+  source except `shared/linux-broker-ffi.ts`. A lock is held only when `flock`
+  returns 0, so a misread `errno`
   can only become a refusal.
 - Start-up self-check (Linux): when the add-on is installed it loads the
   library, resolves both symbols and calls `flock(-1, LOCK_EX | LOCK_NB)`,

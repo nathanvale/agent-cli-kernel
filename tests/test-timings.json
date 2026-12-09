@@ -76,6 +76,7 @@
     "tests/kernel/lifecycle/status-seam.test.ts": 11526,
     "tests/kernel/lifecycle/stop-flow.test.ts": 1244,
     "tests/kernel/lifecycle/timers.test.ts": 46,
+    "tests/kernel/linux-broker.test.ts": 600,
     "tests/kernel/lint-rules.test.ts": 21348,
     "tests/kernel/locks/lock-probes.test.ts": 13162,
     "tests/kernel/locks/probe-folders.test.ts": 5317,

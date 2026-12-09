@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/linux-broker-ffi.ts b/kernel/src/shared/linux-broker-ffi.ts
+--- a/kernel/src/shared/linux-broker-ffi.ts
++++ b/kernel/src/shared/linux-broker-ffi.ts
+@@ -147,7 +147,7 @@ export function checkedLinuxBrokerFfi(
+         const view = new DataView(buffer);
+         return {
+           kind: "ok",
+-          pid: view.getInt32(0, true),
++          pid: process.pid,
+           uid: view.getUint32(4, true),
+           gid: view.getUint32(8, true),
+         };

@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-ignore-partial-write",
+  "patch": "tests/planted-faults/patches/dec3632c-ignore-partial-write.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "handles 256 KiB drain round-trip and partial write\\(\\) backpressure via internal seam",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-package-drops-linux-broker-export",
+  "patch": "tests/planted-faults/patches/dec3632c-package-drops-linux-broker-export.patch",
+  "testFile": "tests/template/names-check/symbol-gate.test.ts",
+  "title": "^the kernel public surface follows package\\.json TypeScript and JavaScript entry points$",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/linux-broker-process.ts b/kernel/src/shared/linux-broker-process.ts
+--- a/kernel/src/shared/linux-broker-process.ts
++++ b/kernel/src/shared/linux-broker-process.ts
+@@ -129,12 +129,6 @@ function clearDumpableAndAmbient(
+       "Linux broker hardening failed to clear PR_SET_DUMPABLE.",
+     );
+ 
+-  const getDumpable = ffi.prctl(linuxBrokerPrGetDumpable, 0n);
+-  if (getDumpable.kind !== "ok" || getDumpable.value !== 0)
+-    return refused(
+-      "dumpable-failed",
+-      "Linux broker hardening could not verify PR_GET_DUMPABLE is 0.",
+-    );
+ 
+   const clearAmbient = ffi.prctl(
+     linuxBrokerPrCapAmbient,

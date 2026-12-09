@@ -53,3 +53,6 @@ to one commit. This skill ships inside that package, at
 - Adding a second subject to a CLI, placing a command, rule or shared edge
   file, or repairing a boundary violation: read
   [source layout](references/source-layout.md).
+- Hardening a privilege-separated Linux broker process or serving and calling
+  a `SO_PEERCRED`-authenticated Unix socket (`agent-cli-kernel/linux-broker`):
+  read [linux broker](references/linux-broker.md).
