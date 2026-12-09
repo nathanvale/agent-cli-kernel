@@ -1,0 +1,7 @@
+{
+  "id": "742017d9-scope-target-missing-skip-absence",
+  "patch": "tests/planted-faults/patches/742017d9-scope-target-missing-skip-absence.patch",
+  "testFile": "tests/kernel/state/scope-target-missing.test.ts",
+  "title": "^K12\\.b-present-root-refuses$",
+  "source": "742017d9 feat(state): close an unresolved case whose scope target no longer exists"
+}

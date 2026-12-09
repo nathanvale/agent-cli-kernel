@@ -1,7 +1,8 @@
 diff --git a/kernel/src/addons/state/scope.ts b/kernel/src/addons/state/scope.ts
+index 2e4bf0ad..8f7d5226 100644
 --- a/kernel/src/addons/state/scope.ts
 +++ b/kernel/src/addons/state/scope.ts
-@@ -219,12 +219,8 @@ export function createOnceReader(): OnceReader {
+@@ -234,12 +234,8 @@ export function createOnceReader(): OnceReader {
    const own = (source: object, key: string): OwnRead => {
      const table = slot(source);
      const cached = table.get(key);
@@ -15,11 +16,12 @@ diff --git a/kernel/src/addons/state/scope.ts b/kernel/src/addons/state/scope.ts
        table.set(key, {
          ownPresent: true,
          ownValue: value,
-@@ -316,7 +312,6 @@ function readPlainResource(
- ): PlainResource | undefined {
+@@ -365,8 +361,6 @@ function readPlainResource(
+ ): PlainResourceParse {
    if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-     return undefined;
--  if (cache.has(raw)) return cache.get(raw);
+     return { kind: "unknown" };
+-  const cached = cache.get(raw);
+-  if (cached !== undefined) return cached;
    const parsed = parsePlainResource(raw, reader);
    cache.set(raw, parsed);
    return parsed;

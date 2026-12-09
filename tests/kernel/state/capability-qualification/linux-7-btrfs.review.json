@@ -1,9 +1,9 @@
 {
   "schema": "capability-qualification-review/1",
   "row": "linux-7-btrfs",
-  "session": "11d5efce-7c83-467d-8fb7-8e19fdad61aa",
+  "session": "3e9b81de-c81b-4387-8e45-9cd1d8e2e09d",
   "date": "2026-12-09",
-  "sourceHash": "9f319fe7ada0c2a98dabfa2dfa78e83bcccbd600d2e500a77b5ddc4099ad597b",
+  "sourceHash": "4971dc46691a81c347010916bf30d1577012bacb681ba5696edf3cf9093c2288",
   "runs": {
     "fixture.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
     "index.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63"
@@ -19,7 +19,7 @@
         "index.ts execution of O07.a and P06.b: they need the closure-staged pause point the production entry does not have",
         "reclaim-only controls"
       ],
-      "why": "Both O07.a-two-closers and P06.b-contender-versus-closure pass in fixture.ts and are recorded not-runnable with exact case-table reasons in index.ts, while O07.b-reclaim-race stays unproved because journal version 2 enables closure only. The Issue #295 diff modifies no files under kernel/src/addons/state/ and leaves coordination locking and closure contention unchanged."
+      "why": "The closure part of V-22 applies per DESIGN-V2-CLOSURE.md section 3; every required case passes in each run and each not-runnable case carries the case table reason. Reclaim-only controls stay not applicable and O07.b-reclaim-race stays unproved. The Issue #260 / Spec #277 diff (08b4bd05..71009ebb) modifies four qualified source files (index.ts, scope.ts, store.ts, install.ts) and preserves coordination locks, case:<id> lock, owner.lease, post-lease caseRead checks, delegate boot checks, torn-tail rules, bounded waits, and qualification matching."
     },
     {
       "part": "V-22.2",
@@ -29,7 +29,7 @@
         "K11.e-transaction-waits-for-started-effects (pass in both)"
       ],
       "notApplied": ["reclaim-only controls"],
-      "why": "K08.a-live-writer-blocks-closure, O04.b-stopped-process-still-owner, and K11.e-transaction-waits-for-started-effects all pass in both fixture.ts and index.ts. Owner leases, live-writer checks, and started-effect draining are untouched by the raw passthrough and inherited stdio changes."
+      "why": "K08.a-live-writer-blocks-closure, O04.b-stopped-process-still-owner, and K11.e-transaction-waits-for-started-effects all pass in both runs. The scope-target-missing closure route in install.ts still requires key locks, case:<id> lock, owner.lease acquisition, and live-writer exclusion before inspecting any marked filesystemRoot target."
     },
     {
       "part": "V-22.3",
@@ -41,7 +41,7 @@
         "K11.g-no-append-after-torn-tail (pass in both)"
       ],
       "notApplied": ["reclaim-only controls"],
-      "why": "K08.b-recorded-delegate-blocks-closure, K08.c-surviving-delegate-process, K11.a-delegate-same-boot-refused, K11.f-record-hidden-in-torn-tail-refuses, and K11.g-no-append-after-torn-tail all pass in both runs. In kernel/src/addons/programs/index.ts, inherited stdio still spawns detached process groups tracked by OwnedGroup with group.stop(), settle(), and killNow(), and domain().start() still gates launches through effect.admitStart() so delegate admission and boot checks are preserved."
+      "why": "All five V-22.3 delegate and torn-tail cases pass in both runs. The scope-target-missing closure route runs stoppedOwnerProblem torn-tail and delegate boot checks before allowing closure, preserving delegate-recorded and torn-tail refusals."
     },
     {
       "part": "V-22.4",
@@ -53,7 +53,7 @@
         "index.ts execution of O05.a: the production table has the matching row",
         "reclaim-only controls"
       ],
-      "why": "O04.a-age-is-not-proof passes in both runs and O05.a-pid-not-consulted passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Lock age and PID checks remain unconsulted because no state closure or lease-evaluation code changed in the Issue #295 diff."
+      "why": "O04.a-age-is-not-proof passes in both runs and O05.a-pid-not-consulted passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Lock age and PID checks remain unconsulted."
     },
     {
       "part": "V-22.5",
@@ -65,7 +65,7 @@
         "index.ts execution of K11.h: it needs the closure-read pause point",
         "reclaim-only controls"
       ],
-      "why": "K06.c-stale-revision-refused passes in both runs and K11.h-post-lease-reread-refuses-stale passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Post-lease state re-read and stale-revision refusal logic in kernel/src/addons/state/ is unchanged by the Issue #295 diff."
+      "why": "K06.c-stale-revision-refused passes in both runs and K11.h-post-lease-reread-refuses-stale passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Post-lease caseRead revision and settled checks run before scope-target-missing closure."
     },
     {
       "part": "V-22.6",
@@ -78,7 +78,7 @@
         "T04.b-held-lock-never-75 (pass in both)"
       ],
       "notApplied": ["reclaim-only controls"],
-      "why": "O01.a-held-lock-refusal, O01.b-admission-rejects-missing-stations, O03.a-bounded-admission-wait, O03.b-signal-during-wait, O03.c-deadline-during-wait, and T04.b-held-lock-never-75 all pass in both runs. Bounded admission waits, signal and deadline handling, and non-retryable held-lock refusals are unaffected, and exitWhenDrained() runs only after lifecycle drain completes."
+      "why": "All six V-22.6 admission wait and held-lock cases pass in both runs. Bounded admission waits, signal and deadline handling, and non-retryable held-lock refusals are preserved."
     },
     {
       "part": "V-42",
@@ -86,13 +86,13 @@
         "Q02.e-production-row-closes (fixture.ts: not-runnable, needs the production row; index.ts: pass, closures stamped with the row id)",
         "K07.a-closed-stays-closed (pass in both)",
         "record facts: factSource observed, linux 7 release 7.2.12-orbstack-00394-gbecdd6130068, btrfs type 2435016766, bun 1.4.4, ubuntu 24.04, glibc 2.39, flock through libc.so.6, boot_id readable, container true",
-        "both runs carry sourceHash 9f319fe7 equal to the qualified source at head 9a547576 (fixture.ts at f0a7928c recorded in d40e6f0e, index.ts at d40e6f0e recorded in 9a547576), required cases all pass, reviewing session 11d5efce distinct from run session 49a274b7"
+        "both runs carry sourceHash 4971dc46 equal to the qualified source at head 71009ebb (fixture.ts at 63837082 recorded in cef14c9d, index.ts at cef14c9d recorded in 71009ebb), required cases all pass, reviewing session 3e9b81de distinct from run session 49a274b7"
       ],
       "notApplied": [
         "full Contract 3 text of V-42 is not available locally, so the design application in DESIGN-V2-CLOSURE.md section 3 was applied",
         "external host attestation beyond the observed facts the record schema carries"
       ],
-      "why": "Q02.e-production-row-closes passes in index.ts (and is not-runnable in fixture.ts with the case-table reason) and K07.a-closed-stays-closed passes in both runs, with factSource observed and all platform, btrfs (2435016766), flock, and boot_id facts matching row linux-7-btrfs. Both runs carry sourceHash 9f319fe7 matching the 20 qualified source files at commit 9a547576 (fixture.ts at f0a7928c recorded in d40e6f0e, index.ts at d40e6f0e recorded in 9a547576), with reviewing session 11d5efce distinct from run session 49a274b7."
+      "why": "V-42 applies in full per DESIGN-V2-CLOSURE.md section 3; the record and both runs meet every Q03.a condition, and what the schema cannot carry is listed as not applied. The Issue #260 / Spec #277 (feat/scope-target-missing, diff from origin/main 08b4bd05 to 71009ebb) changes modify four qualified source files (index.ts, scope.ts, store.ts, install.ts) to add the scope-target-missing closure route under key locks, case:<id> lock, owner.lease, post-lease caseRead revision/settled checks, stoppedOwnerProblem torn-tail and delegate boot checks, localFilesystem gate, and inspectHostPath ENOENT/ENOTDIR checks for every marked filesystemRoot target, writing outcome-unknown with authority null and qualification scope-target-missing and falling through unchanged otherwise. Coordination locks, owner leases, delegate boot checks, torn-tail rules, post-lease re-read, bounded waits, and qualification matching are preserved, and defining closure tests and case results are unchanged from origin/main 08b4bd05."
     }
   ]
 }

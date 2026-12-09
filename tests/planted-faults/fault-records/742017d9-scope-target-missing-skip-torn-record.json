@@ -1,0 +1,7 @@
+{
+  "id": "742017d9-scope-target-missing-skip-torn-record",
+  "patch": "tests/planted-faults/patches/742017d9-scope-target-missing-skip-torn-record.patch",
+  "testFile": "tests/kernel/state/scope-target-missing.test.ts",
+  "title": "^K12\\.d-owner-may-act-refuses$",
+  "source": "742017d9 feat(state): close an unresolved case whose scope target no longer exists"
+}

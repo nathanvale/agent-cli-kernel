@@ -1,11 +1,14 @@
 diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..9a31a57c 100644
 --- a/kernel/src/addons/state/install.ts
 +++ b/kernel/src/addons/state/install.ts
-@@ -1023,7 +1023,7 @@ function readFlaggedDeclaration(
+@@ -1273,9 +1273,7 @@ function readFlaggedDeclaration(
    if (!scopeEntry.present) return undefined;
    const approval = snapshotApproval(declaration, reader);
    if (approval === "invalid") return undefined;
--  const scope = canonicalisePlain(readPlainScope(scopeEntry.value, reader));
+-  const plainScope = readPlainScope(scopeEntry.value, reader);
+-  if (plainScope.kind === "invalid-mark") return undefined;
+-  const scope = canonicalisePlain(plainScope);
 +  const scope = canonicalise(declaration.scope);
    const revisions = snapshotRevisions(
      reader.field(declaration, "revisions"),

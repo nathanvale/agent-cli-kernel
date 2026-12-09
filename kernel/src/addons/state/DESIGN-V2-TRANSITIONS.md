@@ -6,7 +6,7 @@ and [DESIGN-V2-CLOSURE.md](DESIGN-V2-CLOSURE.md) (part 2) first. Version 1,
 [DESIGN.md](DESIGN.md), stays frozen and unchanged, and its transitions X01
 to X22 keep their numbers.
 
-## 1. Transitions X23 to X30
+## 1. Transitions X23 to X31
 
 A crash at the boundary in the second column leaves the durable state in the
 third. The last column names proposed cases, and two frozen pending ones
@@ -22,6 +22,7 @@ third. The last column names proposed cases, and two frozen pending ones
 | X28 | `delegate-admitted` appended with the boot identity | listed; closure refused on the same boot                                            | K08.c, O06.a, K11.a        |
 | X29 | stopped-owner condition evaluated after a torn tail | nothing written                                                                     | K11.c, K11.d, K11.f        |
 | X30 | closure linked under a production row               | valid closure stamped with the row's `id`                                           | Q02.e                      |
+| X31 | absence observed under key locks and lease          | nothing written                                                                     | K12.a, K12.b, K12.f        |
 
 Deleting old cases, and its transitions and cases, are deferred to a later
 version (part 1 section 7).

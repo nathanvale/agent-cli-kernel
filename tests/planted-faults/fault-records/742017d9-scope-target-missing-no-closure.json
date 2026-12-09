@@ -1,0 +1,7 @@
+{
+  "id": "742017d9-scope-target-missing-no-closure",
+  "patch": "tests/planted-faults/patches/742017d9-scope-target-missing-no-closure.patch",
+  "testFile": "tests/kernel/state/scope-target-missing.test.ts",
+  "title": "^K12\\.a-missing-root-closes$",
+  "source": "742017d9 feat(state): close an unresolved case whose scope target no longer exists"
+}

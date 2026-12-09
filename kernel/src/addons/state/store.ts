@@ -433,6 +433,26 @@ function sortedUnique(value: readonly string[]): boolean {
   );
 }
 
+function parseScopeResource(
+  entry: unknown,
+): CanonicalScope["resources"][number] | undefined {
+  const item = plainObject(entry);
+  const resource = text(item?.resource);
+  const itemKeys = texts(item?.keys);
+  if (!item || !resource || !itemKeys) return undefined;
+  if (item.filesystemRoot !== undefined && item.filesystemRoot !== true)
+    return undefined;
+  const mark =
+    item.filesystemRoot === true ? { filesystemRoot: true as const } : {};
+  const path = text(item.path);
+  const key = text(item.key);
+  if (path !== undefined && key === undefined)
+    return { resource, path, ...mark, keys: itemKeys };
+  if (key !== undefined && path === undefined)
+    return { resource, key, ...mark, keys: itemKeys };
+  return undefined;
+}
+
 function parseScope(value: unknown): CanonicalScope | undefined {
   const scope = plainObject(value);
   if (!scope || typeof scope.unknown !== "boolean") return undefined;
@@ -441,17 +461,9 @@ function parseScope(value: unknown): CanonicalScope | undefined {
   if (!keys || !invariants || !Array.isArray(scope.resources)) return undefined;
   const resources: CanonicalScope["resources"][number][] = [];
   for (const entry of scope.resources) {
-    const item = plainObject(entry);
-    const resource = text(item?.resource);
-    const itemKeys = texts(item?.keys);
-    if (!item || !resource || !itemKeys) return undefined;
-    const path = text(item.path);
-    const key = text(item.key);
-    if (path !== undefined && key === undefined)
-      resources.push({ resource, path, keys: itemKeys });
-    else if (key !== undefined && path === undefined)
-      resources.push({ resource, key, keys: itemKeys });
-    else return undefined;
+    const parsed = parseScopeResource(entry);
+    if (!parsed) return undefined;
+    resources.push(parsed);
   }
   return { resources, invariants, unknown: scope.unknown, keys };
 }

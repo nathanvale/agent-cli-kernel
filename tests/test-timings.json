@@ -129,6 +129,7 @@
     "tests/kernel/state/rooted-store.test.ts": 500,
     "tests/kernel/state/rooted-write-cli.test.ts": 700,
     "tests/kernel/state/route.test.ts": 613,
+    "tests/kernel/state/scope-target-missing.test.ts": 5700,
     "tests/kernel/state/seams.test.ts": 10947,
     "tests/kernel/state/state-addon.test.ts": 280,
     "tests/kernel/state/supersede-admission.test.ts": 750,

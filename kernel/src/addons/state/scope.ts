@@ -2,8 +2,18 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { inspectHostPath } from "./rooted-store.ts";
 
 export type ResourceDeclaration =
-  | { readonly resource: string; readonly path: string; readonly key?: never }
-  | { readonly resource: string; readonly key: string; readonly path?: never };
+  | {
+      readonly resource: string;
+      readonly path: string;
+      readonly key?: never;
+      readonly filesystemRoot?: boolean;
+    }
+  | {
+      readonly resource: string;
+      readonly key: string;
+      readonly path?: never;
+      readonly filesystemRoot?: boolean;
+    };
 export type ScopeDeclaration =
   | {
       readonly resources: readonly ResourceDeclaration[];
@@ -18,6 +28,11 @@ export type CanonicalScope = {
   readonly invariants: readonly string[];
   readonly unknown: boolean;
   readonly keys: readonly string[];
+};
+
+export type FilesystemRootTarget = {
+  readonly resource: string;
+  readonly path: string;
 };
 
 const unknownScope: CanonicalScope = Object.freeze({
@@ -69,18 +84,58 @@ function missingKeys(
 
 const textPattern = /^[\p{L}\p{N}._:/@+-]{1,256}$/u;
 
+type FilesystemRootMarkResult =
+  | { readonly ok: true; readonly marked: boolean }
+  | { readonly ok: false };
+
+function parseFilesystemRootMark(
+  value: unknown,
+  target: unknown,
+): FilesystemRootMarkResult {
+  if (value === undefined || value === false)
+    return { ok: true, marked: false };
+  if (value !== true) return { ok: false };
+  if (
+    typeof target !== "string" ||
+    !isAbsolute(target) ||
+    target.includes("\0")
+  )
+    return { ok: false };
+  return { ok: true, marked: true };
+}
+
+export function scopeDeclarationProblem(
+  declaration: ScopeDeclaration,
+): "declaration" | undefined {
+  if ("unknown" in declaration) return undefined;
+  for (const item of declaration.resources) {
+    const raw: unknown = item;
+    if (typeof raw !== "object" || raw === null) continue;
+    const mark: unknown = Reflect.get(raw, "filesystemRoot");
+    const target = item.path !== undefined ? item.path : item.key;
+    if (!parseFilesystemRootMark(mark, target).ok) return "declaration";
+  }
+  return undefined;
+}
+
 function resourceKeys(
   item: ResourceDeclaration,
 ): CanonicalScope["resources"][number] | undefined {
   if (!textPattern.test(item.resource)) return undefined;
+  const mark = item.filesystemRoot === true ? { filesystemRoot: true } : {};
   if (item.path !== undefined) {
     const keys = pathKeys(item.path);
     return keys
-      ? { resource: item.resource, path: item.path, keys }
+      ? { resource: item.resource, path: item.path, ...mark, keys }
       : undefined;
   }
   return textPattern.test(item.key)
-    ? { resource: item.resource, key: item.key, keys: [`key:${item.key}`] }
+    ? {
+        resource: item.resource,
+        key: item.key,
+        ...mark,
+        keys: [`key:${item.key}`],
+      }
     : undefined;
 }
 
@@ -108,18 +163,32 @@ export function canonicalise(declaration: ScopeDeclaration): CanonicalScope {
 }
 
 export type PlainResource =
-  | { readonly kind: "path"; readonly resource: string; readonly path: string }
-  | { readonly kind: "key"; readonly resource: string; readonly key: string };
+  | {
+      readonly kind: "path";
+      readonly resource: string;
+      readonly path: string;
+      readonly filesystemRoot?: true;
+    }
+  | {
+      readonly kind: "key";
+      readonly resource: string;
+      readonly key: string;
+      readonly filesystemRoot?: true;
+    };
 
 export type PlainScope =
-  | { readonly unknown: true }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "invalid-mark" }
   | {
-      readonly unknown: false;
+      readonly kind: "known";
       readonly resources: readonly PlainResource[];
       readonly invariants: readonly string[];
     };
 
-const plainUnknownScope: PlainScope = Object.freeze({ unknown: true });
+const plainUnknownScope: PlainScope = Object.freeze({ kind: "unknown" });
+const plainInvalidMarkScope: PlainScope = Object.freeze({
+  kind: "invalid-mark",
+});
 const emptyStrings: readonly string[] = Object.freeze([]);
 
 type OwnRead = { readonly present: boolean; readonly value: unknown };
@@ -236,46 +305,86 @@ export function createOnceReader(): OnceReader {
   };
 }
 
+type PlainResourceParse =
+  | { readonly kind: "resource"; readonly value: PlainResource }
+  | { readonly kind: "invalid-mark" }
+  | { readonly kind: "unknown" };
+
 function parsePlainResource(
   raw: object,
   reader: OnceReader,
-): PlainResource | undefined {
+): PlainResourceParse {
   const resource = reader.field(raw, "resource");
-  if (typeof resource !== "string") return undefined;
   const pathEntry = reader.own(raw, "path");
   const keyEntry = reader.own(raw, "key");
-  if (pathEntry.present === keyEntry.present) return undefined;
+  const markEntry = reader.own(raw, "filesystemRoot");
+  const target =
+    pathEntry.present && !keyEntry.present
+      ? pathEntry.value
+      : keyEntry.present && !pathEntry.present
+        ? keyEntry.value
+        : undefined;
+  const mark = parseFilesystemRootMark(
+    markEntry.present ? markEntry.value : undefined,
+    target,
+  );
+  if (!mark.ok) return { kind: "invalid-mark" };
+  if (typeof resource !== "string") return { kind: "unknown" };
+  if (pathEntry.present === keyEntry.present) return { kind: "unknown" };
+  const markField = mark.marked ? { filesystemRoot: true as const } : {};
   if (pathEntry.present) {
     return typeof pathEntry.value === "string"
-      ? Object.freeze({ kind: "path", resource, path: pathEntry.value })
-      : undefined;
+      ? {
+          kind: "resource",
+          value: Object.freeze({
+            kind: "path",
+            resource,
+            path: pathEntry.value,
+            ...markField,
+          }),
+        }
+      : { kind: "unknown" };
   }
   return typeof keyEntry.value === "string"
-    ? Object.freeze({ kind: "key", resource, key: keyEntry.value })
-    : undefined;
+    ? {
+        kind: "resource",
+        value: Object.freeze({
+          kind: "key",
+          resource,
+          key: keyEntry.value,
+          ...markField,
+        }),
+      }
+    : { kind: "unknown" };
 }
 
 function readPlainResource(
   raw: unknown,
   reader: OnceReader,
-  cache: Map<object, PlainResource | undefined>,
-): PlainResource | undefined {
+  cache: Map<object, PlainResourceParse>,
+): PlainResourceParse {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
-    return undefined;
-  if (cache.has(raw)) return cache.get(raw);
+    return { kind: "unknown" };
+  const cached = cache.get(raw);
+  if (cached !== undefined) return cached;
   const parsed = parsePlainResource(raw, reader);
   cache.set(raw, parsed);
   return parsed;
 }
 
+type PlainResourcesRead =
+  | { readonly kind: "resources"; readonly value: readonly PlainResource[] }
+  | { readonly kind: "invalid-mark" }
+  | { readonly kind: "unknown" };
+
 function readPlainResources(
   rawResources: unknown,
   reader: OnceReader,
-): readonly PlainResource[] | undefined {
-  if (!Array.isArray(rawResources)) return undefined;
+): PlainResourcesRead {
+  if (!Array.isArray(rawResources)) return { kind: "unknown" };
   const length = reader.length(rawResources);
-  if (length === 0) return undefined;
-  const cache = new Map<object, PlainResource | undefined>();
+  if (length === 0) return { kind: "unknown" };
+  const cache = new Map<object, PlainResourceParse>();
   const resources: PlainResource[] = [];
   for (let index = 0; index < length; index += 1) {
     const item = readPlainResource(
@@ -283,10 +392,11 @@ function readPlainResources(
       reader,
       cache,
     );
-    if (!item) return undefined;
-    resources.push(item);
+    if (item.kind === "invalid-mark") return { kind: "invalid-mark" };
+    if (item.kind === "unknown") return { kind: "unknown" };
+    resources.push(item.value);
   }
-  return Object.freeze(resources);
+  return { kind: "resources", value: Object.freeze(resources) };
 }
 
 export function readPlainStrings(
@@ -309,7 +419,8 @@ export function readPlainScope(raw: unknown, reader: OnceReader): PlainScope {
     return plainUnknownScope;
   if (reader.field(raw, "unknown") === true) return plainUnknownScope;
   const resources = readPlainResources(reader.field(raw, "resources"), reader);
-  if (!resources) return plainUnknownScope;
+  if (resources.kind === "invalid-mark") return plainInvalidMarkScope;
+  if (resources.kind === "unknown") return plainUnknownScope;
   const rawInvariants = reader.field(raw, "invariants");
   const invariants =
     rawInvariants === undefined
@@ -317,8 +428,8 @@ export function readPlainScope(raw: unknown, reader: OnceReader): PlainScope {
       : readPlainStrings(rawInvariants, reader);
   if (invariants === undefined) return plainUnknownScope;
   return Object.freeze({
-    unknown: false,
-    resources,
+    kind: "known",
+    resources: resources.value,
     invariants,
   });
 }
@@ -327,12 +438,15 @@ function plainResourceKeys(
   item: PlainResource,
 ): CanonicalScope["resources"][number] | undefined {
   if (!textPattern.test(item.resource)) return undefined;
+  const mark =
+    item.filesystemRoot === true ? { filesystemRoot: true as const } : {};
   if (item.kind === "path") {
     const keys = pathKeys(item.path);
     return keys
       ? Object.freeze({
           resource: item.resource,
           path: item.path,
+          ...mark,
           keys: Object.freeze([...keys]),
         })
       : undefined;
@@ -341,13 +455,15 @@ function plainResourceKeys(
     ? Object.freeze({
         resource: item.resource,
         key: item.key,
+        ...mark,
         keys: Object.freeze([`key:${item.key}`]),
       })
     : undefined;
 }
 
 export function canonicalisePlain(plain: PlainScope): CanonicalScope {
-  if (plain.unknown || plain.resources.length === 0) return unknownScope;
+  if (plain.kind !== "known" || plain.resources.length === 0)
+    return unknownScope;
   const resources = plain.resources.map(plainResourceKeys);
   const invariants = Object.freeze([...new Set(plain.invariants)].sort());
   const known = resources.flatMap((item) => (item ? [item] : []));
@@ -366,6 +482,25 @@ export function canonicalisePlain(plain: PlainScope): CanonicalScope {
     unknown: false,
     keys: Object.freeze([...all].sort()),
   });
+}
+
+export function filesystemRootTargets(
+  scope: CanonicalScope,
+): readonly FilesystemRootTarget[] | undefined {
+  if (
+    scope.unknown ||
+    scope.resources.length === 0 ||
+    scope.invariants.length > 0
+  )
+    return undefined;
+  const targets: FilesystemRootTarget[] = [];
+  for (const item of scope.resources) {
+    if (item.filesystemRoot !== true) return undefined;
+    const targetPath = item.path !== undefined ? item.path : item.key;
+    if (!isAbsolute(targetPath) || targetPath.includes("\0")) return undefined;
+    targets.push({ resource: item.resource, path: targetPath });
+  }
+  return targets;
 }
 
 export function currentKeys(

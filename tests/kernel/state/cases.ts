@@ -448,7 +448,7 @@ export const stateCases: readonly StateCase[] = [
     ...coordinated,
     sources: "REC-4; REC-5; REC-9 row 4; V-42",
     observation:
-      "Without a qualified authority source an outcome-unknown closure is unavailable with a handoff; the case stays listed and no record is written.",
+      "Without a qualified authority source an outcome-unknown closure is unavailable with a handoff unless the scope-target-missing route applies; the case stays listed and no record is written.",
     red: "Close as outcome-unknown without authority.",
   },
   {
@@ -646,6 +646,92 @@ export const stateCases: readonly StateCase[] = [
     observation:
       "A closer whose first read predates the owner lease re-reads the case after taking owner.lease and refuses as stale when the owner appended in between, leaving no closure.",
     red: "Decide closure on the pre-lease read instead of re-reading after taking owner.lease.",
+  },
+  {
+    id: "K12.a-missing-root-closes",
+    ...coordinated,
+    sources:
+      "REC-3; REC-4; REC-5; X31; Spec #277; Issue #260 (decided by Nathan, 9 December 2026, 13:19)",
+    observation:
+      "A run killed after effect-started with one marked root folder removed closes through sx.close with outcome-unknown; sx.pending no longer lists it; the case's intent and events bytes and journal.revision are equal before and after.",
+    red: "The route reports closed without linking the closure.",
+  },
+  {
+    id: "K12.b-present-root-refuses",
+    ...coordinated,
+    sources: "REC-5; X31; Spec #277; Issue #260",
+    observation:
+      "The same case with the marked root folder present gets today's answer; no closure file exists.",
+    red: "Skip the absence check.",
+  },
+  {
+    id: "K12.c-unmarked-key-refuses",
+    ...coordinated,
+    sources: "REC-2; REC-5; Spec #277; Issue #260",
+    observation:
+      "An unmarked key resource whose key is a missing absolute path gets today's answer.",
+    red: "Treat every absolute-path key as marked.",
+  },
+  {
+    id: "K12.d-owner-may-act-refuses",
+    ...coordinated,
+    sources: "REC-7; REC-7a; Spec #277; Issue #260",
+    observation:
+      "Every marked path absent, and: the owner lease held by a live holder answers owner-live; a record hidden in a torn tail gets today's answer; a delegate-admitted on the same boot or with no boot gets today's answer. No closure in each.",
+    red: "Link without taking the lease; skip the torn-record check; skip the delegate check.",
+  },
+  {
+    id: "K12.e-closure-record-fields",
+    ...coordinated,
+    sources: "REC-4; REC-5; Spec #277; Issue #260",
+    observation:
+      "The closure file read directly has disposition outcome-unknown, authority null, one evidence entry per marked path in recorded order, qualification scope-target-missing, the request's revision; never completed.",
+    red: "Record completed.",
+  },
+  {
+    id: "K12.f-other-scopes-refuse",
+    ...coordinated,
+    nonRoot: true,
+    sources: "REC-2; REC-5; X31; Spec #277; Issue #260",
+    observation:
+      "Today's answer for: unknown scope; a marked root plus an invariant; two marked roots with one present; a marked path whose parent folder cannot be searched.",
+    red: "Check only the first path; ignore invariants; read a failed path inspection as absent.",
+  },
+  {
+    id: "K12.i-history-names-route",
+    ...coordinated,
+    sources: "DISC-14; REC-6; Spec #277; Issue #260",
+    observation:
+      "history().scopeTargetMissing is true for an AC-01 case and false for AC-02, AC-03 and AC-06 cases; sx.pending's output names sx.close <id> outcome-unknown as the repair only for the first.",
+    red: "Report true when one marked path is present.",
+  },
+  {
+    id: "K12.j-mark-recorded",
+    ...coordinated,
+    sources: "REC-2; Spec #277; Issue #260",
+    observation:
+      "A marked declaration, with and without supersedeUnresolved, writes filesystemRoot: true on that resource's entry in the intent file read directly; unmarked entries carry no filesystemRoot key; history() resource entries show the mark.",
+    red: "Drop the mark on the supersedeUnresolved construction route.",
+  },
+  {
+    id: "K12.k-invalid-mark-refused",
+    ...coordinated,
+    sources: "REC-2; CMD-9; Spec #277; Issue #260",
+    observation:
+      "On both construction routes (plain and supersedeUnresolved): filesystemRoot: false runs as unmarked and records no key; a non-boolean refuses declaration; true on a relative key or relative path refuses declaration; a refusal writes no intent.",
+    red: "Accept true on a relative key on either construction route.",
+  },
+  {
+    id: "K12.l-filesystem-gate",
+    ...coordinated,
+    onlyThrough: {
+      entry: "fixture.ts",
+      reason: "needs SX_FACT_OVERRIDES, which only the test entry reads",
+    },
+    sources: "REC-5; Spec #277; Issue #260",
+    observation:
+      "Every marked path absent, but a filesystem fact override puts the state root on an unsupported type: today's answer.",
+    red: "Skip the local-lock filesystem gate on this route.",
   },
 
   {

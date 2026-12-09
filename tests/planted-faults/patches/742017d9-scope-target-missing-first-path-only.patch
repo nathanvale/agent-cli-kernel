@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..567c354a 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2707,7 +2707,7 @@ export function install(options: StateOptions, seams: Seams) {
+       readonly effect: string;
+       readonly observation: string;
+     }[] = [];
+-    for (const entry of targets) {
++    for (const entry of targets.slice(0, 1)) {
+       if (inspectHostPath(entry.path).kind !== "missing") return undefined;
+       evidence.push({
+         effect: `scope:${entry.resource}`,

@@ -18,7 +18,7 @@ import { waitLock } from "./coordination.ts";
 import type { CoordinationRoute, LockAttempt } from "./coordination.ts";
 import { unsupportedFilesystemRepairAction } from "./qualification.ts";
 import type { CapabilityReport, Qualification } from "./qualification.ts";
-import { openRootedStore } from "./rooted-store.ts";
+import { inspectHostPath, openRootedStore } from "./rooted-store.ts";
 import type { RootedStore, StorePath } from "./rooted-store.ts";
 import {
   canonicalise,
@@ -27,8 +27,10 @@ import {
   coversDeclaredResources,
   createOnceReader,
   currentKeys,
+  filesystemRootTargets,
   readPlainScope,
   readPlainStrings,
+  scopeDeclarationProblem,
 } from "./scope.ts";
 import type {
   CanonicalScope,
@@ -109,6 +111,7 @@ export type StateOptions = {
 };
 
 export const supersededQualification = "superseded-owner-lease-free";
+export const scopeTargetMissingQualification = "scope-target-missing";
 export const supersedeFilesystemReason = "supersede-filesystem-unsupported";
 export const admissionFilesystemReason = "admission-filesystem-unsupported";
 export { unsupportedFilesystemRepairAction };
@@ -285,6 +288,7 @@ export type HistoryData = {
     }[];
   };
   readonly closureDamaged: boolean;
+  readonly scopeTargetMissing: boolean;
 };
 
 type TransactionResultBody = (
@@ -1269,7 +1273,9 @@ function readFlaggedDeclaration(
   if (!scopeEntry.present) return undefined;
   const approval = snapshotApproval(declaration, reader);
   if (approval === "invalid") return undefined;
-  const scope = canonicalisePlain(readPlainScope(scopeEntry.value, reader));
+  const plainScope = readPlainScope(scopeEntry.value, reader);
+  if (plainScope.kind === "invalid-mark") return undefined;
+  const scope = canonicalisePlain(plainScope);
   const revisions = snapshotRevisions(
     reader.field(declaration, "revisions"),
     reader,
@@ -2229,7 +2235,11 @@ export function install(options: StateOptions, seams: Seams) {
   ): Promise<TransactionProof<Effect>> {
     const gate = unflaggedWriteGate();
     const declaration = slot.declaration;
-    if (declared.length === 0 || declaration.command.length === 0)
+    if (
+      declared.length === 0 ||
+      declaration.command.length === 0 ||
+      scopeDeclarationProblem(declaration.scope) !== undefined
+    )
       return refuse({ kind: "unavailable", reason: "declaration" });
     const scope: CanonicalScope = canonicalise(declaration.scope);
     const keys = scope.unknown ? undefined : scope.keys;
@@ -2672,12 +2682,62 @@ export function install(options: StateOptions, seams: Seams) {
     };
   }
 
+  function scopeTargetMissingEvidence(
+    target: Operation,
+  ):
+    | readonly { readonly effect: string; readonly observation: string }[]
+    | undefined {
+    if (target.status !== "unresolved" || target.closureDamaged)
+      return undefined;
+    if (
+      stoppedOwnerProblem(target, seams.qualification.bootIdentity()) !==
+      undefined
+    )
+      return undefined;
+    const targets = filesystemRootTargets(target.intent.scope);
+    if (targets === undefined) return undefined;
+    if (
+      !seams.qualification.localFilesystem(
+        root,
+        route.available ? route.route : undefined,
+      ).allowed
+    )
+      return undefined;
+    const evidence: {
+      readonly effect: string;
+      readonly observation: string;
+    }[] = [];
+    for (const entry of targets) {
+      if (inspectHostPath(entry.path).kind !== "missing") return undefined;
+      evidence.push({
+        effect: `scope:${entry.resource}`,
+        observation: `absent:${entry.path}`,
+      });
+    }
+    return evidence;
+  }
+
   async function closureDecision(
     store: RootedStore,
     target: Operation,
     request: CloseRequest<string>,
     runId: string,
   ): Promise<CloseResultBody | Closure> {
+    if (request.disposition === "outcome-unknown") {
+      const missingEvidence = scopeTargetMissingEvidence(target);
+      if (missingEvidence !== undefined)
+        return {
+          operationId: target.intent.operationId,
+          closureId: request.closureId,
+          disposition: "outcome-unknown",
+          reason: request.reason,
+          evidence: missingEvidence,
+          authority: null,
+          journalRevision: target.revision,
+          qualification: scopeTargetMissingQualification,
+          recoveryRunId: runId,
+        };
+    }
     const match = rowMatch();
     if (!match.matched)
       return {
@@ -3098,19 +3158,25 @@ export function install(options: StateOptions, seams: Seams) {
         effects: [...intent.effects],
         status: operation.status,
         scope: {
-          resources: intent.scope.resources.map((item) =>
-            item.path !== undefined
+          resources: intent.scope.resources.map((item) => {
+            const mark =
+              item.filesystemRoot === true
+                ? { filesystemRoot: true as const }
+                : {};
+            return item.path !== undefined
               ? {
                   resource: item.resource,
                   path: item.path,
+                  ...mark,
                   keys: [...item.keys],
                 }
               : {
                   resource: item.resource,
                   key: item.key,
+                  ...mark,
                   keys: [...item.keys],
-                },
-          ),
+                };
+          }),
           invariants: [...intent.scope.invariants],
           unknown: intent.scope.unknown,
         },
@@ -3135,6 +3201,7 @@ export function install(options: StateOptions, seams: Seams) {
             }
           : null,
         closureDamaged: operation.closureDamaged,
+        scopeTargetMissing: scopeTargetMissingEvidence(operation) !== undefined,
       },
     };
   }
