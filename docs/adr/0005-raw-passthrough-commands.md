@@ -181,5 +181,6 @@ Built evidence:
   host. The real CLI test pins the same refusals at zero bytes on stdout, the
   drained exit, its 500 ms bound and a clean run's own exit.
 - Compiler lock `K7` (`tests/kernel/locks/cases.ts`) pins the type refusal.
-- Planted fault records `2cae80a0-raw-passthrough-*` and
-  `2cae80a0-program-stdio-*` in `tests/planted-faults/fault-records/`.
+- Planted fault records `2cae80a0-raw-passthrough-*`,
+  `2cae80a0-program-stdio-*`, `1c2e7c4d-raw-passthrough-*` and
+  `1c2e7c4d-named-command-*` in `tests/planted-faults/fault-records/`.

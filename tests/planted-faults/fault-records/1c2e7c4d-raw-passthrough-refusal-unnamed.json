@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-refusal-unnamed",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-refusal-unnamed.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a value on a boolean switch with --json is one envelope line on stderr",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

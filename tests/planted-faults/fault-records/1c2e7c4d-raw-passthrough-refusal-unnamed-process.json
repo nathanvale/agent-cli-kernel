@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-refusal-unnamed-process",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-refusal-unnamed-process.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "a value on a boolean switch with --json writes zero bytes to stdout and its envelope to stderr",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

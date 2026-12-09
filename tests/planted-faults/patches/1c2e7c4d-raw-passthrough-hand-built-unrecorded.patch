@@ -1,0 +1,15 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -55,10 +55,7 @@
+   readonly commandIdentity: string;
+   readonly capabilities: CapabilitySelection;
+ }): void {
+-  recordStdio(
+-    declaration,
+-    checkedCommandStdio(declaration, declaration.commandIdentity),
+-  );
++  checkedCommandStdio(declaration, declaration.commandIdentity);
+ }
+ 
+ const generalFailure = 1;

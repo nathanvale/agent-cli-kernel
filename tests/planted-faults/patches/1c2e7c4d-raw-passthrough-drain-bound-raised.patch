@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -9,7 +9,7 @@
+ const encoder = new TextEncoder();
+ const maxQueuedChunks = 64;
+ const maxQueuedBytes = 65_536;
+-const drainMilliseconds = 500;
++const drainMilliseconds = 3_000;
+ 
+ export type TtyStream = {
+   setRawMode(mode: boolean): unknown;

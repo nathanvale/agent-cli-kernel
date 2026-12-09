@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-named-command-argv-unchecked",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-named-command-argv-unchecked.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "is refused in plain lines and exits at once, though the contract holds a raw passthrough command",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

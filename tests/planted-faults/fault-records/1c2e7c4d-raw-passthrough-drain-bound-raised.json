@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-drain-bound-raised",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-drain-bound-raised.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "a handler that leaves a timer running is ended between 450 ms and 1500 ms after the kernel returned",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}
