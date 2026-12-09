@@ -168,5 +168,5 @@ Built evidence:
 - `tests/kernel/raw-passthrough.test.ts` pins the declaration checks, the
   run seam and the exit status against a recording host.
 - Compiler lock `K7` (`tests/kernel/locks/cases.ts`) pins the type refusal.
-- Planted fault records named `raw-passthrough-*` and `program-stdio-*` in
-  `tests/planted-faults/fault-records/`.
+- Planted fault records `2cae80a0-raw-passthrough-*` and
+  `2cae80a0-program-stdio-*` in `tests/planted-faults/fault-records/`.
