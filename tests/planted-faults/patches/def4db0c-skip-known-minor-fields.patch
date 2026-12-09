@@ -1,0 +1,20 @@
+diff --git a/kernel/src/kernel/validation/envelope.ts b/kernel/src/kernel/validation/envelope.ts
+--- a/kernel/src/kernel/validation/envelope.ts
++++ b/kernel/src/kernel/validation/envelope.ts
+@@ -54,15 +54,7 @@ function projectNewerMinor(
+   envelopeReader: MinorReader,
+   resultReader: MinorReader,
+ ): Validation<Record<string, unknown>> {
+-  if (
+-    envelopeReader.classify(observed) === "accepted" &&
+-    !envelopeReader.fields(observed, snapshot)
+-  )
+-    return {
+-      ok: false,
+-      path: "$",
+-      reason: "invalid envelope shape or correlation",
+-    };
++  void envelopeReader;
+   const projected = projectMinorFields(snapshot, envelopeBaseMinor);
+   if (record(projected.result)) {
+     if (

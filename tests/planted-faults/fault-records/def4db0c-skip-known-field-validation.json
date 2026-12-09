@@ -1,0 +1,7 @@
+{
+  "id": "def4db0c-skip-known-field-validation",
+  "patch": "tests/planted-faults/patches/def4db0c-skip-known-field-validation.patch",
+  "testFile": "tests/kernel/contract-minor-version.test.ts",
+  "title": "^validator still strictly checks known 3\\.0\\.0 fields on a newer minor version$",
+  "source": "def4db0c feat(kernel): accept newer contract minor versions in envelope validation"
+}
