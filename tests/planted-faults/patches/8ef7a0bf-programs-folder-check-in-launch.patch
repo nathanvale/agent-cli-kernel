@@ -1,17 +1,16 @@
 diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
-index aaf365e8..9ba3afba 100644
 --- a/kernel/src/addons/programs/index.ts
 +++ b/kernel/src/addons/programs/index.ts
-@@ -244,7 +244,7 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
+@@ -281,7 +281,7 @@ function checkedRequest(request: ProgramRequest): CheckedRequest {
      requestProblem({ ...read, args: args ?? [] }) ??
      inputProblem(input);
    if (problem) throw new Error(problem);
 -  const checkedFolder = checkedWorkingFolder(workingFolder);
 +  const checkedFolder = typeof workingFolder === "string" ? workingFolder : undefined;
    const checkedEnv = checkedEnvironment(environment);
-   return Object.freeze({
-     ...read,
-@@ -373,6 +373,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
+   const checkedUid = checkedPosixId(uid, uidRefusal);
+   const checkedGid = checkedPosixId(gid, gidRefusal);
+@@ -414,6 +414,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
    async function launch(request: CheckedRequest): Promise<ProgramResult> {
      if (run.signal.aborted)
        throw new Error("The run is stopping; no new program starts.");

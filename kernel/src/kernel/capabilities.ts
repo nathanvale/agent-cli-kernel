@@ -41,6 +41,8 @@ export type ProgramRequest = {
   readonly input?: Uint8Array | undefined;
   readonly environment?: Readonly<Record<string, string>> | undefined;
   readonly workingFolder?: ParsedPath | undefined;
+  readonly uid?: number | undefined;
+  readonly gid?: number | undefined;
   readonly timeoutMilliseconds: number;
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;
