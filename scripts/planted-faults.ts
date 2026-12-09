@@ -15,7 +15,11 @@ import {
   replantRepair,
   type Source,
 } from "./planted-fault-patch.ts";
-import { recordFiles, type RecordEntry } from "./planted-fault-folders.ts";
+import {
+  recordFiles,
+  recordsPath,
+  type RecordEntry,
+} from "./planted-fault-folders.ts";
 import { formatSelection, selectFaults } from "./fault-replay-selector.ts";
 import {
   extractUpdateTimings,
@@ -24,6 +28,7 @@ import {
   updateTimingsOption,
   writeTiming,
 } from "./planted-fault-shards.ts";
+import { mergeTimingsCommand } from "./planted-fault-timings-merge.ts";
 import { type Verdict } from "./planted-fault-verdict.ts";
 import {
   runWithOwnTools,
@@ -31,9 +36,14 @@ import {
   withoutRepositoryLocation,
 } from "./process-runner.ts";
 
-export type { Verdict };
+export {
+  mergeTimingArtifacts,
+  type MergeTimingsOptions,
+  type MergeTimingsResult,
+  type RejectedTiming,
+} from "./planted-fault-timings-merge.ts";
+export { recordsPath, type Verdict };
 
-export const recordsPath = "tests/planted-faults/fault-records";
 const patchFolder = "tests/planted-faults/patches";
 const recordExtension = ".json";
 
@@ -569,7 +579,10 @@ async function main(
   root: string,
   [command, ...rest]: readonly string[],
 ): Promise<number> {
+  if (command === "merge-timings") return mergeTimingsCommand(root, rest);
   if (command === "replay") {
+    if (rest[0] === "merge-timings")
+      return mergeTimingsCommand(root, rest.slice(1));
     const { updateTimings, timingsFolder, args } = extractUpdateTimings(rest);
     const options: ReplayOptions = { updateTimings, timingsFolder };
     if (args[0] === "--changed-since")

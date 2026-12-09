@@ -305,6 +305,10 @@ export function createPlantedFaultFixture() {
         join(repository, "scripts/planted-fault-shards.ts"),
         "utf8",
       ),
+      "scripts/planted-fault-timings-merge.ts": readFileSync(
+        join(repository, "scripts/planted-fault-timings-merge.ts"),
+        "utf8",
+      ),
       "scripts/planted-fault-folders.ts": readFileSync(
         join(repository, "scripts/planted-fault-folders.ts"),
         "utf8",
