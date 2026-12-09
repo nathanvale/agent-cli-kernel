@@ -22,6 +22,7 @@
 import {
   admissionFilesystemReason,
   install,
+  scopeTargetMissingQualification,
   supersededQualification,
   supersedeFilesystemReason,
   unsupportedFilesystemRepairAction,
@@ -32,6 +33,7 @@ import { resolveQualification } from "./qualification.ts";
 
 export {
   admissionFilesystemReason,
+  scopeTargetMissingQualification,
   supersededQualification,
   supersedeFilesystemReason,
   unsupportedFilesystemRepairAction,

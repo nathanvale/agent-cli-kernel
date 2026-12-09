@@ -36,3 +36,10 @@ What a state transaction holds on its declared resources from when it opens
 until it settles, so no other changing command can change the same resources
 meanwhile.
 _Avoid_: lock (alone), mutex
+
+**Filesystem root**:
+A declared resource its author promises is the folder holding every effect of
+a changing command, marked with `filesystemRoot: true` so an unresolved case
+whose marked paths have all disappeared can close as outcome unknown. See also
+**Working folder** in the programs add-on glossary.
+_Avoid_: root (alone), state root (for a filesystem root)

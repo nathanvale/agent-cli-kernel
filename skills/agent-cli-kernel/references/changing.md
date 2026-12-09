@@ -421,6 +421,17 @@ earlier program is safe. After a kill, the next run repeats the effect unchecked
 (a second payment, push, or deletion), and the journal can only record that the
 earlier run's outcome was unknown.
 
+## Closing a missing target folder
+
+Mark a resource (path or key) as a **filesystem root** with `filesystemRoot: true`
+(absolute path required; invalid marks refuse `declaration`). When every marked
+path disappears, `state.history(operationId)` reports `scopeTargetMissing: true`
+so the report can name `state.close` (`outcome-unknown`). Under key locks,
+`owner.lease`, and the local-lock gate (no hidden torn record or live delegate),
+`state.close` links an `outcome-unknown` closure (`authority: null`,
+`qualification: "scope-target-missing"`, absence evidence per path), keeping
+intent and events readable.
+
 ## Choosing the scope
 
 A scope is what one unresolved case blocks and what the coordination lock holds

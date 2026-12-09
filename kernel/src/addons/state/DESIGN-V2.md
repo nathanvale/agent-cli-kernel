@@ -62,7 +62,7 @@ Decided constraints this note keeps:
 | 8. Effect recording     | Keeps the steps. Adds: a transaction waits for its started effects before its final event (part 2 section 4).                                         |
 | 9. Approval consumption | Keeps.                                                                                                                                                |
 | 10. Qualification gate  | Changes (part 2).                                                                                                                                     |
-| 11. Transitions         | Keeps X01 to X22. Adds X23 to X30 (part 3). Some frozen cases change with version 2 code, others when a first row lands (part 3 section 2).           |
+| 11. Transitions         | Keeps X01 to X22. Adds X23 to X31 (part 3). Some frozen cases change with version 2 code, others when a first row lands (part 3 section 2).           |
 | 12. Interface           | Keeps; no new host call. `capabilities()` reports matched facts (part 2).                                                                             |
 | 13. Open points         | Keeps them. Adds section 8.                                                                                                                           |
 
