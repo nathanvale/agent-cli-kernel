@@ -716,9 +716,12 @@ caseTest("K12.l-filesystem-gate", async () => {
     majorRelease: "999",
     observedRelease: "999.0.0",
     filesystemName: "none",
-    filesystemType: 0,
+    ...(process.platform === "linux" ? { filesystemType: 0 } : {}),
     primitive: "none",
-    bootIdentitySource: "/proc/sys/kernel/random/boot_id",
+    bootIdentitySource:
+      process.platform === "darwin"
+        ? "sysctl kern.bootsessionuuid"
+        : "/proc/sys/kernel/random/boot_id",
   });
   const overrideEnv = {
     SX_CANDIDATE_ROW: candidate,
