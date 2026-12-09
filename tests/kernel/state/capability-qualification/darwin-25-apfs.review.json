@@ -1,0 +1,98 @@
+{
+  "schema": "capability-qualification-review/1",
+  "row": "darwin-25-apfs",
+  "session": "9ffd3e43-c7c6-476b-9fcf-e45b64ef0f64",
+  "date": "2026-12-09",
+  "sourceHash": "e6e447e81abe541860df2504c8a8d37321ddca185b6a800a93fb266f99bfaf1f",
+  "runs": {
+    "fixture.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
+    "index.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63"
+  },
+  "parts": [
+    {
+      "part": "V-22.1",
+      "applied": [
+        "O07.a-two-closers (fixture.ts: pass; index.ts: not-runnable, closure-staged pause point only in the test entry)",
+        "P06.b-contender-versus-closure (fixture.ts: pass; index.ts: not-runnable, closure-staged pause point only in the test entry)"
+      ],
+      "notApplied": [
+        "index.ts execution of O07.a and P06.b: they need the closure-staged pause point the production entry does not have",
+        "reclaim-only controls"
+      ],
+      "why": "The closure part of V-22 applies per DESIGN-V2-CLOSURE.md section 3; O07.a-two-closers and P06.b-contender-versus-closure pass in fixture.ts and carry the case-table not-runnable reason in index.ts, while reclaim-only controls stay not applicable and O07.b-reclaim-race stays unproved. The Issue #242 diff (b72975e3..8d493844) touches only darwin-system.ts, qualification.ts, and rooted-store.ts, preserving O_EXLOCK at open on Darwin, flock(LOCK_EX|LOCK_NB) through libc.so.6 on Linux, case locks, and owner.lease serialization."
+    },
+    {
+      "part": "V-22.2",
+      "applied": [
+        "K08.a-live-writer-blocks-closure (pass in both)",
+        "O04.b-stopped-process-still-owner (pass in both)",
+        "K11.e-transaction-waits-for-started-effects (pass in both)"
+      ],
+      "notApplied": ["reclaim-only controls"],
+      "why": "K08.a-live-writer-blocks-closure, O04.b-stopped-process-still-owner, and K11.e-transaction-waits-for-started-effects all pass in both runs. Darwin O_EXLOCK with O_CLOEXEC at open and Linux flock(LOCK_EX|LOCK_NB) through libc.so.6 both keep live and stopped owners excluded from closure without altering coordination or lease handling."
+    },
+    {
+      "part": "V-22.3",
+      "applied": [
+        "K08.b-recorded-delegate-blocks-closure (pass in both)",
+        "K08.c-surviving-delegate-process (pass in both)",
+        "K11.a-delegate-same-boot-refused (pass in both)",
+        "K11.f-record-hidden-in-torn-tail-refuses (pass in both)",
+        "K11.g-no-append-after-torn-tail (pass in both)"
+      ],
+      "notApplied": ["reclaim-only controls"],
+      "why": "All five V-22.3 delegate and torn-tail cases (K08.b, K08.c, K11.a, K11.f, K11.g) pass in both runs. Boot identity reads use sysctlbyname kern.bootsessionuuid on Darwin and /proc/sys/kernel/random/boot_id on Linux, preserving same-boot delegate-recorded refusals and torn-tail refusal rules."
+    },
+    {
+      "part": "V-22.4",
+      "applied": [
+        "O04.a-age-is-not-proof (pass in both)",
+        "O05.a-pid-not-consulted (fixture.ts: pass; index.ts: not-runnable, expects no matching row)"
+      ],
+      "notApplied": [
+        "index.ts execution of O05.a: the production table has the matching row",
+        "reclaim-only controls"
+      ],
+      "why": "O04.a-age-is-not-proof passes in both runs, and O05.a-pid-not-consulted passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Lock age and PID checks remain unconsulted on both Darwin APFS and Linux btrfs."
+    },
+    {
+      "part": "V-22.5",
+      "applied": [
+        "K06.c-stale-revision-refused (pass in both)",
+        "K11.h-post-lease-reread-refuses-stale (fixture.ts: pass; index.ts: not-runnable, closure-read pause point only in the test entry)"
+      ],
+      "notApplied": [
+        "index.ts execution of K11.h: it needs the closure-read pause point",
+        "reclaim-only controls"
+      ],
+      "why": "K06.c-stale-revision-refused passes in both runs, and K11.h-post-lease-reread-refuses-stale passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Post-lease case re-reads and stale-revision refusals are unchanged by the Issue #242 diff."
+    },
+    {
+      "part": "V-22.6",
+      "applied": [
+        "O01.a-held-lock-refusal (pass in both)",
+        "O01.b-admission-rejects-missing-stations (pass in both)",
+        "O03.a-bounded-admission-wait (pass in both)",
+        "O03.b-signal-during-wait (pass in both)",
+        "O03.c-deadline-during-wait (pass in both)",
+        "T04.b-held-lock-never-75 (pass in both)"
+      ],
+      "notApplied": ["reclaim-only controls"],
+      "why": "All six V-22.6 admission wait and held-lock cases (O01.a, O01.b, O03.a, O03.b, O03.c, T04.b) pass in both runs. Bounded admission waits, signal and deadline handling, and non-retryable held-lock refusals are preserved on Darwin APFS and Linux btrfs."
+    },
+    {
+      "part": "V-42",
+      "applied": [
+        "Q02.e-production-row-closes (fixture.ts: not-runnable, needs the production row; index.ts: pass, closures stamped with the row id)",
+        "K07.a-closed-stays-closed (pass in both)",
+        "record facts: factSource observed, darwin 25 release 25.6.0, arm64, apfs, bun 1.4.4, Darwin, cLibrary not read off Linux, darwin O_EXLOCK at open, sysctl kern.bootsessionuuid readable, container false",
+        "both runs carry sourceHash e6e447e8 equal to the qualified source at head 8d493844 (fixture.ts at 913c09dd recorded in 9242f36b, index.ts at df7e6eaa recorded in 1771f9d2), required cases all pass, reviewing session 9ffd3e43 distinct from run session 49a274b7"
+      ],
+      "notApplied": [
+        "full Contract 3 text of V-42 is not available locally, so the design application in DESIGN-V2-CLOSURE.md section 3 was applied",
+        "external host attestation beyond the observed facts the record schema carries"
+      ],
+      "why": "V-42 applies in full per DESIGN-V2-CLOSURE.md section 3; the record and both runs meet every Q03.a condition, with Q02.e-production-row-closes passing in index.ts and K07.a-closed-stays-closed passing in both runs. The Issue #242 diff (b72975e3..8d493844) modifies three qualified source files (darwin-system.ts, qualification.ts, rooted-store.ts) to add Darwin FFI readers for sysctl kern.bootsessionuuid and statfs f_fstypename, discriminate Linux f_type matching (btrfs 0x9123683E) from Darwin f_fstypename matching (apfs), and preserve device-match and localFilesystem checks while leaving coordination locks, owner leases, delegate boot checks, torn-tail rules, post-lease re-reads, and bounded waits unchanged."
+    }
+  ]
+}
