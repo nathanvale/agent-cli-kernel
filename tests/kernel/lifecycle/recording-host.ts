@@ -47,6 +47,7 @@ export function recordingHost(
   const writes: Recorded[] = [];
   const exits: number[] = [];
   const exitedAt: number[] = [];
+  const drained: number[] = [];
   const installs = { signal: 0, crash: 0 };
   let listener: ((signal: StopSignal) => void) | undefined;
   let crashListener: ((error: unknown) => void) | undefined;
@@ -63,6 +64,9 @@ export function recordingHost(
     exit(code) {
       exits.push(code);
       exitedAt.push(performance.now());
+    },
+    exitWhenDrained(code) {
+      drained.push(code);
     },
     onSignal(next) {
       installs.signal += 1;
@@ -81,6 +85,7 @@ export function recordingHost(
     writes,
     exits,
     exitedAt,
+    drained,
     installs,
     signal(name: StopSignal) {
       if (!listener)

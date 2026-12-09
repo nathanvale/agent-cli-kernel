@@ -9,6 +9,7 @@ import type {
 const encoder = new TextEncoder();
 const maxQueuedChunks = 64;
 const maxQueuedBytes = 65_536;
+const drainMilliseconds = 500;
 
 export type TtyStream = {
   setRawMode(mode: boolean): unknown;
@@ -250,6 +251,10 @@ export function processHost(): ProcessHost {
     },
     exit(code) {
       process.exit(code);
+    },
+    exitWhenDrained(code) {
+      process.exitCode = code;
+      setTimeout(() => process.exit(code), drainMilliseconds).unref();
     },
     onSignal(listener) {
       install();

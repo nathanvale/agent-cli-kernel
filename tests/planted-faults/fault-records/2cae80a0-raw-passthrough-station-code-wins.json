@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-station-code-wins",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-station-code-wins.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a success after the program exited writes nothing and leaves through the drained exit with the program's code",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

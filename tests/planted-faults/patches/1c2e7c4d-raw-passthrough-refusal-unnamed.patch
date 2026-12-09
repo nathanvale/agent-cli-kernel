@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -899,7 +899,7 @@
+   const { cli, commands } = run.runtime;
+   const command = resolution.ok
+     ? run.plans.get(resolution.value.commandIdentity)?.command
+-    : namedCommand(cli, commands, argv);
++    : run.plans.get(resolution.commandIdentity)?.command;
+   const claimed = rawPassthroughFor(
+     command,
+     output.rawPassthrough ?? "withheld",

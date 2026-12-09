@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-unknown-signal",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-unknown-signal.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "an unknown signal name leaves with status 1",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

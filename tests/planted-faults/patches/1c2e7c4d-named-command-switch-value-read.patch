@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -339,7 +339,7 @@
+     const token = tokens[index] ?? "";
+     const valued =
+       token === deadlineOption.name || token === "--discover-command";
+-    if (valued) index++;
++    if (valued) index += 0;
+     else if (
+       !token.startsWith(`${deadlineOption.name}=`) &&
+       !navigationSwitches.includes(token) &&

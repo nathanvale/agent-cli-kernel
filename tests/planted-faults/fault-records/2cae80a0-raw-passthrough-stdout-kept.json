@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-stdout-kept",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-stdout-kept.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a refusal with --json before any program is one envelope line on stderr",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

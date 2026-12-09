@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -24,9 +24,7 @@
+   const data = descriptor === undefined || Object.hasOwn(descriptor, "value");
+   if (data && (stdio === undefined || stdio === "envelope")) return "envelope";
+   if (data && stdio === "raw-passthrough") return "raw-passthrough";
+-  throw new Error(
+-    `${String(identity)}: stdio must be "envelope" or "raw-passthrough", or be left undefined.`,
+-  );
++  return "envelope";
+ }
+ 
+ export function checkedCommandStdio(

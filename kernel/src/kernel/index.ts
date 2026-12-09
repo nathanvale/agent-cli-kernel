@@ -51,6 +51,7 @@ export type {
   EmergencyFacts,
   InProcessResult,
   InProcessSetup,
+  ProgramExit,
   RunInProcess,
   RunAddon,
   RunControl,
@@ -661,6 +662,7 @@ export type {
   Constraint,
 } from "./input-types.ts";
 export type { CommandDeclaration, CommandSummary } from "./declarations.ts";
+export type { CommandStdio } from "./raw-passthrough.ts";
 export type {
   DeclaredStation,
   StationInput,

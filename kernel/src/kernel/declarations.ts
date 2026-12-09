@@ -1,6 +1,8 @@
 import { commonCauses } from "./causes.ts";
 import { bindingNames } from "./guidance.ts";
 import { programStopOf, recordProgramStop } from "./program-stop.ts";
+import { checkedCommandStdio, recordStdio } from "./raw-passthrough.ts";
+import type { CommandStdio, StdioFor } from "./raw-passthrough.ts";
 import type { InputTable } from "./future-input.ts";
 import { resultContext, checkedResult } from "./command-result.ts";
 import type {
@@ -70,6 +72,7 @@ export type CommandDeclaration<Identity extends string = string> =
     readonly unresolvedCaseCause?: string;
     readonly notInteractiveCause?: string;
     readonly plain?: PlainRenderer | undefined;
+    readonly stdio?: CommandStdio | undefined;
     readonly execute?: (
       argv: unknown,
       context: unknown,
@@ -335,7 +338,9 @@ export function preparerOf(
 function register<D extends CommandDeclaration, Identity extends string>(
   declaration: D,
   prepare: Prepare<Identity>,
+  stdio: CommandStdio,
 ): D {
+  recordStdio(declaration, stdio);
   preparers.set(declaration, prepare);
   return declaration;
 }
@@ -426,10 +431,12 @@ export function command<
         AbortContext &
         ResultContext<Identity, S, "inspect", C, P>,
     ) => CommandResult<Identity> | Promise<CommandResult<Identity>>;
-  } & ApprovalFor<C, I>,
+  } & ApprovalFor<C, I> &
+    StdioFor<C>,
 ) {
   const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
+  const stdio = checkedCommandStdio(spec, spec.identity);
   validateInspectShape({
     summary: spec.summary,
     capabilities: spec.capabilities,
@@ -491,7 +498,7 @@ export function command<
     recordNotInteractiveCause(declaration, spec.notInteractiveCause);
   requireProgramStopStation(declaration);
   validateNotInteractiveCause(declaration);
-  return register(declaration, prepare);
+  return register(declaration, prepare, stdio);
 }
 
 export function changing<
@@ -526,10 +533,12 @@ export function changing<
           readonly state: StateCapability<Effect>;
         } & ResultContext<Identity, S, "repository-local" | "external">,
     ) => Promise<CommandResult<Identity>>;
-  } & ApprovalFor<C, I>,
+  } & ApprovalFor<C, I> &
+    StdioFor<C>,
 ) {
   const group = admitSpecification(spec);
   const plain = plainOf(spec, spec.identity);
+  const stdio = checkedCommandStdio(spec, spec.identity);
   if (!isIssuedIfNoResult(spec.ifNoResult))
     throw new Error("ifNoResult must come from the state add-on descriptor.");
   validateChangingShape(spec);
@@ -592,5 +601,5 @@ export function changing<
   if (spec.notInteractiveCause !== undefined)
     recordNotInteractiveCause(declaration, spec.notInteractiveCause);
   validateNotInteractiveCause(declaration);
-  return register(declaration, prepare);
+  return register(declaration, prepare, stdio);
 }

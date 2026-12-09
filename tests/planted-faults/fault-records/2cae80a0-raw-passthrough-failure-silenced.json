@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-failure-silenced",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-failure-silenced.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a refusal after the program exited is written to stderr and keeps the program's code",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

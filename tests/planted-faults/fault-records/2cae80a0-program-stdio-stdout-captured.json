@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-stdout-captured",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-stdout-captured.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "passes stdin to stdout byte for byte with nothing added",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -144,7 +144,7 @@
+ }
+ 
+ export function stderrOnly(host: ProcessHost): ProcessHost {
+-  return { ...host, write: (_stream, bytes) => host.write("stderr", bytes) };
++  return { ...host, write: (stream, bytes) => host.write(stream, bytes) };
+ }
+ 
+ export function staysSilent(

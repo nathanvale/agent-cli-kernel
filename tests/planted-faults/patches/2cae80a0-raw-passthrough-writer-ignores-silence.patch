@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/writer.ts b/kernel/src/kernel/writer.ts
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -231,7 +231,6 @@
+     envelope: Envelope,
+     plain?: ValidatedPlain,
+   ): readonly HumanWrite[] {
+-    if (silent(envelope)) return [];
+     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
+     return renderHuman(runtime.cli, envelope, plain, columns);
+   }

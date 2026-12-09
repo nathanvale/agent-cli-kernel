@@ -206,11 +206,23 @@ function incomplete(stream: string): Error {
 
 const heldBytes = new TextEncoder().encode("FX-HELD-STDIN-BYTES\n".repeat(64));
 
+async function feed(
+  sink: { write(bytes: Uint8Array): unknown; end(): unknown },
+  bytes: Uint8Array,
+): Promise<void> {
+  try {
+    await sink.write(bytes);
+    await sink.end();
+  } catch {
+    return;
+  }
+}
+
 export async function launch(options: {
   readonly argv: readonly string[];
   readonly state?: boolean;
   readonly scenario?: string | undefined;
-  readonly stdin?: "closed" | "held-open";
+  readonly stdin?: "closed" | "held-open" | Uint8Array;
   readonly reader?: Reader;
   readonly env?: Readonly<Record<string, string>>;
   readonly rawArgvShell?: string;
@@ -260,7 +272,9 @@ export async function launch(options: {
   if (options.stdin === "held-open") {
     void child.stdin.write(heldBytes);
     void child.stdin.flush();
-  } else void child.stdin.end();
+  } else if (options.stdin instanceof Uint8Array)
+    void feed(child.stdin, options.stdin);
+  else void child.stdin.end();
 
   const reader = options.reader ?? "normal";
   const chunks: Uint8Array[] = [];

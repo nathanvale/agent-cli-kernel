@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -73,7 +73,7 @@
+   return typeof number === "number" &&
+     Number.isInteger(number) &&
+     number >= 1 &&
+-    number < signalBase
++    number < 1024
+     ? number
+     : undefined;
+ }

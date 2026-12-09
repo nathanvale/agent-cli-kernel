@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-unoffered-run",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-unoffered-run.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "refuses inherited stdio on a run that is not raw passthrough",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

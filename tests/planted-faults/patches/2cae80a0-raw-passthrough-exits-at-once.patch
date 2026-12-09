@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -966,7 +966,7 @@
+   run.phase = "drained";
+   if (run.rawPassthrough !== undefined) {
+     const status = run.rawPassthrough.exitStatus() ?? code;
+-    run.host.exitWhenDrained(status);
++    run.host.exit(status);
+     return status;
+   }
+   run.host.exit(code);
