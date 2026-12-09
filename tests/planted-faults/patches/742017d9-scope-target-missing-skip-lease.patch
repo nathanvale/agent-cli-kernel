@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..cb475b74 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2822,6 +2822,8 @@ export function install(options: StateOptions, seams: Seams) {
+       const moved = caseRead(access, request);
+       return { ok: false, stop: moved.ok ? { kind: "not-found" } : moved.stop };
+     }
++    if (request.disposition === "outcome-unknown")
++      return caseRead(access, request);
+     const leased = await acquireTargetLease(owner, access, id, () =>
+       phase("closure-read"),
+     );

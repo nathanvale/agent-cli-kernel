@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 57d64758..070ac670 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2729,7 +2729,7 @@ export function install(options: StateOptions, seams: Seams) {
+         return {
+           operationId: target.intent.operationId,
+           closureId: request.closureId,
+-          disposition: "outcome-unknown",
++          disposition: "completed",
+           reason: request.reason,
+           evidence: missingEvidence,
+           authority: null,

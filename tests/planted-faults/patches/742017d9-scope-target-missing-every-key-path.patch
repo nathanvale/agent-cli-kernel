@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/scope.ts b/kernel/src/addons/state/scope.ts
+index 2e4bf0ad..2b57662a 100644
+--- a/kernel/src/addons/state/scope.ts
++++ b/kernel/src/addons/state/scope.ts
+@@ -495,7 +495,6 @@ export function filesystemRootTargets(
+     return undefined;
+   const targets: FilesystemRootTarget[] = [];
+   for (const item of scope.resources) {
+-    if (item.filesystemRoot !== true) return undefined;
+     const targetPath = item.path !== undefined ? item.path : item.key;
+     if (!isAbsolute(targetPath) || targetPath.includes("\0")) return undefined;
+     targets.push({ resource: item.resource, path: targetPath });
