@@ -2,6 +2,6 @@
   "id": "def4db0c-skip-known-minor-fields",
   "patch": "tests/planted-faults/patches/def4db0c-skip-known-minor-fields.patch",
   "testFile": "tests/kernel/contract-minor-version.test.ts",
-  "title": "^validateEnvelope accepts compatible minorTables and declines required additions naming the version$",
+  "title": "^contract\\.validate accepts compatible minorTables and declines required additions naming the version$",
   "source": "def4db0c feat(kernel): accept newer contract minor versions in envelope validation"
 }

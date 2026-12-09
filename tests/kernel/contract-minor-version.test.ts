@@ -1,3 +1,5 @@
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, test } from "bun:test";
 import {
   command,
@@ -10,12 +12,19 @@ import {
   unchangedEffects,
   versionReader,
 } from "../../kernel/src/kernel/index.ts";
-import type { MinorFields } from "../../kernel/src/kernel/index.ts";
-import { validateEnvelope } from "../../kernel/src/kernel/validation/envelope.ts";
+import type {
+  MinorFields,
+  ValidateEnvelopeOptions,
+} from "../../kernel/src/kernel/index.ts";
 import {
   envelopeBaseMinor,
   resultBaseMinor,
 } from "../../kernel/src/kernel/validation/version.ts";
+import { testFolder } from "../support/test-folder.ts";
+import {
+  processWatchdog,
+  spawnBounded,
+} from "./kernel-repair/swarm-process.ts";
 
 function makeReadDeclaration() {
   const readStation = station(commonCauses, {
@@ -256,9 +265,8 @@ test("versionReader names the incompatible version when a newer minor adds a req
   );
 });
 
-test("validateEnvelope accepts compatible minorTables and declines required additions naming the version", async () => {
-  const { readCommand } = makeReadDeclaration();
-  const stations = new Map([["specimen.read", readCommand.stations]]);
+test("contract.validate accepts compatible minorTables and declines required additions naming the version", async () => {
+  const validator = makeValidatorContract();
 
   const optionalEnvelopeMinor1: MinorFields = {
     minor: 1,
@@ -277,33 +285,26 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
     commonCauses: resultBaseMinor.commonCauses,
   };
 
-  const accepted = await validateEnvelope(
-    "specimen",
+  const compatibleOptions: ValidateEnvelopeOptions = {
+    minorTables: [envelopeBaseMinor, optionalEnvelopeMinor1],
+    resultMinorTables: [resultBaseMinor, optionalResultMinor1],
+  };
+  const accepted = await validator.validate(
     {
       ...baseEnvelope("3.1.0"),
       hint: "optional-value",
       result: { ...baseEnvelope("3.1.0").result, traceId: "trace-1" },
     },
-    commonCauses,
-    [readCommand],
-    stations,
-    {
-      minorTables: [envelopeBaseMinor, optionalEnvelopeMinor1],
-      resultMinorTables: [resultBaseMinor, optionalResultMinor1],
-    },
+    compatibleOptions,
   );
   expect(accepted.ok).toBe(true);
   if (accepted.ok) expect(accepted.value.contractVersion).toBe("3.1.0");
 
-  const undeclaredInKnownMinor = await validateEnvelope(
-    "specimen",
+  const undeclaredInKnownMinor = await validator.validate(
     {
       ...baseEnvelope("3.1.0"),
       notInMinor1: "rejected",
     },
-    commonCauses,
-    [readCommand],
-    stations,
     {
       minorTables: [envelopeBaseMinor, optionalEnvelopeMinor1],
     },
@@ -314,8 +315,7 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
     reason: "invalid envelope shape or correlation",
   });
 
-  const undeclaredInKnownResultMinor = await validateEnvelope(
-    "specimen",
+  const undeclaredInKnownResultMinor = await validator.validate(
     {
       ...baseEnvelope("3.1.0"),
       result: {
@@ -323,9 +323,6 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
         notInResultMinor1: "rejected",
       },
     },
-    commonCauses,
-    [readCommand],
-    stations,
     {
       resultMinorTables: [resultBaseMinor, optionalResultMinor1],
     },
@@ -336,12 +333,8 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
     reason: "invalid envelope shape or correlation",
   });
 
-  const baseUnaffectedByIncompatibleMinor1 = await validateEnvelope(
-    "specimen",
+  const baseUnaffectedByIncompatibleMinor1 = await validator.validate(
     baseEnvelope("3.0.0"),
-    commonCauses,
-    [readCommand],
-    stations,
     {
       minorTables: [
         envelopeBaseMinor,
@@ -374,12 +367,8 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
     },
     commonCauses: envelopeBaseMinor.commonCauses,
   };
-  const declinedEnvelope = await validateEnvelope(
-    "specimen",
+  const declinedEnvelope = await validator.validate(
     { ...baseEnvelope("3.1.0"), mustUnderstand: "value" },
-    commonCauses,
-    [readCommand],
-    stations,
     {
       minorTables: [envelopeBaseMinor, requiredEnvelopeMinor1],
     },
@@ -402,15 +391,11 @@ test("validateEnvelope accepts compatible minorTables and declines required addi
     },
     commonCauses: resultBaseMinor.commonCauses,
   };
-  const declinedResult = await validateEnvelope(
-    "specimen",
+  const declinedResult = await validator.validate(
     {
       ...baseEnvelope("3.1.0"),
       result: { ...baseEnvelope("3.1.0").result, requiredToken: "tok" },
     },
-    commonCauses,
-    [readCommand],
-    stations,
     {
       resultMinorTables: [resultBaseMinor, requiredResultMinor1],
     },
@@ -439,33 +424,135 @@ test("newer minor ignores prototype-named extra keys safely", async () => {
   }
 });
 
-test("cross-version proof: CLI emitted result validates on a separate 3.0.0 validator on both 3.0.0 and newer minor", async () => {
-  const emitter = makeValidatorContract();
-  const validator = makeValidatorContract();
-  const ran = await runInProcess(emitter)(["read", "--json"]);
-  expect(ran.kind).toBe("envelope");
-  if (ran.kind !== "envelope") throw new Error("Expected envelope run.");
-  expect(ran.exitCode).toBe(0);
-  const parsed: unknown = JSON.parse(JSON.stringify(ran.envelope));
-  const ownChecked = await validator.validate(parsed);
-  expect(ownChecked.ok).toBe(true);
-  if (!ownChecked.ok) throw new Error("Expected own 3.0.0 result to validate.");
-  expect(ownChecked.value.contractVersion).toBe("3.0.0");
+function patchCopiedKernelToMinor1(copiedKernel: string): void {
+  const versionPath = join(copiedKernel, "src/kernel/validation/version.ts");
+  const versionSource = readFileSync(versionPath, "utf8");
+  const patchedVersion = versionSource
+    .replace(
+      'export const contractVersion = "3.0.0";',
+      'export const contractVersion = "3.1.0";',
+    )
+    .replace(
+      '    diagnostics: {\n      required: false,\n      meaning: "Optional diagnostics accounting summary.",\n    },',
+      '    diagnostics: {\n      required: false,\n      meaning: "Optional diagnostics accounting summary.",\n    },\n    minorAnnotation: {\n      required: false,\n      meaning: "Optional 3.1.0 envelope annotation.",\n    },',
+    );
+  if (patchedVersion === versionSource)
+    throw new Error("Failed to patch version.ts in copied 3.1.0 kernel.");
+  writeFileSync(versionPath, patchedVersion);
 
-  const newerWire = JSON.stringify({
-    ...ownChecked.value,
-    contractVersion: "3.1.0",
-    minorAnnotation: "from-3.1.0-cli",
-    result: {
-      ...ownChecked.value.result,
-      minorResultField: 42,
-    },
-  });
-  const newerParsed: unknown = JSON.parse(newerWire);
-  const crossChecked = await validator.validate(newerParsed);
-  expect(crossChecked.ok).toBe(true);
-  if (crossChecked.ok) {
-    expect(crossChecked.value.contractVersion).toBe("3.1.0");
-    expect(crossChecked.value.result.data).toEqual({ value: "ok" });
-  }
-});
+  const resultPath = join(copiedKernel, "src/kernel/validation/result.ts");
+  const resultSource = readFileSync(resultPath, "utf8");
+  const patchedResult = resultSource.replace(
+    '["diagnostics"]',
+    '["diagnostics", "minorAnnotation"]',
+  );
+  if (patchedResult === resultSource)
+    throw new Error("Failed to patch result.ts in copied 3.1.0 kernel.");
+  writeFileSync(resultPath, patchedResult);
+
+  const indexPath = join(copiedKernel, "src/kernel/index.ts");
+  const indexSource = readFileSync(indexPath, "utf8");
+  const patchedIndex = indexSource.replace(
+    "      return await validate({\n        contractVersion,\n        message,\n        availablePaths,",
+    '      return await validate({\n        contractVersion,\n        message,\n        availablePaths,\n        minorAnnotation: "from-3.1.0-cli",',
+  );
+  if (patchedIndex === indexSource)
+    throw new Error("Failed to patch index.ts in copied 3.1.0 kernel.");
+  writeFileSync(indexPath, patchedIndex);
+}
+
+test(
+  "cross-version proof: CLI on a separate 3.1.0 kernel copy validates on the 3.0.0 validator",
+  async () => {
+    const emitter = makeValidatorContract();
+    const validator = makeValidatorContract();
+    const ownRun = await runInProcess(emitter)(["read", "--json"]);
+    expect(ownRun.kind).toBe("envelope");
+    if (ownRun.kind !== "envelope") throw new Error("Expected envelope run.");
+    expect(ownRun.exitCode).toBe(0);
+    const ownParsed: unknown = JSON.parse(JSON.stringify(ownRun.envelope));
+    const ownChecked = await validator.validate(ownParsed);
+    expect(ownChecked.ok).toBe(true);
+    if (!ownChecked.ok)
+      throw new Error("Expected own 3.0.0 result to validate.");
+    expect(ownChecked.value.contractVersion).toBe("3.0.0");
+
+    const workDir = testFolder("contract-minor-version-");
+    try {
+      const sourceKernel = resolve(import.meta.dir, "../../kernel");
+      const copiedKernel = join(workDir, "kernel");
+      cpSync(sourceKernel, copiedKernel, { recursive: true });
+      patchCopiedKernelToMinor1(copiedKernel);
+
+      const cliScript = join(workDir, "cli-3-1-0.ts");
+      writeFileSync(
+        cliScript,
+        [
+          'import { command, commonCauses, contractFor, emptyInput, runProcess, station, stationDefaults, unchangedEffects } from "./kernel/src/kernel/index.ts";',
+          "const readStation = station(commonCauses, {",
+          "  ...stationDefaults,",
+          '  commandIdentity: "specimen.read",',
+          '  causeCode: "SUCCESS_UNCHANGED",',
+          '  trigger: "Read completed.",',
+          "  repairAction: null,",
+          '  guidance: { next: { kind: "done" } },',
+          '  independentObservable: "Read output.",',
+          "});",
+          "const readCommand = command({",
+          '  identity: "specimen.read",',
+          '  route: ["read"],',
+          '  summary: "Read specimen state.",',
+          "  input: emptyInput,",
+          "  capabilities: {},",
+          "  stations: [readStation],",
+          "  run: (_input, context) =>",
+          "    context.result(readStation, {",
+          '      message: "Read complete.",',
+          '      data: { value: "ok" },',
+          "      effects: unchangedEffects,",
+          "    }),",
+          "});",
+          'const contract = contractFor({ cli: "specimen", commands: [readCommand] });',
+          "await runProcess(contract)(process.argv.slice(2));",
+          "",
+        ].join("\n"),
+      );
+
+      const spawned = await spawnBounded(
+        [process.execPath, cliScript, "read", "--json"],
+        {
+          cwd: workDir,
+          env: { ...process.env },
+        },
+      );
+      expect(spawned.signal).toBeUndefined();
+      expect(spawned.stderr).toBe("");
+      expect(spawned.exit).toBe(0);
+
+      const rawEnvelope: unknown = JSON.parse(spawned.stdout);
+      expect(
+        typeof rawEnvelope === "object" &&
+          rawEnvelope !== null &&
+          Reflect.get(rawEnvelope, "contractVersion"),
+      ).toBe("3.1.0");
+      expect(
+        typeof rawEnvelope === "object" &&
+          rawEnvelope !== null &&
+          Reflect.get(rawEnvelope, "minorAnnotation"),
+      ).toBe("from-3.1.0-cli");
+
+      const crossChecked = await validator.validate(rawEnvelope);
+      expect(crossChecked.ok).toBe(true);
+      if (crossChecked.ok) {
+        expect(crossChecked.value.contractVersion).toBe("3.1.0");
+        expect(crossChecked.value.result.data).toEqual({ value: "ok" });
+        expect(Object.hasOwn(crossChecked.value, "minorAnnotation")).toBe(
+          false,
+        );
+      }
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  },
+  processWatchdog(1),
+);
