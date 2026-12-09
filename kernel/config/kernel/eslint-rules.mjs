@@ -291,12 +291,12 @@ function isUnlistedRuntimeMember(owner, key) {
 
 const bunSocketMembers = new Set(["listen", "connect"]);
 
-function isAllowedBunSecrets(owner, key, allowBunSecrets) {
-  return allowBunSecrets && owner === "Bun" && key === "secrets";
-}
-
-function isAllowedBunSockets(owner, key, allowBunSockets) {
-  return allowBunSockets && owner === "Bun" && bunSocketMembers.has(key);
+function isAllowedBunOptIn(owner, key, allowBunSecrets, allowBunSockets) {
+  if (owner !== "Bun") return false;
+  return (
+    (allowBunSecrets && key === "secrets") ||
+    (allowBunSockets && bunSocketMembers.has(key))
+  );
 }
 
 function isAllowedRuntimeMember(
@@ -308,8 +308,8 @@ function isAllowedRuntimeMember(
 ) {
   if (allowedRuntimeMembers[owner].has(key)) return true;
   if (route === "export") return false;
-  if (isAllowedBunSecrets(owner, key, allowBunSecrets)) return true;
-  if (isAllowedBunSockets(owner, key, allowBunSockets)) return true;
+  if (isAllowedBunOptIn(owner, key, allowBunSecrets, allowBunSockets))
+    return true;
   if (owner === "console") return route === "member";
   return (
     (streamOwners.has(owner) && dedicatedStreamMembers.has(key)) ||

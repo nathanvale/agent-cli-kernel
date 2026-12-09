@@ -17,6 +17,7 @@
     "./lint": "./kernel/config/kernel/eslint.mjs",
     "./lint-rules": "./kernel/config/kernel/eslint-rules.mjs",
     "./kernel-declaration.json": "./kernel/config/kernel/kernel-declaration.json",
+    "./linux-broker": "./kernel/src/shared/linux-broker-entry.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
