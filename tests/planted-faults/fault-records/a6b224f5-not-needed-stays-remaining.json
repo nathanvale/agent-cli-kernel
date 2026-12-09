@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-not-needed-stays-remaining",
+  "patch": "tests/planted-faults/patches/a6b224f5-not-needed-stays-remaining.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^AC-01: marking the one declared effect not needed succeeds unchanged with exit 0 and a journal entry$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

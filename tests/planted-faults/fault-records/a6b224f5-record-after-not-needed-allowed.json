@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-record-after-not-needed-allowed",
+  "patch": "tests/planted-faults/patches/a6b224f5-record-after-not-needed-allowed.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^recording an effect already marked not needed refuses inside the transaction$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

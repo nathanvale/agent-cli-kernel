@@ -2219,6 +2219,7 @@ supportingTest(
             commandIdentity: "su.open",
             runId: ran.runId,
             effects: [...defaultEffects].sort(),
+            notNeeded: [],
           },
         ],
       });

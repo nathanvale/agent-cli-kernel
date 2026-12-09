@@ -48,9 +48,11 @@ import {
   ensureStore,
   flushMoves,
   moveSettledCase,
+  notNeededReasonLimit,
   openRunWriteGate,
   operationPattern,
   parseApproval,
+  parseNotNeededReason,
   parseRevisions,
   publishStoreUpgrade,
   readCase,
@@ -67,7 +69,9 @@ import {
 import type {
   Closure,
   Disposition,
+  EventKind,
   Intent,
+  JournalEvent,
   Operation,
   ReadResult,
   UpgradePhase,
@@ -204,13 +208,34 @@ export type CloseResult<Effect extends string> = {
   | Refusal
 );
 
-export type RecoveryClass = "completed" | "remaining" | "uncertain";
+export type RecoveryClass =
+  | "completed"
+  | "remaining"
+  | "uncertain"
+  | "not-needed";
+
+export type NotNeededMark = {
+  readonly effect: string;
+  readonly reason: string;
+};
+
+export type HistoryJournalEvent =
+  | {
+      readonly kind: "effect-not-needed";
+      readonly effect: string;
+      readonly reason: string;
+    }
+  | {
+      readonly kind: Exclude<EventKind, "effect-not-needed">;
+      readonly effect: string | null;
+    };
 
 export type UnfinishedEntry = {
   readonly operationId: string;
   readonly commandIdentity: string;
   readonly runId: string;
   readonly effects: readonly string[];
+  readonly notNeeded: readonly NotNeededMark[];
 };
 export type ReportResult =
   | { readonly ok: true; readonly unfinished: readonly UnfinishedEntry[] }
@@ -244,10 +269,7 @@ export type HistoryData = {
   readonly closes: string | null;
   readonly journal: {
     readonly revision: string;
-    readonly events: readonly {
-      readonly kind: string;
-      readonly effect: string | null;
-    }[];
+    readonly events: readonly HistoryJournalEvent[];
     readonly tornTail: boolean;
   };
   readonly observed: Readonly<Record<string, RecoveryClass>>;
@@ -326,11 +348,15 @@ type ActiveRun = {
 
 type InFlight = { count: number; wake: () => void };
 
+type RecordedEffectResult =
+  | { readonly kind: "completed" }
+  | { readonly kind: "not-needed"; readonly reason: string };
+
 type Recording<Effect extends string> = {
   ended: boolean;
   readonly records: InFlight;
   readonly started: Effect[];
-  readonly confirmed: Effect[];
+  readonly outcomes: Map<Effect, RecordedEffectResult>;
   storageFailure?: string;
 };
 
@@ -347,7 +373,7 @@ type TransactionHold = {
   readonly releaseLease: () => void;
 };
 
-function endedRefusal(call: "record" | "admitStart"): Error {
+function endedRefusal(call: "record" | "notNeeded" | "admitStart"): Error {
   return new Error(
     `The transaction ended when its work function returned or threw, so ${call} refuses. Await every record inside the work function.`,
   );
@@ -372,14 +398,31 @@ function unchangedObservation<Effect extends string>(
 
 function observationOf<Effect extends string>(
   declared: readonly Effect[],
-  confirmed: readonly Effect[],
   started: readonly Effect[],
+  outcomes: ReadonlyMap<Effect, RecordedEffectResult>,
 ): StateObservation<Effect> {
-  const completed = declared.filter((effect) => confirmed.includes(effect));
-  const uncertain = declared.filter(
-    (effect) => started.includes(effect) && !confirmed.includes(effect),
-  );
-  const remaining = declared.filter((effect) => !started.includes(effect));
+  const completed: Effect[] = [];
+  const uncertain: Effect[] = [];
+  const remaining: Effect[] = [];
+  for (const effect of declared) {
+    const outcome = outcomes.get(effect);
+    if (outcome !== undefined) {
+      switch (outcome.kind) {
+        case "completed":
+          completed.push(effect);
+          break;
+        case "not-needed":
+          break;
+        default: {
+          const unhandled: never = outcome;
+          throw new Error(`Unhandled effect outcome: ${String(unhandled)}`);
+        }
+      }
+      continue;
+    }
+    if (started.includes(effect)) uncertain.push(effect);
+    else remaining.push(effect);
+  }
   const [firstUncertain, ...restUncertain] = uncertain;
   if (firstUncertain !== undefined)
     return {
@@ -413,6 +456,30 @@ function observationOf<Effect extends string>(
       inventoryComplete: true,
     },
   };
+}
+
+function historyEventOf(event: JournalEvent): HistoryJournalEvent {
+  if (event.kind === "effect-not-needed")
+    return {
+      kind: event.kind,
+      effect: event.effect,
+      reason: event.reason,
+    };
+  return {
+    kind: event.kind,
+    effect: event.effect ?? null,
+  };
+}
+
+function notNeededMarksOf(
+  events: readonly JournalEvent[],
+): readonly NotNeededMark[] {
+  const marks: NotNeededMark[] = [];
+  for (const event of events) {
+    if (event.kind === "effect-not-needed")
+      marks.push({ effect: event.effect, reason: event.reason });
+  }
+  return marks;
 }
 
 function hex32(): string {
@@ -463,6 +530,13 @@ async function classify(
     const started = operation.events.some(
       (event) => event.kind === "effect-started" && event.effect === effect,
     );
+    const notNeeded = operation.events.some(
+      (event) => event.kind === "effect-not-needed" && event.effect === effect,
+    );
+    if (!started && notNeeded) {
+      classes[effect] = "not-needed";
+      continue;
+    }
     classes[effect] = classOf(
       await observe(effect, operation, observers, store),
       started,
@@ -1734,7 +1808,7 @@ export function install(options: StateOptions, seams: Seams) {
       ended: false,
       records: { count: 0, wake: () => {} },
       started: [],
-      confirmed: [],
+      outcomes: new Map<Effect, RecordedEffectResult>(),
     };
     let workFailed = false;
     try {
@@ -1758,7 +1832,7 @@ export function install(options: StateOptions, seams: Seams) {
       const observation = finish(
         store,
         held.events,
-        observationOf(declared, recording.confirmed, recording.started),
+        observationOf(declared, recording.started, recording.outcomes),
         (error) => recordStorageFailure(recording, error),
       );
       return {
@@ -2403,6 +2477,20 @@ export function install(options: StateOptions, seams: Seams) {
     return observation;
   }
 
+  function ensureRecordable<Effect extends string>(
+    declared: readonly Effect[],
+    started: readonly Effect[],
+    outcomes: ReadonlyMap<Effect, RecordedEffectResult>,
+    effect: Effect,
+  ): void {
+    if (!declared.includes(effect) || started.includes(effect))
+      throw new Error("Undeclared or already recorded effect.");
+    if (outcomes.has(effect))
+      throw new Error(
+        "Effect was already marked not needed. Repair: record an effect only when it was not marked not needed.",
+      );
+  }
+
   function recorder<Effect extends string>(
     store: RootedStore,
     gate: WriteGate,
@@ -2412,15 +2500,14 @@ export function install(options: StateOptions, seams: Seams) {
     events: StorePath,
     recording: Recording<Effect>,
   ): EffectTransaction<Effect> {
-    const { started, confirmed } = recording;
+    const { started, outcomes } = recording;
     const unguarded: EffectTransaction<Effect> = {
       async record<T>(
         effect: Effect,
         operation: (capability: RecordedEffect<Effect>) => Promise<T>,
         readBack: (result: T) => Promise<boolean>,
       ): Promise<T> {
-        if (!declared.includes(effect) || started.includes(effect))
-          throw new Error("Undeclared or already recorded effect.");
+        ensureRecordable(declared, started, outcomes, effect);
         try {
           appendStartedEvent(gate, store, events, "effect-started", { effect });
         } catch (error) {
@@ -2500,7 +2587,7 @@ export function install(options: StateOptions, seams: Seams) {
           reason = "read-back-failed";
         }
         if (present) {
-          confirmed.push(effect);
+          outcomes.set(effect, { kind: "completed" });
           try {
             appendSettlingEvent(store, events, "effect-confirmed", { effect });
           } catch (storageError) {
@@ -2518,6 +2605,57 @@ export function install(options: StateOptions, seams: Seams) {
         }
         return result;
       },
+      notNeeded(input: {
+        readonly effect: Effect;
+        readonly reason: string;
+      }): Promise<void> {
+        const rawInput: unknown = input;
+        if (typeof rawInput !== "object" || rawInput === null)
+          return Promise.reject(
+            new Error(
+              `Invalid not-needed reason. Repair: pass an object with a declared effect and a non-empty reason of at most ${String(notNeededReasonLimit)} characters.`,
+            ),
+          );
+        const { effect, reason } = input;
+        const parsedReason = parseNotNeededReason(reason);
+        if (parsedReason === undefined)
+          return Promise.reject(
+            new Error(
+              `Invalid not-needed reason. Repair: pass a non-empty reason of at most ${String(notNeededReasonLimit)} characters with no control or format characters.`,
+            ),
+          );
+        if (!declared.includes(effect))
+          return Promise.reject(
+            new Error(
+              "Undeclared effect. Repair: pass an effect declared on this command.",
+            ),
+          );
+        if (started.includes(effect))
+          return Promise.reject(
+            new Error(
+              "Effect was already started, so it cannot be marked not needed. Repair: call notNeeded only before recording the effect.",
+            ),
+          );
+        if (outcomes.has(effect))
+          return Promise.reject(
+            new Error(
+              "Effect was already marked not needed. Repair: mark each declared effect not needed at most once.",
+            ),
+          );
+        try {
+          appendStartedEvent(gate, store, events, "effect-not-needed", {
+            effect,
+            reason: parsedReason,
+          });
+        } catch (error) {
+          recordStorageFailure(recording, error);
+          return Promise.reject(
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        }
+        outcomes.set(effect, { kind: "not-needed", reason: parsedReason });
+        return Promise.resolve();
+      },
     };
     return {
       record(effect, operation, readBack) {
@@ -2526,6 +2664,10 @@ export function install(options: StateOptions, seams: Seams) {
           recording.records,
           unguarded.record(effect, operation, readBack),
         );
+      },
+      notNeeded(input) {
+        if (recording.ended) return Promise.reject(endedRefusal("notNeeded"));
+        return tracked(recording.records, unguarded.notNeeded(input));
       },
     };
   }
@@ -2550,7 +2692,11 @@ export function install(options: StateOptions, seams: Seams) {
     const classes = await classify(target, observers, store);
     const wanted: RecoveryClass =
       request.disposition === "completed" ? "completed" : "remaining";
-    if (Object.values(classes).some((value) => value !== wanted))
+    const values = Object.values(classes);
+    if (
+      values.some((value) => value !== wanted && value !== "not-needed") ||
+      (wanted === "completed" && !values.includes("completed"))
+    )
       return { kind: "evidence-insufficient", classes };
     return {
       operationId: target.intent.operationId,
@@ -2562,7 +2708,9 @@ export function install(options: StateOptions, seams: Seams) {
         observation:
           classes[name] === "completed"
             ? "present"
-            : "excluded-or-never-started",
+            : classes[name] === "not-needed"
+              ? "not-needed"
+              : "excluded-or-never-started",
       })),
       authority: null,
       journalRevision: target.revision,
@@ -2912,12 +3060,19 @@ export function install(options: StateOptions, seams: Seams) {
       ok: true,
       unfinished: store.operations
         .filter((operation) => operation.status === "unresolved")
-        .map((operation) => ({
-          operationId: operation.intent.operationId,
-          commandIdentity: operation.intent.commandIdentity,
-          runId: operation.intent.runId,
-          effects: [...operation.intent.effects],
-        })),
+        .map((operation) => {
+          const notNeeded = notNeededMarksOf(operation.events);
+          const skipped = new Set(notNeeded.map((mark) => mark.effect));
+          return {
+            operationId: operation.intent.operationId,
+            commandIdentity: operation.intent.commandIdentity,
+            runId: operation.intent.runId,
+            effects: operation.intent.effects.filter(
+              (effect) => !skipped.has(effect),
+            ),
+            notNeeded,
+          };
+        }),
     };
   }
 
@@ -2965,10 +3120,7 @@ export function install(options: StateOptions, seams: Seams) {
         closes: intent.closes,
         journal: {
           revision: operation.revision,
-          events: operation.events.map((event) => ({
-            kind: event.kind,
-            effect: event.effect ?? null,
-          })),
+          events: operation.events.map(historyEventOf),
           tornTail: operation.tornTail,
         },
         observed: await classify(operation, observers, opened.store),

@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2485,10 +2485,6 @@ export function install(options: StateOptions, seams: Seams) {
+   ): void {
+     if (!declared.includes(effect) || started.includes(effect))
+       throw new Error("Undeclared or already recorded effect.");
+-    if (outcomes.has(effect))
+-      throw new Error(
+-        "Effect was already marked not needed. Repair: record an effect only when it was not marked not needed.",
+-      );
+   }
+ 
+   function recorder<Effect extends string>(

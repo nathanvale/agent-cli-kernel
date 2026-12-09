@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -412,6 +412,7 @@ function observationOf<Effect extends string>(
+           completed.push(effect);
+           break;
+         case "not-needed":
++          remaining.push(effect);
+           break;
+         default: {
+           const unhandled: never = outcome;

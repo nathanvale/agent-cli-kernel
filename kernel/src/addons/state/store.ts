@@ -326,7 +326,11 @@ export type Intent = {
 };
 
 const recordKinds = { intent: "intent", closure: "closure" } as const;
-const startingEventKinds = ["effect-started", "delegate-admitted"] as const;
+const startingEventKinds = [
+  "effect-started",
+  "delegate-admitted",
+  "effect-not-needed",
+] as const;
 const settlingEventKinds = [
   "effect-confirmed",
   "effect-unconfirmed",
@@ -344,12 +348,29 @@ const effectEvents: readonly EventKind[] = [
   "delegate-admitted",
   "effect-confirmed",
   "effect-unconfirmed",
+  "effect-not-needed",
 ];
-export type JournalEvent = {
-  readonly kind: EventKind;
-  readonly effect?: string;
-  readonly payload: Readonly<Record<string, unknown>>;
-};
+export const notNeededReasonLimit = 256;
+export function parseNotNeededReason(value: unknown): string | undefined {
+  if (typeof value !== "string" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
+    return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= notNeededReasonLimit
+    ? trimmed
+    : undefined;
+}
+export type JournalEvent =
+  | {
+      readonly kind: "effect-not-needed";
+      readonly effect: string;
+      readonly reason: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly kind: Exclude<EventKind, "effect-not-needed">;
+      readonly effect?: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+    };
 
 export function appendDelegateStart(
   gate: WriteGate,
@@ -523,6 +544,11 @@ function parseEvent(
     (effect === undefined || !effects.includes(effect))
   )
     return undefined;
+  if (kind === "effect-not-needed") {
+    const reason = parseNotNeededReason(record.payload.reason);
+    if (effect === undefined || reason === undefined) return undefined;
+    return { kind, effect, reason, payload: record.payload };
+  }
   return effect === undefined
     ? { kind, payload: record.payload }
     : { kind, effect, payload: record.payload };

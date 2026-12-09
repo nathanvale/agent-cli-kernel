@@ -25,6 +25,10 @@ export type EffectTransaction<Effect extends string> = {
     operation: (capability: RecordedEffect<Effect>) => Promise<T>,
     readBack: (result: T) => Promise<boolean>,
   ) => Promise<T>;
+  readonly notNeeded: (input: {
+    readonly effect: Effect;
+    readonly reason: string;
+  }) => Promise<void>;
 };
 export type StateCapability<Effect extends string> = {
   readonly transaction: (

@@ -984,6 +984,7 @@ export function syntheticState(issuer: StateIssuer): StateFactoryResult {
               );
               return value;
             },
+            notNeeded: () => Promise.resolve(),
           });
           active = false;
           return issuer.transactionProof(

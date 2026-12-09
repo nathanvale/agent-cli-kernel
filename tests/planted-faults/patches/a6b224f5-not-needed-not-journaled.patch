@@ -1,0 +1,21 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2642,17 +2642,6 @@ export function install(options: StateOptions, seams: Seams) {
+               "Effect was already marked not needed. Repair: mark each declared effect not needed at most once.",
+             ),
+           );
+-        try {
+-          appendStartedEvent(gate, store, events, "effect-not-needed", {
+-            effect,
+-            reason: parsedReason,
+-          });
+-        } catch (error) {
+-          recordStorageFailure(recording, error);
+-          return Promise.reject(
+-            error instanceof Error ? error : new Error(String(error)),
+-          );
+-        }
+         outcomes.set(effect, { kind: "not-needed", reason: parsedReason });
+         return Promise.resolve();
+       },

@@ -510,6 +510,7 @@ async function listedOnce(world: World): Promise<void> {
       commandIdentity: "sx.apply",
       runId: str(operation.intent.runId),
       effects: ["note.write"],
+      notNeeded: [],
     },
   ]);
 }

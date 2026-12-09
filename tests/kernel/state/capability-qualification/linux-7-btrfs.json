@@ -24,10 +24,10 @@
     {
       "entry": "fixture.ts",
       "session": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
-      "commit": "cf77e03b37a218604d119f0fbca53724e496c66f",
-      "sourceHash": "c57fb08bf3f10efc63747f73b7710d742f54f353c039982ea7ff919735fee2cd",
-      "started": "2026-12-09T11:12:20.970Z",
-      "ended": "2026-12-09T11:12:30.443Z",
+      "commit": "baa93c77c40b2bb8790bc11bc044669b8eb05d82",
+      "sourceHash": "f9992b2b44d018da97d7075435f51c5308b52d2ac7887850347c668620c59c4e",
+      "started": "2026-12-09T11:31:45.149Z",
+      "ended": "2026-12-09T11:31:56.868Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",
@@ -214,10 +214,10 @@
     {
       "entry": "index.ts",
       "session": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
-      "commit": "1be3ddd1440defd832b20ba3a42bcc6fa97b0248",
-      "sourceHash": "c57fb08bf3f10efc63747f73b7710d742f54f353c039982ea7ff919735fee2cd",
-      "started": "2026-12-09T11:12:57.961Z",
-      "ended": "2026-12-09T11:13:06.644Z",
+      "commit": "c0004760916e477f235571607d756c8cdef156e5",
+      "sourceHash": "f9992b2b44d018da97d7075435f51c5308b52d2ac7887850347c668620c59c4e",
+      "started": "2026-12-09T11:32:30.102Z",
+      "ended": "2026-12-09T11:32:45.842Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",

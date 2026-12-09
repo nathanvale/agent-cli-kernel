@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2708,9 +2708,7 @@
+         observation:
+           classes[name] === "completed"
+             ? "present"
+-            : classes[name] === "not-needed"
+-              ? "not-needed"
+-              : "excluded-or-never-started",
++            : "excluded-or-never-started",
+       })),
+       authority: null,
+       journalRevision: target.revision,
