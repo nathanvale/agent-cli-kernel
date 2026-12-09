@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -897,7 +897,7 @@
+ ): { readonly host: ProcessHost; readonly run?: RawPassthroughRun } {
+   const identity = resolution.ok
+     ? resolution.value.commandIdentity
+-    : resolution.commandIdentity;
++    : "";
+   const claimed = rawPassthroughFor(
+     run.plans.get(identity)?.command,
+     output.rawPassthrough ?? "withheld",

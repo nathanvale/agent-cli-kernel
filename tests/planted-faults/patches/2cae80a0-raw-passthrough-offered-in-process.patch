@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -900,7 +900,7 @@
+     : resolution.commandIdentity;
+   const claimed = rawPassthroughFor(
+     run.plans.get(identity)?.command,
+-    output.rawPassthrough ?? "withheld",
++    output.rawPassthrough ?? "offered",
+   );
+   run.rawPassthrough = claimed;
+   return claimed === undefined

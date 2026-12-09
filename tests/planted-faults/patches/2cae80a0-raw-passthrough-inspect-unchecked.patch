@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/declarations.ts b/kernel/src/kernel/declarations.ts
+--- a/kernel/src/kernel/declarations.ts
++++ b/kernel/src/kernel/declarations.ts
+@@ -436,7 +436,7 @@
+ ) {
+   const group = admitSpecification(spec);
+   const plain = plainOf(spec, spec.identity);
+-  const stdio = checkedCommandStdio(spec, spec.identity);
++  const stdio: CommandStdio = "envelope";
+   validateInspectShape({
+     summary: spec.summary,
+     capabilities: spec.capabilities,

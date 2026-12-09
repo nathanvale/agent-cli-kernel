@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-signal-offset",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-signal-offset.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "SIGKILL by name leaves with status 137",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

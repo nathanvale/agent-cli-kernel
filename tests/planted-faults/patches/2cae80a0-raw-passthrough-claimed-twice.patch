@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -111,7 +111,6 @@
+   let status: number | undefined;
+   return {
+     inheritStdio() {
+-      if (claimed) return undefined;
+       claimed = true;
+       return (exit) => {
+         status = exitStatusOf(exit);

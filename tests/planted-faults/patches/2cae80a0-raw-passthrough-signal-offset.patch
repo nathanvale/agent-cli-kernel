@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -88,7 +88,7 @@
+         : generalFailure;
+     case "signalled": {
+       const number = signalNumber(exit.signal);
+-      return number === undefined ? generalFailure : signalBase + number;
++      return number === undefined ? generalFailure : number;
+     }
+     default: {
+       const unhandled: never = exit;

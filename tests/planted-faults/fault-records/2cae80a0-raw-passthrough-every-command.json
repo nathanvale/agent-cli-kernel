@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-every-command",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-every-command.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "its run offers no inherited stdio, writes its result to stdout and exits at once",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-changing-unchecked",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-changing-unchecked.patch",
+  "testFile": "tests/kernel/programs/raw-passthrough-process.test.ts",
+  "title": "two concurrent runs with a key each both relay their own bytes inside their own transaction",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

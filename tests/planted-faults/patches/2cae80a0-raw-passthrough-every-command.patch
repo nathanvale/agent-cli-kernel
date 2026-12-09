@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -133,9 +133,7 @@
+     case "withheld":
+       return undefined;
+     case "offered":
+-      return command !== undefined && rawPassthroughCommands.has(command)
+-        ? rawPassthroughRun()
+-        : undefined;
++      return rawPassthroughRun();
+     default: {
+       const unhandled: never = offer;
+       return unhandled;

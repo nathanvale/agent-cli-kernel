@@ -78,7 +78,7 @@ function fakePrograms(
   };
 }
 
-type Behaviour = "run" | "decline" | "run-then-decline" | "run-twice";
+type Behaviour = "run" | "decline" | "throw" | "run-then-decline" | "run-twice";
 
 function contract(behaviour: Behaviour) {
   const run = async <Result>(
@@ -87,6 +87,7 @@ function contract(behaviour: Behaviour) {
     succeed: () => Result,
   ): Promise<Result> => {
     if (behaviour === "decline") return decline();
+    if (behaviour === "throw") throw new Error("The handler failed.");
     await programs.inspect(request);
     if (behaviour === "run-twice") await programs.inspect(request);
     return behaviour === "run-then-decline" ? decline() : succeed();
@@ -250,6 +251,16 @@ describe("a raw passthrough command's process run", () => {
       },
     });
     expect(recorder.drained).toEqual([2]);
+    expect(recorder.exits).toEqual([]);
+  });
+
+  test("a handler that throws before any program gets the kernel's failure on stderr only", async () => {
+    const { recorder } = await runAsProcess("throw", ["relay", "--json"]);
+    expect(recorder.writes.map((write) => write.stream)).toEqual(["stderr"]);
+    expect(JSON.parse(recorder.writes[0]?.text ?? "")).toMatchObject({
+      result: { commandIdentity: "rt.relay", outcome: "failed" },
+    });
+    expect(recorder.drained).toEqual([1]);
     expect(recorder.exits).toEqual([]);
   });
 

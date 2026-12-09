@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-second-program",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-second-program.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "refuses a second program with inherited stdio and starts nothing",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}
