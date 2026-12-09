@@ -55,6 +55,16 @@ describe("the scheduled fault-timings workflow", () => {
 
     const measureText = JSON.stringify(measure);
     expect(measureText).not.toContain("secrets.");
+    expect(measure.outputs?.sha).toBe("${{ steps.measured-ref.outputs.sha }}");
+
+    const checkoutStep = measure.steps.find((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkoutStep?.with).toEqual({
+      ref: "main",
+      "fetch-depth": 0,
+      "persist-credentials": false,
+    });
 
     const replayStep = measure.steps.find((step) =>
       step.run?.includes("fault-replay"),
@@ -84,9 +94,25 @@ describe("the scheduled fault-timings workflow", () => {
       "pull-requests": "write",
     });
 
-    const tokenStep = updatePr.steps.find((step) =>
+    const checkoutStep = updatePr.steps.find((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkoutStep?.with).toEqual({
+      ref: "${{ needs.measure.outputs.sha }}",
+      "persist-credentials": false,
+    });
+
+    const mergeIndex = updatePr.steps.findIndex((step) =>
+      step.run?.includes("fault-replay merge-timings"),
+    );
+    const tokenIndex = updatePr.steps.findIndex((step) =>
       step.uses?.startsWith("actions/create-github-app-token@"),
     );
+    expect(mergeIndex).toBeGreaterThan(-1);
+    expect(tokenIndex).toBeGreaterThan(mergeIndex);
+
+    const tokenStep = updatePr.steps[tokenIndex];
+    expect(tokenStep?.if).toBe("steps.changes.outputs.changed == 'true'");
     expect(tokenStep?.with).toEqual({
       "app-id": 5965055,
       "private-key": "${{ secrets.TIMINGS_APP_PRIVATE_KEY }}",
@@ -105,11 +131,13 @@ describe("the scheduled fault-timings workflow", () => {
     expect(mergeStep?.run).toContain("bun run fault-replay merge-timings");
 
     const prStep = updatePrStep();
+    expect(prStep.if).toBe("steps.changes.outputs.changed == 'true'");
     expect(prStep.env?.BRANCH).toBe("chore/fault-replay-timings");
     expect(prStep.env?.BRANCH).not.toBe("main");
     expect(prStep.env?.BASE).toBe("main");
+    expect(prStep.run).toContain("http.https://github.com/.extraheader=");
     expect(prStep.run).toContain(
-      'git push --force-with-lease origin "HEAD:refs/heads/$BRANCH"',
+      'push --force-with-lease origin "HEAD:refs/heads/$BRANCH"',
     );
     expect(prStep.run).not.toMatch(/git push\b[^\n]*\bmain\b/);
   });

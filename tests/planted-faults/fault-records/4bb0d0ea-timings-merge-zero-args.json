@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-merge-zero-args",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-merge-zero-args.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-merge-in-process.test.ts",
+  "title": "refuses zero, missing, unreadable, or empty artifact directories with a Repair message",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

@@ -164,6 +164,21 @@ describe("mergeTimingArtifacts", () => {
     expect(existsSync(join(root, timingFile("valid-fault")))).toBe(false);
   });
 
+  test("rejects non-finite timings like 1e999 before writing earlier valid timings", () => {
+    const root = fixtureRoot(["aaa", "zzz"]);
+    const shard = folder("fault-timings-nonfinite-");
+    write(shard, "aaa.json", "2.0\n");
+    write(shard, "zzz.json", "1e999\n");
+
+    const result = mergeTimingArtifacts(root, [shard]);
+
+    expect(result.updated).toEqual([]);
+    expect(result.rejected).toHaveLength(1);
+    expect(result.rejected[0]?.file).toContain("zzz.json");
+    expect(existsSync(join(root, timingFile("aaa")))).toBe(false);
+    expect(existsSync(join(root, timingFile("zzz")))).toBe(false);
+  });
+
   test("rejects duplicate fault ids across artifact directories and fails closed", () => {
     const root = fixtureRoot(["shared-fault", "unique-fault"]);
     const shardOne = folder("fault-timings-dup-1-");

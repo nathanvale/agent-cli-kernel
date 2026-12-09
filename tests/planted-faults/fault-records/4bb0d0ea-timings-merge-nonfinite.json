@@ -1,0 +1,7 @@
+{
+  "id": "4bb0d0ea-timings-merge-nonfinite",
+  "patch": "tests/planted-faults/patches/4bb0d0ea-timings-merge-nonfinite.patch",
+  "testFile": "tests/template/fault-replay/fault-timings-merge-in-process.test.ts",
+  "title": "rejects non-finite timings like 1e999 before writing earlier valid timings",
+  "source": "4bb0d0ea feat(fault-replay): add scheduled fault timings workflow and merge-timings command"
+}

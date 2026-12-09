@@ -1,0 +1,13 @@
+diff --git a/scripts/planted-fault-shards.ts b/scripts/planted-fault-shards.ts
+--- a/scripts/planted-fault-shards.ts
++++ b/scripts/planted-fault-shards.ts
+@@ -113,9 +113,5 @@ export function readTiming(where: string, text: string): number {
+     throw new Error(
+       `${where} holds ${quoted(text.trim())}. Repair: write one positive number of seconds, such as 1.5.`,
+     );
+-  if (!Number.isFinite(seconds))
+-    throw new Error(
+-      `${where} holds ${quoted(text.trim())}. Repair: write one positive finite number of seconds, such as 1.5.`,
+-    );
+   return seconds;
+ }

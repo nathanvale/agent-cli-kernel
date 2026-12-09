@@ -1,0 +1,12 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -97,8 +97,6 @@ function parseArtifactEntry(
+   entry: Dirent,
+ ): ParsedArtifactEntry {
+   const file = join(artifactDir, entry.name);
+-  if (!entry.isFile())
+-    return { kind: "rejected", entry: { file, reason: "Not a plain file." } };
+   if (entry.name.startsWith(".") || !entry.name.endsWith(timingExtension))
+     return {
+       kind: "rejected",
