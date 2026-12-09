@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -698,10 +698,6 @@ export async function startLinuxBrokerSocketServer(
+           return;
+         }
+         for (const frame of decoded.frames) {
+-          if (conn.queued.length >= config.maxQueuedRequestsPerConnection) {
+-            terminateConnection(conn);
+-            return;
+-          }
+           conn.queued.push(frame);
+         }
+         if (conn.queued.length > 0) void drainRequestQueue(conn);

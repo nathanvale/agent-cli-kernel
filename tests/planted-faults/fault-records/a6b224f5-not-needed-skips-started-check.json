@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-not-needed-skips-started-check",
+  "patch": "tests/planted-faults/patches/a6b224f5-not-needed-skips-started-check.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^AC-03: marking an already-started effect not needed refuses inside the transaction$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

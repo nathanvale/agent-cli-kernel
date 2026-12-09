@@ -1,0 +1,18 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2617,13 +2617,7 @@ export function install(options: StateOptions, seams: Seams) {
+             ),
+           );
+         const { effect, reason } = input;
+-        const parsedReason = parseNotNeededReason(reason);
+-        if (parsedReason === undefined)
+-          return Promise.reject(
+-            new Error(
+-              `Invalid not-needed reason. Repair: pass a non-empty reason of at most ${String(notNeededReasonLimit)} characters with no control or format characters.`,
+-            ),
+-          );
++        const parsedReason = reason;
+         if (!declared.includes(effect))
+           return Promise.reject(
+             new Error(

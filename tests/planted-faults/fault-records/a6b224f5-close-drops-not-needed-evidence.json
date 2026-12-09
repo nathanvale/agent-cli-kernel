@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-close-drops-not-needed-evidence",
+  "patch": "tests/planted-faults/patches/a6b224f5-close-drops-not-needed-evidence.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^closing a case as not-applied when effects are not-needed succeeds and records not-needed evidence$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

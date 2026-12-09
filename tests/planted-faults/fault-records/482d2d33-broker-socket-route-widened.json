@@ -1,0 +1,7 @@
+{
+  "id": "482d2d33-broker-socket-route-widened",
+  "patch": "tests/planted-faults/patches/482d2d33-broker-socket-route-widened.patch",
+  "testFile": "tests/kernel/state/seams.test.ts",
+  "title": "linux-broker lint exemptions stay confined to linux-broker-ffi\\.ts and linux-broker-socket\\.ts",
+  "source": "482d2d33 lint: add allowBunSockets and kernelOnly exemptions for linux-broker"
+}

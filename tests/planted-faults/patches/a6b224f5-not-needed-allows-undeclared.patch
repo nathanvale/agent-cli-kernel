@@ -1,0 +1,16 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2624,12 +2624,6 @@ export function install(options: StateOptions, seams: Seams) {
+               `Invalid not-needed reason. Repair: pass a non-empty reason of at most ${String(notNeededReasonLimit)} characters with no control or format characters.`,
+             ),
+           );
+-        if (!declared.includes(effect))
+-          return Promise.reject(
+-            new Error(
+-              "Undeclared effect. Repair: pass an effect declared on this command.",
+-            ),
+-          );
+         if (started.includes(effect))
+           return Promise.reject(
+             new Error(

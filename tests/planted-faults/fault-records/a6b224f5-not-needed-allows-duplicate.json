@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-not-needed-allows-duplicate",
+  "patch": "tests/planted-faults/patches/a6b224f5-not-needed-allows-duplicate.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^duplicate notNeeded on the same effect refuses inside the transaction$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

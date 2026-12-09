@@ -57,6 +57,7 @@ function installation(
                   start(),
                 ),
               ),
+            notNeeded: () => Promise.resolve(),
           });
           return issuer.transactionProof(runId, observe(effects));
         },

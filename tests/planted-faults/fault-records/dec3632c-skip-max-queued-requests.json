@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-skip-max-queued-requests",
+  "patch": "tests/planted-faults/patches/dec3632c-skip-max-queued-requests.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "enforces maxConnections, maxQueuedRequestsPerConnection, maxPendingRequests, idleTimeoutMilliseconds, requestTimeoutMilliseconds, and bounded shutdown",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}
