@@ -11,8 +11,73 @@ import { guidanceTemplatesAgree } from "../guidance.ts";
 import { acceptsRootInput, parseInput } from "../input.ts";
 import { json, record } from "./primitives.ts";
 import { envelopeShape, typedResult } from "./result.ts";
-import { classifyVersion } from "./version.ts";
+import {
+  checkMinorTables,
+  classifyVersion,
+  envelopeBaseMinor,
+  projectMinorFields,
+  resultBaseMinor,
+  versionReader,
+} from "./version.ts";
+import type { MinorFields } from "./version.ts";
 import { freeze } from "../stations.ts";
+
+export type ValidateEnvelopeOptions = {
+  readonly minorTables?: readonly MinorFields[];
+  readonly resultMinorTables?: readonly MinorFields[];
+};
+
+const defaultEnvelopeReader = versionReader([envelopeBaseMinor]);
+const defaultResultReader = versionReader([resultBaseMinor]);
+
+type MinorReader = ReturnType<typeof versionReader>;
+
+function resolveReader(
+  tables: readonly MinorFields[] | undefined,
+  fallback: MinorReader,
+  observed: string,
+): Validation<MinorReader> {
+  if (tables === undefined) return { ok: true, value: fallback };
+  const checked = checkMinorTables(tables);
+  if (!checked.ok) {
+    const reason = checked.reason.includes(observed)
+      ? checked.reason
+      : `Contract version ${observed} is incompatible: ${checked.reason}`;
+    return { ok: false, path: "contractVersion", reason };
+  }
+  return { ok: true, value: versionReader(tables) };
+}
+
+function projectNewerMinor(
+  observed: string,
+  snapshot: Record<string, unknown>,
+  envelopeReader: MinorReader,
+  resultReader: MinorReader,
+): Validation<Record<string, unknown>> {
+  if (
+    envelopeReader.classify(observed) === "accepted" &&
+    !envelopeReader.fields(observed, snapshot)
+  )
+    return {
+      ok: false,
+      path: "$",
+      reason: "invalid envelope shape or correlation",
+    };
+  const projected = projectMinorFields(snapshot, envelopeBaseMinor);
+  if (record(projected.result)) {
+    if (
+      resultReader.classify(observed) === "accepted" &&
+      !resultReader.fields(observed, projected.result)
+    )
+      return {
+        ok: false,
+        path: "$",
+        reason: "invalid envelope shape or correlation",
+      };
+    projected.result = projectMinorFields(projected.result, resultBaseMinor);
+  }
+  return { ok: true, value: projected };
+}
 function declaredEnvelope<C extends CauseTable>(
   value: unknown,
   causes: C,
@@ -70,13 +135,14 @@ export async function validateEnvelope<C extends CauseTable>(
   causes: C,
   commands: readonly CommandDeclaration[],
   stations: ReadonlyMap<string, readonly DeclaredStation[]>,
+  options?: ValidateEnvelopeOptions,
 ): Promise<Validation<Envelope<ResultFor<C>>>> {
   const reject = (path: string, reason: string): Validation<never> => ({
     ok: false,
     path,
     reason,
   });
-  const read = readExternal(value);
+  const read = readExternal(value, options);
   if (!read.ok) return read;
   const snapshot = read.value;
   if (!declaredEnvelope(snapshot, causes))
@@ -113,19 +179,89 @@ export async function validateEnvelope<C extends CauseTable>(
     return reject("result", "invalid command step");
   return { ok: true, value: freeze(snapshot) };
 }
-function readExternal(value: unknown): Validation<unknown> {
-  try {
-    const descriptor = record(value)
-      ? Object.getOwnPropertyDescriptor(value, "contractVersion")
+type AdmittedVersion = {
+  readonly observed: string;
+  readonly version: "accepted" | "newer-minor";
+};
+
+function readObservedVersion(value: unknown): Validation<AdmittedVersion> {
+  const descriptor = record(value)
+    ? Object.getOwnPropertyDescriptor(value, "contractVersion")
+    : undefined;
+  const observed: unknown =
+    descriptor && Object.hasOwn(descriptor, "value")
+      ? descriptor.value
       : undefined;
-    const observed: unknown = descriptor?.value;
-    const version = classifyVersion(observed);
-    if (version !== "accepted")
+  const version = classifyVersion(observed);
+  switch (version) {
+    case "malformed":
+    case "other-major":
       return { ok: false, path: "contractVersion", reason: version };
+    case "accepted":
+    case "newer-minor":
+      return typeof observed === "string"
+        ? { ok: true, value: { observed, version } }
+        : { ok: false, path: "contractVersion", reason: "malformed" };
+    default: {
+      const unhandled: never = version;
+      return unhandled;
+    }
+  }
+}
+
+type MinorReaders = {
+  readonly envelope: MinorReader;
+  readonly result: MinorReader;
+};
+
+function resolveMinorReaders(
+  observed: string,
+  options?: ValidateEnvelopeOptions,
+): Validation<MinorReaders> {
+  const envelope = resolveReader(
+    options?.minorTables,
+    defaultEnvelopeReader,
+    observed,
+  );
+  if (!envelope.ok) return envelope;
+  const result = resolveReader(
+    options?.resultMinorTables,
+    defaultResultReader,
+    observed,
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    value: { envelope: envelope.value, result: result.value },
+  };
+}
+
+function readExternal(
+  value: unknown,
+  options?: ValidateEnvelopeOptions,
+): Validation<unknown> {
+  try {
+    const admitted = readObservedVersion(value);
+    if (!admitted.ok) return admitted;
     if (!json(value))
       return { ok: false, path: "$", reason: "not plain bounded JSON" };
+    const { observed, version } = admitted.value;
+    const readers = resolveMinorReaders(observed, options);
+    if (!readers.ok) return readers;
     const snapshot: unknown = structuredClone(value);
-    return { ok: true, value: snapshot };
+    if (!record(snapshot))
+      return {
+        ok: false,
+        path: "$",
+        reason: "invalid envelope shape or correlation",
+      };
+    if (version === "accepted") return { ok: true, value: snapshot };
+    return projectNewerMinor(
+      observed,
+      snapshot,
+      readers.value.envelope,
+      readers.value.result,
+    );
   } catch {
     return { ok: false, path: "$", reason: "unreadable external value" };
   }
