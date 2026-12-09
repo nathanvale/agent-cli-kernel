@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -239,7 +239,7 @@ function checkedPosixId(value: unknown, refusal: string): number | undefined {
+   if (
+     typeof value !== "number" ||
+     !Number.isSafeInteger(value) ||
+-    value < 1 ||
++    value < 0 ||
+     value > maxPosixId
+   )
+     throw new Error(refusal);
