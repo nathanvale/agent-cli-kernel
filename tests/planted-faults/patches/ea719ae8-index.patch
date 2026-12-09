@@ -1,0 +1,19 @@
+diff --git a/kernel/src/kernel/index.ts b/kernel/src/kernel/index.ts
+--- a/kernel/src/kernel/index.ts
++++ b/kernel/src/kernel/index.ts
+@@ -187,13 +187,13 @@ export function contractFor<
+     cliVersion,
+     cliHelp,
+   );
+   async function validate(value: unknown, options?: ValidateEnvelopeOptions) {
++    void options;
+     const checked = await validateEnvelope(
+       spec.cli,
+       value,
+       causes,
+       commands,
+       stationMap,
+-      options,
+     );
+     return checked.ok && !navigation.validData(checked.value.result)
+       ? ({
