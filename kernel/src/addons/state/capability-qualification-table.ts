@@ -77,4 +77,64 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         },
       },
     },
+    {
+      id: "darwin-27-apfs",
+      os: "darwin",
+      majorRelease: "27",
+      observedRelease: "27.2.0",
+      filesystem: { name: "apfs" },
+      primitive: "darwin O_EXLOCK at open",
+      bootIdentitySource: "sysctl kern.bootsessionuuid",
+      processIdentity: "boot identity only (journal version 2)",
+      namespace:
+        "a local non-root macOS user on an APFS volume; the Darwin kernel owns the boot session identity",
+      delegatedWriters:
+        "closure after a delegate start only when every recorded delegate start names a boot identity other than the current one (journal version 2 design part 2 section 5)",
+      failureCases: [
+        movedStateRoot,
+        "A state root on an external volume, a network volume, an iCloud-synced folder, or a folder shared between macOS and a container: no row.",
+        "A delegated program on the same boot: closure refuses delegate-recorded until the Mac restarts.",
+        "Remote work a delegated program started (CMD-14).",
+      ],
+      evidence: {
+        record:
+          "tests/kernel/state/capability-qualification/darwin-27-apfs.json",
+        review: {
+          session: "pending-independent-review",
+          date: "2026-12-09",
+          record:
+            "tests/kernel/state/capability-qualification/darwin-27-apfs.review.json",
+        },
+      },
+    },
+    {
+      id: "darwin-25-apfs",
+      os: "darwin",
+      majorRelease: "25",
+      observedRelease: "25.6.0",
+      filesystem: { name: "apfs" },
+      primitive: "darwin O_EXLOCK at open",
+      bootIdentitySource: "sysctl kern.bootsessionuuid",
+      processIdentity: "boot identity only (journal version 2)",
+      namespace:
+        "a local non-root macOS user on an APFS volume; the Darwin kernel owns the boot session identity",
+      delegatedWriters:
+        "closure after a delegate start only when every recorded delegate start names a boot identity other than the current one (journal version 2 design part 2 section 5)",
+      failureCases: [
+        movedStateRoot,
+        "A state root on an external volume, a network volume, an iCloud-synced folder, or a folder shared between macOS and a container: no row.",
+        "A delegated program on the same boot: closure refuses delegate-recorded until the Mac restarts.",
+        "Remote work a delegated program started (CMD-14).",
+      ],
+      evidence: {
+        record:
+          "tests/kernel/state/capability-qualification/darwin-25-apfs.json",
+        review: {
+          session: "pending-independent-review",
+          date: "2026-12-09",
+          record:
+            "tests/kernel/state/capability-qualification/darwin-25-apfs.review.json",
+        },
+      },
+    },
   ]);
