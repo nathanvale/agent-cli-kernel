@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/fault-timings.yml b/.github/workflows/fault-timings.yml
+--- a/.github/workflows/fault-timings.yml
++++ b/.github/workflows/fault-timings.yml
+@@ -44,6 +44,7 @@ jobs:
+     permissions:
+       contents: write
+       pull-requests: write
++      actions: write
+     steps:
+       - uses: actions/checkout@v4
+         with:

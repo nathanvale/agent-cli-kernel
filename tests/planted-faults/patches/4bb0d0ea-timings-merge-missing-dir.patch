@@ -1,0 +1,21 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -58,16 +58,7 @@ function readArtifactDirectory(
+   artifactDir: string,
+ ): { readonly resolvedDir: string; readonly entries: Dirent[] } {
+   const resolvedDir = resolve(root, artifactDir);
+-  let entries: Dirent[];
+-  try {
+-    entries = readdirSync(resolvedDir, { withFileTypes: true });
+-  } catch (error) {
+-    const detail = error instanceof Error ? error.message : String(error);
+-    throw new Error(
+-      `Cannot read timing artifact directory ${quoted(artifactDir)}: ${detail}. Repair: pass existing, readable artifact directories produced by fault-replay --update-timings.`,
+-      { cause: error },
+-    );
+-  }
++  const entries = readdirSync(resolvedDir, { withFileTypes: true });
+   const relevant = entries
+     .filter((entry) => entry.name !== systemNoise)
+     .toSorted((left, right) => idOrder(left.name, right.name));

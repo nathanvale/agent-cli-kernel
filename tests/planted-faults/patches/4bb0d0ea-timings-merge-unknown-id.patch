@@ -1,0 +1,12 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -202,9 +202,5 @@ export function mergeTimingArtifacts(
+   const sortedIds = [...observedById.keys()].toSorted(idOrder);
+   for (const id of sortedIds) {
+-    if (!knownIds.has(id)) {
+-      skippedUnknown.push(id);
+-      continue;
+-    }
+     const incoming = observedById.get(id);
+     if (incoming === undefined) continue;

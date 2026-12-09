@@ -11,6 +11,7 @@ export type FolderFile = {
   readonly text: string;
 };
 
+export const recordsPath = "tests/planted-faults/fault-records";
 const fileExtension = ".json";
 const systemNoise = ".DS_Store";
 

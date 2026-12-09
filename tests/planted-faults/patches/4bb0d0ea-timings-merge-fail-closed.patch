@@ -1,0 +1,17 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -183,12 +183,5 @@ export function mergeTimingArtifacts(
+     );
+   }
+ 
+-  if (rejected.length > 0)
+-    return {
+-      updated: [],
+-      unchanged: [],
+-      skippedUnknown: [],
+-      rejected,
+-    };
+-
+   const knownIds = new Set(
+     folderFiles(root, recordsPath, "fault record").map(({ id }) => id),

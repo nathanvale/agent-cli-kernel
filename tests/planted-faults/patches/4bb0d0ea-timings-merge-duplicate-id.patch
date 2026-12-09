@@ -1,0 +1,17 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -148,13 +148,6 @@ function collectDirectoryTimings(
+       continue;
+     }
+-    const existing = observedById.get(parsed.id);
+-    if (existing !== undefined) {
+-      rejected.push({
+-        file: parsed.timing.file,
+-        reason: `Duplicate fault timing for ${parsed.id} across artifact directories (already seen in ${existing.file}).`,
+-      });
+-      continue;
+-    }
+     observedById.set(parsed.id, parsed.timing);
+   }
+ }

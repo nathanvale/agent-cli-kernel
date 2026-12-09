@@ -1,0 +1,14 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -164,10 +164,6 @@ export function mergeTimingArtifacts(
+   artifactDirs: readonly string[],
+   options: MergeTimingsOptions = {},
+ ): MergeTimingsResult {
+-  if (artifactDirs.length === 0)
+-    throw new Error(
+-      "No timing artifact directories were given. Repair: pass one or more artifact directories, such as bun run fault-replay merge-timings <artifact-dir>...",
+-    );
+ 
+   const observedById = new Map<string, IncomingTiming>();
+   const rejected: RejectedTiming[] = [];

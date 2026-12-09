@@ -16,15 +16,24 @@ export type Job = {
   readonly name?: string;
   readonly if?: string;
   readonly needs?: string | string[];
+  readonly "runs-on"?: string;
   readonly "timeout-minutes"?: number;
   readonly permissions?: Record<string, string>;
   readonly outputs?: Record<string, string>;
+  readonly strategy?: {
+    readonly "fail-fast"?: boolean;
+    readonly matrix?: Record<string, unknown>;
+  };
   readonly steps: readonly Step[];
 };
 
 export type Workflow = {
   readonly name: string;
   readonly on: Record<string, unknown>;
+  readonly concurrency?: {
+    readonly group?: string;
+    readonly "cancel-in-progress"?: boolean;
+  };
   readonly permissions?: Record<string, string>;
   readonly jobs: Record<string, Job>;
 };

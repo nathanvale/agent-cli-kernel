@@ -107,11 +107,15 @@ function jsonIn(text: string): unknown {
   }
 }
 
-function readTiming(where: string, text: string): number {
+export function readTiming(where: string, text: string): number {
   const seconds = jsonIn(text);
   if (typeof seconds !== "number" || !(seconds > 0))
     throw new Error(
       `${where} holds ${quoted(text.trim())}. Repair: write one positive number of seconds, such as 1.5.`,
+    );
+  if (!Number.isFinite(seconds))
+    throw new Error(
+      `${where} holds ${quoted(text.trim())}. Repair: write one positive finite number of seconds, such as 1.5.`,
     );
   return seconds;
 }

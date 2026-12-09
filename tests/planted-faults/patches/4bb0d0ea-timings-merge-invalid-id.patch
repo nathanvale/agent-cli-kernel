@@ -1,0 +1,10 @@
+diff --git a/scripts/planted-fault-timings-merge.ts b/scripts/planted-fault-timings-merge.ts
+--- a/scripts/planted-fault-timings-merge.ts
++++ b/scripts/planted-fault-timings-merge.ts
+@@ -47,7 +47,6 @@ function isValidFaultId(id: string): boolean {
+   return (
+     validFaultIdPattern.test(id) &&
+-    !id.includes("..") &&
+     !id.endsWith(".") &&
+     basename(id) === id
+   );
