@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-close-allows-all-not-needed-completed",
+  "patch": "tests/planted-faults/patches/a6b224f5-close-allows-all-not-needed-completed.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^closing a case as completed when all effects are not-needed is refused as evidence-insufficient$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}

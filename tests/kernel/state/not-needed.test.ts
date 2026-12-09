@@ -14,6 +14,12 @@ import type {
   EffectTransaction,
 } from "../../../kernel/src/kernel/index.ts";
 import { stateAddon } from "../../../kernel/src/addons/state/index.ts";
+import type {
+  CloseResult,
+  Observer,
+} from "../../../kernel/src/addons/state/index.ts";
+import { stateAddonWithTestSeams } from "../../../kernel/src/addons/state/fixture.ts";
+import type { RootedStore } from "../../../kernel/src/addons/state/rooted-store.ts";
 import { readCase } from "../../../kernel/src/addons/state/store.ts";
 import { inspectStateRoot } from "../../../skills/verify-cli/forensics.ts";
 import { testFolder } from "../../support/test-folder.ts";
@@ -81,6 +87,7 @@ type RunNotNeededOptions<Effect extends string> = {
   readonly effects: readonly [Effect, ...Effect[]];
   readonly work: (transaction: EffectTransaction<Effect>) => Promise<void>;
   readonly successCause?: "SUCCESS_UNCHANGED" | "SUCCESS_COMPLETED";
+  readonly wrapStore?: (store: RootedStore) => RootedStore;
 };
 
 type ChangeCauseCode =
@@ -105,7 +112,13 @@ function selectCauseCode(
 async function runCommand<Effect extends string>(
   options: RunNotNeededOptions<Effect>,
 ) {
-  const state = stateAddon({ root: options.root, report: "nn.pending" });
+  const state =
+    options.wrapStore === undefined
+      ? stateAddon({ root: options.root, report: "nn.pending" })
+      : stateAddonWithTestSeams(
+          { root: options.root, report: "nn.pending" },
+          { fixtureLabel: "nn-run", wrapStore: options.wrapStore },
+        );
   let operationId: string | undefined;
   let caught: unknown;
   let workFailed = false;
@@ -689,4 +702,265 @@ test("property: every combination of completed, not-needed, unconfirmed, and unt
   for (const first of actions) {
     for (const second of actions) await assertPropertyCase(first, second);
   }
+});
+
+function failAppendAt(store: RootedStore, failOnCall: number): RootedStore {
+  let calls = 0;
+  return {
+    ...store,
+    openWrite(path, options) {
+      const opened = store.openWrite(path, options);
+      if (opened.kind !== "opened" || options.mode !== "append") return opened;
+      calls += 1;
+      const shouldFail = calls === failOnCall;
+      const handle = opened.handle;
+      return {
+        kind: "opened",
+        handle: {
+          ...handle,
+          writeAll(bytes) {
+            if (shouldFail) throw new Error("EIO: planted append failure");
+            handle.writeAll(bytes);
+          },
+        },
+      };
+    },
+  };
+}
+
+type RunCloseOptions<Effect extends string> = {
+  readonly root: string;
+  readonly effect: Effect;
+  readonly operationId: string;
+  readonly revision: string;
+  readonly disposition: "completed" | "not-applied";
+  readonly observers?: Readonly<Record<string, Observer>>;
+};
+
+async function runClose<Effect extends string>(
+  options: RunCloseOptions<Effect>,
+) {
+  const state = stateAddonWithTestSeams(
+    {
+      root: options.root,
+      report: "nn.pending",
+      ...(options.observers === undefined
+        ? {}
+        : { observers: options.observers }),
+    },
+    { fixtureLabel: "nn-close" },
+  );
+  let closeResult: CloseResult<Effect> | undefined;
+  const pending = command({
+    identity: "nn.pending",
+    route: ["pending"],
+    summary: "Report unfinished work.",
+    input: emptyInput,
+    capabilities: {},
+    stations: [
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "nn.pending",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "Read.",
+        repairAction: null,
+        guidance: {
+          next: { kind: "instruction", text: "Inspect listed cases." },
+        },
+        independentObservable: "nn.pending:read",
+      }),
+    ],
+    run: readsUnchanged("nn.pending"),
+  });
+  const closeCommand = changing({
+    identity: "nn.close",
+    route: ["close"],
+    summary: "Close one not-needed test case.",
+    input: emptyInput,
+    capabilities: {},
+    effectClass: "repository-local",
+    effects: [options.effect],
+    ifNoResult: state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_NN_LOCK_HELD",
+    unresolvedCaseCause: "DOMAIN_NN_UNRESOLVED",
+    stations: [
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "nn.close",
+        causeCode: "SUCCESS_COMPLETED",
+        trigger: "Closed.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "nn.close:completed",
+      }),
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "nn.close",
+        causeCode: "DOMAIN_NN_FAILED",
+        trigger: "Refused.",
+        repairAction: "Inspect.",
+        guidance: { next: { kind: "instruction", text: "Inspect case." } },
+        independentObservable: "nn.close:refused",
+      }),
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "nn.close",
+        causeCode: "DOMAIN_NN_LOCK_HELD",
+        trigger: "Held.",
+        repairAction: "Inspect.",
+        guidance: { handoff },
+        independentObservable: "nn.close:held",
+      }),
+      station(allCauses, {
+        ...stationWords,
+        commandIdentity: "nn.close",
+        causeCode: "DOMAIN_NN_UNRESOLVED",
+        trigger: "Unresolved.",
+        repairAction: "Inspect.",
+        guidance: { handoff },
+        independentObservable: "nn.close:unresolved",
+      }),
+    ],
+    run: async (_input, context) => {
+      closeResult = await state.close(context.state, {
+        command: "nn.close",
+        effect: options.effect,
+        operationId: options.operationId,
+        closureId: "c1",
+        disposition: options.disposition,
+        revision: options.revision,
+        reason: "independent evidence reviewed",
+      });
+      if (closeResult.kind === "closed")
+        return context.result(
+          { commandIdentity: "nn.close", causeCode: "SUCCESS_COMPLETED" },
+          { message: "Closed.", data: null, transaction: closeResult.proof },
+        );
+      return context.result(
+        { commandIdentity: "nn.close", causeCode: "DOMAIN_NN_FAILED" },
+        { message: "Refused.", data: null, transaction: closeResult.proof },
+      );
+    },
+  });
+  const contract = contractFor({
+    cli: "nn",
+    commands: [pending, closeCommand],
+    causes,
+    state: state.descriptor,
+    installedAddons: ["state"],
+  });
+  await runInProcess(contract, {
+    emergencyRecord: state.emergencyRecord,
+  })(["close", "--json"]);
+  if (closeResult === undefined) throw new Error("Expected a close result.");
+  return { closeResult, state };
+}
+
+test("closing a case with one completed effect and one not-needed effect as completed records not-needed evidence", async () => {
+  const root = join(temporaryRoot("c3-not-needed-close-mixed-"), "state");
+  const { operationId } = await runCommand({
+    root,
+    effects: ["e.one", "e.two"],
+    work: async (transaction) => {
+      await transaction.notNeeded({
+        effect: "e.two",
+        reason: "already up to date",
+      });
+      await transaction.record(
+        "e.one",
+        () => Promise.resolve(),
+        () => Promise.resolve(false),
+      );
+    },
+  });
+  if (operationId === undefined) throw new Error("Expected operationId.");
+  const onDisk = readCase(openTestStore(root), operationId);
+  if (typeof onDisk === "string") throw new Error(`Case read: ${onDisk}`);
+  const { closeResult, state } = await runClose({
+    root,
+    effect: "e.one",
+    operationId,
+    revision: onDisk.revision,
+    disposition: "completed",
+    observers: { "e.one": () => Promise.resolve("present") },
+  });
+  expect(closeResult.kind).toBe("closed");
+  if (closeResult.kind !== "closed")
+    throw new Error(`Expected closed, got ${closeResult.kind}.`);
+  expect(closeResult.closure.disposition).toBe("completed");
+  expect(closeResult.closure.evidence).toEqual([
+    { effect: "e.one", observation: "present" },
+    { effect: "e.two", observation: "not-needed" },
+  ]);
+  const history = await state.history(operationId);
+  expect(history.ok).toBe(true);
+  if (!history.ok) throw new Error(history.reason);
+  expect(history.history.status).toBe("closed");
+  expect(history.history.closure?.evidence).toEqual([
+    { effect: "e.one", observation: "present" },
+    { effect: "e.two", observation: "not-needed" },
+  ]);
+});
+
+test("closing a case as completed when all effects are not-needed is refused as evidence-insufficient", async () => {
+  const root = join(temporaryRoot("c3-not-needed-close-all-nn-"), "state");
+  const { operationId } = await runCommand({
+    root,
+    effects: ["report.write"],
+    wrapStore: (store) => failAppendAt(store, 2),
+    work: async (transaction) => {
+      await transaction.notNeeded({
+        effect: "report.write",
+        reason: "recording switched off",
+      });
+    },
+  });
+  if (operationId === undefined) throw new Error("Expected operationId.");
+  const onDisk = readCase(openTestStore(root), operationId);
+  if (typeof onDisk === "string") throw new Error(`Case read: ${onDisk}`);
+  expect(onDisk.status).toBe("unresolved");
+  const { closeResult } = await runClose({
+    root,
+    effect: "report.write",
+    operationId,
+    revision: onDisk.revision,
+    disposition: "completed",
+  });
+  expect(closeResult.kind).toBe("evidence-insufficient");
+  if (closeResult.kind !== "evidence-insufficient")
+    throw new Error(`Expected evidence-insufficient, got ${closeResult.kind}.`);
+  expect(closeResult.classes).toEqual({ "report.write": "not-needed" });
+});
+
+test("closing a case as not-applied when effects are not-needed succeeds and records not-needed evidence", async () => {
+  const root = join(temporaryRoot("c3-not-needed-close-na-"), "state");
+  const { operationId } = await runCommand({
+    root,
+    effects: ["report.write"],
+    wrapStore: (store) => failAppendAt(store, 2),
+    work: async (transaction) => {
+      await transaction.notNeeded({
+        effect: "report.write",
+        reason: "recording switched off",
+      });
+    },
+  });
+  if (operationId === undefined) throw new Error("Expected operationId.");
+  const onDisk = readCase(openTestStore(root), operationId);
+  if (typeof onDisk === "string") throw new Error(`Case read: ${onDisk}`);
+  expect(onDisk.status).toBe("unresolved");
+  const { closeResult } = await runClose({
+    root,
+    effect: "report.write",
+    operationId,
+    revision: onDisk.revision,
+    disposition: "not-applied",
+  });
+  expect(closeResult.kind).toBe("closed");
+  if (closeResult.kind !== "closed")
+    throw new Error(`Expected closed, got ${closeResult.kind}.`);
+  expect(closeResult.closure.disposition).toBe("not-applied");
+  expect(closeResult.closure.evidence).toEqual([
+    { effect: "report.write", observation: "not-needed" },
+  ]);
 });

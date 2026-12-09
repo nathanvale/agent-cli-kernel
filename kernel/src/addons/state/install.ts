@@ -348,7 +348,7 @@ type ActiveRun = {
 
 type InFlight = { count: number; wake: () => void };
 
-type RecordedEffectOutcome =
+type RecordedEffectResult =
   | { readonly kind: "completed" }
   | { readonly kind: "not-needed"; readonly reason: string };
 
@@ -356,7 +356,7 @@ type Recording<Effect extends string> = {
   ended: boolean;
   readonly records: InFlight;
   readonly started: Effect[];
-  readonly outcomes: Map<Effect, RecordedEffectOutcome>;
+  readonly outcomes: Map<Effect, RecordedEffectResult>;
   storageFailure?: string;
 };
 
@@ -399,7 +399,7 @@ function unchangedObservation<Effect extends string>(
 function observationOf<Effect extends string>(
   declared: readonly Effect[],
   started: readonly Effect[],
-  outcomes: ReadonlyMap<Effect, RecordedEffectOutcome>,
+  outcomes: ReadonlyMap<Effect, RecordedEffectResult>,
 ): StateObservation<Effect> {
   const completed: Effect[] = [];
   const uncertain: Effect[] = [];
@@ -1808,7 +1808,7 @@ export function install(options: StateOptions, seams: Seams) {
       ended: false,
       records: { count: 0, wake: () => {} },
       started: [],
-      outcomes: new Map<Effect, RecordedEffectOutcome>(),
+      outcomes: new Map<Effect, RecordedEffectResult>(),
     };
     let workFailed = false;
     try {
@@ -2480,7 +2480,7 @@ export function install(options: StateOptions, seams: Seams) {
   function ensureRecordable<Effect extends string>(
     declared: readonly Effect[],
     started: readonly Effect[],
-    outcomes: ReadonlyMap<Effect, RecordedEffectOutcome>,
+    outcomes: ReadonlyMap<Effect, RecordedEffectResult>,
     effect: Effect,
   ): void {
     if (!declared.includes(effect) || started.includes(effect))
