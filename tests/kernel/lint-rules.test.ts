@@ -3171,6 +3171,7 @@ test(
 test("no-process-reach schema rejects unknown or non-boolean options", async () => {
   for (const [badOption, expected] of [
     [{ allowBunSecrets: "yes" }, /should be boolean/],
+    [{ allowBunSockets: "yes" }, /should be boolean/],
     [{ unknownFlag: true }, /should NOT have additional properties/],
   ] as const) {
     const configFile = await writeTempConfig(
@@ -3199,3 +3200,83 @@ test("no-process-reach schema rejects unknown or non-boolean options", async () 
     expect(refusal).toMatch(expected);
   }
 });
+
+test(
+  "no-process-reach allowBunSockets admits Bun.listen and Bun.connect only when true and still refuses export and other Bun members",
+  async () => {
+    const allowedConfigFile = await writeTempConfig(
+      [
+        `import repository from ${JSON.stringify(kernelRulesUrl)};`,
+        "export default [{",
+        '  files: ["**/*.ts"],',
+        "  plugins: { repository },",
+        '  rules: { "repository/no-process-reach": ["error", { allowBunSockets: true }] },',
+        "}];",
+        "",
+      ].join("\n"),
+    );
+    const defaultConfigFile = await writeTempConfig(
+      [
+        `import repository from ${JSON.stringify(kernelRulesUrl)};`,
+        "export default [{",
+        '  files: ["**/*.ts"],',
+        "  plugins: { repository },",
+        '  rules: { "repository/no-process-reach": "error" },',
+        "}];",
+        "",
+      ].join("\n"),
+    );
+    const allowedEslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: allowedConfigFile,
+    });
+    const defaultEslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: defaultConfigFile,
+    });
+    const socketFile = "kernel/src/shared/linux-broker-socket.ts";
+    const socketCases = [
+      "export const serve = Bun.listen;",
+      "export const dial = Bun.connect;",
+      "const { listen, connect } = Bun; export const pair = [listen, connect];",
+      'import { listen, connect } from "bun"; export const pair = [listen, connect];',
+    ];
+    for (const code of socketCases) {
+      expect(await lintRuntimeHits(allowedEslint, socketFile, code)).toEqual(
+        [],
+      );
+      expect(
+        (await lintRuntimeHits(defaultEslint, socketFile, code)).length,
+      ).toBeGreaterThan(0);
+    }
+    expect(
+      await lintRuntimeHits(
+        allowedEslint,
+        socketFile,
+        'export { listen } from "bun";',
+      ),
+    ).toEqual([unlisted("Bun.listen")]);
+    expect(
+      await lintRuntimeHits(
+        allowedEslint,
+        socketFile,
+        'export { connect } from "bun";',
+      ),
+    ).toEqual([unlisted("Bun.connect")]);
+    expect(
+      await lintRuntimeHits(
+        allowedEslint,
+        socketFile,
+        "export const run = () => Bun.gc();",
+      ),
+    ).toEqual([unlisted("Bun.gc")]);
+    expect(
+      await lintRuntimeHits(
+        allowedEslint,
+        socketFile,
+        "export const run = Bun.openInEditor;",
+      ),
+    ).toEqual([program]);
+  },
+  runtimeLintBound,
+);

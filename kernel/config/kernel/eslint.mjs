@@ -39,7 +39,7 @@ const childProcessImports = {
   allowTypeImports: true,
 };
 const ffiMessage =
-  "bun:ffi belongs only to the state add-on's linux-flock.ts (the Linux coordination lock call).";
+  "bun:ffi belongs only to the state add-on's linux-flock.ts and the shared linux-broker-ffi.ts.";
 const ffiPath = { name: "bun:ffi", message: ffiMessage };
 const ffiImport = {
   selector:
@@ -313,6 +313,8 @@ export function kernelLint(options) {
   const source = `${srcDir}/${ts}`;
   const boundary = `${srcDir}/kernel/validation/${ts}`;
   const ffiRoute = `${srcDir}/addons/state/linux-flock.ts`;
+  const brokerFfiRoute = `${srcDir}/shared/linux-broker-ffi.ts`;
+  const brokerSocketRoute = `${srcDir}/shared/linux-broker-socket.ts`;
   const addon = (name) => `${srcDir}/addons/${name}/${ts}`;
   const when = (name, block) => (selected(name) ? [block] : []);
   return tseslint.config(
@@ -370,6 +372,7 @@ export function kernelLint(options) {
       files: [source],
       ignores: kernelPaths(
         `${srcDir}/kernel/**`,
+        brokerFfiRoute,
         ...(selected("state") ? [ffiRoute] : []),
       ),
       rules: hostRules(),
@@ -378,6 +381,19 @@ export function kernelLint(options) {
       files: [ffiRoute],
       rules: hostRules({ banFfi: false }),
     }),
+    ...kernelOnly(
+      {
+        files: [brokerFfiRoute],
+        rules: hostRules({ banFfi: false }),
+      },
+      {
+        files: [brokerSocketRoute],
+        plugins: { repository },
+        rules: {
+          "repository/no-process-reach": ["error", { allowBunSockets: true }],
+        },
+      },
+    ),
     ...kernelOnly({
       files: [`${srcDir}/kernel/index.ts`],
       rules: {
