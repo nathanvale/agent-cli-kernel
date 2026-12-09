@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-skip-allowed-peer-uids",
+  "patch": "tests/planted-faults/patches/dec3632c-skip-allowed-peer-uids.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "allowedPeerUids mismatch closes peer before onRequest and allowedServerUids mismatch rejects connect",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

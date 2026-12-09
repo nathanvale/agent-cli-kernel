@@ -39,3 +39,22 @@ envelope of the contract, or the first reason it is not (`not-one-json-value`,
 `stderr-not-empty`, `contract-refused` or `exit-disagrees`). Exported with
 `ProcessResultReading` from `agent-cli-kernel/testing` (implemented in
 `kernel/src/shared/testing.ts`).
+
+**Linux broker hardening**:
+The single-threaded Linux startup step `hardenLinuxBrokerProcess` from
+`agent-cli-kernel/linux-broker` (implemented in
+`kernel/src/shared/linux-broker-process.ts`). It refuses non-Linux hosts,
+refuses root real or effective UID, GID, or supplementary group `0`, clears
+`PR_SET_DUMPABLE`, clears ambient and inheritable capabilities, verifies
+`/proc/self/status` `CapAmb` and `CapInh` are zero, and returns a
+`LinuxBrokerHardeningResult`.
+
+**Linux broker socket**:
+The `SO_PEERCRED`-authenticated Unix-socket IPC pair
+`startLinuxBrokerSocketServer` and `connectLinuxBrokerSocket` from
+`agent-cli-kernel/linux-broker` (implemented in
+`kernel/src/shared/linux-broker-socket.ts` over
+`kernel/src/shared/linux-broker-ffi.ts`). Both sides verify peer credentials
+against required non-empty positive UID lists, exchange 5-byte length-prefixed
+frames with `drain` backpressure, and enforce connection, queue, pending,
+idle, connect, request, and shutdown bounds.

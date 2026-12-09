@@ -1528,6 +1528,7 @@ function faultHost(host: ProcessHost): ProcessHost {
           host.exit(code);
       }, 5);
     },
+    exitWhenDrained: (code) => host.exitWhenDrained(code),
     onSignal(listener) {
       if (scenario.has("hook-install-fails"))
         throw new Error("Fixture hook installation failure.");

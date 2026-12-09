@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -466,8 +466,6 @@
+ 
+   function admissible(request: ProgramRequest): CheckedRequest {
+     const checked = checkedRequest(request);
+-    if (checked.stdio.kind === "inherit" && run.inheritStdio === undefined)
+-      throw new Error(inheritRunRefusal);
+     return checked;
+   }
+ 

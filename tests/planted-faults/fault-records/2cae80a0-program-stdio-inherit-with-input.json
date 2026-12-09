@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-inherit-with-input",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-inherit-with-input.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "refuses inherited stdio together with an input",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/raw-passthrough.ts b/kernel/src/kernel/raw-passthrough.ts
+--- a/kernel/src/kernel/raw-passthrough.ts
++++ b/kernel/src/kernel/raw-passthrough.ts
+@@ -152,6 +152,6 @@
+   envelope: Envelope,
+ ): boolean {
+   return (
+-    run.exitStatus() !== undefined && envelope.result.outcome === "success"
++    envelope.result.outcome === "success"
+   );
+ }

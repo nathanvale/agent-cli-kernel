@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-unlink-without-econnrefused",
+  "patch": "tests/planted-faults/patches/dec3632c-unlink-without-econnrefused.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "refuses to unlink existing socket when stale probe fails without ECONNREFUSED",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

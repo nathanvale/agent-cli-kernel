@@ -1,0 +1,27 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -623,23 +623,19 @@ export async function startLinuxBrokerSocketServer(
+   };
+ 
+   const drainRequestQueue = async (conn: ServerConnection): Promise<void> => {
+-    if (conn.processing || conn.closed || !conn.writer.isEmpty()) return;
++    if (conn.processing || conn.closed) return;
+     conn.processing = true;
+     clearIdleTimer(conn);
+     try {
+-      while (!conn.closed && conn.queued.length > 0 && conn.writer.isEmpty()) {
++      while (!conn.closed && conn.queued.length > 0) {
+         const payload = conn.queued.shift();
+         if (payload === undefined) break;
+         const reply = await config.onRequest(payload, conn.peer);
+         if (conn.closed) return;
+         const encoded = encodeLinuxBrokerFrame(reply, config.maxFrameBytes);
+         conn.writer.enqueue(encoded);
+-        if (!conn.writer.isEmpty()) {
+-          armWriteStallTimer(conn);
+-          break;
+-        }
+       }
+     } catch (error: unknown) {
+       config.onSocketError?.(

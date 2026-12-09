@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -322,10 +322,6 @@ function createWritePump(socket: BrokerRawSocket): WritePump {
+       if (head === undefined) break;
+       const slice = headOffset === 0 ? head : head.subarray(headOffset);
+-      const written = socket.write(slice);
+-      if (written < slice.byteLength) {
+-        if (written > 0) headOffset += written;
+-        return false;
+-      }
++      socket.write(slice);
+       queue.shift();
+       headOffset = 0;
+     }

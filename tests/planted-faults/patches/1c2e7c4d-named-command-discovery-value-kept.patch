@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -338,7 +338,7 @@
+   for (let index = 0; index < tokens.length; index++) {
+     const token = tokens[index] ?? "";
+     const valued =
+-      token === deadlineOption.name || token === "--discover-command";
++      token === deadlineOption.name;
+     if (valued) index++;
+     else if (
+       !token.startsWith(`${deadlineOption.name}=`) &&

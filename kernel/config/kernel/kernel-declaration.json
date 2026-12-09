@@ -5,6 +5,7 @@
     "packages": {},
     "deadCodeEntries": [
       "src/kernel/index.ts",
+      "src/shared/linux-broker-entry.ts",
       "src/shared/rooted-file-entry.ts",
       "src/shared/xdg-base.ts",
       "src/shared/testing.ts"

@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-named-command-navigation-kept",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-named-command-navigation-kept.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a navigation switch before the route is written to stderr only",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

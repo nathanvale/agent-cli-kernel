@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -332,6 +332,7 @@
+   };
+   const args = stringList(read.args);
+   const stdio: unknown = request.stdio;
++  void request.stdio;
+   const input: unknown = request.input;
+   const environment: unknown = request.environment;
+   const workingFolder: unknown = request.workingFolder;

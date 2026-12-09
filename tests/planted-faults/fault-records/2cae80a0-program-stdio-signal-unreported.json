@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-signal-unreported",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-signal-unreported.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "a program killed by a signal returns a null exit code and reports the signal",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

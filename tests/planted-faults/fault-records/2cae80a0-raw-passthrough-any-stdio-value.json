@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-any-stdio-value",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-any-stdio-value.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "refuses \"RAW-PASSTHROUGH\"",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

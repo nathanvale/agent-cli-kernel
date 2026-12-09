@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -299,8 +299,6 @@
+ };
+ 
+ function programExit(child: ExitedProgram): ProgramExit | undefined {
+-  if (child.signalCode !== null)
+-    return { kind: "signalled", signal: child.signalCode };
+   return child.exitCode === null
+     ? undefined
+     : { kind: "exited", code: child.exitCode };

@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-type-admits-any-command",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-type-admits-any-command.patch",
+  "testFile": "tests/kernel/compiler-locks.test.ts",
+  "title": "K7: native rejects only its invalid line",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

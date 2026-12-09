@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-zero-status-falls-back",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-zero-status-falls-back.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a refusal after the program exited 0 is written to stderr and still leaves with 0",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}

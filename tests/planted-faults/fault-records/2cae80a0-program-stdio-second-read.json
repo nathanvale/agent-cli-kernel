@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-second-read",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-second-read.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "reads stdio once and ignores a later change",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

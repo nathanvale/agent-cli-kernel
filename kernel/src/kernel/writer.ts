@@ -179,6 +179,7 @@ export function createWriter(options: {
   readonly stopping: () => boolean;
   readonly columns?: Columns;
   readonly publicRedaction?: SecretInputSnapshot | undefined;
+  readonly silent?: (envelope: Envelope) => boolean;
 }): Writer {
   const {
     host,
@@ -187,6 +188,7 @@ export function createWriter(options: {
     stopping,
     columns = defaultColumns,
     publicRedaction,
+    silent = () => false,
   } = options;
   let used = false;
 
@@ -229,6 +231,7 @@ export function createWriter(options: {
     envelope: Envelope,
     plain?: ValidatedPlain,
   ): readonly HumanWrite[] {
+    if (silent(envelope)) return [];
     if (machine) return [{ stream: "stdout", text: `${text}\n` }];
     return renderHuman(runtime.cli, envelope, plain, columns);
   }

@@ -95,6 +95,7 @@ test("every accepted compiler lock retains its identity", () => {
       "K4",
       "K5",
       "K6",
+      "K7",
       "S1",
       "S2",
       "S3",

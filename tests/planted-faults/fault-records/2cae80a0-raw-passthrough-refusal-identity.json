@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-raw-passthrough-refusal-identity",
+  "patch": "tests/planted-faults/patches/2cae80a0-raw-passthrough-refusal-identity.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "a usage refusal of a raw passthrough command is written to stderr only",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

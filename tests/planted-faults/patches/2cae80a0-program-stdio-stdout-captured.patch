@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -285,7 +285,7 @@
+     case "buffered":
+       return { stdin: stdio.stdin, stdout: "pipe", stderr: "pipe" };
+     case "inherit":
+-      return { stdin: "inherit", stdout: "inherit", stderr: "inherit" };
++      return { stdin: "inherit", stdout: "pipe", stderr: "inherit" };
+     default: {
+       const unhandled: never = stdio;
+       return unhandled;

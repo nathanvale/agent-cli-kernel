@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -253,7 +253,6 @@
+       process.exit(code);
+     },
+     exitWhenDrained(code) {
+-      process.exitCode = code;
+       setTimeout(() => process.exit(code), drainMilliseconds).unref();
+     },
+     onSignal(listener) {

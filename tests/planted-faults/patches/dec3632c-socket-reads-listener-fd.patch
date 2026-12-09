@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/linux-broker-socket.ts b/kernel/src/shared/linux-broker-socket.ts
+--- a/kernel/src/shared/linux-broker-socket.ts
++++ b/kernel/src/shared/linux-broker-socket.ts
+@@ -638,7 +638,7 @@ export async function startLinuxBrokerSocketServer(
+           socket.terminate();
+           return;
+         }
+-        const fileDescriptor = readSocketFileDescriptor(socket);
++        const fileDescriptor = Reflect.get(listener, "fd");
+         if (fileDescriptor === undefined) {
+           socket.terminate();
+           return;

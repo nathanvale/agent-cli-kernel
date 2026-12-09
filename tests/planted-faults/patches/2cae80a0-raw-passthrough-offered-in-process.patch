@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -902,7 +902,7 @@
+     : namedCommand(cli, commands, argv);
+   const claimed = rawPassthroughFor(
+     command,
+-    output.rawPassthrough ?? "withheld",
++    output.rawPassthrough ?? "offered",
+   );
+   run.rawPassthrough = claimed;
+   return claimed === undefined

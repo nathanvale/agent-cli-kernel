@@ -49,7 +49,7 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         record:
           "tests/kernel/state/capability-qualification/linux-7-btrfs.json",
         review: {
-          session: "3e9b81de-c81b-4387-8e45-9cd1d8e2e09d",
+          session: "11d5efce-7c83-467d-8fb7-8e19fdad61aa",
           date: "2026-12-09",
           record:
             "tests/kernel/state/capability-qualification/linux-7-btrfs.review.json",

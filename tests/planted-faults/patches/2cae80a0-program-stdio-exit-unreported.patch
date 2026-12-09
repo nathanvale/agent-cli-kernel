@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -477,7 +477,7 @@
+     if (report === undefined) throw new Error(inheritOnceRefusal);
+     return (child) => {
+       const exit = programExit(child);
+-      if (exit !== undefined) report(exit);
++      void exit;
+     };
+   }
+ 

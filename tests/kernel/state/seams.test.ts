@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ESLint } from "eslint";
@@ -173,4 +173,55 @@ caseTest("Q01.f-foreign-call-confined-to-linux-route", async () => {
   ).toBe(true);
   const [committed] = await eslint.lintFiles([route]);
   expect(committed?.errorCount).toBe(0);
+});
+
+test("linux-broker lint exemptions stay confined to linux-broker-ffi.ts and linux-broker-socket.ts", async () => {
+  const brokerFfi = resolve(source, "shared/linux-broker-ffi.ts");
+  const brokerSocket = resolve(source, "shared/linux-broker-socket.ts");
+  const brokerProcess = resolve(source, "shared/linux-broker-process.ts");
+  const errorCode = resolve(source, "shared/error-code.ts");
+  const staticFfi = `import { dlopen } from "bun:ffi";\nvoid dlopen;\n`;
+  const dynamicFfi = `export const load = () => import("bun:ffi");\n`;
+  const bunListen = `export const run = () => Bun.listen({ unix: "/tmp/x.sock", socket: { data() {} } });\n`;
+  const bunConnect = `export const run = () => Bun.connect({ unix: "/tmp/x.sock", socket: { data() {} } });\n`;
+
+  expect(await banned(staticFfi, "ffi", brokerFfi)).toBe(false);
+  expect(await banned(staticFfi, "ffi", brokerSocket)).toBe(true);
+  expect(await banned(dynamicFfi, "ffi", brokerSocket)).toBe(true);
+  expect(await banned(staticFfi, "ffi", brokerProcess)).toBe(true);
+  expect(await banned(staticFfi, "ffi", errorCode)).toBe(true);
+
+  const hasProcessReachError = async (
+    text: string,
+    filePath: string,
+  ): Promise<boolean> =>
+    (await messages(text, filePath)).some(
+      (message) => message.ruleId === "repository/no-process-reach",
+    );
+
+  expect(await hasProcessReachError(bunListen, brokerSocket)).toBe(false);
+  expect(await hasProcessReachError(bunConnect, brokerSocket)).toBe(false);
+  expect(
+    await hasProcessReachError(
+      `export const readSecret = () => Bun.secrets.get({ service: "s", name: "n" });\n`,
+      brokerSocket,
+    ),
+  ).toBe(true);
+
+  for (const filePath of [
+    brokerFfi,
+    brokerProcess,
+    errorCode,
+    `${probes}/host.ts`,
+  ]) {
+    expect({
+      filePath,
+      listenBanned: await hasProcessReachError(bunListen, filePath),
+      connectBanned: await hasProcessReachError(bunConnect, filePath),
+    }).toEqual({
+      filePath,
+      listenBanned: true,
+      connectBanned: true,
+    });
+  }
 });

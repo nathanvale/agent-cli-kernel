@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -460,9 +460,6 @@
+     now: run.host.now,
+     ...(run.terminal === undefined ? {} : { terminal: run.terminal }),
+     transactionOpen: () => hasOpenTransaction(run.runId),
+-    ...(run.rawPassthrough === undefined
+-      ? {}
+-      : { inheritStdio: run.rawPassthrough.inheritStdio }),
+   };
+ }
+ 

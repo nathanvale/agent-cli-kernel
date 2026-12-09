@@ -1,0 +1,7 @@
+{
+  "id": "2cae80a0-program-stdio-omitted-inherits",
+  "patch": "tests/planted-faults/patches/2cae80a0-program-stdio-omitted-inherits.patch",
+  "testFile": "tests/kernel/programs/program-stdio.test.ts",
+  "title": "omitted, undefined and \"buffered\" stdio capture output and close stdin alike",
+  "source": "2cae80a0 feat(kernel): add raw passthrough commands and inherited program stdio"
+}

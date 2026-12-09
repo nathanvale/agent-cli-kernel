@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-skip-frame-version-check",
+  "patch": "tests/planted-faults/patches/dec3632c-skip-frame-version-check.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "rejects bad frame version and oversized frame header before onRequest",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

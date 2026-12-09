@@ -26,6 +26,10 @@ export type ProcessHost = {
     bytes: Uint8Array,
   ) => Promise<boolean>;
   readonly exit: (code: number) => void;
+  // Interface: Leaves with `code` once nothing is left to do, without ending
+  // the process itself, so no pending write is cut short. The host ends the
+  // process with `code` if it is still alive after its own stated bound.
+  readonly exitWhenDrained: (code: number) => void;
   readonly onSignal: (listener: (signal: StopSignal) => void) => void;
   readonly onCrash: (listener: (error: unknown) => void) => void;
   readonly now: () => number;
@@ -33,11 +37,25 @@ export type ProcessHost = {
   readonly env?: ProcessHostEnvironment;
 };
 
+// Interface: How a program started with inherited stdio ended: its exit code,
+// or the signal that killed it, by name or number.
+export type ProgramExit =
+  | { readonly kind: "exited"; readonly code: number }
+  | {
+      readonly kind: "signalled";
+      readonly signal: NodeJS.Signals | number;
+    };
+
 // Interface: What an add-on learns about the run it serves. `signal` aborts at the first
 // stop request or at the deadline: no new work may start after that. `now` is the
 // run's monotonic clock in milliseconds, the same one the kernel reads for its own
 // deadlines. `terminal` is present only in an interactive run. `transactionOpen`
 // reports whether this run currently holds an open state transaction.
+// Accepted decision (Nathan, 9 December 2026, 22:21 and 22:28 AEDT; ADR 0005):
+// `inheritStdio` is present only on a raw passthrough command's process run.
+// Each call claims the CLI's own stdin, stdout and stderr for one program: the
+// first returns the function that reports that program's exit, and every later
+// call returns undefined. On any other run no program inherits them (CMD-14).
 export type RunControl = {
   readonly runId: string;
   readonly commandIdentity: string;
@@ -46,6 +64,7 @@ export type RunControl = {
   readonly now: () => number;
   readonly terminal?: TerminalAdapter;
   readonly transactionOpen?: () => boolean;
+  readonly inheritStdio?: () => ((exit: ProgramExit) => void) | undefined;
 };
 
 export type AttachedAddon<Capability> = {

@@ -1,0 +1,7 @@
+{
+  "id": "1c2e7c4d-raw-passthrough-hand-built-unrecorded",
+  "patch": "tests/planted-faults/patches/1c2e7c4d-raw-passthrough-hand-built-unrecorded.patch",
+  "testFile": "tests/kernel/raw-passthrough.test.ts",
+  "title": "is offered inherited stdio, writes to stderr only and leaves through the drained exit with the program's code",
+  "source": "1c2e7c4d fix(kernel): keep a raw passthrough command's early usage refusals off stdout"
+}
