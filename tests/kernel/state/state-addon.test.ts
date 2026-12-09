@@ -414,6 +414,7 @@ test("work is refused when the state add-on published no operation for it", asyn
     transaction: (work) =>
       work({
         record: () => Promise.reject(new Error("Forged transaction.")),
+        notNeeded: () => Promise.reject(new Error("Forged transaction.")),
       }).then(() => {
         throw new Error("Forged capability.");
       }),

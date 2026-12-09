@@ -103,6 +103,7 @@ function recordingState() {
                 begin(),
               ),
             ),
+          notNeeded: () => Promise.resolve(),
         });
         throw new Error("The test transaction proves nothing.");
       },
@@ -210,6 +211,7 @@ test("a refused reuse keeps the live run's proof as its trusted summary but refu
       transaction: async (work) => {
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -328,6 +330,7 @@ test("superseded records closed operation ids immediately and requires the activ
           seenDuringWork = issuedSuperseded(runId, descriptor);
           await work({
             record: () => Promise.reject(new Error("Not recorded here.")),
+            notNeeded: () => Promise.reject(new Error("Not recorded here.")),
           });
           return issuer.transactionProof(runId, {
             transactionState: "unchanged",
@@ -386,6 +389,7 @@ test("superseded refuses once the attachment is closed and never runs its commit
         );
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -449,6 +453,7 @@ test("ifOpen runs a synchronous commit while open, refuses once closed, and refu
         );
         await work({
           record: () => Promise.reject(new Error("Not recorded here.")),
+          notNeeded: () => Promise.reject(new Error("Not recorded here.")),
         });
         return issuer.transactionProof(runId, {
           transactionState: "unchanged",
@@ -493,6 +498,7 @@ test("hasOpenTransaction is true synchronously during attached.transaction and c
         return Promise.resolve(
           work({
             record: () => Promise.reject(new Error("Not recorded here.")),
+            notNeeded: () => Promise.reject(new Error("Not recorded here.")),
           }),
         ).then(() =>
           issuer.transactionProof(runId, {

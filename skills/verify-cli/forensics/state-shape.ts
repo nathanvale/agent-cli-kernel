@@ -5,6 +5,7 @@ const validEventKinds = new Set([
   "delegate-admitted",
   "effect-confirmed",
   "effect-unconfirmed",
+  "effect-not-needed",
   "completion",
   "not-applied",
   "outcome",
@@ -15,6 +16,7 @@ const effectEventKinds = new Set([
   "delegate-admitted",
   "effect-confirmed",
   "effect-unconfirmed",
+  "effect-not-needed",
 ]);
 const validDispositions = new Set([
   "completed",
@@ -164,6 +166,11 @@ export function invalidEventReason(
       )
         return `events file contains undeclared or invalid effect on ${record.kind}`;
     }
+    if (
+      record.kind === "effect-not-needed" &&
+      textField(record.payload.reason) === null
+    )
+      return "events file contains invalid reason on effect-not-needed";
   }
   return undefined;
 }
