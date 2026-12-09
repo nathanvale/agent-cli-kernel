@@ -2822,6 +2822,8 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
     "addons/diagnostics/custody.ts",
     "addons/diagnostics/io.ts",
     "kernel/process-host.ts",
+    "shared/linux-broker-process.ts",
+    "shared/linux-broker-socket.ts",
     "shared/rooted-file.ts",
     "shared/secrets.ts",
   ];

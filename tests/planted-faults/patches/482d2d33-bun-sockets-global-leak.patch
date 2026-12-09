@@ -1,0 +1,11 @@
+diff --git a/kernel/config/kernel/eslint-rules.mjs b/kernel/config/kernel/eslint-rules.mjs
+--- a/kernel/config/kernel/eslint-rules.mjs
++++ b/kernel/config/kernel/eslint-rules.mjs
+@@ -295,6 +295,6 @@ function isAllowedBunOptIn(owner, key, allowBunSecrets, allowBunSockets) {
+   if (owner !== "Bun") return false;
+   return (
+     (allowBunSecrets && key === "secrets") ||
+-    (allowBunSockets && bunSocketMembers.has(key))
++    bunSocketMembers.has(key)
+   );
+ }

@@ -1,0 +1,7 @@
+{
+  "id": "dec3632c-socket-reads-listener-fd",
+  "patch": "tests/planted-faults/patches/dec3632c-socket-reads-listener-fd.patch",
+  "testFile": "tests/kernel/linux-broker.test.ts",
+  "title": "cross-process SO_PEERCRED verifies distinct child and parent PIDs on both server and client",
+  "source": "dec3632c feat(linux-broker): add Linux process hardening and SO_PEERCRED Unix-socket IPC export"
+}

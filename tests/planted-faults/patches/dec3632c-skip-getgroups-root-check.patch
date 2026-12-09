@@ -1,0 +1,21 @@
+diff --git a/kernel/src/shared/linux-broker-process.ts b/kernel/src/shared/linux-broker-process.ts
+--- a/kernel/src/shared/linux-broker-process.ts
++++ b/kernel/src/shared/linux-broker-process.ts
+@@ -104,17 +104,5 @@ function checkProcessIdentity(
+     };
+ 
+-  const groups = seam?.getgroups ? seam.getgroups() : process.getgroups?.();
+-  if (
+-    groups === undefined ||
+-    groups.some((group) => !Number.isInteger(group) || group <= 0)
+-  )
+-    return {
+-      ok: false,
+-      refusal: refused(
+-        "root-group",
+-        "Linux broker hardening refuses root or missing supplementary groups.",
+-      ),
+-    };
+-
+   return { ok: true, uid, gid };
+ }

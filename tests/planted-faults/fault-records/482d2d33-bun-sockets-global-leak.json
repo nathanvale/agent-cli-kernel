@@ -1,0 +1,7 @@
+{
+  "id": "482d2d33-bun-sockets-global-leak",
+  "patch": "tests/planted-faults/patches/482d2d33-bun-sockets-global-leak.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "no-process-reach allowBunSockets admits Bun\\.listen and Bun\\.connect only when true",
+  "source": "482d2d33 lint: add allowBunSockets and kernelOnly exemptions for linux-broker"
+}
