@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -421,7 +421,6 @@ function observationOf<Effect extends string>(
+       continue;
+     }
+     if (started.includes(effect)) uncertain.push(effect);
+-    else remaining.push(effect);
+   }
+   const [firstUncertain, ...restUncertain] = uncertain;
+   if (firstUncertain !== undefined)

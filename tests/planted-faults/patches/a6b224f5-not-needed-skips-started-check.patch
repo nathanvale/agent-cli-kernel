@@ -1,0 +1,16 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -2630,12 +2630,6 @@ export function install(options: StateOptions, seams: Seams) {
+               "Undeclared effect. Repair: pass an effect declared on this command.",
+             ),
+           );
+-        if (started.includes(effect))
+-          return Promise.reject(
+-            new Error(
+-              "Effect was already started, so it cannot be marked not needed. Repair: call notNeeded only before recording the effect.",
+-            ),
+-          );
+         if (outcomes.has(effect))
+           return Promise.reject(
+             new Error(

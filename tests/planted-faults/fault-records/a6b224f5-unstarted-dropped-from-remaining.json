@@ -1,0 +1,7 @@
+{
+  "id": "a6b224f5-unstarted-dropped-from-remaining",
+  "patch": "tests/planted-faults/patches/a6b224f5-unstarted-dropped-from-remaining.patch",
+  "testFile": "tests/kernel/state/not-needed.test.ts",
+  "title": "^AC-02: leaving the declared effect unmarked still fails with INTERNAL_RESULT_UNCHANGED and exit 1$",
+  "source": "a6b224f5 feat(state): record declared effects as not needed inside transactions"
+}
