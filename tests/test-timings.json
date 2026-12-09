@@ -10,6 +10,7 @@
     "tests/kernel/author-guide/author-guide.test.ts": 17932,
     "tests/kernel/available-paths.test.ts": 43,
     "tests/kernel/compiler-locks.test.ts": 2961,
+    "tests/kernel/contract-minor-version.test.ts": 30,
     "tests/kernel/contract.test.ts": 26,
     "tests/kernel/correlations.test.ts": 76,
     "tests/kernel/deadline.test.ts": 19,

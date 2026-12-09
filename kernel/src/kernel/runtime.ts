@@ -4,6 +4,7 @@ import type { DeclaredStation } from "./stations.ts";
 import type { StateObservation } from "./state-seam.ts";
 import type { Effects, Envelope, JsonValue, Validation } from "./types.ts";
 import type { RoutePrefix } from "./validation/help.ts";
+import type { ValidateEnvelopeOptions } from "./validation/envelope.ts";
 
 export type Resolution =
   | {
@@ -71,7 +72,10 @@ export type ContractRuntime = {
     effects: Effects,
   ) => Promise<Validation<unknown>>;
   readonly buildResult: (result: CommandResult) => Promise<Validation<unknown>>;
-  readonly validate: (value: unknown) => Promise<Validation<Envelope>>;
+  readonly validate: (
+    value: unknown,
+    options?: ValidateEnvelopeOptions,
+  ) => Promise<Validation<Envelope>>;
   readonly trustedSummary: (runId: string) => StateObservation | undefined;
   readonly trustedSuperseded: (runId: string) => readonly string[] | undefined;
   readonly closeStateAtDeadline: (runId: string) => boolean | undefined;

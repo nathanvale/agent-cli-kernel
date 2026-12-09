@@ -1,0 +1,17 @@
+diff --git a/kernel/src/kernel/validation/envelope.ts b/kernel/src/kernel/validation/envelope.ts
+--- a/kernel/src/kernel/validation/envelope.ts
++++ b/kernel/src/kernel/validation/envelope.ts
+@@ -195,11 +195,11 @@ function readObservedVersion(value: unknown): Validation<AdmittedVersion> {
+   const version = classifyVersion(observed);
+   switch (version) {
+     case "malformed":
+-    case "other-major":
+       return { ok: false, path: "contractVersion", reason: version };
++    case "other-major":
+     case "accepted":
+     case "newer-minor":
+       return typeof observed === "string"
+-        ? { ok: true, value: { observed, version } }
++        ? { ok: true, value: { observed, version: "accepted" } }
+         : { ok: false, path: "contractVersion", reason: "malformed" };
+     default: {

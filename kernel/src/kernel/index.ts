@@ -36,6 +36,7 @@ import { commonCauses } from "./causes.ts";
 
 import { classifyVersion, contractVersion } from "./validation/version.ts";
 import { validateEnvelope } from "./validation/envelope.ts";
+import type { ValidateEnvelopeOptions } from "./validation/envelope.ts";
 import { renderGuidance } from "./guidance.ts";
 import { wireResult } from "./validation/result.ts";
 import { validateContractHelp } from "./validation/help.ts";
@@ -186,13 +187,14 @@ export function contractFor<
     cliVersion,
     cliHelp,
   );
-  async function validate(value: unknown) {
+  async function validate(value: unknown, options?: ValidateEnvelopeOptions) {
     const checked = await validateEnvelope(
       spec.cli,
       value,
       causes,
       commands,
       stationMap,
+      options,
     );
     return checked.ok && !navigation.validData(checked.value.result)
       ? ({
@@ -688,6 +690,7 @@ export type {
 export { exits } from "./types.ts";
 export { versionReader } from "./validation/version.ts";
 export type { MinorFields } from "./validation/version.ts";
+export type { ValidateEnvelopeOptions } from "./validation/envelope.ts";
 
 function commandsArray(value: unknown): boolean {
   return Array.isArray(value);
