@@ -673,6 +673,8 @@ caseTest("Q01.b-fixture-never-enables", async () => {
     }
     expect(capabilityQualificationTable.map((row) => row.id)).toEqual([
       "linux-7-btrfs",
+      "darwin-27-apfs",
+      "darwin-25-apfs",
     ]);
     expect(Object.isFrozen(capabilityQualificationTable)).toBe(true);
     const qualification = resolveQualification();
