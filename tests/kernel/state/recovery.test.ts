@@ -40,6 +40,8 @@ import { processGroup } from "../lifecycle/harness.ts";
 import { signalGroupIfPresent } from "../../support/signal.ts";
 import { coordinationExpected, lockFree } from "./holder.ts";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
+import { readDarwinStatfs } from "../../../kernel/src/addons/state/darwin-system.ts";
+import { bootIdentitySources } from "../../../kernel/src/addons/state/qualification.ts";
 
 const apply = (name: string, content = "v1") => [
   "apply",
@@ -717,7 +719,7 @@ caseTest(
     const operations = JSON.stringify(world.operations());
     const refused = await world.run(
       closeArgs(id, await world.revision(id)),
-      under(candidate({ os: "no-such-os" }), {}),
+      under(otherOsCandidate(), {}),
     );
     expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
     expect(str(refused.envelope.message)).toContain(
@@ -870,32 +872,78 @@ const primitive = coordinationRoute.available
   : "no coordination route";
 const pilotRelease = "7.2.12-orbstack-00394-gbecdd6130068";
 const btrfs = 0x9123683e;
+const platformOs: "linux" | "darwin" =
+  process.platform === "darwin" ? "darwin" : "linux";
+const platformFixtures = {
+  linux: {
+    filesystem: btrfs,
+    mismatchFilesystem: 0x6969,
+    rowFilesystemText: "btrfs 0x9123683E",
+    bootIdentitySource: bootIdentitySources.linux,
+  },
+  darwin: {
+    filesystem: "apfs",
+    mismatchFilesystem: "nfs",
+    rowFilesystemText: "apfs",
+    bootIdentitySource: bootIdentitySources.darwin,
+  },
+} as const;
+const platformFilesystem = platformFixtures[platformOs].filesystem;
+const platformFilesystemText = platformFixtures[platformOs].rowFilesystemText;
 const readable = {
   release: pilotRelease,
-  filesystem: btrfs,
+  filesystem: platformFilesystem,
   bootIdentity: "boot-one",
 };
 
+function candidateFor(
+  os: "linux" | "darwin",
+  fields: Readonly<Record<string, string | number>> = {},
+): Readonly<Record<string, string | number>> {
+  return os === "darwin"
+    ? {
+        os: "darwin",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "apfs",
+        primitive,
+        bootIdentitySource: bootIdentitySources.darwin,
+        ...fields,
+      }
+    : {
+        os: "linux",
+        majorRelease: "7",
+        observedRelease: pilotRelease,
+        filesystemName: "btrfs",
+        filesystemType: btrfs,
+        primitive,
+        bootIdentitySource: bootIdentitySources.linux,
+        ...fields,
+      };
+}
 function candidate(fields: Readonly<Record<string, string | number>> = {}) {
-  return {
-    os: process.platform,
-    majorRelease: "7",
-    observedRelease: pilotRelease,
-    filesystemName: "btrfs",
-    filesystemType: btrfs,
-    primitive,
-    bootIdentitySource: bootIdentityFile,
-    ...fields,
-  };
+  return candidateFor(platformOs, fields);
 }
 function under(
-  row: ReturnType<typeof candidate>,
+  row: Readonly<Record<string, string | number>>,
   overrides: Readonly<Record<string, unknown>>,
 ): Record<string, string> {
   return {
     SX_CANDIDATE_ROW: JSON.stringify(row),
     SX_FACT_OVERRIDES: JSON.stringify(overrides),
   };
+}
+function otherOsCandidateFor(os: "linux" | "darwin") {
+  return os === "darwin"
+    ? candidateFor("linux", {
+        bootIdentitySource: bootIdentitySources.darwin,
+      })
+    : candidateFor("darwin", {
+        bootIdentitySource: bootIdentitySources.linux,
+      });
+}
+function otherOsCandidate() {
+  return otherOsCandidateFor(platformOs);
 }
 function outsideCoordination(world: World, prefix = ""): string {
   return world
@@ -965,7 +1013,9 @@ caseTest(
       );
       expect(message).toContain(`, release ${release} (major ${major}), `);
       expect(message).toContain("; qualified: candidate (os ");
-      expect(message).toContain(", major 7, filesystem btrfs 0x9123683E, ");
+      expect(message).toContain(
+        `, major 7, filesystem ${platformFilesystemText}, `,
+      );
       expect(message).toEndWith("): differs in major release).");
     }
     const refusedReport = await capabilitiesUnder(
@@ -993,10 +1043,34 @@ caseTest(
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
+    const facts = { release: pilotRelease, bootIdentity: "boot-one" };
+    if (platformOs === "darwin") {
+      const observed = readDarwinStatfs(world.root);
+      if (observed === undefined)
+        throw new Error("Expected Darwin statfs for state root.");
+      const observedType = statfsSync(world.root).type;
+      expect(observed.type).toBe(observedType);
+      expect(observed.name).not.toBe("nfs");
+      const message = await refusedUnqualified(
+        world,
+        id,
+        under(candidate({ filesystemName: "nfs" }), facts),
+      );
+      expect(message).toContain(
+        `, filesystem ${observed.name} 0x${observedType.toString(16).toUpperCase()}, `,
+      );
+      expect(message).toContain(", filesystem nfs, ");
+      expect(message).toEndWith("): differs in filesystem).");
+      await closesUnder(
+        world,
+        id,
+        under(candidate({ filesystemName: observed.name }), facts),
+      );
+      return;
+    }
     const observed = statfsSync(world.root).type;
     const nfs = 0x6969;
     expect(observed).not.toBe(nfs);
-    const facts = { release: pilotRelease, bootIdentity: "boot-one" };
     const message = await refusedUnqualified(
       world,
       id,
@@ -1120,23 +1194,121 @@ supportingTest(
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
-    for (const [fields, differs] of [
-      [{ os: "aix" }, "os"],
-      [{ bootIdentitySource: "/proc/sys/kernel/random/uuid" }, "boot identity"],
-    ] as const) {
-      const message = await refusedUnqualified(
-        world,
-        id,
-        under(candidate(fields), readable),
-      );
-      expect(message).toContain(`(observed os ${process.platform}, `);
-      expect(message).toEndWith(`): differs in ${differs}).`);
-    }
+    const osMessage = await refusedUnqualified(
+      world,
+      id,
+      under(otherOsCandidate(), {
+        ...readable,
+        filesystem: { name: "apfs", type: btrfs },
+      }),
+    );
+    expect(osMessage).toContain(`(observed os ${process.platform}, `);
+    expect(osMessage).toEndWith("): differs in os).");
+    const bootMessage = await refusedUnqualified(
+      world,
+      id,
+      under(
+        candidate({ bootIdentitySource: "/proc/sys/kernel/random/uuid" }),
+        readable,
+      ),
+    );
+    expect(bootMessage).toContain(`(observed os ${process.platform}, `);
+    expect(bootMessage).toEndWith("): differs in boot identity).");
     await closesUnder(world, id, under(candidate(), readable));
   }),
 );
 
+supportingTest(
+  "X27 supporting: candidate rows and single-field mismatches hold for both linux and darwin through specimen.ts",
+  async () => {
+    for (const os of ["linux", "darwin"] as const) {
+      await within({}, async (world) => {
+        await world.killAt(apply("a"), "effect");
+        const id = only(world);
+        const row = candidateFor(os);
+        const fixtureFacts = platformFixtures[os];
+        const matchingFacts = {
+          os,
+          release: pilotRelease,
+          filesystem: fixtureFacts.filesystem,
+          bootIdentity: "boot-one",
+        };
+        const expectedRowFilesystem = fixtureFacts.rowFilesystemText;
+        const mismatches: readonly (readonly [
+          Readonly<Record<string, string | number>>,
+          Readonly<Record<string, unknown>>,
+          string,
+        ])[] = [
+          [
+            otherOsCandidateFor(os),
+            { ...matchingFacts, filesystem: { name: "apfs", type: btrfs } },
+            "os",
+          ],
+          [row, { ...matchingFacts, release: "8.0.0" }, "major release"],
+          [
+            row,
+            {
+              ...matchingFacts,
+              filesystem: fixtureFacts.mismatchFilesystem,
+            },
+            "filesystem",
+          ],
+          ...(os === "darwin"
+            ? ([
+                [row, { ...matchingFacts, filesystem: btrfs }, "filesystem"],
+              ] as const)
+            : []),
+          [row, { ...matchingFacts, filesystem: null }, "filesystem"],
+          [
+            candidateFor(os, { primitive: "another coordination route" }),
+            matchingFacts,
+            "coordination route",
+          ],
+          [
+            candidateFor(os, {
+              bootIdentitySource: "/proc/sys/kernel/random/uuid",
+            }),
+            matchingFacts,
+            "boot identity",
+          ],
+          [row, { ...matchingFacts, bootIdentity: null }, "boot identity"],
+          [row, { ...matchingFacts, bootIdentity: "" }, "boot identity"],
+        ];
+        for (const [candidateRow, facts, differs] of mismatches) {
+          const message = await refusedUnqualified(
+            world,
+            id,
+            under(candidateRow, facts),
+          );
+          expect(message).toContain(`(observed os ${os}, `);
+          if (differs === "major release")
+            expect(message).toContain(
+              `, major 7, filesystem ${expectedRowFilesystem}, `,
+            );
+          expect(message).toEndWith(`): differs in ${differs}).`);
+        }
+        if (os === "darwin") {
+          const malformed = await world.run(
+            closeArgs(id, await world.revision(id)),
+            under(
+              candidateFor("darwin", { filesystemType: btrfs }),
+              matchingFacts,
+            ),
+          );
+          expect(malformed.exit).toBe(1);
+          expect(malformed.stderr).toContain(
+            "Darwin rows do not take filesystemType.",
+          );
+        }
+        await closesUnder(world, id, under(row, matchingFacts));
+      });
+    }
+  },
+);
+
 function bootIdentityObserved(): string {
+  if (platformOs === "darwin")
+    return machineBootIdentityRead() === undefined ? "unreadable" : "readable";
   try {
     return readFileSync(bootIdentityFile, "utf8").trim() === ""
       ? "empty"
@@ -1151,11 +1323,20 @@ function bootIdentityObserved(): string {
 }
 
 supportingTest(
-  "X27 supporting: without an override the boot identity is read from the machine (refuses where it is unreadable, as on macOS; closes where it is readable, as on Linux)",
+  "X27 supporting: without an override the boot identity is read from the machine (closes where it is readable, as on Linux and macOS; refuses when unreadable)",
   plain(async (world) => {
     await world.killAt(apply("a"), "effect");
     const id = only(world);
-    const facts = { release: pilotRelease, filesystem: btrfs };
+    const facts = { release: pilotRelease, filesystem: platformFilesystem };
+    const unreadableMessage = await refusedUnqualified(
+      world,
+      id,
+      under(candidate(), { ...facts, bootIdentity: null }),
+    );
+    expect(unreadableMessage).toContain(
+      ", boot identity unreadable (unreadable) from ",
+    );
+    expect(unreadableMessage).toEndWith("): differs in boot identity).");
     const observed = bootIdentityObserved();
     if (observed === "readable") {
       await closesUnder(world, id, under(candidate(), facts));
@@ -1376,7 +1557,7 @@ caseTest(
 );
 
 supportingTest(
-  "X28 supporting: the production entry writes the machine's boot identity into delegate-admitted where it can be read (Linux), and no boot where it cannot (macOS)",
+  "X28 supporting: the production entry writes the machine's boot identity into delegate-admitted where it can be read (Linux and macOS), and no boot where it cannot",
   plain(async (world) => {
     await world.killAt(apply("a"), "intent", {
       ...production,
@@ -1957,7 +2138,7 @@ supportingTest(
   }),
 );
 
-test("K11.a registered as run on Linux, and as UNPROVED where no boot identity can be read", () => {
+test("K11.a registered as run on Linux and macOS, and as UNPROVED where no boot identity can be read", () => {
   const registered = registeredCases.filter(
     (entry) => entry.id === "K11.a-delegate-same-boot-refused",
   );
@@ -1967,6 +2148,8 @@ test("K11.a registered as run on Linux, and as UNPROVED where no boot identity c
       .filter((entry) => entry.title.startsWith(`${entry.id} UNPROVED`))
       .map((entry) => entry.id),
   ).toEqual(
-    process.platform === "linux" ? [] : ["K11.a-delegate-same-boot-refused"],
+    process.platform === "linux" || process.platform === "darwin"
+      ? []
+      : ["K11.a-delegate-same-boot-refused"],
   );
 });

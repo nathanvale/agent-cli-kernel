@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-run.ts b/tests/kernel/state/capability-qualification-run.ts
+--- a/tests/kernel/state/capability-qualification-run.ts
++++ b/tests/kernel/state/capability-qualification-run.ts
+@@ -155,8 +155,6 @@ function candidateRow(source: unknown): CandidateRow {
+     };
+   }
+   if (os === "darwin") {
+-    if (own(filesystem, "type") !== undefined)
+-      throw new Error("darwin filesystem must not carry type");
+     return {
+       ...base,
+       os: "darwin",

@@ -75,12 +75,16 @@ export type PlatformFacts = {
   readonly container: boolean;
 };
 
+export type RecordFilesystem =
+  | { readonly type: number; readonly name?: never }
+  | { readonly name: string; readonly type?: never };
+
 export type CapabilityQualificationRecord = {
   readonly schema: typeof recordSchema;
   readonly row: string;
   readonly factSource: string;
   readonly platform: PlatformFacts;
-  readonly filesystem: { readonly type: number };
+  readonly filesystem: RecordFilesystem;
   readonly primitive: string;
   readonly bootIdentitySource: {
     readonly source: string;
@@ -448,6 +452,17 @@ function parsePlatform(source: unknown): PlatformFacts {
   };
 }
 
+function parseRecordFilesystem(source: unknown): RecordFilesystem {
+  if (own(source, "name") !== undefined && own(source, "type") === undefined) {
+    const filesystem = fields(source, ["name"], "filesystem");
+    const name = filesystem.text("name");
+    if (name.trim() === "") throw new Error("filesystem.name is empty");
+    return { name };
+  }
+  const filesystem = fields(source, ["type"], "filesystem");
+  return { type: filesystem.number("type") };
+}
+
 export function parseRecord(text: string): CapabilityQualificationRecord {
   const parsed: unknown = JSON.parse(text);
   const record = fields(
@@ -461,7 +476,6 @@ export function parseRecord(text: string): CapabilityQualificationRecord {
   const schema = record.text("schema");
   if (schema !== recordSchema)
     throw new Error(`the schema is ${schema}, not ${recordSchema}`);
-  const filesystem = fields(record.value("filesystem"), ["type"], "filesystem");
   const boot = fields(
     record.value("bootIdentitySource"),
     ["source", "readable"],
@@ -472,7 +486,7 @@ export function parseRecord(text: string): CapabilityQualificationRecord {
     row: record.text("row"),
     factSource: record.text("factSource"),
     platform: parsePlatform(record.value("platform")),
-    filesystem: { type: filesystem.number("type") },
+    filesystem: parseRecordFilesystem(record.value("filesystem")),
     primitive: record.text("primitive"),
     bootIdentitySource: {
       source: boot.text("source"),
@@ -488,6 +502,28 @@ function hex(type: number): string {
   return `0x${type.toString(16).toUpperCase()}`;
 }
 
+function filesystemMismatch(
+  row: CapabilityQualificationRow,
+  record: CapabilityQualificationRecord,
+): readonly [string, string, string] {
+  switch (row.os) {
+    case "linux":
+      return [
+        "filesystem type",
+        record.filesystem.type !== undefined
+          ? hex(record.filesystem.type)
+          : `name ${record.filesystem.name}`,
+        hex(row.filesystem.type),
+      ];
+    case "darwin":
+      return [
+        "filesystem name",
+        record.filesystem.name ?? `type ${hex(record.filesystem.type)}`,
+        row.filesystem.name,
+      ];
+  }
+}
+
 function matchProblems(
   row: CapabilityQualificationRow,
   record: CapabilityQualificationRecord,
@@ -496,7 +532,7 @@ function matchProblems(
     ["os", record.platform.os, row.os],
     ["majorRelease", record.platform.majorRelease, row.majorRelease],
     ["release", record.platform.release, row.observedRelease],
-    ["filesystem type", hex(record.filesystem.type), hex(row.filesystem.type)],
+    filesystemMismatch(row, record),
     ["primitive", record.primitive, row.primitive],
     [
       "bootIdentitySource",

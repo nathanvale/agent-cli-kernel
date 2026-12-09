@@ -14,7 +14,11 @@ import {
   capabilityQualificationTable,
   movedStateRoot,
 } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
-import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type {
+  CapabilityQualificationRow,
+  DarwinQualificationRow,
+  LinuxQualificationRow,
+} from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import { nonCheckoutRepair } from "../../../scripts/doctor.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { commitIn, initRepository } from "../../support/git-fixture.ts";
@@ -277,8 +281,8 @@ function changed(
 }
 
 function row(
-  changes: Partial<CapabilityQualificationRow> = {},
-): CapabilityQualificationRow {
+  changes: Partial<LinuxQualificationRow> = {},
+): LinuxQualificationRow {
   return {
     id: rowId,
     os: "linux",
@@ -2683,3 +2687,121 @@ for (const [shape, committed, why] of shapes)
       `${rowId}: ${recordPath(rowId)} is not a capability qualification record: ${why}`,
     ]);
   });
+
+const darwinRowId = "darwin-27-apfs";
+
+function darwinRow(
+  changes: Partial<DarwinQualificationRow> = {},
+): DarwinQualificationRow {
+  return {
+    id: darwinRowId,
+    os: "darwin",
+    majorRelease: "27",
+    observedRelease: "27.2.0",
+    filesystem: { name: "apfs" },
+    primitive: "darwin O_EXLOCK at open",
+    bootIdentitySource: "sysctl kern.bootsessionuuid",
+    processIdentity: "boot identity only",
+    namespace: "non-root host",
+    delegatedWriters: "closure after a delegate start needs another boot",
+    failureCases: [movedStateRoot],
+    evidence: {
+      record: recordPath(darwinRowId),
+      review: {
+        session: "local_review-session",
+        date: "2026-12-04",
+        record: reviewRecordPath(darwinRowId),
+      },
+    },
+    ...changes,
+  };
+}
+
+function darwinRecord(
+  changes: Partial<CapabilityQualificationRecord> = {},
+): CapabilityQualificationRecord {
+  return {
+    schema: recordSchema,
+    row: darwinRowId,
+    factSource: "observed",
+    platform: {
+      os: "darwin",
+      release: "27.2.0",
+      majorRelease: "27",
+      architecture: "arm64",
+      runtime: "bun 1.4.4",
+      distribution: "Darwin",
+      cLibrary: "not read off Linux",
+      container: false,
+    },
+    filesystem: { name: "apfs" },
+    primitive: "darwin O_EXLOCK at open",
+    bootIdentitySource: {
+      source: "sysctl kern.bootsessionuuid",
+      readable: true,
+    },
+    runs: [run("fixture.ts"), run("index.ts")],
+    ...changes,
+  };
+}
+
+function darwinProblemsFor(
+  cited: DarwinQualificationRow,
+  committed: CapabilityQualificationRecord,
+): readonly string[] {
+  const root = folder("c3-darwin-record-");
+  initRepository(root);
+  commitIn(root, "darwin record", {
+    [recordPath(darwinRowId)]: `${JSON.stringify(committed, null, 2)}\n`,
+    [reviewRecordPath(darwinRowId)]: `${JSON.stringify(
+      reviewRecord({ row: darwinRowId, date: "2026-12-04" }),
+      null,
+      2,
+    )}\n`,
+  });
+  return rowProblems(cited, root, current, table);
+}
+
+test("Q03.a accepts a Darwin row whose record matches filesystem name and sysctl boot identity source", () => {
+  expect(darwinProblemsFor(darwinRow(), darwinRecord())).toEqual([]);
+});
+
+test("Q03.a refuses a Darwin record whose filesystem name does not match the row", () => {
+  expect(
+    darwinProblemsFor(
+      darwinRow(),
+      darwinRecord({ filesystem: { name: "nfs" } }),
+    ),
+  ).toEqual([
+    `${darwinRowId}: filesystem name nfs differs from the row's apfs`,
+  ]);
+});
+
+test("Q03.a refuses a Darwin row whose record carries a numeric filesystem type", () => {
+  expect(
+    darwinProblemsFor(darwinRow(), darwinRecord({ filesystem: { type: 24 } })),
+  ).toEqual([
+    `${darwinRowId}: filesystem name type 0x18 differs from the row's apfs`,
+  ]);
+});
+
+test("Q03.a refuses a Linux row whose record carries a filesystem name instead of type", () => {
+  expect(problemsFor(row(), record({ filesystem: { name: "btrfs" } }))).toEqual(
+    [`${rowId}: filesystem type name btrfs differs from the row's 0x9123683E`],
+  );
+});
+
+test("Q03.a refuses a record with an empty filesystem name or both name and type", () => {
+  const emptyNameRoot = committedRoot(
+    JSON.stringify({ ...record(), filesystem: { name: "  " } }),
+  );
+  expect(rowProblems(row(), emptyNameRoot, current, table)).toEqual([
+    `${rowId}: ${recordPath(rowId)} is not a capability qualification record: filesystem.name is empty`,
+  ]);
+  const bothFieldsRoot = committedRoot(
+    JSON.stringify({ ...record(), filesystem: { name: "btrfs", type: 24 } }),
+  );
+  expect(rowProblems(row(), bothFieldsRoot, current, table)).toEqual([
+    `${rowId}: ${recordPath(rowId)} is not a capability qualification record: filesystem has fields [name, type], not [type]`,
+  ]);
+});

@@ -20,6 +20,7 @@ import {
 import type { Dirent, Stats } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { errorCode } from "../../shared/error-code.ts";
+import { readDarwinStatfs } from "./darwin-system.ts";
 import {
   checkParentStep,
   isPrivateDirectory,
@@ -151,7 +152,8 @@ export type StoreSyncResult =
   | StoreRefusal;
 
 export type StoreFilesystemTypeResult =
-  | { readonly kind: "ok"; readonly type: number }
+  | { readonly kind: "ok"; readonly type: number; readonly name?: never }
+  | { readonly kind: "ok"; readonly type: number; readonly name: string }
   | StoreRefusal;
 
 export type RootedStore = {
@@ -790,7 +792,13 @@ function createStoreInstance(
     const walked = walkRootedAncestors(realRoot, [], "", policy);
     if (walked.kind === "missing") return rootChangedRefusal(realRoot);
     if (walked.kind === "refused") return walked;
-    return { kind: "ok", type: statfsSync(realRoot).type };
+    const type = statfsSync(realRoot).type;
+    if (process.platform === "darwin") {
+      const darwin = readDarwinStatfs(realRoot);
+      if (darwin !== undefined)
+        return { kind: "ok", type: darwin.type, name: darwin.name };
+    }
+    return { kind: "ok", type };
   }
 
   return Object.freeze({

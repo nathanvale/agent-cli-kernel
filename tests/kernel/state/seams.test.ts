@@ -126,11 +126,15 @@ caseTest("Q01.e-host-cannot-reach-seams-by-other-spellings", async () => {
 });
 
 caseTest("Q01.f-foreign-call-confined-to-linux-route", async () => {
-  const route = resolve(source, "addons/state/linux-flock.ts");
+  const routes = [
+    resolve(source, "addons/state/linux-flock.ts"),
+    resolve(source, "addons/state/darwin-system.ts"),
+  ];
   const elsewhere = [
     `${probes}/host.ts`,
     resolve(source, "addons/state/coordination.ts"),
     resolve(source, "addons/state/install.ts"),
+    resolve(source, "addons/state/qualification.ts"),
     resolve(source, "addons/programs/index.ts"),
     resolve(source, "addons/diagnostics/index.ts"),
     resolve(source, "kernel/index.ts"),
@@ -147,32 +151,34 @@ caseTest("Q01.f-foreign-call-confined-to-linux-route", async () => {
       banned: await banned(dynamically, "ffi", filePath),
     }).toEqual({ filePath, banned: true });
   }
-  expect(await eslint.isPathIgnored(route)).toBe(false);
-  expect(await banned(statically, "ffi", route)).toBe(false);
-  expect(
-    (
-      await messages(
-        `import { spawn } from "node:child_process";\nvoid spawn;\n`,
+  for (const route of routes) {
+    expect(await eslint.isPathIgnored(route)).toBe(false);
+    expect(await banned(statically, "ffi", route)).toBe(false);
+    expect(
+      (
+        await messages(
+          `import { spawn } from "node:child_process";\nvoid spawn;\n`,
+          route,
+        )
+      ).some((message) => message.ruleId === "no-restricted-imports"),
+    ).toBe(true);
+    expect(
+      await banned(
+        `export * from "../../kernel/state-seam.ts";\n`,
+        "kernel",
         route,
-      )
-    ).some((message) => message.ruleId === "no-restricted-imports"),
-  ).toBe(true);
-  expect(
-    await banned(
-      `export * from "../../kernel/state-seam.ts";\n`,
-      "kernel",
-      route,
-    ),
-  ).toBe(true);
-  expect(
-    await banned(
-      `export const load = () => import("./../state/fixture.ts");\n`,
-      "state",
-      route,
-    ),
-  ).toBe(true);
-  const [committed] = await eslint.lintFiles([route]);
-  expect(committed?.errorCount).toBe(0);
+      ),
+    ).toBe(true);
+    expect(
+      await banned(
+        `export const load = () => import("./../state/fixture.ts");\n`,
+        "state",
+        route,
+      ),
+    ).toBe(true);
+    const [committed] = await eslint.lintFiles([route]);
+    expect(committed?.errorCount).toBe(0);
+  }
 });
 
 test("linux-broker lint exemptions stay confined to linux-broker-ffi.ts and linux-broker-socket.ts", async () => {

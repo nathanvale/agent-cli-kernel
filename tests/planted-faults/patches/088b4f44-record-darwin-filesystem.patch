@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/state/capability-qualification-record.ts b/tests/kernel/state/capability-qualification-record.ts
+--- a/tests/kernel/state/capability-qualification-record.ts
++++ b/tests/kernel/state/capability-qualification-record.ts
+@@ -475,7 +475,7 @@ function filesystemMismatch(
+     case "darwin":
+       return [
+         "filesystem name",
+-        record.filesystem.name ?? `type ${hex(record.filesystem.type)}`,
++        row.filesystem.name,
+         row.filesystem.name,
+       ];
+   }

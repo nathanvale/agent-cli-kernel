@@ -1,0 +1,7 @@
+{
+  "id": "088b4f44-qualification-darwin-boot-source",
+  "patch": "tests/planted-faults/patches/088b4f44-qualification-darwin-boot-source.patch",
+  "testFile": "tests/kernel/state/darwin-qualification.test.ts",
+  "title": "^generated grid: a row matches only on its own operating system",
+  "source": "088b4f44 feat(state): discriminate qualification rows and facts by operating system"
+}

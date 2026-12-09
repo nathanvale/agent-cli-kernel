@@ -44,9 +44,10 @@ import {
   capabilityQualificationTable,
   movedStateRoot,
 } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
-import type { CapabilityQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type { LinuxQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
 import {
-  bootIdentitySource,
+  bootIdentitySourceFor,
+  bootIdentitySources,
   candidateQualification,
   machineBootIdentity,
   majorReleaseOf,
@@ -672,6 +673,8 @@ caseTest("Q01.b-fixture-never-enables", async () => {
     }
     expect(capabilityQualificationTable.map((row) => row.id)).toEqual([
       "linux-7-btrfs",
+      "darwin-27-apfs",
+      "darwin-25-apfs",
     ]);
     expect(Object.isFrozen(capabilityQualificationTable)).toBe(true);
     const qualification = resolveQualification();
@@ -704,9 +707,9 @@ caseTest("Q01.b-fixture-never-enables", async () => {
   await Promise.resolve();
 });
 
-const candidateRow: CapabilityQualificationRow = {
+const candidateRow: LinuxQualificationRow = {
   id: "candidate",
-  os: process.platform,
+  os: "linux",
   majorRelease: "7",
   observedRelease: "7.2.12-orbstack-00394-gbecdd6130068",
   filesystem: { name: "btrfs", type: 0x9123683e },
@@ -729,12 +732,13 @@ test("X27 supporting: in process, a candidate row names the one field that diffe
       mkdirSync(join(root, folder), { mode: 0o700 });
     const row = candidateRow;
     const readable: FactOverrides = {
+      os: "linux",
       release: "7.9.0",
       filesystem: 0x9123683e,
       bootIdentity: "boot-one",
     };
     const match = (
-      changes: Partial<CapabilityQualificationRow>,
+      changes: Partial<LinuxQualificationRow>,
       overrides: FactOverrides,
     ) =>
       candidateQualification(
@@ -748,11 +752,11 @@ test("X27 supporting: in process, a candidate row names the one field that diffe
       bootIdentity: "boot-one",
     });
     const cases: readonly (readonly [
-      Partial<CapabilityQualificationRow>,
+      Partial<LinuxQualificationRow>,
       FactOverrides,
       string,
     ])[] = [
-      [{ os: "aix" }, {}, "): differs in os"],
+      [{}, { os: "darwin", bootIdentity: "boot-one" }, "differs in os"],
       [{}, { release: "8.0.0" }, "): differs in major release"],
       [
         { filesystem: { name: "nfs", type: 0x6969 } },
@@ -782,7 +786,10 @@ test("X27 supporting: the exported boot identity source and major release rule a
   try {
     for (const folder of ["coordination", "operations", "settled", "staging"])
       mkdirSync(join(root, folder), { mode: 0o700 });
-    expect(bootIdentitySource).toBe("/proc/sys/kernel/random/boot_id");
+    expect(bootIdentitySources.linux).toBe("/proc/sys/kernel/random/boot_id");
+    expect(bootIdentitySources.darwin).toBe("sysctl kern.bootsessionuuid");
+    expect(bootIdentitySourceFor("linux")).toBe(bootIdentitySources.linux);
+    expect(bootIdentitySourceFor("darwin")).toBe(bootIdentitySources.darwin);
     for (const [release, major] of [
       ["7.2.12-orbstack-00394-gbecdd6130068", "7"],
       ["6.8.0-1017-azure", "6"],
@@ -790,14 +797,14 @@ test("X27 supporting: the exported boot identity source and major release rule a
       ["70", "70"],
     ] as const) {
       expect(majorReleaseOf(release)).toBe(major);
-      const row: CapabilityQualificationRow = {
+      const row: LinuxQualificationRow = {
         id: "candidate",
-        os: process.platform,
+        os: "linux",
         majorRelease: majorReleaseOf(release),
         observedRelease: release,
         filesystem: { name: "btrfs", type: 0x9123683e },
         primitive: "test route",
-        bootIdentitySource,
+        bootIdentitySource: bootIdentitySources.linux,
         processIdentity: "boot identity only",
         namespace: "test entry",
         delegatedWriters: "none",
@@ -808,6 +815,7 @@ test("X27 supporting: the exported boot identity source and major release rule a
         },
       };
       const facts: FactOverrides = {
+        os: "linux",
         release,
         filesystem: 0x9123683e,
         bootIdentity: "boot-one",
@@ -861,13 +869,16 @@ const machineArm =
     : `the machine's (${process.platform})`;
 
 test(`X28 supporting: in process, the boot identity honours a test entry's override, reads as undefined when unreadable or empty, and reads ${machineArm} otherwise`, () => {
-  const boot = (bootIdentity: string | null) =>
+  const boot = (bootIdentity: string | null, os?: "linux" | "darwin") =>
     candidateQualification("x28", candidateRow, {
+      ...(os === undefined ? {} : { os }),
       bootIdentity,
     }).bootIdentity();
-  expect(boot("boot-one")).toBe("boot-one");
-  expect(boot(null)).toBeUndefined();
-  expect(boot("")).toBeUndefined();
+  for (const os of [undefined, "linux", "darwin"] as const) {
+    expect(boot("boot-one", os)).toBe("boot-one");
+    expect(boot(null, os)).toBeUndefined();
+    expect(boot("", os)).toBeUndefined();
+  }
   const machine = machineBootIdentityRead();
   expect(resolveQualification().bootIdentity()).toBe(machine);
   expect(machineBootIdentity()).toBe(machine);

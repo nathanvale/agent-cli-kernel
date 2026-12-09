@@ -112,6 +112,8 @@
     "tests/kernel/state/cases.test.ts": 16,
     "tests/kernel/state/close-request-changed.test.ts": 194,
     "tests/kernel/state/coordination.test.ts": 7230,
+    "tests/kernel/state/darwin-qualification.test.ts": 50,
+    "tests/kernel/state/darwin-system.test.ts": 50,
     "tests/kernel/state/final-append.test.ts": 6740,
     "tests/kernel/state/forensics-contract.test.ts": 806,
     "tests/kernel/state/format-upgrade-race.test.ts": 1500,

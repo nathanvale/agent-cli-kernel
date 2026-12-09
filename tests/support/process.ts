@@ -254,3 +254,24 @@ export function processGroupOf(pid: number): number | undefined {
   const group = Number(result.stdout.toString().trim());
   return Number.isInteger(group) && group > 0 ? group : undefined;
 }
+
+export function readDarwinSysctl(name: string): string | undefined {
+  try {
+    const result = Bun.spawnSync(["sysctl", "-n", name], {
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: processGroupMilliseconds,
+      killSignal: "SIGKILL",
+    });
+    if (
+      (result.signalCode !== null && result.signalCode !== undefined) ||
+      result.exitedDueToTimeout ||
+      result.exitCode !== 0
+    )
+      return undefined;
+    const text = result.stdout.toString("utf8").trim();
+    return text === "" ? undefined : text;
+  } catch {
+    return undefined;
+  }
+}

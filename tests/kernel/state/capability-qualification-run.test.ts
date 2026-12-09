@@ -15,8 +15,16 @@ import {
 import { homedir, release, type } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { movedStateRoot } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import type {
+  CapabilityQualificationRow,
+  DarwinQualificationRow,
+} from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import { readDarwinStatfs } from "../../../kernel/src/addons/state/darwin-system.ts";
 import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
-import { bootIdentitySource } from "../../../kernel/src/addons/state/qualification.ts";
+import {
+  bootIdentitySourceFor,
+  machineBootIdentity,
+} from "../../../kernel/src/addons/state/qualification.ts";
 import {
   commitIn,
   git,
@@ -65,9 +73,10 @@ import {
   worldEnvironment,
 } from "./capability-qualification-run.ts";
 import type {
-  CandidateRow,
   CaseRequest,
   CaseRun,
+  DarwinCandidateRow,
+  LinuxCandidateRow,
   ObservedFacts,
   RunContext,
 } from "./capability-qualification-run.ts";
@@ -89,7 +98,7 @@ const refusalBound = 20_000;
 const caseRunBound = 50_000;
 const caseRunTimeout = 120_000;
 
-const candidate: CandidateRow = {
+const candidate: LinuxCandidateRow = {
   id: "linux-7-btrfs",
   os: "linux",
   majorRelease: "7",
@@ -134,11 +143,16 @@ function ran(report: string, exitCode = 0): CaseRun {
 }
 
 function bootIdentityReadable(): boolean {
-  try {
-    return readFileSync(bootIdentitySource, "utf8").trim() !== "";
-  } catch {
-    return false;
+  const source = bootIdentitySourceFor(process.platform);
+  if (source === undefined) return false;
+  if (process.platform === "linux") {
+    try {
+      return readFileSync(source, "utf8").trim() !== "";
+    } catch {
+      return false;
+    }
   }
+  return machineBootIdentity() !== undefined;
 }
 
 function callerEnvironment(): Record<string, string | undefined> {
@@ -330,7 +344,7 @@ for (const argv of usages)
 
 const rowRepair =
   "Repair: give a JSON file with the row's id, os, majorRelease, observedRelease, filesystem, primitive and bootIdentitySource, then rerun.";
-const unreadableRows: readonly (readonly [string, CandidateRow, string])[] = [
+const unreadableRows: readonly (readonly [string, unknown, string])[] = [
   [
     "an id that is not a file name",
     { ...candidate, id: "../linux_7" },
@@ -342,6 +356,17 @@ const unreadableRows: readonly (readonly [string, CandidateRow, string])[] = [
     "filesystem.type is not a whole number",
   ],
   ["an empty os", { ...candidate, os: "" }, "os is not text"],
+  ["an unsupported os", { ...candidate, os: "aix" }, "os aix is not supported"],
+  [
+    "a darwin filesystem that carries type",
+    {
+      ...candidate,
+      id: "darwin-27-apfs",
+      os: "darwin",
+      filesystem: { name: "apfs", type: 24 },
+    },
+    "darwin filesystem must not carry type",
+  ],
 ];
 
 for (const [shape, row, why] of unreadableRows)
@@ -453,13 +478,17 @@ test(
     expect(record.platform.majorRelease).toBe(release().split(".")[0] ?? "");
     expect(record.platform.architecture).toBe(process.arch);
     expect(record.platform.runtime).toBe(`bun ${Bun.version}`);
-    expect(record.filesystem).toEqual({ type: statfsSync(world.parent).type });
+    expect(record.filesystem).toEqual(
+      process.platform === "darwin"
+        ? { name: readDarwinStatfs(world.parent)?.name ?? "unreadable" }
+        : { type: statfsSync(world.parent).type },
+    );
     const route = resolveCoordination();
     expect(record.primitive).toBe(
       route.available ? route.route : "no coordination route",
     );
     expect(record.bootIdentitySource).toEqual({
-      source: bootIdentitySource,
+      source: bootIdentitySourceFor(process.platform) ?? "none",
       readable: bootIdentityReadable(),
     });
     expect(record.runs.length).toBe(1);
@@ -500,8 +529,8 @@ function expectNoIdentity(
     (path) => path.length > 1,
   );
   for (const path of paths) expect(text).not.toContain(path);
-  if (bootIdentityReadable())
-    expect(text).not.toContain(readFileSync(bootIdentitySource, "utf8").trim());
+  const boot = machineBootIdentity();
+  if (boot !== undefined) expect(text).not.toContain(boot);
   const { platform } = parseRecord(text);
   expect(platform.release).toBe(release());
   expect(platform.distribution).toBe(distributionOf(osRelease(), type()));
@@ -865,15 +894,31 @@ test(
       [recordPath(candidate.id)]: readFileSync(world.recordFile, "utf8"),
       [reviewRecordPath(candidate.id)]: `${JSON.stringify(review, null, 2)}\n`,
     });
-    const judged = {
-      ...tableRow,
-      os: first.platform.os,
-      majorRelease: first.platform.majorRelease,
-      observedRelease: first.platform.release,
-      filesystem: { name: "observed", type: first.filesystem.type },
-      primitive: first.primitive,
-      bootIdentitySource,
-    };
+    const judged: CapabilityQualificationRow =
+      first.platform.os === "darwin"
+        ? {
+            ...tableRow,
+            os: "darwin",
+            majorRelease: first.platform.majorRelease,
+            observedRelease: first.platform.release,
+            filesystem: { name: first.filesystem.name ?? "apfs" },
+            primitive: first.primitive,
+            bootIdentitySource:
+              bootIdentitySourceFor(first.platform.os) ?? "none",
+          }
+        : {
+            ...tableRow,
+            os: "linux",
+            majorRelease: first.platform.majorRelease,
+            observedRelease: first.platform.release,
+            filesystem: {
+              name: "observed",
+              type: first.filesystem.type ?? 0,
+            },
+            primitive: first.primitive,
+            bootIdentitySource:
+              bootIdentitySourceFor(first.platform.os) ?? "none",
+          };
     expect(
       rowProblems(
         judged,
@@ -1132,6 +1177,94 @@ test("a capability qualification run tells each world its entry and candidate ro
   );
   expect(runOf(undefined)).toBe(undefined);
   expect(runOf(second)).toEqual({ entry: "index.ts", candidate });
+
+  const darwinCandidate: DarwinCandidateRow = {
+    id: "darwin-27-apfs",
+    os: "darwin",
+    majorRelease: "27",
+    observedRelease: "27.2.0",
+    filesystem: { name: "apfs" },
+    primitive: "darwin O_EXLOCK at open",
+    bootIdentitySource: "sysctl kern.bootsessionuuid",
+  };
+  const darwinFirst = runVariableValue("fixture.ts", darwinCandidate);
+  expect(worldEnvironment(darwinFirst, "fixture")).toEqual({
+    SX_CANDIDATE_ROW: JSON.stringify({
+      os: "darwin",
+      majorRelease: "27",
+      observedRelease: "27.2.0",
+      filesystemName: "apfs",
+      primitive: "darwin O_EXLOCK at open",
+      bootIdentitySource: "sysctl kern.bootsessionuuid",
+    }),
+  });
+  expect(runOf(darwinFirst)).toEqual({
+    entry: "fixture.ts",
+    candidate: darwinCandidate,
+  });
+
+  const darwinRow: DarwinQualificationRow = {
+    ...darwinCandidate,
+    processIdentity: "boot identity only",
+    namespace: "non-root host",
+    delegatedWriters: "after another boot",
+    failureCases: [movedStateRoot],
+    evidence: {
+      record: recordPath(darwinCandidate.id),
+      review: {
+        session: "review-session",
+        date: "2026-12-04",
+        record: reviewRecordPath(darwinCandidate.id),
+      },
+    },
+  };
+  const darwinObserved: ObservedFacts = {
+    platform: {
+      os: "darwin",
+      release: "27.2.0",
+      majorRelease: "27",
+      architecture: "arm64",
+      runtime: "bun 1.4.4",
+      distribution: "Darwin",
+      cLibrary: "not read off Linux",
+      container: false,
+    },
+    filesystem: { name: "apfs" },
+    primitive: darwinCandidate.primitive,
+    bootIdentitySource: {
+      source: darwinCandidate.bootIdentitySource,
+      readable: true,
+    },
+  };
+  const darwinEarlier: CapabilityQualificationRecord = {
+    schema: recordSchema,
+    row: darwinCandidate.id,
+    factSource: "observed",
+    ...darwinObserved,
+    runs: [firstRun],
+  };
+  expect(
+    secondRunProblem(
+      [darwinRow],
+      darwinCandidate,
+      darwinEarlier,
+      darwinObserved,
+    ),
+  ).toBeUndefined();
+  expect(
+    secondRunProblem(
+      [{ ...darwinRow, filesystem: { name: "nfs" } }],
+      darwinCandidate,
+      darwinEarlier,
+      darwinObserved,
+    ),
+  ).toContain("differs from the candidate row in filesystem");
+  expect(
+    secondRunProblem([darwinRow], darwinCandidate, darwinEarlier, {
+      ...darwinObserved,
+      filesystem: { name: "nfs" },
+    }),
+  ).toContain("differs from the record's in filesystem");
 });
 
 test("closureLabel expects the row id in an index.ts capability qualification run, and the fixture label otherwise", () => {

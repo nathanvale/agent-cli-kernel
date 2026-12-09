@@ -1,0 +1,24 @@
+diff --git a/kernel/src/addons/state/darwin-system.ts b/kernel/src/addons/state/darwin-system.ts
+--- a/kernel/src/addons/state/darwin-system.ts
++++ b/kernel/src/addons/state/darwin-system.ts
+@@ -59,17 +59,7 @@ export function checkedDarwinSystem(
+   return {
+     ok: true,
+     library,
+     readBootIdentity() {
+-      const buffer = new Uint8Array(bootIdentityBufferBytes);
+-      const length = new BigUint64Array([BigInt(buffer.byteLength)]);
+-      if (calls.sysctlbyname(bootName, buffer, length) !== 0) return undefined;
+-      const written = Number(length[0] ?? 0n);
+-      if (
+-        !Number.isInteger(written) ||
+-        written <= 0 ||
+-        written > buffer.byteLength
+-      )
+-        return undefined;
+-      const decoded = decodeNulTerminated(buffer.subarray(0, written))?.trim();
+-      return decoded === undefined || decoded === "" ? undefined : decoded;
++      void bootName;
++      return undefined;
+     },
+     readStatfs(path) {

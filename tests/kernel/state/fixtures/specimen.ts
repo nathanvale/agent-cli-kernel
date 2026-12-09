@@ -139,30 +139,60 @@ function text(source: unknown, key: string): string {
 }
 
 function candidateRow(source: unknown): CapabilityQualificationRow {
-  const type = own(source, "filesystemType");
-  if (typeof type !== "number") throw new Error("filesystemType is a number.");
-  return {
+  const os = text(source, "os");
+  const base = {
     id: "candidate",
-    os: text(source, "os"),
     majorRelease: text(source, "majorRelease"),
     observedRelease: text(source, "observedRelease"),
-    filesystem: { name: text(source, "filesystemName"), type },
     primitive: text(source, "primitive"),
     bootIdentitySource: text(source, "bootIdentitySource"),
     processIdentity: "boot identity only",
     namespace: "test entry",
     delegatedWriters: "none",
-    failureCases: [movedStateRoot],
+    failureCases: [movedStateRoot] as const,
     evidence: {
       record: "none",
       review: { session: "none", date: "none", record: "none" },
     },
   };
+  if (os === "linux") {
+    const type = own(source, "filesystemType");
+    if (typeof type !== "number")
+      throw new Error("filesystemType is a number.");
+    return {
+      ...base,
+      os: "linux",
+      filesystem: { name: text(source, "filesystemName"), type },
+    };
+  }
+  if (os === "darwin") {
+    if (own(source, "filesystemType") !== undefined)
+      throw new Error("Darwin rows do not take filesystemType.");
+    return {
+      ...base,
+      os: "darwin",
+      filesystem: { name: text(source, "filesystemName") },
+    };
+  }
+  throw new Error(`Unsupported row os ${os}.`);
+}
+
+function parseFilesystemOverride(
+  value: unknown,
+): FactOverrides["filesystem"] | undefined {
+  if (typeof value === "number" || typeof value === "string" || value === null)
+    return value;
+  const name = own(value, "name");
+  const type = own(value, "type");
+  if (typeof name === "string" && typeof type === "number")
+    return { name, type };
+  return undefined;
 }
 
 function factOverrides(source: unknown): FactOverrides {
+  const os = own(source, "os");
   const release = own(source, "release");
-  const filesystem = own(source, "filesystem");
+  const filesystem = parseFilesystemOverride(own(source, "filesystem"));
   const boot = own(source, "bootIdentity");
   const devices = own(source, "devices");
   const folders: Partial<Record<DeviceFolder, number | null>> = {};
@@ -171,10 +201,9 @@ function factOverrides(source: unknown): FactOverrides {
     if (typeof device === "number" || device === null) folders[folder] = device;
   }
   return {
+    ...(typeof os === "string" ? { os } : {}),
     ...(typeof release === "string" ? { release } : {}),
-    ...(typeof filesystem === "number" || filesystem === null
-      ? { filesystem }
-      : {}),
+    ...(filesystem !== undefined ? { filesystem } : {}),
     ...(typeof boot === "string" || boot === null
       ? { bootIdentity: boot }
       : {}),
@@ -913,6 +942,7 @@ function delegateWrotePids(stop?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const settle = (fail?: Error) => {
       watcher.close();
+      clearInterval(poll);
       clearTimeout(bound);
       stop?.removeEventListener("abort", stopped);
       if (fail) reject(fail);
@@ -924,6 +954,9 @@ function delegateWrotePids(stop?: AbortSignal): Promise<void> {
     const watcher = watch(world, () => {
       if (existsSync(delegateFile)) settle();
     });
+    const poll = setInterval(() => {
+      if (existsSync(delegateFile)) settle();
+    }, 20);
     const bound = setTimeout(() => {
       settle(new Error("The delegate never started."));
     }, 30_000);

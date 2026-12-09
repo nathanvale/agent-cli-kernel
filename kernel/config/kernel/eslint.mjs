@@ -39,7 +39,7 @@ const childProcessImports = {
   allowTypeImports: true,
 };
 const ffiMessage =
-  "bun:ffi belongs only to the state add-on's linux-flock.ts and the shared linux-broker-ffi.ts.";
+  "bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts.";
 const ffiPath = { name: "bun:ffi", message: ffiMessage };
 const ffiImport = {
   selector:
@@ -312,7 +312,10 @@ export function kernelLint(options) {
   const kernelPaths = (...paths) => (own ? paths : []);
   const source = `${srcDir}/${ts}`;
   const boundary = `${srcDir}/kernel/validation/${ts}`;
-  const ffiRoute = `${srcDir}/addons/state/linux-flock.ts`;
+  const ffiRoutes = [
+    `${srcDir}/addons/state/linux-flock.ts`,
+    `${srcDir}/addons/state/darwin-system.ts`,
+  ];
   const brokerFfiRoute = `${srcDir}/shared/linux-broker-ffi.ts`;
   const brokerSocketRoute = `${srcDir}/shared/linux-broker-socket.ts`;
   const addon = (name) => `${srcDir}/addons/${name}/${ts}`;
@@ -373,12 +376,12 @@ export function kernelLint(options) {
       ignores: kernelPaths(
         `${srcDir}/kernel/**`,
         brokerFfiRoute,
-        ...(selected("state") ? [ffiRoute] : []),
+        ...(selected("state") ? ffiRoutes : []),
       ),
       rules: hostRules(),
     },
     ...when("state", {
-      files: [ffiRoute],
+      files: ffiRoutes,
       rules: hostRules({ banFfi: false }),
     }),
     ...kernelOnly(
