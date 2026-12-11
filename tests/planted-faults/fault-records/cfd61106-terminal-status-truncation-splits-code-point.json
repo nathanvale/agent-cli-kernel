@@ -1,0 +1,7 @@
+{
+  "id": "cfd61106-terminal-status-truncation-splits-code-point",
+  "patch": "tests/planted-faults/patches/cfd61106-terminal-status-truncation-splits-code-point.patch",
+  "testFile": "tests/kernel/terminal-status/status-report-limits.test.ts",
+  "title": "msg: an emoji crossing byte 2048 left out$",
+  "source": "cfd61106 feat(kernel): keep status report limits and report idle on interrupt"
+}

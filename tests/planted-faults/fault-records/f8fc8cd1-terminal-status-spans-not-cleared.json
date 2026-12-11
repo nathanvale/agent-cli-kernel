@@ -1,0 +1,7 @@
+{
+  "id": "f8fc8cd1-terminal-status-spans-not-cleared",
+  "patch": "tests/planted-faults/patches/f8fc8cd1-terminal-status-spans-not-cleared.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "SIGINT while the handler runs clears the open status span, reports idle on the root status record, and a later handler report sends nothing$",
+  "source": "f8fc8cd1 refactor(kernel): carry the terminal status run's progress in one phase tag"
+}
