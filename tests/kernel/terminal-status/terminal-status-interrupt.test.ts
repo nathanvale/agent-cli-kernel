@@ -22,6 +22,7 @@ import {
   aborted,
   deferred,
   recordingHost,
+  turns,
   until,
 } from "../lifecycle/recording-host.ts";
 import { statusReportsIn } from "./status-reports.ts";
@@ -131,6 +132,44 @@ describe("an interrupted run ends on idle", () => {
     expect(recorder.exits).toEqual([130]);
     expect(stderrReports(recorder)).toEqual([
       { state: "working", ...root },
+      { state: "idle", ...root },
+    ]);
+  });
+
+  test("a status report still queued behind a slow write when the signal arrives is never written after idle", async () => {
+    const recorder = recordingHost();
+    const slow = deferred();
+    const host: ProcessHost = {
+      ...recorder.host,
+      stderrIsTerminal: true,
+      async write(stream, bytes) {
+        const text = new TextDecoder().decode(bytes);
+        const written = await recorder.host.write(stream, bytes);
+        if (text.includes("state=working:app")) await slow.promise;
+        return written;
+      },
+    };
+    const entered = deferred();
+    void runProcessOn(
+      holdingContract(async (abort) => {
+        terminalStatusOf(abort)?.spanReport({
+          id: ["upload"],
+          value: "working",
+        });
+        entered.resolve();
+        await aborted(abort);
+      }),
+      {},
+      () => host,
+    )(["hold"]);
+    await entered.promise;
+    recorder.signal("SIGINT");
+    expect(await until(() => recorder.exits.length > 0)).toBe(true);
+    slow.resolve();
+    await turns();
+    expect(stderrReports(recorder)).toEqual([
+      { state: "working", ...root },
+      { state: "clear", id: "upload", app: "rc" },
       { state: "idle", ...root },
     ]);
   });
