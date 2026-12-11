@@ -175,6 +175,52 @@ function statusReport(
   };
 }
 
+function spanOf(
+  request: StatusReportRequest,
+  secrets: readonly string[] | undefined,
+):
+  | { readonly id: string; readonly top: string; readonly rawTop: string }
+  | undefined {
+  if (
+    secrets === undefined ||
+    holdsSecret([...request.raw, ...request.id], secrets)
+  )
+    return undefined;
+  const id = idOf(request.id);
+  const [top] = request.id;
+  const [rawTop] = request.raw;
+  return id === undefined || top === undefined || rawTop === undefined
+    ? undefined
+    : { id, top, rawTop };
+}
+
+function openingReport(
+  request: StatusReportRequest,
+  fields: {
+    readonly id?: string;
+    readonly app: string | undefined;
+    readonly title?: string;
+    readonly secrets: readonly string[] | undefined;
+  },
+): EncodedReport | undefined {
+  const shown = { ...fields, title: fields.title ?? "" };
+  if (request.value === "working")
+    return statusReport("working", {
+      ...shown,
+      progress: progressOf(request.progress),
+      msg: textOf(request.message),
+    });
+  if (request.value !== "blocked") return undefined;
+  const kind = blockedKindOf(request.kind);
+  return kind === undefined
+    ? undefined
+    : statusReport("blocked", {
+        ...shown,
+        kind,
+        msg: textOf(request.message),
+      });
+}
+
 function spanClears(
   open: ReadonlyMap<string, OpenSpan>,
   app: string | undefined,
@@ -263,58 +309,28 @@ function reporter(options: {
       queue(rootWorkingReport(secrets));
       return;
     }
-    if (request.value !== "blocked") return;
-    const kind = blockedKindOf(request.kind);
-    if (kind !== undefined)
-      queue(
-        statusReport("blocked", {
-          kind,
-          app,
-          title,
-          msg: textOf(request.message),
-          secrets,
-        }),
-      );
+    const report = openingReport(request, { app, title, secrets });
+    if (report !== undefined) queue(report);
   };
   const spanReport = (request: StatusReportRequest): void => {
     const secrets = options.secrets();
-    if (
-      secrets === undefined ||
-      holdsSecret([...request.raw, ...request.id], secrets)
-    )
-      return;
-    const id = idOf(request.id);
-    const [top] = request.id;
-    const [rawTop] = request.raw;
-    if (id === undefined || top === undefined || rawTop === undefined) return;
-    const base = { id, app, title: "", secrets };
+    const span = spanOf(request, secrets);
+    if (span === undefined || secrets === undefined) return;
+    const fields = { id: span.id, app, secrets };
     if (request.value === "clear") {
       const whole = request.id.length === 1;
-      if (whole) queuedSpans.delete(top);
+      if (whole) queuedSpans.delete(span.top);
       queue(
-        statusReport("clear", { ...base, msg: "" }),
-        whole ? [top, openSpans.get(top)] : undefined,
+        statusReport("clear", { ...fields, title: "", msg: "" }),
+        whole ? [span.top, openSpans.get(span.top)] : undefined,
       );
       return;
     }
-    let report: EncodedReport;
-    if (request.value === "blocked") {
-      const kind = blockedKindOf(request.kind);
-      if (kind === undefined) return;
-      report = statusReport("blocked", {
-        ...base,
-        kind,
-        msg: textOf(request.message),
-      });
-    } else
-      report = statusReport("working", {
-        ...base,
-        progress: progressOf(request.progress),
-        msg: textOf(request.message),
-      });
-    const span: OpenSpan = { raw: rawTop };
-    queuedSpans.set(top, span);
-    openSpans.set(top, span);
+    const report = openingReport(request, fields);
+    if (report === undefined) return;
+    const open: OpenSpan = { raw: span.rawTop };
+    queuedSpans.set(span.top, open);
+    openSpans.set(span.top, open);
     queue(report);
   };
   const finalReport = (
