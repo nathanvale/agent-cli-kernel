@@ -142,6 +142,8 @@
     "tests/kernel/static-controls.test.ts": 7886,
     "tests/kernel/stations.test.ts": 29,
     "tests/kernel/strict-checks.test.ts": 1130,
+    "tests/kernel/terminal-status/terminal-status-process.test.ts": 320,
+    "tests/kernel/terminal-status/terminal-status.test.ts": 170,
     "tests/kernel/testing/read-process-result.test.ts": 257,
     "tests/kernel/unknown-route.test.ts": 24,
     "tests/kernel/usage.test.ts": 2949,

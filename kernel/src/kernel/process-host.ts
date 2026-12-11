@@ -270,6 +270,10 @@ export function processHost(): ProcessHost {
         ? ttyTerminal()
         : undefined;
     },
-    env: { COLUMNS: process.env.COLUMNS },
+    env: {
+      COLUMNS: process.env.COLUMNS,
+      NO_OSC_STATUS: process.env.NO_OSC_STATUS,
+    },
+    stderrIsTerminal: process.stderr.isTTY === true,
   };
 }

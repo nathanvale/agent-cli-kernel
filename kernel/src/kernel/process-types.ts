@@ -18,6 +18,7 @@ export type TerminalAdapter = {
 
 export type ProcessHostEnvironment = {
   readonly COLUMNS?: string | undefined;
+  readonly NO_OSC_STATUS?: string | undefined;
 };
 
 export type ProcessHost = {
@@ -35,6 +36,9 @@ export type ProcessHost = {
   readonly now: () => number;
   readonly terminal: () => TerminalAdapter | undefined;
   readonly env?: ProcessHostEnvironment;
+  // Interface: Whether the process's stderr is a terminal. Absent reads as
+  // not a terminal.
+  readonly stderrIsTerminal?: boolean;
 };
 
 // Interface: How a program started with inherited stdio ended: its exit code,

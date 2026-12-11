@@ -128,6 +128,7 @@
     "kernel/src/addons/state/index.ts",
     "kernel/src/shared/linux-broker-entry.ts",
     "kernel/src/shared/rooted-file-entry.ts",
+    "kernel/src/kernel/terminal-status-entry.ts",
     "kernel/src/shared/xdg-base.ts",
     "kernel/src/shared/testing.ts",
     "tests/kernel/state/capability-qualification-run.ts",
