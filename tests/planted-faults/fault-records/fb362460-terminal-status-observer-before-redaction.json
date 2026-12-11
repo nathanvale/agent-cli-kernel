@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-observer-before-redaction",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-observer-before-redaction.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-diagnostics.test.ts",
+  "title": "every status report sent, the final done included, is a diagnostic record after redaction$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

@@ -1,15 +1,15 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index 033840f8..cc70e8e1 100644
+index 16857fbf..0d0005f8 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -76,8 +76,8 @@ function statusReport(
- ): string {
-   const pairs = [`state=${state}`];
-   if (fields.app !== undefined) pairs.push(`app=${fields.app}`);
+@@ -157,8 +157,8 @@ function statusReport(
+   if (fields.kind !== undefined) shown.kind = fields.kind;
+   if (fields.progress !== undefined) shown.progress = String(fields.progress);
+   if (fields.app !== undefined) shown.app = fields.app;
 -  if (fields.secrets !== undefined) {
 -    const secretForms = forms(fields.secrets);
 +  {
 +    const secretForms = forms(fields.secrets ?? []);
      if (fields.title !== "")
-       pairs.push(
-         `title=${fieldValue(fields.title, secretForms, titleLimitBytes)}`,
+       shown.title = fieldText(fields.title, secretForms, titleLimitBytes);
+     if (fields.msg !== "")

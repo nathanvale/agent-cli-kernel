@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-blocked-kind-dropped",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-blocked-kind-dropped.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "an auth wait reports blocked with kind auth on the root status record, with app and title$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

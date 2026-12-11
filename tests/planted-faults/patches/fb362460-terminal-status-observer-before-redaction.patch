@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..6800f7e9 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -171,7 +171,10 @@ function statusReport(
+   );
+   return {
+     text: `${opening}${pairs.join(":")}${terminator}`,
+-    fields: Object.freeze(shown),
++    fields: Object.freeze({
++      ...shown,
++      ...(fields.msg === "" ? {} : { msg: fields.msg }),
++    }),
+   };
+ }
+ 

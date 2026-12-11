@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-clear-without-id",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-clear-without-id.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "a span clear removes only its own subtree, the root clear sends nothing, and no status report is a bare clear$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

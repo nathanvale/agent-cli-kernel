@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status-entry.ts b/kernel/src/kernel/terminal-status-entry.ts
+index 4cc7e6f1..8aa4aecf 100644
+--- a/kernel/src/kernel/terminal-status-entry.ts
++++ b/kernel/src/kernel/terminal-status-entry.ts
+@@ -26,7 +26,7 @@ const inert: StatusHandle = Object.freeze({
+ });
+ 
+ function wireSegment(raw: string): string {
+-  return raw.replace(illegalSegmentCharacter, "_").slice(0, segmentLimitBytes);
++  return raw.slice(0, segmentLimitBytes);
+ }
+ 
+ function fieldOf(report: unknown, key: string): unknown {

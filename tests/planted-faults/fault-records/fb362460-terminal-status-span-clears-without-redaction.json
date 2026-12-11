@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-span-clears-without-redaction",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-span-clears-without-redaction.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "open status spans are not cleared when redaction becomes unavailable before the run ends$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

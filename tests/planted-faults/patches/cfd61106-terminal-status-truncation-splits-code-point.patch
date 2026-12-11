@@ -1,13 +1,13 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index 305fb3d7..9e4c1e6f 100644
+index 16857fbf..d3aaa53b 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -86,7 +86,7 @@ function fieldValue(
+@@ -130,7 +130,7 @@ function fieldText(
    limitBytes: number,
  ): string {
    const neutral = conceal(text, secretForms).replace(controlCharacter, " ");
--  return Buffer.from(truncated(neutral, limitBytes), "utf8").toString("base64");
-+  return Buffer.from(neutral, "utf8").subarray(0, limitBytes).toString("base64");
+-  return truncated(neutral, limitBytes);
++  return Buffer.from(neutral, "utf8").subarray(0, limitBytes).toString("utf8");
  }
  
- function statusReport(
+ type OpenSpan = { readonly raw: string };

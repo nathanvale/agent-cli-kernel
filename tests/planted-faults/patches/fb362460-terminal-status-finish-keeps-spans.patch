@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..839a7d52 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -381,10 +381,7 @@ function reporter(options: {
+       }
+       phase = "final";
+       return send(
+-        () => [
+-          ...spanClears(openSpans, app, secrets),
+-          finalReport(final, secrets),
+-        ],
++        () => [finalReport(final, secrets)],
+         { closes: true },
+       );
+     },

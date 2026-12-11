@@ -1,12 +1,12 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index aabb8e76..14471eb4 100644
+index 16857fbf..32924a6b 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -130,7 +130,6 @@ function reporter(options: {
+@@ -267,7 +267,6 @@ function reporter(options: {
    ): Promise<void> => {
      const next = written
        .then(() => {
 -        if (phase === "interrupted") return false;
          if (sending.closes) phase = "closed";
-         return options.write(encoder.encode(report));
-       })
+         const [cleared, span] = sending.cleared ?? [];
+         if (cleared !== undefined && openSpans.get(cleared) === span)

@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-clear-closes-span-when-queued",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-clear-closes-span-when-queued.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "a status span clear still queued behind a slow write when the signal arrives is sent by the interrupt before idle$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

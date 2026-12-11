@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..da9a588c 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -359,8 +359,9 @@ function reporter(options: {
+       spanReport(request);
+     },
+     restoreWorking() {
+-      if (phase !== "working") return;
+-      queue(rootWorkingReport(options.secrets()));
++      void options.write(
++        encoder.encode(rootWorkingReport(options.secrets()).text),
++      );
+     },
+     observe(observer) {
+       observers.push(observer);

@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-menu-restore-skipped",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-menu-restore-skipped.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-menu.test.ts",
+  "title": "a menu wait reports blocked with kind question, then working with the earlier msg and progress once a row is picked$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

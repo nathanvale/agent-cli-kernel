@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-span-depth-off-by-one",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-span-depth-off-by-one.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "span\\(\\) reports at depth 8 and returns a status handle that does nothing past it$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

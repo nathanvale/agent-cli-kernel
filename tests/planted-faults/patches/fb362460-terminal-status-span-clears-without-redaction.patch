@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..4b3af095 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -226,7 +226,10 @@ function spanClears(
+   app: string | undefined,
+   secrets: readonly string[] | undefined,
+ ): readonly EncodedReport[] {
+-  if (secrets === undefined) return [];
++  if (secrets === undefined)
++    return [...open].map(([id]) =>
++      statusReport("clear", { id, app, title: "", msg: "", secrets }),
++    );
+   return [...open]
+     .filter(([, span]) => !holdsSecret([span.raw], secrets))
+     .map(([id]) =>

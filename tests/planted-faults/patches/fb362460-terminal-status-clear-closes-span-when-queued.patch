@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..32795513 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -320,6 +320,7 @@ function reporter(options: {
+     if (request.value === "clear") {
+       const whole = request.id.length === 1;
+       if (whole) queuedSpans.delete(span.top);
++      if (whole) openSpans.delete(span.top);
+       queue(
+         statusReport("clear", { ...fields, title: "", msg: "" }),
+         whole ? [span.top, openSpans.get(span.top)] : undefined,

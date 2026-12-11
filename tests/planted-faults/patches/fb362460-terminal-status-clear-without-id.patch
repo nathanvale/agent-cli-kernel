@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..d5273a2b 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -354,6 +354,7 @@ function reporter(options: {
+       if (phase !== "working") return;
+       if (request.id.length === 0) {
+         if (request.value !== "clear") rootReport(request);
++        else queue(statusReport("clear", { app, title, msg: "", secrets: options.secrets() }));
+         return;
+       }
+       spanReport(request);
