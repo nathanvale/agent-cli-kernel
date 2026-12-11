@@ -7,6 +7,7 @@ import type {
   RunControl,
   TerminalAdapter,
 } from "../../kernel/index.ts";
+import { terminalStatusOf } from "../../kernel/terminal-status.ts";
 import {
   createKeyByteParser,
   createMenuState,
@@ -342,10 +343,12 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
     active = true;
     drew = false;
     resizeListener = onResize;
+    const status = terminalStatusOf(run.signal);
     try {
       terminal.enter();
       process.on("SIGWINCH", onResize);
       redraw();
+      status?.report({ id: [], raw: [], value: "blocked", kind: "question" });
       return await readLoop(terminal, session, showController.signal, redraw);
     } finally {
       run.signal.removeEventListener("abort", onRunAbort);
@@ -353,6 +356,7 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
         activeShowController = undefined;
       showController.abort();
       restore();
+      status?.restoreWorking();
     }
   }
 

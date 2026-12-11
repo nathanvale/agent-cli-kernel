@@ -1017,6 +1017,7 @@ async function deliver(
   const delivery = await route(run, resolution);
   if (!delivery) return 1;
   const final = finalStatusOf(delivery.candidate);
+  terminalStatusOf(run.controller.signal)?.decide(final);
   const reporter = delivery.trusted.handlerEntered ? run.reporter : undefined;
   const report =
     reporter && !run.stopped ? await freezeStatus(run, reporter) : undefined;

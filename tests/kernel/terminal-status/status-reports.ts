@@ -1,3 +1,9 @@
+import {
+  openTerminalStatus,
+  terminalStatusOf,
+} from "../../../kernel/src/kernel/terminal-status.ts";
+import type { StatusGate } from "../../../kernel/src/kernel/terminal-status.ts";
+
 const escape = String.fromCharCode(0x1b);
 const bell = String.fromCharCode(0x07);
 const opening = `${escape}]7501;`;
@@ -112,5 +118,46 @@ export function seeded(seed: number): () => number {
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+const openGate: StatusGate = {
+  entry: "process",
+  stderrIsTerminal: true,
+  machineOutput: false,
+  stdio: "envelope",
+  optOut: undefined,
+};
+
+export function reporting(
+  options: {
+    readonly cli?: string;
+    readonly secrets?: () => readonly string[] | undefined;
+  } = {},
+) {
+  const controller = new AbortController();
+  const written: string[] = [];
+  const decoder = new TextDecoder();
+  openTerminalStatus({
+    signal: controller.signal,
+    gate: openGate,
+    cli: options.cli ?? "tally",
+    secrets: options.secrets ?? (() => []),
+    write: (bytes) => {
+      written.push(decoder.decode(bytes));
+      return Promise.resolve(true);
+    },
+  });
+  const status = terminalStatusOf(controller.signal);
+  if (status === undefined)
+    throw new Error("An open gate registered no terminal status run.");
+  return {
+    signal: controller.signal,
+    status,
+    written,
+    async reports(): Promise<readonly ParsedStatusReport[]> {
+      await new Promise((done) => setImmediate(done));
+      return statusReportsIn(written.join(""));
+    },
   };
 }

@@ -236,6 +236,39 @@ export function tallyContract(behaviour: Behaviour) {
   });
 }
 
+export type StatusWork = (context: {
+  readonly signal: AbortSignal;
+}) => Promise<void> | void;
+
+export function holdingContract(work: StatusWork) {
+  const hold = command({
+    identity: "rc.hold",
+    route: ["hold"],
+    summary: "Hold until the work is done or the run is stopped.",
+    input: { ...emptyInput, options: [tokenFile] },
+    capabilities: {},
+    stations: [
+      station(commonCauses, {
+        ...stationWords,
+        commandIdentity: "rc.hold",
+        causeCode: "SUCCESS_UNCHANGED",
+        trigger: "Released.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "rc.hold:released",
+      }),
+    ],
+    run: async (_input, context) => {
+      await work(context);
+      return context.result(
+        { commandIdentity: "rc.hold", causeCode: "SUCCESS_UNCHANGED" },
+        { message: "Released.", data: null, effects: unchanged },
+      );
+    },
+  });
+  return contractFor({ cli: "rc", commands: [hold], installedAddons: [] });
+}
+
 const fakePrograms: RunAddon<ProgramsCapability> = {
   attach(run) {
     const start = () => {
