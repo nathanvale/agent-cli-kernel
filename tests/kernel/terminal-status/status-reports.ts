@@ -32,19 +32,25 @@ function decoded(key: string, value: string, report: string): string {
   return strictDecoder.decode(bytes);
 }
 
+function fieldOf(pair: string): readonly [key: string, value: string] {
+  const at = pair.indexOf("=");
+  const key = pair.slice(0, at);
+  const value = pair.slice(at + 1);
+  if (at < 0 || !keyPattern.test(key))
+    throw new Error(`OSC 7501 field ${JSON.stringify(pair)} is not key=value.`);
+  if (!plainValuePattern.test(value))
+    throw new Error(
+      `OSC 7501 ${key} value ${JSON.stringify(value)} is not plain.`,
+    );
+  return [key, value];
+}
+
 function parsedReport(body: string, report: string): ParsedStatusReport {
   const fields: Record<string, string> = {};
-  for (const pair of body.split(":")) {
-    const at = pair.indexOf("=");
-    const key = at < 0 ? pair : pair.slice(0, at);
-    const value = at < 0 ? "" : pair.slice(at + 1);
-    if (at < 0 || !keyPattern.test(key) || Object.hasOwn(fields, key))
+  for (const [key, value] of body.split(":").map(fieldOf)) {
+    if (Object.hasOwn(fields, key))
       throw new Error(
-        `OSC 7501 field ${JSON.stringify(pair)} is not key=value.`,
-      );
-    if (!plainValuePattern.test(value))
-      throw new Error(
-        `OSC 7501 ${key} value ${JSON.stringify(value)} is not plain.`,
+        `OSC 7501 report repeats ${key}: ${JSON.stringify(report)}.`,
       );
     fields[key] = encodedKeys.has(key) ? decoded(key, value, report) : value;
   }

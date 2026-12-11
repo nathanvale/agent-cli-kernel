@@ -3,6 +3,7 @@ import {
   secretValues,
   snapshotSecretInput,
 } from "../shared/secrets.ts";
+import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
@@ -56,6 +57,7 @@ import {
   runFailed,
   terminalStatusOf,
 } from "./terminal-status.ts";
+import type { FinalStatus } from "./terminal-status.ts";
 import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 
@@ -931,6 +933,47 @@ function redactionFor(run: Run, argv: unknown) {
   });
 }
 
+function openStatus(
+  run: Run,
+  output: Output,
+  facts: {
+    readonly machineOutput: boolean;
+    readonly rawPassthrough: RawPassthroughRun | undefined;
+    readonly publicRedaction: SecretInputSnapshot | undefined;
+  },
+): void {
+  const { publicRedaction } = facts;
+  openTerminalStatus({
+    signal: run.controller.signal,
+    gate: {
+      entry: output.rawPassthrough === "offered" ? "process" : "in-process",
+      stderrIsTerminal: run.host.stderrIsTerminal === true,
+      machineOutput: facts.machineOutput,
+      stdio:
+        facts.rawPassthrough === undefined ? "envelope" : "raw-passthrough",
+      optOut: run.host.env?.NO_OSC_STATUS,
+    },
+    cli: run.runtime.cli,
+    secrets: () =>
+      publicRedaction === undefined ? [] : secretValues(publicRedaction),
+    write: (bytes) => run.host.write("stderr", bytes),
+  });
+}
+
+async function finishStatus(
+  run: Run,
+  code: number | undefined,
+  decided: { readonly final: FinalStatus; readonly accepted: boolean },
+): Promise<void> {
+  const status = terminalStatusOf(run.controller.signal);
+  if (status && code !== undefined)
+    await within(
+      status.finish(decided.accepted ? decided.final : runFailed),
+      stopBoundMilliseconds,
+      run.host.now,
+    );
+}
+
 async function deliver(
   run: Run,
   argv: unknown,
@@ -943,19 +986,10 @@ async function deliver(
   const asked = resolution.ok ? resolution.value.machine : resolution.machine;
   const columns = resolveColumns(output.host.env, run.terminal);
   const stdio = claimStdio(run, resolution, argv, output);
-  openTerminalStatus({
-    signal: run.controller.signal,
-    gate: {
-      entry: output.rawPassthrough === "offered" ? "process" : "in-process",
-      stderrIsTerminal: run.host.stderrIsTerminal === true,
-      machineOutput: asked,
-      stdio: stdio.run === undefined ? "envelope" : "raw-passthrough",
-      optOut: run.host.env?.NO_OSC_STATUS,
-    },
-    cli: run.runtime.cli,
-    secrets: () =>
-      publicRedaction === undefined ? [] : secretValues(publicRedaction),
-    write: (bytes) => run.host.write("stderr", bytes),
+  openStatus(run, output, {
+    machineOutput: asked,
+    rawPassthrough: stdio.run,
+    publicRedaction,
   });
   const writer = createWriter({
     host: stdio.host,
@@ -980,13 +1014,7 @@ async function deliver(
     report,
     delivery.plain,
   );
-  const status = terminalStatusOf(run.controller.signal);
-  if (status && code !== undefined)
-    await within(
-      status.finish(writer.accepted() ? final : runFailed),
-      stopBoundMilliseconds,
-      run.host.now,
-    );
+  await finishStatus(run, code, { final, accepted: writer.accepted() });
   return code;
 }
 
