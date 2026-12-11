@@ -310,6 +310,42 @@ describe("the msg and title field pipeline", () => {
     });
   });
 
+  test("a secret file replaced after the envelope is written still redacts the final msg with the value the envelope used", async () => {
+    const root = folder("terminal-status");
+    const tokenFile = join(root, "token");
+    writeFileSync(tokenFile, "first-secret\n");
+    const recorder = recordingHost();
+    const host: ProcessHost = {
+      ...recorder.host,
+      stderrIsTerminal: true,
+      write(stream, bytes) {
+        const text = new TextDecoder().decode(bytes);
+        if (osc7501Count(text) === 0)
+          writeFileSync(tokenFile, "second-secret\n");
+        return recorder.host.write(stream, bytes);
+      },
+    };
+    const code = await runProcessOn(
+      tallyContract({
+        kind: "refused",
+        message: "Declined first-secret and second-secret.",
+      }),
+      secretSetup(),
+      () => host,
+    )(["site", "build", "--token-file", tokenFile]);
+    const observed = observe(recorder, code);
+    expect(observed.stdout + observed.stderr).toContain(
+      "Declined [REDACTED] and second-secret.",
+    );
+    expect(reports(observed).at(-1)).toEqual({
+      state: "error",
+      app: "tally",
+      title: "site [REDACTED]",
+      msg: "Declined [REDACTED] and second-secret.",
+    });
+    expect(JSON.stringify(reports(observed))).not.toContain("first-secret");
+  });
+
   test("newline, tab, ESC, BEL, DEL and U+0085 in msg become spaces", async () => {
     const message = "a\nb\tc\u001bd\u0007e\u007ff\u0085g";
     const observed = await processRun(["site", "build"], {

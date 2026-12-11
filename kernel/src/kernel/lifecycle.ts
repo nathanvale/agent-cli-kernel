@@ -963,12 +963,19 @@ function openStatus(
 async function finishStatus(
   run: Run,
   code: number | undefined,
-  decided: { readonly final: FinalStatus; readonly accepted: boolean },
+  decided: {
+    readonly final: FinalStatus;
+    readonly accepted: boolean;
+    readonly secrets: readonly string[] | undefined;
+  },
 ): Promise<void> {
   const status = terminalStatusOf(run.controller.signal);
   if (status && code !== undefined)
     await within(
-      status.finish(decided.accepted ? decided.final : runFailed),
+      status.finish(
+        decided.accepted ? decided.final : runFailed,
+        decided.secrets,
+      ),
       stopBoundMilliseconds,
       run.host.now,
     );
@@ -1014,7 +1021,11 @@ async function deliver(
     report,
     delivery.plain,
   );
-  await finishStatus(run, code, { final, accepted: writer.accepted() });
+  await finishStatus(run, code, {
+    final,
+    accepted: writer.accepted(),
+    secrets: writer.redactedWith(),
+  });
   return code;
 }
 

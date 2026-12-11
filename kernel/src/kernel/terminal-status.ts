@@ -22,7 +22,10 @@ export const runFailed: FinalStatus = { value: "error", message: "run failed" };
 
 export type TerminalStatusRun = {
   readonly working: (route: readonly string[]) => void;
-  readonly finish: (final: FinalStatus) => Promise<void>;
+  readonly finish: (
+    final: FinalStatus,
+    secrets: readonly string[] | undefined,
+  ) => Promise<void>;
 };
 
 const appPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
@@ -97,13 +100,12 @@ function reporter(options: {
   let phase: "ready" | "working" | "closed" = "ready";
   let title = "";
   let written: Promise<unknown> = Promise.resolve();
-  const send = (state: StatusValue, msg: string): Promise<void> => {
-    const report = statusReport(state, {
-      app,
-      title,
-      msg,
-      secrets: options.secrets(),
-    });
+  const send = (
+    state: StatusValue,
+    msg: string,
+    secrets: readonly string[] | undefined,
+  ): Promise<void> => {
+    const report = statusReport(state, { app, title, msg, secrets });
     const next = written
       .then(() => options.write(encoder.encode(report)))
       .catch(() => false);
@@ -115,13 +117,17 @@ function reporter(options: {
       if (phase !== "ready") return;
       phase = "working";
       title = route.join(" ");
-      void send("working", "");
+      void send("working", "", options.secrets());
     },
-    finish(final) {
+    finish(final, secrets) {
       const started = phase === "working";
       phase = "closed";
       if (!started) return Promise.resolve();
-      return send(final.value, final.value === "error" ? final.message : "");
+      return send(
+        final.value,
+        final.value === "error" ? final.message : "",
+        secrets,
+      );
     },
   };
 }
