@@ -18,8 +18,9 @@ const inert: StatusHandle = Object.freeze({
   clear: () => undefined,
 });
 
-export function terminalStatus(_context: {
+export function terminalStatus(context: {
   readonly signal: AbortSignal;
-}): StatusHandle {
+}): StatusHandle;
+export function terminalStatus(): StatusHandle {
   return inert;
 }
