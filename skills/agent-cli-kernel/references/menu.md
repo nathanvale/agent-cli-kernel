@@ -42,6 +42,10 @@ the filter; Enter picks; Esc cancels; Ctrl-C restores the terminal and stops
 the run through SIGINT (exit 130, no envelope); Ctrl-Z is ignored. The list
 redraws on resize.
 
+In a run that sends terminal status, the menu reports `blocked` with kind
+`"question"` while it waits, then `working` again; see
+[terminal status](terminal-status.md).
+
 ## Multiple picks, timing and transactions
 
 - A command may call `context.menu.show` more than once in one run, with other

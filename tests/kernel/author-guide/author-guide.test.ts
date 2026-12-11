@@ -1115,6 +1115,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "references/menu.md",
       "references/source-layout.md",
       "references/stations.md",
+      "references/terminal-status.md",
       "references/testing.md",
     ]);
     expect(brokenLinks(skillFolder)).toEqual([]);
