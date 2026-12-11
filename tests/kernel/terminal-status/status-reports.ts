@@ -5,6 +5,9 @@ const terminator = `${escape}\\`;
 const keyPattern = /^[a-z]{1,16}$/;
 const plainValuePattern = /^[A-Za-z0-9_.,+/=-]*$/;
 const appPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+const segmentPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+const idSegmentLimit = 8;
+const idLimitBytes = 128;
 const base64Pattern =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const encodedKeys = new Set(["msg", "title"]);
@@ -59,7 +62,19 @@ function parsedReport(body: string, report: string): ParsedStatusReport {
     throw new Error(
       `OSC 7501 app ${JSON.stringify(app)} breaks the app grammar.`,
     );
+  const id = fields.id;
+  if (id !== undefined) checkId(id);
   return fields;
+}
+
+function checkId(id: string): void {
+  const segments = id.split("/");
+  if (
+    segments.length > idSegmentLimit ||
+    encoder.encode(id).byteLength > idLimitBytes ||
+    !segments.every((segment) => segmentPattern.test(segment))
+  )
+    throw new Error(`OSC 7501 id ${JSON.stringify(id)} breaks the id grammar.`);
 }
 
 export function statusReportsIn(output: string): readonly ParsedStatusReport[] {
@@ -88,4 +103,14 @@ export function statusReportsIn(output: string): readonly ParsedStatusReport[] {
 
 export function osc7501Count(output: string): number {
   return output.split("]7501").length - 1;
+}
+
+export function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
 }
