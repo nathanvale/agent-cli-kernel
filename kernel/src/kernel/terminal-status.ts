@@ -120,14 +120,15 @@ function reporter(options: {
   readonly write: (bytes: Uint8Array) => Promise<boolean>;
 }): TerminalStatusRun {
   const app = appPattern.test(options.cli) ? options.cli : undefined;
-  let phase: "ready" | "working" | "closed" = "ready";
+  let phase: "ready" | "working" | "final" | "interrupted" = "ready";
   let title = "";
-  let interrupted = false;
   const openSpans = new Set<string>();
   let written: Promise<unknown> = Promise.resolve();
   const send = (report: string): Promise<void> => {
     const next = written
-      .then(() => (interrupted ? false : options.write(encoder.encode(report))))
+      .then(() =>
+        phase === "interrupted" ? false : options.write(encoder.encode(report)),
+      )
       .catch(() => false);
     written = next;
     return next.then(() => undefined);
@@ -163,9 +164,11 @@ function reporter(options: {
       );
     },
     finish(final, secrets) {
-      const started = phase === "working";
-      phase = "closed";
-      if (!started) return Promise.resolve();
+      if (phase !== "working") {
+        if (phase === "ready") phase = "final";
+        return Promise.resolve();
+      }
+      phase = "final";
       return send(
         statusReport(final.value, {
           app,
@@ -176,10 +179,11 @@ function reporter(options: {
       );
     },
     interrupt() {
+      if (phase === "final" || phase === "interrupted")
+        return Promise.resolve();
       const started = phase === "working";
-      phase = "closed";
+      phase = "interrupted";
       if (!started) return Promise.resolve();
-      interrupted = true;
       const secrets = options.secrets();
       const clears = [...openSpans].map((id) =>
         statusReport("clear", { id, app, title: "", msg: "", secrets }),
