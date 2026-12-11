@@ -69,12 +69,34 @@ _Avoid_: bare-name command; root command (a root operation is Command Contract 3
 
 **Interactive run**:
 A run that has a terminal adapter (in a process: both stdin and stdout are
-terminals) and whose typed words hold no `--json`.
+terminals) and whose typed words hold no `--json`. See also: **Terminal status**.
 _Avoid_: terminal run
 
 **Terminal adapter**:
 The kernel's seam for reading keys from and drawing on a terminal: the
 `/dev/tty` adapter in a process, or `scriptedTerminal` in tests.
+
+### Terminal status
+
+**Terminal status**:
+The kernel telling a terminal what a run is doing, through OSC 7501 status reports on `stderr`. It includes process runs whose `stderr` is a terminal, even when `stdout` is redirected, so a run can send terminal status without being an **Interactive run**. It excludes `--json` runs, raw passthrough commands, in-process runs and runs with `NO_OSC_STATUS` set. See also: **Interactive run**.
+_Avoid_: program status (program names a child program in the Programs add-on), status telemetry, OSC status
+
+**Status report**:
+One OSC 7501 message a run writes to the terminal. A status report is part of **Terminal status** and replaces one **Status record** whole.
+_Avoid_: frame, transition, update, report (alone; a report also names the diagnostics freeze report)
+
+**Status record**:
+What the terminal keeps for one run and one id: the latest **Status report** for it. The record with no id is the run's root status record.
+_Avoid_: record (alone), entry (for a status record)
+
+**Status span**:
+A status record with an id, under the run's root status record, for one piece of a run's work. A status span is a kind of **Status record**; an author opens one through the status handle's `span()`.
+_Avoid_: subtask, child record
+
+**Status value**:
+What a status report says the run is doing: `idle`, `working`, `blocked`, `done` or `error` (the protocol's `state` key). `idle`, `done` and `error` are final status values; after one, the run sends no more status reports. See also: **Status report**.
+_Avoid_: state (alone; State names the state add-on), phase (for a status value)
 
 ### CLI source layout
 
