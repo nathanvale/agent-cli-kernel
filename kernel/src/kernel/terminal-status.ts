@@ -120,15 +120,20 @@ function reporter(options: {
   readonly write: (bytes: Uint8Array) => Promise<boolean>;
 }): TerminalStatusRun {
   const app = appPattern.test(options.cli) ? options.cli : undefined;
-  let phase: "ready" | "working" | "final" | "interrupted" = "ready";
+  let phase: "ready" | "working" | "final" | "closed" | "interrupted" = "ready";
   let title = "";
   const openSpans = new Set<string>();
   let written: Promise<unknown> = Promise.resolve();
-  const send = (report: string): Promise<void> => {
+  const send = (
+    report: string,
+    sending: { readonly closes: boolean } = { closes: false },
+  ): Promise<void> => {
     const next = written
-      .then(() =>
-        phase === "interrupted" ? false : options.write(encoder.encode(report)),
-      )
+      .then(() => {
+        if (phase === "interrupted") return false;
+        if (sending.closes) phase = "closed";
+        return options.write(encoder.encode(report));
+      })
       .catch(() => false);
     written = next;
     return next.then(() => undefined);
@@ -165,7 +170,7 @@ function reporter(options: {
     },
     finish(final, secrets) {
       if (phase !== "working") {
-        if (phase === "ready") phase = "final";
+        if (phase === "ready") phase = "closed";
         return Promise.resolve();
       }
       phase = "final";
@@ -176,12 +181,13 @@ function reporter(options: {
           msg: final.value === "error" ? final.message : "",
           secrets,
         }),
+        { closes: true },
       );
     },
     interrupt() {
-      if (phase === "final" || phase === "interrupted")
+      if (phase === "closed" || phase === "interrupted")
         return Promise.resolve();
-      const started = phase === "working";
+      const started = phase === "working" || phase === "final";
       phase = "interrupted";
       if (!started) return Promise.resolve();
       return Promise.resolve()

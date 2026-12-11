@@ -174,6 +174,41 @@ describe("an interrupted run ends on idle", () => {
     ]);
   });
 
+  test("a final status report decided and queued behind a slow write when the signal arrives is replaced by idle", async () => {
+    const recorder = recordingHost();
+    const slow = deferred();
+    const host: ProcessHost = {
+      ...recorder.host,
+      stderrIsTerminal: true,
+      async write(stream, bytes) {
+        const text = new TextDecoder().decode(bytes);
+        const written = await recorder.host.write(stream, bytes);
+        if (text.includes("state=working:app")) await slow.promise;
+        return written;
+      },
+    };
+    void runProcessOn(
+      holdingContract(() => Promise.resolve()),
+      {},
+      () => host,
+    )(["hold"]);
+    expect(
+      await until(() =>
+        recorder.writes.some((write) => write.text.includes("Released.")),
+      ),
+    ).toBe(true);
+    await turns();
+    recorder.signal("SIGINT");
+    expect(await until(() => recorder.exits.length > 0)).toBe(true);
+    slow.resolve();
+    await turns();
+    expect(recorder.exits).toEqual([130]);
+    expect(stderrReports(recorder)).toEqual([
+      { state: "working", ...root },
+      { state: "idle", ...root },
+    ]);
+  });
+
   test("an idle status write that never resolves still lets the run exit 450 ms after the signal", async () => {
     const recorder = recordingHost();
     let idleStarted = false;
