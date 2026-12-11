@@ -246,6 +246,7 @@ type Run = {
   execution: Promise<Execution> | undefined;
   terminal: TerminalAdapter | undefined;
   rawPassthrough: RawPassthroughRun | undefined;
+  statusTeardown: Promise<void> | undefined;
 };
 type EnteredHandler = { returned: boolean; readonly returning: Promise<void> };
 type Delivery =
@@ -374,7 +375,11 @@ async function freezeStatus(
 }
 
 function settledAfterStopRequest(run: Run): Promise<unknown> {
-  return Promise.all([run.execution, settleAll(run, settleLimitMilliseconds)]);
+  return Promise.all([
+    run.execution,
+    settleAll(run, settleLimitMilliseconds),
+    run.statusTeardown,
+  ]);
 }
 
 function stopCode(signal: StopSignal): number {
@@ -894,6 +899,7 @@ function newRun(
     execution: undefined,
     terminal,
     rawPassthrough: undefined,
+    statusTeardown: undefined,
   };
 }
 
@@ -1075,15 +1081,13 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
     return;
   }
   inFlight.stopped = signal;
-  const teardown = runs.map((run) =>
-    terminalStatusOf(run.controller.signal)?.interrupt(),
-  );
   for (const run of runs) {
+    run.statusTeardown = terminalStatusOf(run.controller.signal)?.interrupt();
     run.stopped = signal;
     run.controller.abort();
   }
   void within(
-    Promise.all([...runs.map(settledAfterStopRequest), ...teardown]),
+    Promise.all(runs.map(settledAfterStopRequest)),
     stopBoundMilliseconds,
     host.now,
   ).then(() => {
