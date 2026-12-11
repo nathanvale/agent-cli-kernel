@@ -1,7 +1,0 @@
-{
-  "id": "cfd61106-terminal-status-no-idle-on-signal",
-  "patch": "tests/planted-faults/patches/cfd61106-terminal-status-no-idle-on-signal.patch",
-  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
-  "title": "SIGINT while the handler runs clears the open status span, reports idle on the root status record, and a later handler report sends nothing$",
-  "source": "cfd61106 feat(kernel): keep status report limits and report idle on interrupt"
-}

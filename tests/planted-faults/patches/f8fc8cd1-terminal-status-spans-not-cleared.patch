@@ -1,15 +1,15 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index c39797b3..3a1734e6 100644
+index 94b3887b..e9825f94 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -185,9 +185,7 @@ function reporter(options: {
-       phase = "interrupted";
-       if (!started) return Promise.resolve();
-       const secrets = options.secrets();
--      const clears = [...openSpans].map((id) =>
--        statusReport("clear", { id, app, title: "", msg: "", secrets }),
--      );
-+      const clears: string[] = [];
-       const idle = statusReport("idle", { app, title, msg: "", secrets });
+@@ -187,9 +187,7 @@ function reporter(options: {
        return Promise.resolve()
-         .then(() => options.write(encoder.encode([...clears, idle].join(""))))
+         .then(() => {
+           const secrets = options.secrets();
+-          const clears = [...openSpans].map((id) =>
+-            statusReport("clear", { id, app, title: "", msg: "", secrets }),
+-          );
++          const clears: string[] = [];
+           const idle = statusReport("idle", { app, title, msg: "", secrets });
+           return options.write(encoder.encode([...clears, idle].join("")));
+         })

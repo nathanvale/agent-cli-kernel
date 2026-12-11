@@ -1,5 +1,5 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index c39797b3..13071ee1 100644
+index 94b3887b..e4d8647e 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
 @@ -127,7 +127,7 @@ function reporter(options: {

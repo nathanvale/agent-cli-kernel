@@ -1,4 +1,5 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index f3d3d708..e9c93592 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
 @@ -731,7 +731,6 @@ async function runDeclaredCommand(
@@ -18,21 +19,27 @@ diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
  
  async function deliver(
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 94b3887b..6ca99184 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -114,15 +114,10 @@ function reporter(options: {
+@@ -135,8 +135,6 @@ function reporter(options: {
    };
    return {
      working(route) {
 -      if (phase !== "ready") return;
 -      phase = "working";
        title = route.join(" ");
-       void send("working", "", options.secrets());
+       void send(
+         statusReport("working", {
+@@ -164,11 +162,6 @@ function reporter(options: {
+       );
      },
      finish(final, secrets) {
--      const started = phase === "working";
--      phase = "closed";
--      if (!started) return Promise.resolve();
+-      if (phase !== "working") {
+-        if (phase === "ready") phase = "final";
+-        return Promise.resolve();
+-      }
+-      phase = "final";
        return send(
-         final.value,
-         final.value === "error" ? final.message : "",
+         statusReport(final.value, {
+           app,

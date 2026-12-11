@@ -1,0 +1,7 @@
+{
+  "id": "3ed35eb2-terminal-status-no-idle-on-signal",
+  "patch": "tests/planted-faults/patches/3ed35eb2-terminal-status-no-idle-on-signal.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "SIGINT while the handler runs clears the open status span, reports idle on the root status record, and a later handler report sends nothing$",
+  "source": "3ed35eb2 refactor(kernel): carry the teardown status write in each run's stop settle"
+}

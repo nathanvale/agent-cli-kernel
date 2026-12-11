@@ -1,5 +1,5 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index c39797b3..1493cf77 100644
+index 94b3887b..08c402c6 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
 @@ -182,7 +182,6 @@ function reporter(options: {
@@ -8,5 +8,5 @@ index c39797b3..1493cf77 100644
        const started = phase === "working";
 -      phase = "interrupted";
        if (!started) return Promise.resolve();
-       const secrets = options.secrets();
-       const clears = [...openSpans].map((id) =>
+       return Promise.resolve()
+         .then(() => {
