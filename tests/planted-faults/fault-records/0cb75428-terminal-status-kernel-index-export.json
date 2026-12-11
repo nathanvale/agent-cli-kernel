@@ -1,0 +1,7 @@
+{
+  "id": "0cb75428-terminal-status-kernel-index-export",
+  "patch": "tests/planted-faults/patches/0cb75428-terminal-status-kernel-index-export.patch",
+  "testFile": "tests/kernel/state/capability-qualification-record.test.ts",
+  "title": "Q03\\.a-row-cites-capability-qualification-record",
+  "source": "0cb75428 feat(kernel): report terminal status over OSC 7501"
+}

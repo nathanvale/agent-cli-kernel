@@ -1,0 +1,7 @@
+{
+  "id": "0cb75428-terminal-status-gate-ignores-json",
+  "patch": "tests/planted-faults/patches/0cb75428-terminal-status-gate-ignores-json.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status.test.ts",
+  "title": "--json writes nothing on either stream$",
+  "source": "0cb75428 feat(kernel): report terminal status over OSC 7501"
+}

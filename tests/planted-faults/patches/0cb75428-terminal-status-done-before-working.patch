@@ -1,0 +1,40 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index 313fa340..f2bd0f86 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -731,7 +731,6 @@ async function runDeclaredCommand(
+   if (run.stopped) return undefined;
+   if (expired(run, deadlineAt)) return beforeStart(run, identity);
+   run.phase = "handler-entered";
+-  terminalStatusOf(run.controller.signal)?.working(plan.command.route);
+   const execution = enterHandler(run, attached.enter);
+   run.handler = handlerOf(execution);
+   const first =
+@@ -972,6 +971,7 @@ async function finishStatus(
+       stopBoundMilliseconds,
+       run.host.now,
+     );
++  status?.working(["site", "build"]);
+ }
+ 
+ async function deliver(
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 033840f8..b79109af 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -112,15 +112,10 @@ function reporter(options: {
+   };
+   return {
+     working(route) {
+-      if (phase !== "ready") return;
+-      phase = "working";
+       title = route.join(" ");
+       void send("working", "");
+     },
+     finish(final) {
+-      const started = phase === "working";
+-      phase = "closed";
+-      if (!started) return Promise.resolve();
+       return send(final.value, final.value === "error" ? final.message : "");
+     },
+   };

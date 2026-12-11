@@ -1,0 +1,7 @@
+{
+  "id": "d598c2f4-terminal-status-final-before-writer",
+  "patch": "tests/planted-faults/patches/d598c2f4-terminal-status-final-before-writer.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status.test.ts",
+  "title": "a success the writer falls back on, because redaction became unavailable, ends with error$",
+  "source": "d598c2f4 refactor(kernel): move terminal status wiring out of deliver"
+}

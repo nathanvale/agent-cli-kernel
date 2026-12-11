@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index 313fa340..9a0272d2 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -968,7 +968,7 @@ async function finishStatus(
+   const status = terminalStatusOf(run.controller.signal);
+   if (status && code !== undefined)
+     await within(
+-      status.finish(decided.accepted ? decided.final : runFailed),
++      status.finish(decided.final),
+       stopBoundMilliseconds,
+       run.host.now,
+     );

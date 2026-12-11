@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index 313fa340..3e63a066 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -863,6 +863,7 @@ async function route(run: Run, resolution: Resolution): Promise<Delivery> {
+   const navigation = builtin(run, value);
+   if (!navigation) return runDeclaredCommand(run, value);
+   run.phase = "handler-entered";
++  terminalStatusOf(run.controller.signal)?.working([]);
+   return kernelResult(
+     run,
+     value.commandIdentity,

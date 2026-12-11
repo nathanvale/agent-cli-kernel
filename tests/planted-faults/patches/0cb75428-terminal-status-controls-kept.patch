@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 033840f8..6e20c31a 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -61,7 +61,7 @@ function fieldValue(
+   secretForms: readonly string[],
+   limitBytes: number,
+ ): string {
+-  const neutral = conceal(text, secretForms).replace(controlCharacter, " ");
++  const neutral = conceal(text, secretForms);
+   return Buffer.from(truncated(neutral, limitBytes), "utf8").toString("base64");
+ }
+ 

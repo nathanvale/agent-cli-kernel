@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 033840f8..a45d19a9 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -38,7 +38,6 @@ function gateOpen(gate: StatusGate): boolean {
+   return (
+     gate.entry === "process" &&
+     gate.stderrIsTerminal &&
+-    !gate.machineOutput &&
+     gate.stdio !== "raw-passthrough" &&
+     (gate.optOut === undefined || gate.optOut === "")
+   );
