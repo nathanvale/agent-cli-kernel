@@ -184,13 +184,15 @@ function reporter(options: {
       const started = phase === "working";
       phase = "interrupted";
       if (!started) return Promise.resolve();
-      const secrets = options.secrets();
-      const clears = [...openSpans].map((id) =>
-        statusReport("clear", { id, app, title: "", msg: "", secrets }),
-      );
-      const idle = statusReport("idle", { app, title, msg: "", secrets });
       return Promise.resolve()
-        .then(() => options.write(encoder.encode([...clears, idle].join(""))))
+        .then(() => {
+          const secrets = options.secrets();
+          const clears = [...openSpans].map((id) =>
+            statusReport("clear", { id, app, title: "", msg: "", secrets }),
+          );
+          const idle = statusReport("idle", { app, title, msg: "", secrets });
+          return options.write(encoder.encode([...clears, idle].join("")));
+        })
         .then(
           () => undefined,
           () => undefined,
