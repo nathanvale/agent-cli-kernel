@@ -15,6 +15,7 @@ import { recordingHost } from "../lifecycle/recording-host.ts";
 import { tallyContract, tallySetup } from "./terminal-status-contract.ts";
 import type { Behaviour } from "./terminal-status-contract.ts";
 import { osc7501Count, statusReportsIn } from "./status-reports.ts";
+import { terminalStatus } from "agent-cli-kernel/terminal-status";
 
 const built: Behaviour = { kind: "success" };
 const folder = ownedFolders();
@@ -168,6 +169,23 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
       expect(osc7501Count(observed.stderr + observed.stdout)).toBe(0);
     },
   );
+});
+
+describe("agent-cli-kernel/terminal-status before spans ship", () => {
+  test("terminalStatus returns a status handle whose calls, a status span included, write nothing and return nothing", () => {
+    const controller = new AbortController();
+    const status = terminalStatus({ signal: controller.signal });
+    const span = status.span("upload");
+    expect([
+      status.working({ message: "Building." }),
+      status.blocked({ kind: "question" }),
+      span.working(),
+      span.clear(),
+      status.clear(),
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(span.span("nested")).toBe(span);
+    expect(Object.isFrozen(status)).toBe(true);
+  });
 });
 
 describe("each gate condition alone turns terminal status off", () => {
