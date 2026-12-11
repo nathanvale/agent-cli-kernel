@@ -1,0 +1,7 @@
+{
+  "id": "cfd61106-terminal-status-segment-count-off-by-one",
+  "patch": "tests/planted-faults/patches/cfd61106-terminal-status-segment-count-off-by-one.patch",
+  "testFile": "tests/kernel/terminal-status/status-report-limits.test.ts",
+  "title": "an id of 8 segments is kept and one of 9 segments is dropped$",
+  "source": "cfd61106 feat(kernel): keep status report limits and report idle on interrupt"
+}

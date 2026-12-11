@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 305fb3d7..e5dcadea 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -42,7 +42,7 @@ const idSegmentLimit = 8;
+ const idLimitBytes = 128;
+ const controlCharacter = /\p{Cc}/gu;
+ const msgLimitBytes = 2048;
+-const titleLimitBytes = 192;
++const titleLimitBytes = 193;
+ const opening = "\u001b]7501;";
+ const terminator = "\u001b\\";
+ const encoder = new TextEncoder();

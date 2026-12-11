@@ -1,0 +1,7 @@
+{
+  "id": "3ed35eb2-terminal-status-teardown-write-unbounded",
+  "patch": "tests/planted-faults/patches/3ed35eb2-terminal-status-teardown-write-unbounded.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "an idle status write that never resolves still lets the run exit 450 ms after the signal$",
+  "source": "3ed35eb2 refactor(kernel): carry the teardown status write in each run's stop settle"
+}

@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index aabb8e76..d4c3283d 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -188,7 +188,6 @@ function reporter(options: {
+       if (phase === "closed" || phase === "interrupted")
+         return Promise.resolve();
+       const started = phase === "working" || phase === "final";
+-      phase = "interrupted";
+       if (!started) return Promise.resolve();
+       return Promise.resolve()
+         .then(() => {

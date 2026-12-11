@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 305fb3d7..41c3c414 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -39,7 +39,7 @@ export type TerminalStatusRun = {
+ const appPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+ const segmentPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+ const idSegmentLimit = 8;
+-const idLimitBytes = 128;
++const idLimitBytes = 129;
+ const controlCharacter = /\p{Cc}/gu;
+ const msgLimitBytes = 2048;
+ const titleLimitBytes = 192;

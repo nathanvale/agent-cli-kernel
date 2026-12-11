@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e69071a0..5c6993a8 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1082,7 +1082,6 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
+   }
+   inFlight.stopped = signal;
+   for (const run of runs) {
+-    run.statusTeardown = terminalStatusOf(run.controller.signal)?.interrupt();
+     run.stopped = signal;
+     run.controller.abort();
+   }

@@ -1,0 +1,7 @@
+{
+  "id": "f8fc8cd1-terminal-status-queued-report-after-idle",
+  "patch": "tests/planted-faults/patches/f8fc8cd1-terminal-status-queued-report-after-idle.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "a status report still queued behind a slow write when the signal arrives is never written after idle$",
+  "source": "f8fc8cd1 refactor(kernel): carry the terminal status run's progress in one phase tag"
+}

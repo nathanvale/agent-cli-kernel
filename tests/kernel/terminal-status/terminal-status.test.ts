@@ -15,7 +15,7 @@ import { exactStopBound } from "../lifecycle/oracle.ts";
 import { advance, recordingHost, until } from "../lifecycle/recording-host.ts";
 import { tallyContract, tallySetup } from "./terminal-status-contract.ts";
 import type { Behaviour } from "./terminal-status-contract.ts";
-import { osc7501Count, statusReportsIn } from "./status-reports.ts";
+import { osc7501Count, seeded, statusReportsIn } from "./status-reports.ts";
 import { terminalStatus } from "agent-cli-kernel/terminal-status";
 
 const built: Behaviour = { kind: "success" };
@@ -417,16 +417,6 @@ describe("the msg and title field pipeline", () => {
     expect(reports(observed).at(-1)?.msg).toBe("a b c d e f g");
   });
 });
-
-function seeded(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 const pieces = [
   "\n",

@@ -1,0 +1,7 @@
+{
+  "id": "cfd61106-terminal-status-title-limit-off-by-one",
+  "patch": "tests/planted-faults/patches/cfd61106-terminal-status-title-limit-off-by-one.patch",
+  "testFile": "tests/kernel/terminal-status/status-report-limits.test.ts",
+  "title": "title: 193 ASCII bytes cut to 192$",
+  "source": "cfd61106 feat(kernel): keep status report limits and report idle on interrupt"
+}

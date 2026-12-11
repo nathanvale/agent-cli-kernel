@@ -1,12 +1,17 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e69071a0..6b318f15 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -334,7 +334,7 @@ async function freezeStatus(
+@@ -375,11 +375,7 @@ async function freezeStatus(
  }
  
  function settledAfterStopRequest(run: Run): Promise<unknown> {
--  return Promise.all([run.execution, settleAll(run, settleLimitMilliseconds)]);
-+  return Promise.all([run.execution]);
+-  return Promise.all([
+-    run.execution,
+-    settleAll(run, settleLimitMilliseconds),
+-    run.statusTeardown,
+-  ]);
++  return Promise.all([run.execution, run.statusTeardown]);
  }
  
  function stopCode(signal: StopSignal): number {

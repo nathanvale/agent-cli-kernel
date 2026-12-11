@@ -1,0 +1,7 @@
+{
+  "id": "3f5e1f91-terminal-status-final-not-replaced",
+  "patch": "tests/planted-faults/patches/3f5e1f91-terminal-status-final-not-replaced.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-interrupt.test.ts",
+  "title": "a final status report decided and queued behind a slow write when the signal arrives is replaced by idle$",
+  "source": "3f5e1f91 fix(kernel): let idle replace a final status report still queued to write"
+}
