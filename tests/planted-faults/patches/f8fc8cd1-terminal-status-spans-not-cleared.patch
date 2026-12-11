@@ -1,8 +1,8 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index 94b3887b..e9825f94 100644
+index aabb8e76..2ae90703 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -187,9 +187,7 @@ function reporter(options: {
+@@ -193,9 +193,7 @@ function reporter(options: {
        return Promise.resolve()
          .then(() => {
            const secrets = options.secrets();
