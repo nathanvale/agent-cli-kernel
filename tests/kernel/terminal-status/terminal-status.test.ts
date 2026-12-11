@@ -109,7 +109,7 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
     });
   });
 
-  test("a success candidate the writer refuses ends with error and run failed", async () => {
+  test("a success whose data the kernel cannot build into an envelope ends with error and run failed", async () => {
     const observed = await processRun(["site", "build"], {
       behaviour: { kind: "success", data: { ratio: Number.NaN } },
     });
@@ -117,6 +117,19 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
     expect(reports(observed)).toEqual([
       { state: "working", app: "tally", title },
       { state: "error", app: "tally", title, msg: "run failed" },
+    ]);
+  });
+
+  test("a success the writer falls back on, because redaction became unavailable, ends with error", async () => {
+    const root = folder("terminal-status");
+    const observed = await processRun(
+      ["site", "build", "--token-file", join(root, "missing-token")],
+      { behaviour: { kind: "success" }, setup: secretSetup() },
+    );
+    expect(observed.code).toBe(1);
+    expect(reports(observed)).toEqual([
+      { state: "working", app: "tally" },
+      { state: "error", app: "tally" },
     ]);
   });
 

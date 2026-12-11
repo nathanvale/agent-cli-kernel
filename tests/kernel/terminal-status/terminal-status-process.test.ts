@@ -24,11 +24,14 @@ function cleanEnvironment(
   return { ...kept, ...extra };
 }
 
-async function onPtyWithStdoutInFile(argv: readonly string[]) {
+async function onPtyWithStdoutInFile(
+  argv: readonly string[],
+  extra: Readonly<Record<string, string>> = {},
+) {
   const stdoutFile = join(folder("terminal-status-pty"), "stdout.txt");
   const ran = await spawnPtyBounded(
     ["/bin/sh", "-c", stdoutToFile, process.execPath, statusCli, ...argv],
-    { env: cleanEnvironment({ TALLY_STDOUT: stdoutFile }) },
+    { env: cleanEnvironment({ ...extra, TALLY_STDOUT: stdoutFile }) },
   );
   return { ...ran, stdout: readFileSync(stdoutFile, "utf8") };
 }
@@ -45,6 +48,19 @@ describe("terminal status from a real CLI", () => {
         { state: "working", app: "tally", title: "site build" },
         { state: "done", app: "tally", title: "site build" },
       ]);
+    },
+    caseBound,
+  );
+
+  test(
+    "the same CLI on a PTY with NO_OSC_STATUS=1 in its environment writes zero OSC 7501 bytes",
+    async () => {
+      const ran = await onPtyWithStdoutInFile(["site", "build"], {
+        NO_OSC_STATUS: "1",
+      });
+      expect(ran.exitCode).toBe(0);
+      expect(ran.stdout).toContain("Built.");
+      expect(osc7501Count(ran.output)).toBe(0);
     },
     caseBound,
   );
