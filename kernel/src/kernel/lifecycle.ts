@@ -1075,12 +1075,15 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
     return;
   }
   inFlight.stopped = signal;
+  const teardown = runs.map((run) =>
+    terminalStatusOf(run.controller.signal)?.interrupt(),
+  );
   for (const run of runs) {
     run.stopped = signal;
     run.controller.abort();
   }
   void within(
-    Promise.all(runs.map(settledAfterStopRequest)),
+    Promise.all([...runs.map(settledAfterStopRequest), ...teardown]),
     stopBoundMilliseconds,
     host.now,
   ).then(() => {

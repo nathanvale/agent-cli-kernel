@@ -20,15 +20,26 @@ export type FinalStatus =
 
 export const runFailed: FinalStatus = { value: "error", message: "run failed" };
 
+export type SpanReport = {
+  readonly id: readonly string[];
+  readonly value: "working" | "clear";
+  readonly message?: string;
+};
+
 export type TerminalStatusRun = {
   readonly working: (route: readonly string[]) => void;
+  readonly spanReport: (report: SpanReport) => void;
   readonly finish: (
     final: FinalStatus,
     secrets: readonly string[] | undefined,
   ) => Promise<void>;
+  readonly interrupt: () => Promise<void>;
 };
 
 const appPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+const segmentPattern = /^[A-Za-z0-9_.+-]{1,32}$/;
+const idSegmentLimit = 8;
+const idLimitBytes = 128;
 const controlCharacter = /\p{Cc}/gu;
 const msgLimitBytes = 2048;
 const titleLimitBytes = 192;
@@ -59,6 +70,16 @@ function truncated(text: string, limitBytes: number): string {
   return kept;
 }
 
+function idOf(segments: readonly string[]): string | undefined {
+  const id = segments.join("/");
+  return segments.length > 0 &&
+    segments.length <= idSegmentLimit &&
+    segments.every((segment) => segmentPattern.test(segment)) &&
+    encoder.encode(id).byteLength <= idLimitBytes
+    ? id
+    : undefined;
+}
+
 function fieldValue(
   text: string,
   secretForms: readonly string[],
@@ -71,6 +92,7 @@ function fieldValue(
 function statusReport(
   state: StatusValue,
   fields: {
+    readonly id?: string;
     readonly app: string | undefined;
     readonly title: string;
     readonly msg: string;
@@ -78,6 +100,7 @@ function statusReport(
   },
 ): string {
   const pairs = [`state=${state}`];
+  if (fields.id !== undefined) pairs.push(`id=${fields.id}`);
   if (fields.app !== undefined) pairs.push(`app=${fields.app}`);
   if (fields.secrets !== undefined) {
     const secretForms = forms(fields.secrets);
@@ -99,15 +122,12 @@ function reporter(options: {
   const app = appPattern.test(options.cli) ? options.cli : undefined;
   let phase: "ready" | "working" | "closed" = "ready";
   let title = "";
+  let interrupted = false;
+  const openSpans = new Set<string>();
   let written: Promise<unknown> = Promise.resolve();
-  const send = (
-    state: StatusValue,
-    msg: string,
-    secrets: readonly string[] | undefined,
-  ): Promise<void> => {
-    const report = statusReport(state, { app, title, msg, secrets });
+  const send = (report: string): Promise<void> => {
     const next = written
-      .then(() => options.write(encoder.encode(report)))
+      .then(() => (interrupted ? false : options.write(encoder.encode(report))))
       .catch(() => false);
     written = next;
     return next.then(() => undefined);
@@ -117,17 +137,60 @@ function reporter(options: {
       if (phase !== "ready") return;
       phase = "working";
       title = route.join(" ");
-      void send("working", "", options.secrets());
+      void send(
+        statusReport("working", {
+          app,
+          title,
+          msg: "",
+          secrets: options.secrets(),
+        }),
+      );
+    },
+    spanReport(report) {
+      const id = idOf(report.id);
+      const [top] = report.id;
+      if (phase !== "working" || id === undefined || top === undefined) return;
+      if (report.value === "working") openSpans.add(top);
+      else if (report.id.length === 1) openSpans.delete(top);
+      void send(
+        statusReport(report.value, {
+          id,
+          app,
+          title: "",
+          msg: report.message ?? "",
+          secrets: options.secrets(),
+        }),
+      );
     },
     finish(final, secrets) {
       const started = phase === "working";
       phase = "closed";
       if (!started) return Promise.resolve();
       return send(
-        final.value,
-        final.value === "error" ? final.message : "",
-        secrets,
+        statusReport(final.value, {
+          app,
+          title,
+          msg: final.value === "error" ? final.message : "",
+          secrets,
+        }),
       );
+    },
+    interrupt() {
+      const started = phase === "working";
+      phase = "closed";
+      if (!started) return Promise.resolve();
+      interrupted = true;
+      const secrets = options.secrets();
+      const clears = [...openSpans].map((id) =>
+        statusReport("clear", { id, app, title: "", msg: "", secrets }),
+      );
+      const idle = statusReport("idle", { app, title, msg: "", secrets });
+      return Promise.resolve()
+        .then(() => options.write(encoder.encode([...clears, idle].join(""))))
+        .then(
+          () => undefined,
+          () => undefined,
+        );
     },
   };
 }
