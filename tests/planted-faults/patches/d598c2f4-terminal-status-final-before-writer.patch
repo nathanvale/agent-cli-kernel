@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -973,7 +973,7 @@ async function finishStatus(
+   if (status && code !== undefined)
+     await within(
+       status.finish(
+-        decided.accepted ? decided.final : runFailed,
++        decided.final,
+         decided.secrets,
+       ),
+       stopBoundMilliseconds,

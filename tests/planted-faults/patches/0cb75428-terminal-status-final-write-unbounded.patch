@@ -1,0 +1,20 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -971,13 +971,9 @@ async function finishStatus(
+ ): Promise<void> {
+   const status = terminalStatusOf(run.controller.signal);
+   if (status && code !== undefined)
+-    await within(
+-      status.finish(
+-        decided.accepted ? decided.final : runFailed,
+-        decided.secrets,
+-      ),
+-      stopBoundMilliseconds,
+-      run.host.now,
++    await status.finish(
++      decided.accepted ? decided.final : runFailed,
++      decided.secrets,
+     );
+ }
+ 

@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 033840f8..f8c68b08 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -146,7 +146,8 @@ export function finalStatusOf(candidate: Validation<unknown>): FinalStatus {
+   if (!candidate.ok || !record(candidate.value)) return runFailed;
+   const { message, result } = candidate.value;
+   const outcome = record(result) ? result.outcome : undefined;
+-  if (outcome === "success") return { value: "done" };
++  if (outcome === "success" || outcome === "refused")
++    return { value: "done" };
+   if (
+     (outcome === "refused" || outcome === "failed") &&
+     typeof message === "string"

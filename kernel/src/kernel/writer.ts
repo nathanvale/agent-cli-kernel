@@ -22,6 +22,8 @@ import { json, record } from "./validation/primitives.ts";
 export type StatusReport = { readonly value: unknown };
 
 export type Writer = {
+  readonly accepted: () => boolean;
+  readonly redactedWith: () => readonly string[] | undefined;
   readonly emit: (
     candidate: Validation<unknown>,
     trusted: TrustedRun,
@@ -191,6 +193,9 @@ export function createWriter(options: {
     silent = () => false,
   } = options;
   let used = false;
+  let accepted = false;
+  let redactedWith: readonly string[] | undefined =
+    publicRedaction === undefined ? [] : undefined;
 
   function applyPublicRedaction(
     value: unknown,
@@ -202,6 +207,7 @@ export function createWriter(options: {
     )
       return { ok: true, value };
     const values = secretValues(publicRedaction);
+    redactedWith = values;
     if (values === undefined) return { ok: false };
     const secretForms = forms(values);
     if (secretForms.length === 0) return { ok: true, value };
@@ -277,6 +283,8 @@ export function createWriter(options: {
   }
 
   return {
+    accepted: () => accepted,
+    redactedWith: () => redactedWith,
     async emit(candidate, trusted, report, plain) {
       if (used || stopping()) return undefined;
       used = true;
@@ -288,6 +296,7 @@ export function createWriter(options: {
         plain,
       );
       if (!ready) return fallback(run);
+      accepted = true;
       const drained = await writeAll(ready.target);
       if (drained === undefined) return undefined;
       return drained ? ready.envelope.result.exitCode : 1;

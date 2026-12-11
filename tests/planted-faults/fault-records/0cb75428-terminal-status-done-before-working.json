@@ -1,0 +1,7 @@
+{
+  "id": "0cb75428-terminal-status-done-before-working",
+  "patch": "tests/planted-faults/patches/0cb75428-terminal-status-done-before-working.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-process.test.ts",
+  "title": "^terminal status from a real CLI on a PTY with stdout redirected to a file, the CLI writes working then done on the PTY$",
+  "source": "0cb75428 feat(kernel): report terminal status over OSC 7501"
+}

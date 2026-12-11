@@ -1,0 +1,7 @@
+{
+  "id": "0cb75428-terminal-status-final-write-unbounded",
+  "patch": "tests/planted-faults/patches/0cb75428-terminal-status-final-write-unbounded.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status.test.ts",
+  "title": "a final status write that never resolves still lets the run exit 450 ms after the write starts$",
+  "source": "0cb75428 feat(kernel): report terminal status over OSC 7501"
+}

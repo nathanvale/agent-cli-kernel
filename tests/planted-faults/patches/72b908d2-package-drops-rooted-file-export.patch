@@ -6,6 +6,6 @@ diff --git a/package.json b/package.json
      "./addons/programs": "./kernel/src/addons/programs/index.ts",
      "./addons/state": "./kernel/src/addons/state/index.ts",
 -    "./rooted-file": "./kernel/src/shared/rooted-file-entry.ts",
+     "./terminal-status": "./kernel/src/kernel/terminal-status-entry.ts",
      "./xdg-base": "./kernel/src/shared/xdg-base.ts",
      "./testing": "./kernel/src/shared/testing.ts",
-     "./lint": "./kernel/config/kernel/eslint.mjs",

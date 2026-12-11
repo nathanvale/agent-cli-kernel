@@ -1,0 +1,7 @@
+{
+  "id": "0cb75428-terminal-status-host-drops-opt-out",
+  "patch": "tests/planted-faults/patches/0cb75428-terminal-status-host-drops-opt-out.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-process.test.ts",
+  "title": "^terminal status from a real CLI the same CLI on a PTY with NO_OSC_STATUS=1 in its environment writes zero OSC 7501 bytes$",
+  "source": "0cb75428 feat(kernel): report terminal status over OSC 7501"
+}

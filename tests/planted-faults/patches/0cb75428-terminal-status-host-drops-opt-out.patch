@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+index 6cd0d37e..9172bf7a 100644
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -272,7 +272,6 @@ export function processHost(): ProcessHost {
+     },
+     env: {
+       COLUMNS: process.env.COLUMNS,
+-      NO_OSC_STATUS: process.env.NO_OSC_STATUS,
+     },
+     stderrIsTerminal: process.stderr.isTTY === true,
+   };
