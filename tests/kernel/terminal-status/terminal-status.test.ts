@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -11,7 +11,8 @@ import type {
   RunSetup,
 } from "../../../kernel/src/kernel/process-types.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
-import { recordingHost } from "../lifecycle/recording-host.ts";
+import { exactStopBound } from "../lifecycle/oracle.ts";
+import { advance, recordingHost, until } from "../lifecycle/recording-host.ts";
 import { tallyContract, tallySetup } from "./terminal-status-contract.ts";
 import type { Behaviour } from "./terminal-status-contract.ts";
 import { osc7501Count, statusReportsIn } from "./status-reports.ts";
@@ -132,6 +133,39 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
       { state: "working", app: "tally" },
       { state: "error", app: "tally" },
     ]);
+  });
+
+  test("a final status write that never resolves still lets the run exit 450 ms after the write starts", async () => {
+    const recorder = recordingHost();
+    let finalStarted = false;
+    const host: ProcessHost = {
+      ...recorder.host,
+      stderrIsTerminal: true,
+      write(stream, bytes) {
+        const text = new TextDecoder().decode(bytes);
+        if (!text.includes("state=done"))
+          return recorder.host.write(stream, bytes);
+        finalStarted = true;
+        return new Promise<boolean>(() => undefined);
+      },
+    };
+    jest.useFakeTimers();
+    try {
+      const done = runProcessOn(
+        tallyContract(built),
+        tallySetup(),
+        () => host,
+      )(["site", "build"]);
+      expect(await until(() => finalStarted)).toBe(true);
+      expect(recorder.writes.map((write) => write.stream)).toContain("stdout");
+      await advance(exactStopBound - 1);
+      expect(recorder.exits).toEqual([]);
+      await advance(1);
+      expect(recorder.exits).toEqual([0]);
+      expect(await done).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a handler that throws with no envelope ends with error and run failed", async () => {
