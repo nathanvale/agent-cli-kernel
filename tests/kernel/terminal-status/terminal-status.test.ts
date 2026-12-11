@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -208,15 +208,44 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
 describe("agent-cli-kernel/terminal-status before spans ship", () => {
   test("terminalStatus returns a status handle whose calls, a status span included, write nothing and return nothing", () => {
     const controller = new AbortController();
-    const status = terminalStatus({ signal: controller.signal });
-    const span = status.span("upload");
-    expect([
-      status.working({ message: "Building." }),
-      status.blocked({ kind: "question" }),
-      span.working(),
-      span.clear(),
-      status.clear(),
-    ]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    const written: string[] = [];
+    const stdout = spyOn(process.stdout, "write").mockImplementation(
+      (chunk) => {
+        written.push(`stdout:${String(chunk)}`);
+        return true;
+      },
+    );
+    const stderr = spyOn(process.stderr, "write").mockImplementation(
+      (chunk) => {
+        written.push(`stderr:${String(chunk)}`);
+        return true;
+      },
+    );
+    let returned: readonly unknown[];
+    let status: ReturnType<typeof terminalStatus>;
+    let span: ReturnType<typeof terminalStatus>;
+    try {
+      status = terminalStatus({ signal: controller.signal });
+      span = status.span("upload");
+      returned = [
+        status.working({ message: "Building." }),
+        status.blocked({ kind: "question" }),
+        span.working(),
+        span.clear(),
+        status.clear(),
+      ];
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+    expect(written).toEqual([]);
+    expect(returned).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
     expect(span.span("nested")).toBe(span);
     expect(Object.isFrozen(status)).toBe(true);
   });
