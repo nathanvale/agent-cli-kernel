@@ -73,7 +73,7 @@ function reports(observed: Observed) {
 }
 
 describe("terminal status on a process run whose stderr is a terminal", () => {
-  test("a success reports working with app and title, then done after the envelope", async () => {
+  test("a success reports working, then done after the envelope, each with app and title so it replaces the root status record whole", async () => {
     const observed = await processRun(["site", "build"]);
     expect(observed.code).toBe(0);
     expect(reports(observed)).toEqual([
