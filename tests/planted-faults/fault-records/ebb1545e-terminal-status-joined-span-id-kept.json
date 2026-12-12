@@ -1,0 +1,7 @@
+{
+  "id": "ebb1545e-terminal-status-joined-span-id-kept",
+  "patch": "tests/planted-faults/patches/ebb1545e-terminal-status-joined-span-id-kept.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "drops every status report of the nested status span$",
+  "source": "ebb1545e fix(kernel): drop a status report whose joined span id holds a declared secret"
+}
