@@ -339,6 +339,65 @@ describe("kernelLint in a host layout", () => {
   );
 
   test(
+    "allowLogTape lets only the named file import @logtape/logtape and @logtape/redaction in a host layout, with noInlineConfig",
+    async () => {
+      const tree = await hostTree(["diagnostics"], ["diagnostics"]);
+      await writeFile(
+        join(tree, "src/app/tool-call-log.ts"),
+        [
+          'import { getLogger } from "@logtape/logtape";',
+          'import { redactByField } from "@logtape/redaction";',
+          'export const logger = getLogger(["app", "tool-call"]);',
+          "export const redact = redactByField;",
+          "",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(tree, "src/app/server-log.ts"),
+        '/* eslint-disable no-restricted-imports */\nexport * from "pino";\nexport * from "@logtape/otel";\n',
+      );
+      await writeFile(
+        join(tree, "logtape.config.mjs"),
+        [
+          'import { kernelLint } from "./config/kernel/eslint.mjs";',
+          "export default kernelLint({",
+          "  rootDir: import.meta.dirname,",
+          '  srcDir: "src",',
+          "  testDirs: [],",
+          '  addons: ["diagnostics"],',
+          '  allowLogTape: ["src/app/tool-call-log.ts", "src/app/server-log.ts"],',
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const results = await new ESLint({
+        cwd: tree,
+        overrideConfigFile: "logtape.config.mjs",
+      }).lintFiles([
+        "src/app/tool-call-log.ts",
+        "src/app/server-log.ts",
+        "src/app/logging.ts",
+        "src/addons/diagnostics/run.ts",
+      ]);
+      expect(
+        results.map((result) => [
+          relative(tree, result.filePath),
+          result.messages.map(({ ruleId }) => ruleId),
+        ]),
+      ).toEqual([
+        ["src/app/tool-call-log.ts", []],
+        [
+          "src/app/server-log.ts",
+          [null, "no-restricted-imports", "no-restricted-imports"],
+        ],
+        ["src/app/logging.ts", ["no-restricted-imports"]],
+        ["src/addons/diagnostics/run.ts", []],
+      ]);
+    },
+    lintBound,
+  );
+
+  test(
     "a run from a subfolder fails loudly instead of switching cause-literal-owner off",
     async () => {
       const tree = await hostTree(["state"], ["state"]);
