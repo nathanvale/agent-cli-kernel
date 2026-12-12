@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 16857fbf..9fd57a7b 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -216,7 +216,6 @@ function openingReport(
+     ? undefined
+     : statusReport("blocked", {
+         ...shown,
+-        kind,
+         msg: textOf(request.message),
+       });
+ }

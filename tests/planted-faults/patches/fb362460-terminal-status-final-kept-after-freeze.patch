@@ -1,0 +1,16 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index 1ae41e8c..9b14f162 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1017,10 +1017,10 @@ async function deliver(
+   const delivery = await route(run, resolution);
+   if (!delivery) return 1;
+   const final = finalStatusOf(delivery.candidate);
+-  terminalStatusOf(run.controller.signal)?.decide(final);
+   const reporter = delivery.trusted.handlerEntered ? run.reporter : undefined;
+   const report =
+     reporter && !run.stopped ? await freezeStatus(run, reporter) : undefined;
++  terminalStatusOf(run.controller.signal)?.decide(final);
+   run.phase = "emitting";
+   const code = await writer.emit(
+     delivery.candidate,

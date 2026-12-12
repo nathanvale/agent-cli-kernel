@@ -205,7 +205,7 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
   );
 });
 
-describe("agent-cli-kernel/terminal-status before spans ship", () => {
+describe("agent-cli-kernel/terminal-status for a signal with no run", () => {
   test("terminalStatus returns a status handle whose calls, a status span included, write nothing and return nothing", () => {
     const controller = new AbortController();
     const written: string[] = [];

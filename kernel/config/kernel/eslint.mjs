@@ -33,6 +33,11 @@ const kernelIndexOnly = {
   message:
     "Code outside the kernel imports the kernel through its public index only.",
 };
+const terminalStatusReach = {
+  regex: "(?:^|/)kernel/(?!(?:index|terminal-status)\\.(?:ts|mts|cts)$)",
+  message:
+    "Code outside the kernel imports the kernel through its public index only; the menu and diagnostics add-ons also reach the terminal status registry, kernel/terminal-status.ts.",
+};
 const testImports = { group: ["**/tests/**"] };
 const childProcessImports = {
   group: ["node:child_process", "child_process"],
@@ -114,7 +119,11 @@ const rules = {
   ],
   "no-console": "error",
 };
-function hostRules({ banFfi = true, logging = loggingImports } = {}) {
+function hostRules({
+  banFfi = true,
+  logging = loggingImports,
+  kernelReach = kernelIndexOnly,
+} = {}) {
   return {
     "no-restricted-syntax": [
       ...rules["no-restricted-syntax"],
@@ -154,7 +163,7 @@ function hostRules({ banFfi = true, logging = loggingImports } = {}) {
         patterns: [
           testImports,
           childProcessImports,
-          kernelIndexOnly,
+          kernelReach,
           logging,
           stateIndexOnly,
           {
@@ -474,7 +483,12 @@ export function kernelLint(options) {
           ],
           message: loggingImports.message,
         },
+        kernelReach: terminalStatusReach,
       }),
+    }),
+    ...when("menu", {
+      files: [addon("menu")],
+      rules: hostRules({ kernelReach: terminalStatusReach }),
     }),
     ...when("state", {
       files: [addon("state")],

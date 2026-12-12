@@ -1,5 +1,5 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index e69071a0..49e7bddd 100644
+index 1ae41e8c..29fd608e 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
 @@ -736,7 +736,6 @@ async function runDeclaredCommand(
@@ -19,27 +19,27 @@ index e69071a0..49e7bddd 100644
  
  async function deliver(
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index aabb8e76..47bc82d1 100644
+index 16857fbf..f2388418 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -140,8 +140,6 @@ function reporter(options: {
-   };
+@@ -345,8 +345,6 @@ function reporter(options: {
+     });
    return {
      working(route) {
 -      if (phase !== "ready") return;
 -      phase = "working";
        title = route.join(" ");
-       void send(
-         statusReport("working", {
-@@ -169,11 +167,6 @@ function reporter(options: {
-       );
+       queue(rootWorkingReport(options.secrets()));
+     },
+@@ -375,11 +373,6 @@ function reporter(options: {
+       ]);
      },
      finish(final, secrets) {
--      if (phase !== "working") {
+-      if (phase !== "working" && phase !== "final") {
 -        if (phase === "ready") phase = "closed";
 -        return Promise.resolve();
 -      }
 -      phase = "final";
        return send(
-         statusReport(final.value, {
-           app,
+         () => [
+           ...spanClears(openSpans, app, secrets),

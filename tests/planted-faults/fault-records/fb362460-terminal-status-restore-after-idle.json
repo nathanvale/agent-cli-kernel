@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-restore-after-idle",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-restore-after-idle.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-menu.test.ts",
+  "title": "a stop signal while the menu waits ends with idle as the last status report and restores no working after it$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

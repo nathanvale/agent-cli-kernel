@@ -1,21 +1,12 @@
-import { describe, expect, jest, test } from "bun:test";
-import {
-  command,
-  commonCauses,
-  contractFor,
-  station,
-} from "../../../kernel/src/kernel/index.ts";
+import { describe, expect, jest, spyOn, test } from "bun:test";
+import type { Mock } from "bun:test";
 import { runProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
 import type {
   ProcessHost,
   StopSignal,
 } from "../../../kernel/src/kernel/process-types.ts";
 import { terminalStatusOf } from "../../../kernel/src/kernel/terminal-status.ts";
-import {
-  emptyInput,
-  stationWords,
-  unchanged,
-} from "../kernel-repair/shapes.ts";
+import type { TerminalStatusRun } from "../../../kernel/src/kernel/terminal-status.ts";
 import { exactStopBound } from "../lifecycle/oracle.ts";
 import {
   advance,
@@ -26,35 +17,7 @@ import {
   until,
 } from "../lifecycle/recording-host.ts";
 import { statusReportsIn } from "./status-reports.ts";
-
-function holdingContract(work: (signal: AbortSignal) => Promise<void>) {
-  const hold = command({
-    identity: "rc.hold",
-    route: ["hold"],
-    summary: "Hold until the run is stopped.",
-    input: emptyInput,
-    capabilities: {},
-    stations: [
-      station(commonCauses, {
-        ...stationWords,
-        commandIdentity: "rc.hold",
-        causeCode: "SUCCESS_UNCHANGED",
-        trigger: "Released.",
-        repairAction: null,
-        guidance: { next: { kind: "done" } },
-        independentObservable: "rc.hold:released",
-      }),
-    ],
-    run: async (_input, context) => {
-      await work(context.signal);
-      return context.result(
-        { commandIdentity: "rc.hold", causeCode: "SUCCESS_UNCHANGED" },
-        { message: "Released.", data: null, effects: unchanged },
-      );
-    },
-  });
-  return contractFor({ cli: "rc", commands: [hold], installedAddons: [] });
-}
+import { holdingContract } from "./terminal-status-contract.ts";
 
 function stderrReports(recorder: ReturnType<typeof recordingHost>) {
   return statusReportsIn(
@@ -78,15 +41,19 @@ describe("an interrupted run ends on idle", () => {
       const host: ProcessHost = { ...recorder.host, stderrIsTerminal: true };
       const entered = deferred();
       void runProcessOn(
-        holdingContract(async (abort) => {
+        holdingContract(async ({ signal: abort }) => {
           const status = terminalStatusOf(abort);
-          status?.spanReport({ id: ["upload"], value: "working" });
-          status?.spanReport({ id: ["upload", "part"], value: "working" });
-          status?.spanReport({ id: ["verify"], value: "working" });
-          status?.spanReport({ id: ["verify"], value: "clear" });
+          status?.report({ id: ["upload"], raw: ["upload"], value: "working" });
+          status?.report({
+            id: ["upload", "part"],
+            raw: ["upload", "part"],
+            value: "working",
+          });
+          status?.report({ id: ["verify"], raw: ["verify"], value: "working" });
+          status?.report({ id: ["verify"], raw: ["verify"], value: "clear" });
           entered.resolve();
           await aborted(abort);
-          status?.spanReport({ id: ["late"], value: "working" });
+          status?.report({ id: ["late"], raw: ["late"], value: "working" });
         }),
         {},
         () => host,
@@ -151,9 +118,10 @@ describe("an interrupted run ends on idle", () => {
     };
     const entered = deferred();
     void runProcessOn(
-      holdingContract(async (abort) => {
-        terminalStatusOf(abort)?.spanReport({
+      holdingContract(async ({ signal: abort }) => {
+        terminalStatusOf(abort)?.report({
           id: ["upload"],
+          raw: ["upload"],
           value: "working",
         });
         entered.resolve();
@@ -174,6 +142,45 @@ describe("an interrupted run ends on idle", () => {
     ]);
   });
 
+  test("a status span clear still queued behind a slow write when the signal arrives is sent by the interrupt before idle", async () => {
+    const recorder = recordingHost();
+    const slow = deferred();
+    const host: ProcessHost = {
+      ...recorder.host,
+      stderrIsTerminal: true,
+      async write(stream, bytes) {
+        const text = new TextDecoder().decode(bytes);
+        const written = await recorder.host.write(stream, bytes);
+        if (text.includes("state=working:id=upload")) await slow.promise;
+        return written;
+      },
+    };
+    const entered = deferred();
+    void runProcessOn(
+      holdingContract(async ({ signal: abort }) => {
+        const status = terminalStatusOf(abort);
+        status?.report({ id: ["upload"], raw: ["upload"], value: "working" });
+        status?.report({ id: ["upload"], raw: ["upload"], value: "clear" });
+        entered.resolve();
+        await aborted(abort);
+      }),
+      {},
+      () => host,
+    )(["hold"]);
+    await entered.promise;
+    expect(await until(() => stderrReports(recorder).length === 2)).toBe(true);
+    recorder.signal("SIGINT");
+    expect(await until(() => recorder.exits.length > 0)).toBe(true);
+    slow.resolve();
+    await turns();
+    expect(stderrReports(recorder)).toEqual([
+      { state: "working", ...root },
+      { state: "working", id: "upload", app: "rc" },
+      { state: "clear", id: "upload", app: "rc" },
+      { state: "idle", ...root },
+    ]);
+  });
+
   test("a final status report decided and queued behind a slow write when the signal arrives is replaced by idle", async () => {
     const recorder = recordingHost();
     const slow = deferred();
@@ -187,17 +194,19 @@ describe("an interrupted run ends on idle", () => {
         return written;
       },
     };
+    let finishing: Mock<TerminalStatusRun["finish"]> | undefined;
     void runProcessOn(
-      holdingContract(() => Promise.resolve()),
+      holdingContract(({ signal }) => {
+        const status = terminalStatusOf(signal);
+        if (status) finishing = spyOn(status, "finish");
+      }),
       {},
       () => host,
     )(["hold"]);
+    expect(await until(() => finishing?.mock.calls.length === 1)).toBe(true);
     expect(
-      await until(() =>
-        recorder.writes.some((write) => write.text.includes("Released.")),
-      ),
+      recorder.writes.some((write) => write.text.includes("Released.")),
     ).toBe(true);
-    await turns();
     recorder.signal("SIGINT");
     expect(await until(() => recorder.exits.length > 0)).toBe(true);
     slow.resolve();
@@ -227,7 +236,7 @@ describe("an interrupted run ends on idle", () => {
     jest.useFakeTimers();
     try {
       void runProcessOn(
-        holdingContract(async (abort) => {
+        holdingContract(async ({ signal: abort }) => {
           entered.resolve();
           await aborted(abort);
         }),

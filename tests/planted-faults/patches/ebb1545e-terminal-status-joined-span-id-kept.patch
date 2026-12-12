@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 518a8f04..4030eeef 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -122,8 +122,6 @@ function holdsSecret(
+   const shown = [
+     ...span.raw,
+     ...span.id,
+-    span.raw.join("/"),
+-    span.id.join("/"),
+   ];
+   return shown.some((text) => secretForms.some((form) => text.includes(form)));
+ }

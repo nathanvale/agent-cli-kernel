@@ -8,6 +8,7 @@ import type {
   RunAddon,
   RunControl,
 } from "../../kernel/index.ts";
+import { terminalStatusOf } from "../../kernel/terminal-status.ts";
 import { secretValues } from "../../shared/secrets.ts";
 import type { SecretSources } from "../../shared/secrets.ts";
 import { allocate, confirmClosed, locate, prepare } from "./custody.ts";
@@ -362,6 +363,10 @@ function session(
     if (!done) fail("flush-timeout");
     return build();
   }
+
+  terminalStatusOf(run.signal)?.observe((fields) => {
+    record("status-report", { ...fields });
+  });
 
   return {
     capability: Object.freeze({ record }),

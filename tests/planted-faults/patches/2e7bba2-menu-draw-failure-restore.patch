@@ -1,14 +1,16 @@
 diff --git a/kernel/src/addons/menu/index.ts b/kernel/src/addons/menu/index.ts
+index cde332a3..604df4f5 100644
 --- a/kernel/src/addons/menu/index.ts
 +++ b/kernel/src/addons/menu/index.ts
-@@ -273,16 +273,15 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
-     active = true;
+@@ -344,20 +344,18 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
      drew = false;
      resizeListener = onResize;
+     const status = terminalStatusOf(run.signal);
 -    try {
 -      terminal.enter();
 -      process.on("SIGWINCH", onResize);
 -      redraw();
+-      status?.report({ id: [], raw: [], value: "blocked", kind: "question" });
 -      return await readLoop(terminal, session, showController.signal, redraw);
 -    } finally {
 -      run.signal.removeEventListener("abort", onRunAbort);
@@ -16,16 +18,19 @@ diff --git a/kernel/src/addons/menu/index.ts b/kernel/src/addons/menu/index.ts
 -        activeShowController = undefined;
 -      showController.abort();
 -      restore();
+-      status?.restoreWorking();
 -    }
 +    terminal.enter();
 +    process.on("SIGWINCH", onResize);
 +    redraw();
++    status?.report({ id: [], raw: [], value: "blocked", kind: "question" });
 +    const result = await readLoop(terminal, session, showController.signal, redraw);
 +    run.signal.removeEventListener("abort", onRunAbort);
 +    if (activeShowController === showController)
 +      activeShowController = undefined;
 +    showController.abort();
 +    restore();
++    status?.restoreWorking();
 +    return result;
    }
  

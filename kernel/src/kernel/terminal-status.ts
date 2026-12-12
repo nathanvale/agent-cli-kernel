@@ -6,6 +6,8 @@ import { record } from "./validation/primitives.ts";
 
 type StatusValue = "working" | "blocked" | "done" | "error" | "idle" | "clear";
 
+export type BlockedKind = "question" | "auth" | "permission";
+
 export type StatusGate = {
   readonly entry: "process" | "in-process";
   readonly stderrIsTerminal: boolean;
@@ -20,15 +22,31 @@ export type FinalStatus =
 
 export const runFailed: FinalStatus = { value: "error", message: "run failed" };
 
-export type SpanReport = {
+export type StatusReportRequest = {
   readonly id: readonly string[];
-  readonly value: "working" | "clear";
-  readonly message?: string;
-};
+  readonly raw: readonly string[];
+} & (
+  | {
+      readonly value: "working";
+      readonly message?: unknown;
+      readonly progress?: unknown;
+    }
+  | {
+      readonly value: "blocked";
+      readonly kind: unknown;
+      readonly message?: unknown;
+    }
+  | { readonly value: "clear" }
+);
+
+export type StatusReportFields = Readonly<Record<string, string>>;
 
 export type TerminalStatusRun = {
   readonly working: (route: readonly string[]) => void;
-  readonly spanReport: (report: SpanReport) => void;
+  readonly report: (request: StatusReportRequest) => void;
+  readonly restoreWorking: () => void;
+  readonly observe: (observer: (fields: StatusReportFields) => void) => void;
+  readonly decide: (final: FinalStatus) => void;
   readonly finish: (
     final: FinalStatus,
     secrets: readonly string[] | undefined,
@@ -45,6 +63,7 @@ const msgLimitBytes = 2048;
 const titleLimitBytes = 192;
 const opening = "\u001b]7501;";
 const terminator = "\u001b\\";
+const encodedKeys = new Set(["msg", "title"]);
 const encoder = new TextEncoder();
 const runs = new WeakMap<AbortSignal, TerminalStatusRun>();
 
@@ -80,38 +99,141 @@ function idOf(segments: readonly string[]): string | undefined {
     : undefined;
 }
 
-function fieldValue(
+function blockedKindOf(kind: unknown): BlockedKind | undefined {
+  return kind === "question" || kind === "auth" || kind === "permission"
+    ? kind
+    : undefined;
+}
+
+function textOf(message: unknown): string {
+  return typeof message === "string" ? message : "";
+}
+
+function progressOf(progress: unknown): number | undefined {
+  if (typeof progress !== "number" || Number.isNaN(progress)) return undefined;
+  return Math.min(100, Math.max(0, Math.round(progress)));
+}
+
+function holdsSecret(
+  span: { readonly raw: readonly string[]; readonly id: readonly string[] },
+  secrets: readonly string[],
+): boolean {
+  const secretForms = forms(secrets);
+  const shown = [
+    ...span.raw,
+    ...span.id,
+    span.raw.join("/"),
+    span.id.join("/"),
+  ];
+  return shown.some((text) => secretForms.some((form) => text.includes(form)));
+}
+
+function fieldText(
   text: string,
   secretForms: readonly string[],
   limitBytes: number,
 ): string {
   const neutral = conceal(text, secretForms).replace(controlCharacter, " ");
-  return Buffer.from(truncated(neutral, limitBytes), "utf8").toString("base64");
+  return truncated(neutral, limitBytes);
 }
+
+type OpenSpan = { readonly raw: string };
+
+type EncodedReport = {
+  readonly text: string;
+  readonly fields: StatusReportFields;
+};
 
 function statusReport(
   state: StatusValue,
   fields: {
     readonly id?: string;
+    readonly kind?: BlockedKind;
+    readonly progress?: number | undefined;
     readonly app: string | undefined;
     readonly title: string;
     readonly msg: string;
     readonly secrets: readonly string[] | undefined;
   },
-): string {
-  const pairs = [`state=${state}`];
-  if (fields.id !== undefined) pairs.push(`id=${fields.id}`);
-  if (fields.app !== undefined) pairs.push(`app=${fields.app}`);
+): EncodedReport {
+  const shown: Record<string, string> = { state };
+  if (fields.id !== undefined) shown.id = fields.id;
+  if (fields.kind !== undefined) shown.kind = fields.kind;
+  if (fields.progress !== undefined) shown.progress = String(fields.progress);
+  if (fields.app !== undefined) shown.app = fields.app;
   if (fields.secrets !== undefined) {
     const secretForms = forms(fields.secrets);
     if (fields.title !== "")
-      pairs.push(
-        `title=${fieldValue(fields.title, secretForms, titleLimitBytes)}`,
-      );
+      shown.title = fieldText(fields.title, secretForms, titleLimitBytes);
     if (fields.msg !== "")
-      pairs.push(`msg=${fieldValue(fields.msg, secretForms, msgLimitBytes)}`);
+      shown.msg = fieldText(fields.msg, secretForms, msgLimitBytes);
   }
-  return `${opening}${pairs.join(":")}${terminator}`;
+  const pairs = Object.entries(shown).map(([key, value]) =>
+    encodedKeys.has(key)
+      ? `${key}=${Buffer.from(value, "utf8").toString("base64")}`
+      : `${key}=${value}`,
+  );
+  return {
+    text: `${opening}${pairs.join(":")}${terminator}`,
+    fields: Object.freeze(shown),
+  };
+}
+
+function spanOf(
+  request: StatusReportRequest,
+  secrets: readonly string[] | undefined,
+):
+  | { readonly id: string; readonly top: string; readonly rawTop: string }
+  | undefined {
+  if (secrets === undefined || holdsSecret(request, secrets)) return undefined;
+  const id = idOf(request.id);
+  const [top] = request.id;
+  const [rawTop] = request.raw;
+  return id === undefined || top === undefined || rawTop === undefined
+    ? undefined
+    : { id, top, rawTop };
+}
+
+function openingReport(
+  request: StatusReportRequest,
+  fields: {
+    readonly id?: string;
+    readonly app: string | undefined;
+    readonly title?: string;
+    readonly secrets: readonly string[] | undefined;
+  },
+): EncodedReport | undefined {
+  const shown = { ...fields, title: fields.title ?? "" };
+  if (request.value === "working")
+    return statusReport("working", {
+      ...shown,
+      progress: progressOf(request.progress),
+      msg: textOf(request.message),
+    });
+  if (request.value !== "blocked") return undefined;
+  const kind = blockedKindOf(request.kind);
+  return kind === undefined
+    ? undefined
+    : statusReport("blocked", {
+        ...shown,
+        kind,
+        msg: textOf(request.message),
+      });
+}
+
+function spanClears(
+  open: ReadonlyMap<string, OpenSpan>,
+  app: string | undefined,
+  secrets: readonly string[] | undefined,
+): readonly EncodedReport[] {
+  if (secrets === undefined) return [];
+  return [...open]
+    .filter(
+      ([id, span]) => !holdsSecret({ raw: [span.raw], id: [id] }, secrets),
+    )
+    .map(([id]) =>
+      statusReport("clear", { id, app, title: "", msg: "", secrets }),
+    );
 }
 
 function reporter(options: {
@@ -122,65 +244,149 @@ function reporter(options: {
   const app = appPattern.test(options.cli) ? options.cli : undefined;
   let phase: "ready" | "working" | "final" | "closed" | "interrupted" = "ready";
   let title = "";
-  const openSpans = new Set<string>();
+  let rootWorking: { readonly msg: string; readonly progress?: number } = {
+    msg: "",
+  };
+  const queuedSpans = new Map<string, OpenSpan>();
+  const openSpans = new Map<string, OpenSpan>();
+  const observers: ((fields: StatusReportFields) => void)[] = [];
   let written: Promise<unknown> = Promise.resolve();
+  const notify = (reports: readonly EncodedReport[]): void => {
+    for (const report of reports)
+      for (const observer of observers)
+        try {
+          observer(report.fields);
+        } catch {
+          continue;
+        }
+  };
   const send = (
-    report: string,
-    sending: { readonly closes: boolean } = { closes: false },
+    reports: () => readonly EncodedReport[],
+    sending: {
+      readonly closes?: boolean;
+      readonly cleared?: readonly [id: string, span: OpenSpan | undefined];
+    } = {},
   ): Promise<void> => {
     const next = written
       .then(() => {
         if (phase === "interrupted") return false;
         if (sending.closes) phase = "closed";
-        return options.write(encoder.encode(report));
+        const [cleared, span] = sending.cleared ?? [];
+        if (cleared !== undefined && openSpans.get(cleared) === span)
+          openSpans.delete(cleared);
+        const text = reports()
+          .map((report) => report.text)
+          .join("");
+        return options.write(encoder.encode(text));
       })
       .catch(() => false);
     written = next;
     return next.then(() => undefined);
   };
+  const queue = (
+    report: EncodedReport,
+    cleared?: readonly [id: string, span: OpenSpan | undefined],
+  ): void => {
+    notify([report]);
+    void send(() => [report], cleared === undefined ? {} : { cleared });
+  };
+  const rootWorkingReport = (
+    secrets: readonly string[] | undefined,
+  ): EncodedReport =>
+    statusReport("working", {
+      app,
+      title,
+      msg: rootWorking.msg,
+      progress: rootWorking.progress,
+      secrets,
+    });
+  const rootReport = (request: StatusReportRequest): void => {
+    const secrets = options.secrets();
+    if (request.value === "working") {
+      const progress = progressOf(request.progress);
+      rootWorking = {
+        msg: textOf(request.message),
+        ...(progress === undefined ? {} : { progress }),
+      };
+      queue(rootWorkingReport(secrets));
+      return;
+    }
+    const report = openingReport(request, { app, title, secrets });
+    if (report !== undefined) queue(report);
+  };
+  const spanReport = (request: StatusReportRequest): void => {
+    const secrets = options.secrets();
+    const span = spanOf(request, secrets);
+    if (span === undefined || secrets === undefined) return;
+    const fields = { id: span.id, app, secrets };
+    if (request.value === "clear") {
+      const whole = request.id.length === 1;
+      if (whole) queuedSpans.delete(span.top);
+      queue(
+        statusReport("clear", { ...fields, title: "", msg: "" }),
+        whole ? [span.top, openSpans.get(span.top)] : undefined,
+      );
+      return;
+    }
+    const report = openingReport(request, fields);
+    if (report === undefined) return;
+    const open: OpenSpan = { raw: span.rawTop };
+    queuedSpans.set(span.top, open);
+    openSpans.set(span.top, open);
+    queue(report);
+  };
+  const finalReport = (
+    final: FinalStatus,
+    secrets: readonly string[] | undefined,
+  ): EncodedReport =>
+    statusReport(final.value, {
+      app,
+      title,
+      msg: final.value === "error" ? final.message : "",
+      secrets,
+    });
   return {
     working(route) {
       if (phase !== "ready") return;
       phase = "working";
       title = route.join(" ");
-      void send(
-        statusReport("working", {
-          app,
-          title,
-          msg: "",
-          secrets: options.secrets(),
-        }),
-      );
+      queue(rootWorkingReport(options.secrets()));
     },
-    spanReport(report) {
-      const id = idOf(report.id);
-      const [top] = report.id;
-      if (phase !== "working" || id === undefined || top === undefined) return;
-      if (report.value === "working") openSpans.add(top);
-      else if (report.id.length === 1) openSpans.delete(top);
-      void send(
-        statusReport(report.value, {
-          id,
-          app,
-          title: "",
-          msg: report.message ?? "",
-          secrets: options.secrets(),
-        }),
-      );
+    report(request) {
+      if (phase !== "working") return;
+      if (request.id.length === 0) {
+        if (request.value !== "clear") rootReport(request);
+        return;
+      }
+      spanReport(request);
+    },
+    restoreWorking() {
+      if (phase !== "working") return;
+      queue(rootWorkingReport(options.secrets()));
+    },
+    observe(observer) {
+      observers.push(observer);
+    },
+    decide(final) {
+      if (phase !== "working") return;
+      phase = "final";
+      const secrets = options.secrets();
+      notify([
+        ...spanClears(queuedSpans, app, secrets),
+        finalReport(final, secrets),
+      ]);
     },
     finish(final, secrets) {
-      if (phase !== "working") {
+      if (phase !== "working" && phase !== "final") {
         if (phase === "ready") phase = "closed";
         return Promise.resolve();
       }
       phase = "final";
       return send(
-        statusReport(final.value, {
-          app,
-          title,
-          msg: final.value === "error" ? final.message : "",
-          secrets,
-        }),
+        () => [
+          ...spanClears(openSpans, app, secrets),
+          finalReport(final, secrets),
+        ],
         { closes: true },
       );
     },
@@ -193,11 +399,14 @@ function reporter(options: {
       return Promise.resolve()
         .then(() => {
           const secrets = options.secrets();
-          const clears = [...openSpans].map((id) =>
-            statusReport("clear", { id, app, title: "", msg: "", secrets }),
+          const reports = [
+            ...spanClears(openSpans, app, secrets),
+            statusReport("idle", { app, title, msg: "", secrets }),
+          ];
+          notify(reports);
+          return options.write(
+            encoder.encode(reports.map((report) => report.text).join("")),
           );
-          const idle = statusReport("idle", { app, title, msg: "", secrets });
-          return options.write(encoder.encode([...clears, idle].join("")));
         })
         .then(
           () => undefined,

@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-segment-not-mapped",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-segment-not-mapped.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "an illegal segment is mapped to _ and cut to 32 bytes$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

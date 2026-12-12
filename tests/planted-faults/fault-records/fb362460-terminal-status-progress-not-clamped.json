@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-progress-not-clamped",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-progress-not-clamped.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "progress -5, 150, 2.6 and NaN give 0, 100, 3 and no progress$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

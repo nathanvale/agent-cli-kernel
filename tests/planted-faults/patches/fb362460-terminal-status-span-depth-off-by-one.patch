@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/terminal-status-entry.ts b/kernel/src/kernel/terminal-status-entry.ts
+index 4cc7e6f1..8acda782 100644
+--- a/kernel/src/kernel/terminal-status-entry.ts
++++ b/kernel/src/kernel/terminal-status-entry.ts
+@@ -62,7 +62,7 @@ function handleFor(
+       });
+     },
+     span: (segment: unknown) =>
+-      typeof segment !== "string" || raw.length >= spanDepthLimit
++      typeof segment !== "string" || raw.length > spanDepthLimit
+         ? inert
+         : handleFor(run, [...raw, segment], [...id, wireSegment(segment)]),
+     clear: () => {

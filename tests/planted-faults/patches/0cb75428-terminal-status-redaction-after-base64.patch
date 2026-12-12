@@ -1,18 +1,25 @@
 diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
-index 033840f8..1ca787d7 100644
+index 16857fbf..12e53efe 100644
 --- a/kernel/src/kernel/terminal-status.ts
 +++ b/kernel/src/kernel/terminal-status.ts
-@@ -61,8 +61,11 @@ function fieldValue(
+@@ -129,7 +129,7 @@ function fieldText(
    secretForms: readonly string[],
    limitBytes: number,
  ): string {
 -  const neutral = conceal(text, secretForms).replace(controlCharacter, " ");
--  return Buffer.from(truncated(neutral, limitBytes), "utf8").toString("base64");
 +  const neutral = text.replace(controlCharacter, " ");
-+  return conceal(
-+    Buffer.from(truncated(neutral, limitBytes), "utf8").toString("base64"),
-+    secretForms,
-+  );
+   return truncated(neutral, limitBytes);
  }
  
- function statusReport(
+@@ -166,7 +166,10 @@ function statusReport(
+   }
+   const pairs = Object.entries(shown).map(([key, value]) =>
+     encodedKeys.has(key)
+-      ? `${key}=${Buffer.from(value, "utf8").toString("base64")}`
++      ? `${key}=${conceal(
++          Buffer.from(value, "utf8").toString("base64"),
++          forms(fields.secrets ?? []),
++        )}`
+       : `${key}=${value}`,
+   );
+   return {

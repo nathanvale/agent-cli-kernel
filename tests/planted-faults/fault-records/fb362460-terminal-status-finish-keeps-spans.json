@@ -1,0 +1,7 @@
+{
+  "id": "fb362460-terminal-status-finish-keeps-spans",
+  "patch": "tests/planted-faults/patches/fb362460-terminal-status-finish-keeps-spans.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-handle.test.ts",
+  "title": "a run that ends with an open top-level status span clears it by id before done$",
+  "source": "fb362460 feat(kernel): report terminal status through the author handle, the menu and diagnostics"
+}

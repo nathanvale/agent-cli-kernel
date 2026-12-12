@@ -1,54 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import {
-  openTerminalStatus,
-  terminalStatusOf,
-} from "../../../kernel/src/kernel/terminal-status.ts";
-import type { StatusGate } from "../../../kernel/src/kernel/terminal-status.ts";
-import { seeded, statusReportsIn } from "./status-reports.ts";
-import type { ParsedStatusReport } from "./status-reports.ts";
+import { reporting, seeded } from "./status-reports.ts";
 
-const openGate: StatusGate = {
-  entry: "process",
-  stderrIsTerminal: true,
-  machineOutput: false,
-  stdio: "envelope",
-  optOut: undefined,
-};
-const decoder = new TextDecoder();
 const encoder = new TextEncoder();
-
-function reporting(cli = "tally") {
-  const controller = new AbortController();
-  const written: string[] = [];
-  openTerminalStatus({
-    signal: controller.signal,
-    gate: openGate,
-    cli,
-    secrets: () => [],
-    write: (bytes) => {
-      written.push(decoder.decode(bytes));
-      return Promise.resolve(true);
-    },
-  });
-  const status = terminalStatusOf(controller.signal);
-  if (status === undefined)
-    throw new Error("An open gate registered no terminal status run.");
-  return {
-    status,
-    written,
-    async reports(): Promise<readonly ParsedStatusReport[]> {
-      await new Promise((done) => setImmediate(done));
-      return statusReportsIn(written.join(""));
-    },
-  };
-}
 
 async function spanIds(
   ids: readonly (readonly string[])[],
 ): Promise<readonly (string | undefined)[]> {
   const run = reporting();
   run.status.working(["site", "build"]);
-  for (const id of ids) run.status.spanReport({ id, value: "working" });
+  for (const id of ids) run.status.report({ id, raw: id, value: "working" });
   const reports = await run.reports();
   return reports.slice(1).map((report) => report.id);
 }
@@ -132,10 +92,12 @@ describe("msg and title keep to their decoded byte limits on a code point bounda
 
 describe("the 4096 byte status report limit", () => {
   test("the largest status reports the field limits allow stay within 4096 bytes", async () => {
-    const run = reporting("a".repeat(32));
+    const run = reporting({ cli: "a".repeat(32) });
     run.status.working(["漢".repeat(200)]);
-    run.status.spanReport({
-      id: ["a".repeat(32), "b".repeat(32), "c".repeat(32), "d".repeat(29)],
+    const id = ["a".repeat(32), "b".repeat(32), "c".repeat(32), "d".repeat(29)];
+    run.status.report({
+      id,
+      raw: id,
       value: "working",
       message: "😀".repeat(1000),
     });
@@ -144,6 +106,7 @@ describe("the 4096 byte status report limit", () => {
     expect(reports.map((report) => report.state)).toEqual([
       "working",
       "working",
+      "clear",
       "error",
     ]);
     const largest = Math.max(
@@ -216,13 +179,21 @@ describe("random field strings always encode within every limit", () => {
       );
       const reporter = reporting();
       reporter.status.working(route);
-      reporter.status.spanReport({ id: segments, value: "working", message });
+      reporter.status.report({
+        id: segments,
+        raw: segments,
+        value: "working",
+        message,
+      });
       await reporter.status.finish({ value: "error", message }, []);
       const reports = await reporter.reports();
       const title = expectedField(route.join(" "), 192);
       const msg = expectedField(message, 2048);
       const span = legalId(segments)
-        ? [{ state: "working", id: segments.join("/"), app: "tally", msg }]
+        ? [
+            { state: "working", id: segments.join("/"), app: "tally", msg },
+            { state: "clear", id: segments[0] ?? "", app: "tally" },
+          ]
         : [];
       expect({ run, reports }).toEqual({
         run,

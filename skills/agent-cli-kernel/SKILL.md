@@ -39,6 +39,9 @@ to one commit. This skill ships inside that package, at
 - Testing a command: read [testing](references/testing.md).
 - Showing a list of rows for a person to choose from in an interactive run:
   read [menu](references/menu.md).
+- Telling the terminal that a command waits on the operator, how far it has
+  got, or which piece of work it is on (`agent-cli-kernel/terminal-status`):
+  read [terminal status](references/terminal-status.md).
 - Recording diagnostics or keeping declared secrets out of public output and
   logs (public redaction): read [diagnostics](references/diagnostics.md).
 - Starting a CLI, or wanting whole source files to copy: read

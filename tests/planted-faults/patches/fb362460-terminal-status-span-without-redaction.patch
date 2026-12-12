@@ -1,0 +1,22 @@
+diff --git a/kernel/src/kernel/terminal-status.ts b/kernel/src/kernel/terminal-status.ts
+index 518a8f04..d2b1ad92 100644
+--- a/kernel/src/kernel/terminal-status.ts
++++ b/kernel/src/kernel/terminal-status.ts
+@@ -185,7 +185,7 @@ function spanOf(
+ ):
+   | { readonly id: string; readonly top: string; readonly rawTop: string }
+   | undefined {
+-  if (secrets === undefined || holdsSecret(request, secrets)) return undefined;
++  if (secrets !== undefined && holdsSecret(request, secrets)) return undefined;
+   const id = idOf(request.id);
+   const [top] = request.id;
+   const [rawTop] = request.raw;
+@@ -317,7 +317,7 @@ function reporter(options: {
+   const spanReport = (request: StatusReportRequest): void => {
+     const secrets = options.secrets();
+     const span = spanOf(request, secrets);
+-    if (span === undefined || secrets === undefined) return;
++    if (span === undefined) return;
+     const fields = { id: span.id, app, secrets };
+     if (request.value === "clear") {
+       const whole = request.id.length === 1;

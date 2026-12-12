@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/menu/index.ts b/kernel/src/addons/menu/index.ts
+index cde332a3..a40c1641 100644
+--- a/kernel/src/addons/menu/index.ts
++++ b/kernel/src/addons/menu/index.ts
+@@ -356,7 +356,6 @@ function attachMenu(run: RunControl): AttachedAddon<MenuCapability> {
+         activeShowController = undefined;
+       showController.abort();
+       restore();
+-      status?.restoreWorking();
+     }
+   }
+ 
