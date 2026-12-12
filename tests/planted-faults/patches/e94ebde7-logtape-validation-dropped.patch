@@ -1,0 +1,13 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+index 08b8afc4..72951c9c 100644
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -368,7 +368,7 @@ function settingsOf(options = {}) {
+       allowBunSecrets,
+       srcDir,
+     ),
+-    allowLogTape: validateExactFiles("allowLogTape", allowLogTape, srcDir),
++    allowLogTape: Object.freeze([...(allowLogTape ?? [])]),
+   };
+ }
+ 

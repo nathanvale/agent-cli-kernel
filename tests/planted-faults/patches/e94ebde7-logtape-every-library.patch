@@ -1,0 +1,13 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+index 08b8afc4..c8b46c07 100644
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -321,7 +321,7 @@ function logTapeBlocks(allowLogTape) {
+       linterOptions: { noInlineConfig: true },
+       rules: hostRules({
+         logging: {
+-          ...logTapePackages,
++          group: ["@logtape/none"],
+           message:
+             "A file named in allowLogTape imports only @logtape/logtape and @logtape/redaction; every other logging library belongs to the diagnostics add-on.",
+         },
