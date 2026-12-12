@@ -15,7 +15,16 @@ import { terminalStatus } from "agent-cli-kernel/terminal-status";
 const folder = ownedFolders();
 const secret = "hunter2-token";
 
-function recordingContract() {
+type BuildWork = (context: { readonly signal: AbortSignal }) => void;
+
+function reportBuild(context: { readonly signal: AbortSignal }): void {
+  const status = terminalStatus(context);
+  status.working({ message: `Using ${secret}.`, progress: 50 });
+  status.span("upload").working({ message: "Uploading." });
+  status.blocked({ kind: "auth" });
+}
+
+function recordingContract(work: BuildWork) {
   const build = command({
     identity: "dxs.build",
     route: ["build"],
@@ -24,10 +33,7 @@ function recordingContract() {
     capabilities: { diagnostics: true },
     run: (_input, context) => {
       context.diagnostics.record("build", { step: 1 });
-      const status = terminalStatus(context);
-      status.working({ message: `Using ${secret}.`, progress: 50 });
-      status.span("upload").working({ message: "Uploading." });
-      status.blocked({ kind: "auth" });
+      work(context);
       return context.result(
         { commandIdentity: "dxs.build", causeCode: "SUCCESS_UNCHANGED" },
         { message: "Built.", data: null, effects: unchanged },
@@ -53,12 +59,15 @@ function recordedStatusReports(state: string): unknown[] {
     .map((line): unknown => Reflect.get(Object(line), "facts"));
 }
 
-async function diagnosedRun(stderrIsTerminal: boolean) {
+async function diagnosedRun(
+  stderrIsTerminal: boolean,
+  options: { readonly work?: BuildWork; readonly secret?: string } = {},
+) {
   const state = folder("terminal-status-diagnostics-");
   const recorder = recordingHost();
   const host: ProcessHost = { ...recorder.host, stderrIsTerminal };
   const code = await runProcessOn(
-    recordingContract(),
+    recordingContract(options.work ?? reportBuild),
     {
       addons: {
         diagnostics: diagnosticsAddon({
@@ -67,7 +76,7 @@ async function diagnosedRun(stderrIsTerminal: boolean) {
         }),
       },
       publicRedaction: {
-        environment: { DXS_TOKEN: secret },
+        environment: { DXS_TOKEN: options.secret ?? secret },
         secrets: { environment: ["DXS_TOKEN"] },
       },
     },
@@ -108,5 +117,23 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
     expect(run.code).toBe(0);
     expect(run.sent).toEqual([]);
     expect(recordedStatusReports(run.state)).toEqual([]);
+  });
+
+  test("a declared secret only in a joined status span id is in no status report and no diagnostic record", async () => {
+    const run = await diagnosedRun(true, {
+      secret: "alpha/beta",
+      work: (context) => {
+        const span = terminalStatus(context).span("alpha").span("beta");
+        span.working();
+        span.clear();
+      },
+    });
+    expect(run.code).toBe(0);
+    const root = { app: "dxs", title: "build" };
+    expect(run.sent).toEqual([
+      { state: "working", ...root },
+      { state: "done", ...root },
+    ]);
+    expect(recordedStatusReports(run.state)).toEqual([...run.sent]);
   });
 });

@@ -204,6 +204,34 @@ describe("a status span segment holding a declared secret", () => {
     expect(reports.map((report) => report.state)).toEqual(["working", "done"]);
   });
 
+  test.each([
+    ["only in the joined id", "alpha/beta", ["alpha", "beta"]],
+    ["only in the joined mapped id", "a_b/c", ["a b", "c"]],
+  ])(
+    "a declared secret %s drops every status report of the nested status span",
+    async (_case, joined, [parent = "", child = ""]) => {
+      const reports = await heldReports(
+        (context) => {
+          const span = terminalStatus(context).span(parent).span(child);
+          span.working({ message: "Deploying." });
+          span.clear();
+        },
+        {
+          setup: {
+            publicRedaction: {
+              environment: { RC_TOKEN: joined },
+              secrets: { environment: ["RC_TOKEN"] },
+            },
+          },
+        },
+      );
+      expect(reports).toEqual([
+        { state: "working", ...root },
+        { state: "done", ...root },
+      ]);
+    },
+  );
+
   test("with redaction unavailable no status report with a span id is sent", async () => {
     const reports = await heldReports(
       (context) => {

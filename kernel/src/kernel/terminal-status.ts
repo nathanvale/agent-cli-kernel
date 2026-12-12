@@ -115,13 +115,17 @@ function progressOf(progress: unknown): number | undefined {
 }
 
 function holdsSecret(
-  segments: readonly string[],
+  span: { readonly raw: readonly string[]; readonly id: readonly string[] },
   secrets: readonly string[],
 ): boolean {
   const secretForms = forms(secrets);
-  return segments.some((segment) =>
-    secretForms.some((form) => segment.includes(form)),
-  );
+  const shown = [
+    ...span.raw,
+    ...span.id,
+    span.raw.join("/"),
+    span.id.join("/"),
+  ];
+  return shown.some((text) => secretForms.some((form) => text.includes(form)));
 }
 
 function fieldText(
@@ -181,11 +185,7 @@ function spanOf(
 ):
   | { readonly id: string; readonly top: string; readonly rawTop: string }
   | undefined {
-  if (
-    secrets === undefined ||
-    holdsSecret([...request.raw, ...request.id], secrets)
-  )
-    return undefined;
+  if (secrets === undefined || holdsSecret(request, secrets)) return undefined;
   const id = idOf(request.id);
   const [top] = request.id;
   const [rawTop] = request.raw;
@@ -228,7 +228,9 @@ function spanClears(
 ): readonly EncodedReport[] {
   if (secrets === undefined) return [];
   return [...open]
-    .filter(([, span]) => !holdsSecret([span.raw], secrets))
+    .filter(
+      ([id, span]) => !holdsSecret({ raw: [span.raw], id: [id] }, secrets),
+    )
     .map(([id]) =>
       statusReport("clear", { id, app, title: "", msg: "", secrets }),
     );
