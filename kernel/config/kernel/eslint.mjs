@@ -23,6 +23,14 @@ const loggingImports = {
   ],
   message: "Only the diagnostics add-on imports a logging library.",
 };
+const logTapePackages = {
+  group: [
+    ...loggingImports.group.filter((name) => name !== "@logtape/*"),
+    "@logtape/*",
+    "!@logtape/logtape",
+    "!@logtape/redaction",
+  ],
+};
 const stateIndexOnly = {
   regex: "(?:^|/)addons/state/(?!index\\.(?:ts|mts|cts)$)",
   message:
@@ -190,38 +198,60 @@ const ts = "**/*.{ts,mts,cts}";
 const text = (value) => typeof value === "string" && value !== "";
 const globPattern = /[*?[\]{}()|!+@]/;
 const invalidSegments = new Set(["", ".", ".."]);
-const secretPathRules = [
-  [text, () => "allowBunSecrets entries must be non-empty strings"],
+const exactFileRules = (option) => [
+  [text, () => `${option} entries must be non-empty strings`],
   [
     (entry) => !entry.startsWith("/") && !isAbsolute(entry),
     (entry) =>
-      `allowBunSecrets entry "${entry}" must be a relative path, not absolute`,
+      `${option} entry "${entry}" must be a relative path, not absolute`,
   ],
   [
     (entry) => !entry.includes("\\"),
-    (entry) => `allowBunSecrets entry "${entry}" must use forward slashes only`,
+    (entry) => `${option} entry "${entry}" must use forward slashes only`,
   ],
   [
     (entry) => !globPattern.test(entry),
     (entry) =>
-      `allowBunSecrets entry "${entry}" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @)`,
+      `${option} entry "${entry}" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @)`,
   ],
   [
     (entry) =>
       entry.split("/").every((segment) => !invalidSegments.has(segment)),
     (entry) =>
-      `allowBunSecrets entry "${entry}" must not contain empty, ".", or ".." path segments`,
+      `${option} entry "${entry}" must not contain empty, ".", or ".." path segments`,
   ],
   [
     (entry, srcDir) => entry.startsWith(`${srcDir}/`),
-    (entry, srcDir) =>
-      `allowBunSecrets entry "${entry}" must be under "${srcDir}/"`,
+    (entry, srcDir) => `${option} entry "${entry}" must be under "${srcDir}/"`,
   ],
   [
     (entry) => entry.endsWith(".ts"),
-    (entry) => `allowBunSecrets entry "${entry}" must end with ".ts"`,
+    (entry) => `${option} entry "${entry}" must end with ".ts"`,
   ],
 ];
+const runLoggingFolders = ["kernel", "addons"];
+const exactFileOptions = {
+  allowBunSecrets: {
+    rules: exactFileRules("allowBunSecrets"),
+    place: () => "",
+    example: "adapters/keychain-adapter.ts",
+  },
+  allowLogTape: {
+    rules: [
+      ...exactFileRules("allowLogTape"),
+      [
+        (entry, srcDir) =>
+          runLoggingFolders.every(
+            (folder) => !entry.startsWith(`${srcDir}/${folder}/`),
+          ),
+        (entry, srcDir) =>
+          `allowLogTape entry "${entry}" must not be in the kernel's source ("${srcDir}/kernel/") or an add-on folder ("${srcDir}/addons/"), where the diagnostics add-on owns run logging`,
+      ],
+    ],
+    place: (srcDir) => `, outside "${srcDir}/kernel/" and "${srcDir}/addons/"`,
+    example: "tool-call-log.ts",
+  },
+};
 const settingRules = {
   rootDir: [
     (value) => text(value) && isAbsolute(value),
@@ -241,28 +271,29 @@ const settingRules = {
   ],
 };
 
-function checkSecretPath(entry, srcDir, seen, repair) {
-  for (const [holds, describe] of secretPathRules)
+function checkExactFile(option, entry, srcDir, seen, repair) {
+  for (const [holds, describe] of exactFileOptions[option].rules)
     if (!holds(entry, srcDir))
       throw new Error(`kernelLint: ${describe(entry, srcDir)}. ${repair}`);
   if (seen.has(entry))
     throw new Error(
-      `kernelLint: allowBunSecrets entry "${entry}" is duplicated. ${repair}`,
+      `kernelLint: ${option} entry "${entry}" is duplicated. ${repair}`,
     );
 }
 
 const isNonEmptyArray = (value) => Array.isArray(value) && value.length > 0;
 
-function validateAllowBunSecrets(value, srcDir) {
+function validateExactFiles(option, value, srcDir) {
   if (value === undefined) return Object.freeze([]);
-  const repair = `Repair: pass a non-empty array of unique exact relative .ts file paths under "${srcDir}/" (for example ["${srcDir}/adapters/keychain-adapter.ts"]).`;
+  const { place, example } = exactFileOptions[option];
+  const repair = `Repair: pass a non-empty array of unique exact relative .ts file paths under "${srcDir}/"${place(srcDir)} (for example ["${srcDir}/${example}"]).`;
   if (!isNonEmptyArray(value))
     throw new Error(
-      `kernelLint: allowBunSecrets must be a non-empty array of exact .ts file paths under "${srcDir}/". ${repair}`,
+      `kernelLint: ${option} must be a non-empty array of exact .ts file paths under "${srcDir}/". ${repair}`,
     );
   const seen = new Set();
   for (const entry of value) {
-    checkSecretPath(entry, srcDir, seen, repair);
+    checkExactFile(option, entry, srcDir, seen, repair);
     seen.add(entry);
   }
   return Object.freeze([...seen]);
@@ -282,9 +313,33 @@ function bunSecretsBlocks(allowBunSecrets, repository) {
   ];
 }
 
+function logTapeBlocks(allowLogTape) {
+  if (allowLogTape.length === 0) return [];
+  return [
+    {
+      files: [...allowLogTape],
+      linterOptions: { noInlineConfig: true },
+      rules: hostRules({
+        logging: {
+          ...logTapePackages,
+          message:
+            "A file named in allowLogTape imports only @logtape/logtape and @logtape/redaction; every other logging library belongs to the diagnostics add-on.",
+        },
+      }),
+    },
+  ];
+}
+
 function settingsOf(options = {}) {
-  const { rootDir, srcDir, testDirs, addons, plugin, allowBunSecrets } =
-    options;
+  const {
+    rootDir,
+    srcDir,
+    testDirs,
+    addons,
+    plugin,
+    allowBunSecrets,
+    allowLogTape,
+  } = options;
   const given = { rootDir, srcDir, testDirs, addons };
 
   for (const [name, [holds, what]] of Object.entries(settingRules))
@@ -308,13 +363,25 @@ function settingsOf(options = {}) {
     ...given,
     addons: selected,
     repository,
-    allowBunSecrets: validateAllowBunSecrets(allowBunSecrets, srcDir),
+    allowBunSecrets: validateExactFiles(
+      "allowBunSecrets",
+      allowBunSecrets,
+      srcDir,
+    ),
+    allowLogTape: validateExactFiles("allowLogTape", allowLogTape, srcDir),
   };
 }
 
 export function kernelLint(options) {
-  const { rootDir, srcDir, testDirs, addons, repository, allowBunSecrets } =
-    settingsOf(options);
+  const {
+    rootDir,
+    srcDir,
+    testDirs,
+    addons,
+    repository,
+    allowBunSecrets,
+    allowLogTape,
+  } = settingsOf(options);
   const own = holdsKernelSource(resolve(rootDir, srcDir));
   const selected = (name) => own && addons.includes(name);
   const kernelOnly = (...blocks) => (own ? blocks : []);
@@ -389,6 +456,7 @@ export function kernelLint(options) {
       ),
       rules: hostRules(),
     },
+    ...logTapeBlocks(allowLogTape),
     ...when("state", {
       files: ffiRoutes,
       rules: hostRules({ banFfi: false }),
@@ -474,15 +542,7 @@ export function kernelLint(options) {
     ...when("diagnostics", {
       files: [addon("diagnostics")],
       rules: hostRules({
-        logging: {
-          group: [
-            ...loggingImports.group.filter((name) => name !== "@logtape/*"),
-            "@logtape/*",
-            "!@logtape/logtape",
-            "!@logtape/redaction",
-          ],
-          message: loggingImports.message,
-        },
+        logging: { ...logTapePackages, message: loggingImports.message },
         kernelReach: terminalStatusReach,
       }),
     }),

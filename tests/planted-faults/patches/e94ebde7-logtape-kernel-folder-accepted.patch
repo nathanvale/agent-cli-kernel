@@ -1,0 +1,15 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+index 08b8afc4..bf2e3eca 100644
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -241,9 +241,7 @@ const exactFileOptions = {
+       ...exactFileRules("allowLogTape"),
+       [
+         (entry, srcDir) =>
+-          runLoggingFolders.every(
+-            (folder) => !entry.startsWith(`${srcDir}/${folder}/`),
+-          ),
++          true,
+         (entry, srcDir) =>
+           `allowLogTape entry "${entry}" must not be in the kernel's source ("${srcDir}/kernel/") or an add-on folder ("${srcDir}/addons/"), where the diagnostics add-on owns run logging`,
+       ],

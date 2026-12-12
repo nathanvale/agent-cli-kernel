@@ -1,0 +1,7 @@
+{
+  "id": "e94ebde7-logtape-scope-widened",
+  "patch": "tests/planted-faults/patches/e94ebde7-logtape-scope-widened.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "kernelLint allowLogTape opens only @logtape/logtape and @logtape/redaction, only in the listed exact file, and keeps every other restricted import refused",
+  "source": "e94ebde7 feat(lint): add exact-file allowLogTape opt-in on kernelLint"
+}

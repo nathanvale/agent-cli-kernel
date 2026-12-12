@@ -3170,6 +3170,280 @@ test(
   runtimeLintBound,
 );
 
+const logTapeImports = [
+  'import { getLogger } from "@logtape/logtape"; export const log = getLogger(["app"]);',
+  'import { redactByField } from "@logtape/redaction"; export const redact = redactByField;',
+  'export { getLogger } from "@logtape/logtape";',
+  'export * from "@logtape/redaction";',
+] as const;
+const runLoggingMessage =
+  "Only the diagnostics add-on imports a logging library.";
+const logTapeOnlyMessage =
+  "A file named in allowLogTape imports only @logtape/logtape and @logtape/redaction; every other logging library belongs to the diagnostics add-on.";
+const loggingRestriction = (specifier: string, message: string) =>
+  `no-restricted-imports: '${specifier}' import is restricted from being used by a pattern. ${message}`;
+
+test(
+  "kernelLint allowLogTape opens only @logtape/logtape and @logtape/redaction, only in the listed exact file, and keeps every other restricted import refused",
+  async () => {
+    const optedIn = "kernel/src/shared/xdg-base.ts";
+    const sibling = "kernel/src/shared/secrets.ts";
+    const configFile = await writeTempConfig(
+      [
+        `import { kernelLint } from ${JSON.stringify(kernelEslintUrl)};`,
+        `const allowed = [${JSON.stringify(optedIn)}];`,
+        "const config = kernelLint({",
+        `  rootDir: ${JSON.stringify(root)},`,
+        '  srcDir: "kernel/src",',
+        "  testDirs: [],",
+        '  addons: "all",',
+        "  allowLogTape: allowed,",
+        "});",
+        `allowed.push(${JSON.stringify(sibling)});`,
+        "export default config;",
+        "",
+      ].join("\n"),
+    );
+    const scopedEslint = new ESLint({
+      cwd: root,
+      overrideConfigFile: configFile,
+    });
+    const scopedHits = (filePath: string, code: string) =>
+      lintRuntimeHits(scopedEslint, filePath, code);
+
+    for (const code of logTapeImports) {
+      expect(await scopedHits(optedIn, code)).toEqual([]);
+      expect(await lintRuntimeHits(eslint, optedIn, code)).toEqual([
+        loggingRestriction(
+          code.includes("redaction")
+            ? "@logtape/redaction"
+            : "@logtape/logtape",
+          runLoggingMessage,
+        ),
+      ]);
+      expect(await scopedHits(sibling, code)).toEqual([
+        loggingRestriction(
+          code.includes("redaction")
+            ? "@logtape/redaction"
+            : "@logtape/logtape",
+          runLoggingMessage,
+        ),
+      ]);
+    }
+
+    for (const specifier of [
+      "pino",
+      "pino-pretty",
+      "winston",
+      "bunyan",
+      "log4js",
+      "loglevel",
+      "consola",
+      "signale",
+      "@logtape/otel",
+      "@logtape/file",
+    ])
+      expect(
+        await scopedHits(
+          optedIn,
+          `export * from ${JSON.stringify(specifier)};`,
+        ),
+      ).toEqual([loggingRestriction(specifier, logTapeOnlyMessage)]);
+
+    expect(
+      await scopedHits(
+        optedIn,
+        '/* eslint-disable no-restricted-imports */\nexport * from "pino";',
+      ),
+    ).toEqual([loggingRestriction("pino", logTapeOnlyMessage)]);
+    expect(
+      await scopedHits(
+        optedIn,
+        'export { commonCauses } from "../kernel/causes.ts";',
+      ),
+    ).toEqual([
+      loggingRestriction(
+        "../kernel/causes.ts",
+        "Code outside the kernel imports the kernel through its public index only.",
+      ),
+    ]);
+    expect(
+      await scopedHits(optedIn, 'export { dlopen } from "bun:ffi";'),
+    ).toEqual([
+      "no-restricted-imports: 'bun:ffi' import is restricted from being used. bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts.",
+    ]);
+  },
+  runtimeLintBound,
+);
+
+const sharedFile = (name: string) => `kernel/src/shared/${name}`;
+const logTapeRepair =
+  'Repair: pass a non-empty array of unique exact relative .ts file paths under "kernel/src/", outside "kernel/src/kernel/" and "kernel/src/addons/" (for example ["kernel/src/tool-call-log.ts"]).';
+const invalidAllowLogTapeCases: readonly (readonly [
+  string,
+  unknown,
+  string,
+])[] = [
+  [
+    "non-array string",
+    sharedFile("xdg-base.ts"),
+    'allowLogTape must be a non-empty array of exact .ts file paths under "kernel/src/".',
+  ],
+  [
+    "non-array null",
+    null,
+    'allowLogTape must be a non-empty array of exact .ts file paths under "kernel/src/".',
+  ],
+  [
+    "empty array",
+    [],
+    'allowLogTape must be a non-empty array of exact .ts file paths under "kernel/src/".',
+  ],
+  [
+    "non-string element",
+    [42],
+    "allowLogTape entries must be non-empty strings.",
+  ],
+  [
+    "empty string element",
+    [""],
+    "allowLogTape entries must be non-empty strings.",
+  ],
+  [
+    "absolute path",
+    [`/${sharedFile("xdg-base.ts")}`],
+    'allowLogTape entry "/kernel/src/shared/xdg-base.ts" must be a relative path, not absolute.',
+  ],
+  [
+    "backslash separator",
+    ["kernel/src\\shared\\xdg-base.ts"],
+    'allowLogTape entry "kernel/src\\shared\\xdg-base.ts" must use forward slashes only.',
+  ],
+  [
+    "glob star",
+    [sharedFile("*.ts")],
+    'allowLogTape entry "kernel/src/shared/*.ts" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @).',
+  ],
+  [
+    "extglob alternation",
+    [sharedFile("@(xdg-base|secrets).ts")],
+    'allowLogTape entry "kernel/src/shared/@(xdg-base|secrets).ts" must be an exact file path without glob metacharacters or extglob characters (* ? [ ] { } ( ) | ! + @).',
+  ],
+  [
+    "parent traversal segment",
+    ["kernel/src/shared/../shared/xdg-base.ts"],
+    'allowLogTape entry "kernel/src/shared/../shared/xdg-base.ts" must not contain empty, ".", or ".." path segments.',
+  ],
+  [
+    "non-.ts file",
+    [sharedFile("xdg-base.js")],
+    'allowLogTape entry "kernel/src/shared/xdg-base.js" must end with ".ts".',
+  ],
+  [
+    "path outside srcDir",
+    ["tests/kernel/lint-rules.test.ts"],
+    'allowLogTape entry "tests/kernel/lint-rules.test.ts" must be under "kernel/src/".',
+  ],
+  [
+    "duplicate entry",
+    [sharedFile("xdg-base.ts"), sharedFile("xdg-base.ts")],
+    'allowLogTape entry "kernel/src/shared/xdg-base.ts" is duplicated.',
+  ],
+  [
+    "entry inside the kernel source",
+    ["kernel/src/kernel/index.ts"],
+    'allowLogTape entry "kernel/src/kernel/index.ts" must not be in the kernel\'s source ("kernel/src/kernel/") or an add-on folder ("kernel/src/addons/"), where the diagnostics add-on owns run logging.',
+  ],
+  [
+    "entry inside an add-on folder",
+    ["kernel/src/addons/menu/index.ts"],
+    'allowLogTape entry "kernel/src/addons/menu/index.ts" must not be in the kernel\'s source ("kernel/src/kernel/") or an add-on folder ("kernel/src/addons/"), where the diagnostics add-on owns run logging.',
+  ],
+];
+
+for (const [label, value, refusal] of invalidAllowLogTapeCases)
+  test(`kernelLint allowLogTape rejects ${label} with repair guidance`, () => {
+    expect(() =>
+      invokeKernelLint({
+        rootDir: root,
+        srcDir: "kernel/src",
+        testDirs: [],
+        addons: "all",
+        allowLogTape: value,
+      }),
+    ).toThrow(`kernelLint: ${refusal} ${logTapeRepair}`);
+  });
+
+test("kernelLint allowLogTape admits a file beside the kernel and add-on folders whose name only starts like them", () => {
+  for (const entry of ["kernel/src/kernel-log.ts", "kernel/src/addons.ts"])
+    expect(() =>
+      invokeKernelLint({
+        rootDir: root,
+        srcDir: "kernel/src",
+        testDirs: [],
+        addons: "all",
+        allowLogTape: [entry],
+      }),
+    ).not.toThrow();
+});
+
+test("kernelLint allowLogTape rejects generated invalid paths across the invalid-path class, the kernel and add-on folders included", () => {
+  const dirs = [
+    "src/servers",
+    "src/kernel",
+    "src/addons/diagnostics",
+    "src/addons/menu/list",
+  ];
+  const names = ["tool-call-log", "store"];
+  const globs = ["*", "**", "?", "[a]", "{a,b}", "@(a|b)", "!(a)", "+(a|b)"];
+  const nonTsExtensions = [".js", ".mjs", ".cjs", ".mts", ".cts", ".tsx", ""];
+  const invalidLists: readonly (readonly unknown[])[] = [
+    [],
+    [7],
+    [""],
+    ...dirs.flatMap((dir) =>
+      globs.map((glob) => [`${dir}/${glob}.ts`] as const),
+    ),
+    ...dirs.flatMap((dir) =>
+      names.flatMap((name) => [
+        [`${dir}/../${name}.ts`] as const,
+        [`/${dir}/${name}.ts`] as const,
+        [`${dir.replaceAll("/", "\\")}\\${name}.ts`] as const,
+        [`${dir}//${name}.ts`] as const,
+        [`${dir}/./${name}.ts`] as const,
+        [`other/${name}.ts`] as const,
+        [`src-other/${name}.ts`] as const,
+        [`src/servers/${name}.ts`, `src/servers/${name}.ts`] as const,
+        ...nonTsExtensions.map((ext) => [`${dir}/${name}${ext}`] as const),
+      ]),
+    ),
+    ...dirs
+      .filter((dir) => dir !== "src/servers")
+      .flatMap((dir) => names.map((name) => [`${dir}/${name}.ts`] as const)),
+  ];
+
+  expect(invalidLists.length).toBeGreaterThan(100);
+  for (const list of invalidLists)
+    expect(() =>
+      invokeKernelLint({
+        rootDir: root,
+        srcDir: "src",
+        testDirs: [],
+        addons: [],
+        allowLogTape: list,
+      }),
+    ).toThrow(/^kernelLint: allowLogTape .*Repair: /);
+  expect(() =>
+    invokeKernelLint({
+      rootDir: root,
+      srcDir: "src",
+      testDirs: [],
+      addons: [],
+      allowLogTape: names.map((name) => `src/servers/${name}.ts`),
+    }),
+  ).not.toThrow();
+});
+
 test("no-process-reach schema rejects unknown or non-boolean options", async () => {
   for (const [badOption, expected] of [
     [{ allowBunSecrets: "yes" }, /should be boolean/],

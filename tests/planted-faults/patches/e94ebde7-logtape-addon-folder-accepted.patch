@@ -1,0 +1,13 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+index 08b8afc4..79d41d2f 100644
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -229,7 +229,7 @@ const exactFileRules = (option) => [
+     (entry) => `${option} entry "${entry}" must end with ".ts"`,
+   ],
+ ];
+-const runLoggingFolders = ["kernel", "addons"];
++const runLoggingFolders = ["kernel"];
+ const exactFileOptions = {
+   allowBunSecrets: {
+     rules: exactFileRules("allowBunSecrets"),

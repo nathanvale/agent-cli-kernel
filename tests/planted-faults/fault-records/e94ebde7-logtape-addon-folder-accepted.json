@@ -1,0 +1,7 @@
+{
+  "id": "e94ebde7-logtape-addon-folder-accepted",
+  "patch": "tests/planted-faults/patches/e94ebde7-logtape-addon-folder-accepted.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "kernelLint allowLogTape rejects entry inside an add-on folder with repair guidance",
+  "source": "e94ebde7 feat(lint): add exact-file allowLogTape opt-in on kernelLint"
+}

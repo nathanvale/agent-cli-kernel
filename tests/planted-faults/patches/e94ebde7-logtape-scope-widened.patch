@@ -1,0 +1,13 @@
+diff --git a/kernel/config/kernel/eslint.mjs b/kernel/config/kernel/eslint.mjs
+index 08b8afc4..643ff4ca 100644
+--- a/kernel/config/kernel/eslint.mjs
++++ b/kernel/config/kernel/eslint.mjs
+@@ -317,7 +317,7 @@ function logTapeBlocks(allowLogTape) {
+   if (allowLogTape.length === 0) return [];
+   return [
+     {
+-      files: [...allowLogTape],
++      files: ["**/*.ts"],
+       linterOptions: { noInlineConfig: true },
+       rules: hostRules({
+         logging: {

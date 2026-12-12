@@ -40,3 +40,19 @@ In `src/` and in tests it refuses:
 
 - A type assertion with `as`, except `as const`.
 - `any`, a non-null `!`, and a type predicate (`value is T`).
+
+## Exact-file options
+
+Two `kernelLint` options open one refusal in the files you name, and in no
+other file. Each takes a non-empty list of exact `.ts` paths under `src/`,
+with no glob, and inline `eslint-disable` comments stay ignored there.
+
+- `allowBunSecrets` lets the named files read `Bun.secrets`.
+- `allowLogTape` lets the named files import `@logtape/logtape` and
+  `@logtape/redaction`, for a process that runs beside your CLI, such as a
+  server that logs each tool call:
+  `kernelLint({ rootDir, srcDir: "src", testDirs: ["tests"], addons: "all", allowLogTape: ["src/tool-call-log.ts"] })`.
+  Every other logging library and every other refusal still applies in those
+  files. It refuses a path inside `src/kernel/` or `src/addons/`. Logging for
+  a CLI run still goes through `diagnosticsAddon`; see
+  [diagnostics](diagnostics.md).
