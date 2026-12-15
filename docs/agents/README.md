@@ -6,6 +6,9 @@
   [pull request workflow](pull-requests.md).
 - For changing the author skill that ships in the package, or a red
   `author-guide` test, use the [author skill upkeep](author-guide.md).
+- For issue tracking, triage labels, and domain docs (glossaries and ADRs),
+  use [issue tracker](issue-tracker.md), [triage labels](triage-labels.md),
+  and [domain docs](domain.md).
 - For choosing a test area or reproducing a failed hosted check, use
   [Checks](#checks).
 

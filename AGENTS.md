@@ -38,3 +38,25 @@
 
 - For opening, reviewing, or merging a pull request, follow the
   [pull request workflow](docs/agents/pull-requests.md).
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs for this repo are tracked in GitHub Issues on
+`nathanvale/agent-cli-kernel` via the `gh` CLI. See
+[docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Uses the five canonical triage labels (`needs-triage`, `needs-info`,
+`ready-for-agent`, `ready-for-human`, `wontfix`). See
+[docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Multi-context glossary map (`GLOSSARY-MAP.md` linking `GLOSSARY.md` plus
+`kernel/src/{kernel,shared}/GLOSSARY.md`,
+`kernel/src/addons/{approval,diagnostics,menu,programs,state}/GLOSSARY.md`,
+and `skills/verify-cli/GLOSSARY.md`, with numbered ADRs in `docs/adr/`). See
+[docs/agents/domain.md](docs/agents/domain.md).
