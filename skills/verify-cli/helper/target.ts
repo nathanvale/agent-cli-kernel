@@ -1,3 +1,4 @@
+import { kernelStationTriggers } from "agent-cli-kernel";
 import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
 import { at, listOf, parsedJson } from "./json.ts";
 import { targetArgs, targetLimits } from "./place.ts";
@@ -94,5 +95,7 @@ export function ownCommands(discovery: unknown): Commands {
 }
 
 export function kernelAdded(cause: string, trigger: string): boolean {
-  return trigger === `Kernel ${cause}.`;
+  return Object.entries(kernelStationTriggers).some(
+    ([code, text]) => code === cause && text === trigger,
+  );
 }

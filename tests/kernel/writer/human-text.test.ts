@@ -23,10 +23,10 @@ import { recordingHost } from "../lifecycle/recording-host.ts";
 const stations = [
   "Possible results:",
   "  success SUCCESS_UNCHANGED  Show a title.",
-  "  refused USAGE_INVALID_INVOCATION  Kernel USAGE_INVALID_INVOCATION.",
-  "  refused SCHEMA_INVALID_INPUT  Kernel SCHEMA_INVALID_INPUT.",
-  "  refused INTERNAL_PREPARATION  Kernel INTERNAL_PREPARATION.",
-  "  failed INTERNAL_RESULT_UNCHANGED  Kernel INTERNAL_RESULT_UNCHANGED.",
+  "  refused USAGE_INVALID_INVOCATION  The invocation is not valid for this command.",
+  "  refused SCHEMA_INVALID_INPUT  The command input does not match the declared input schema.",
+  "  refused INTERNAL_PREPARATION  The CLI could not prepare this command before running it.",
+  "  failed INTERNAL_RESULT_UNCHANGED  The command failed to produce a valid result, and nothing changed.",
 ];
 
 const showText = [
@@ -53,9 +53,9 @@ const listText = [
   "  (none)",
   "Possible results:",
   "  success SUCCESS_UNCHANGED  List titles.",
-  "  refused USAGE_INVALID_INVOCATION  Kernel USAGE_INVALID_INVOCATION.",
-  "  refused INTERNAL_PREPARATION  Kernel INTERNAL_PREPARATION.",
-  "  failed INTERNAL_RESULT_UNCHANGED  Kernel INTERNAL_RESULT_UNCHANGED.",
+  "  refused USAGE_INVALID_INVOCATION  The invocation is not valid for this command.",
+  "  refused INTERNAL_PREPARATION  The CLI could not prepare this command before running it.",
+  "  failed INTERNAL_RESULT_UNCHANGED  The command failed to produce a valid result, and nothing changed.",
   "",
 ].join("\n");
 

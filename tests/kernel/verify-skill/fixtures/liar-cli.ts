@@ -89,7 +89,7 @@ function commandDiscovery(): Answer {
                 {
                   causeCode: "USAGE_INVALID_INVOCATION",
                   reachability: "required",
-                  trigger: "Kernel USAGE_INVALID_INVOCATION.",
+                  trigger: "The invocation is not valid for this command.",
                 },
               ]),
         ],

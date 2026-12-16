@@ -241,13 +241,19 @@ describe("which commands and stations the sweep counts", () => {
     });
   });
 
-  test("a station the kernel adds has the trigger Kernel and its cause code, exactly", () => {
+  test("a station the kernel adds matches the kernel's trigger for its cause code", () => {
+    expect(
+      kernelAdded(
+        "USAGE_INVALID_INVOCATION",
+        "The invocation is not valid for this command.",
+      ),
+    ).toBe(true);
     expect(
       kernelAdded(
         "USAGE_INVALID_INVOCATION",
         "Kernel USAGE_INVALID_INVOCATION.",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(kernelAdded("SUCCESS_UNCHANGED", "Kernel decides.")).toBe(false);
     expect(
       kernelAdded("SUCCESS_UNCHANGED", "List the planets this CLI knows."),
