@@ -35,23 +35,151 @@ export function quotedLine(stderr: string): string {
   return line.slice(0, quoteLimit);
 }
 
+export type PinEntry =
+  | { readonly kind: "exact"; readonly version: string }
+  | { readonly kind: "range"; readonly range: string }
+  | { readonly kind: "invalid"; readonly raw: string };
+
 export type ToolchainPin =
   | { readonly kind: "none" }
-  | { readonly kind: "pinned"; readonly versions: readonly string[] }
+  | {
+      readonly kind: "pinned";
+      readonly entries: readonly [PinEntry, ...PinEntry[]];
+    }
   | { readonly kind: "unreadable"; readonly reason: string };
 
-function packageManagerBun(manager: unknown): string | undefined {
-  if (typeof manager !== "string" || !manager.startsWith("bun@"))
-    return undefined;
-  return manager.slice("bun@".length).split("+")[0];
+export type PinMatch =
+  | { readonly kind: "matched" }
+  | {
+      readonly kind: "failed";
+      readonly detail: string;
+      readonly repair: string;
+    };
+
+const numericPart = /^(?:0|[1-9][0-9]*)$/;
+const prereleasePart = /^[0-9a-zA-Z-]+$/;
+const digitsOnly = /^[0-9]+$/;
+const rangeOperators = [">=", "<=", ">", "<", "=", "^", "~"] as const;
+
+function isNumericPart(part: string): boolean {
+  return numericPart.test(part);
 }
 
-function devEnginesBun(engines: unknown): readonly string[] {
+function isWildcardPart(part: string): boolean {
+  return part === "x" || part === "X" || part === "*";
+}
+
+function isPrerelease(prerelease: string): boolean {
+  if (prerelease.length === 0) return false;
+  return prerelease.split(".").every((part) => {
+    if (part.length === 0 || !prereleasePart.test(part)) return false;
+    return !digitsOnly.test(part) || isNumericPart(part);
+  });
+}
+
+function isExactVersion(value: string): boolean {
+  const dash = value.indexOf("-");
+  const core = dash === -1 ? value : value.slice(0, dash);
+  const parts = core.split(".");
+  if (parts.length !== 3 || !parts.every(isNumericPart)) return false;
+  return dash === -1 || isPrerelease(value.slice(dash + 1));
+}
+
+function isNumericOrWildcard(part: string): boolean {
+  return isNumericPart(part) || isWildcardPart(part);
+}
+
+function isRangeCore(parts: readonly string[]): boolean {
+  const [major, minor, patch] = parts;
+  if (parts.length > 3 || major === undefined || !isNumericPart(major))
+    return false;
+  if (minor === undefined) return true;
+  if (patch === undefined) return isNumericOrWildcard(minor);
+  if (isWildcardPart(minor)) return isWildcardPart(patch);
+  return isNumericPart(minor) && isNumericOrWildcard(patch);
+}
+
+function isRangeVersion(token: string): boolean {
+  return token.includes("-")
+    ? isExactVersion(token)
+    : isRangeCore(token.split("."));
+}
+
+function isRangeOperator(token: string): boolean {
+  return rangeOperators.some((operator) => operator === token);
+}
+
+function stripRangeOperator(token: string): string {
+  for (const operator of rangeOperators)
+    if (token.startsWith(operator)) return token.slice(operator.length);
+  return token;
+}
+
+function isHyphenRange(tokens: readonly string[]): boolean {
+  const [low, dash, high] = tokens;
+  return (
+    tokens.length === 3 &&
+    dash === "-" &&
+    low !== undefined &&
+    high !== undefined &&
+    isRangeVersion(low) &&
+    isRangeVersion(high)
+  );
+}
+
+function isComparatorList(tokens: readonly string[]): boolean {
+  let expectVersion = false;
+  for (const token of tokens) {
+    if (expectVersion) {
+      if (!isRangeVersion(token)) return false;
+      expectVersion = false;
+      continue;
+    }
+    if (isRangeOperator(token)) {
+      expectVersion = true;
+      continue;
+    }
+    if (!isRangeVersion(stripRangeOperator(token))) return false;
+  }
+  return !expectVersion;
+}
+
+function isComparatorSet(branch: string): boolean {
+  const trimmed = branch.trim();
+  if (trimmed.length === 0) return false;
+  const tokens = trimmed.split(/\s+/);
+  return isHyphenRange(tokens) || isComparatorList(tokens);
+}
+
+function isSemverRange(raw: string): boolean {
+  return raw.split("||").every(isComparatorSet);
+}
+
+function parseExactPinEntry(raw: string): PinEntry {
+  return isExactVersion(raw)
+    ? { kind: "exact", version: raw }
+    : { kind: "invalid", raw };
+}
+
+function parseDevEnginePinEntry(raw: string): PinEntry {
+  if (isExactVersion(raw)) return { kind: "exact", version: raw };
+  if (isSemverRange(raw)) return { kind: "range", range: raw };
+  return { kind: "invalid", raw };
+}
+
+function packageManagerBun(manager: unknown): PinEntry | undefined {
+  if (typeof manager !== "string" || !manager.startsWith("bun@"))
+    return undefined;
+  const version = manager.slice("bun@".length).split("+")[0] ?? "";
+  return parseExactPinEntry(version);
+}
+
+function devEnginesBun(engines: unknown): readonly PinEntry[] {
   const entries = Array.isArray(engines) ? engines : [engines];
   return entries.flatMap((entry: unknown) => {
     const version = at(entry, "version");
     return at(entry, "name") === "bun" && typeof version === "string"
-      ? [version]
+      ? [parseDevEnginePinEntry(version)]
       : [];
   });
 }
@@ -63,13 +191,77 @@ export function toolchainBun(root: string | undefined): ToolchainPin {
     return { kind: "unreadable", reason: read.reason };
   if (read.kind === "missing") return { kind: "none" };
   const fromManager = packageManagerBun(at(read.value, "packageManager"));
-  const versions = [
+  const entries = [
     ...(fromManager === undefined ? [] : [fromManager]),
     ...devEnginesBun(at(read.value, "devEngines", "packageManager")),
   ];
-  return versions.length === 0
+  const [first, ...rest] = entries;
+  return first === undefined
     ? { kind: "none" }
-    : { kind: "pinned", versions };
+    : { kind: "pinned", entries: [first, ...rest] };
+}
+
+function matchesPinEntry(entry: PinEntry, runningBun: string): boolean {
+  switch (entry.kind) {
+    case "exact":
+      return entry.version === runningBun;
+    case "range":
+      // Platform: Bun 1.4.5 Bun.semver.satisfies returns true for invalid strings, so parse before calling.
+      return Bun.semver.satisfies(runningBun, entry.range);
+    case "invalid":
+      return false;
+    default: {
+      const unhandled: never = entry;
+      return unhandled;
+    }
+  }
+}
+
+function pinEntryLabel(entry: PinEntry): string {
+  switch (entry.kind) {
+    case "exact":
+      return JSON.stringify(entry.version);
+    case "range":
+      return JSON.stringify(entry.range);
+    case "invalid":
+      return JSON.stringify(entry.raw);
+    default: {
+      const unhandled: never = entry;
+      return unhandled;
+    }
+  }
+}
+
+function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
+  switch (pinnedBun.kind) {
+    case "none":
+      return { kind: "matched" };
+    case "unreadable":
+      return {
+        kind: "failed",
+        detail: `Could not read package.json (${pinnedBun.reason}).`,
+        repair: "Fix package.json so it is valid JSON, then run ready again.",
+      };
+    case "pinned": {
+      const failed = pinnedBun.entries.filter(
+        (entry) => !matchesPinEntry(entry, runningBun),
+      );
+      if (failed.length === 0) return { kind: "matched" };
+      const labels = failed.map(pinEntryLabel).join(", ");
+      const hasInvalid = failed.some((entry) => entry.kind === "invalid");
+      return {
+        kind: "failed",
+        detail: `Running Bun ${runningBun} did not match toolchain pin ${labels}.`,
+        repair: hasInvalid
+          ? `Replace invalid toolchain pin ${labels} in package.json with an exact version or valid semver range, then run ready again.`
+          : `Switch to a Bun matching ${labels} or update the pin in package.json, then run ready again.`,
+      };
+    }
+    default: {
+      const unhandled: never = pinnedBun;
+      return unhandled;
+    }
+  }
 }
 
 export type Readiness =
@@ -77,6 +269,7 @@ export type Readiness =
   | {
       readonly kind: "judged";
       readonly failed: readonly string[];
+      readonly pin: PinMatch;
       readonly contractVersion: string | null;
       readonly commands: readonly Listed[];
     };
@@ -95,13 +288,9 @@ export function readiness(
       message: `The target did not start: its usage probe exited ${String(usage.exitCode)}, and its discovery probe wrote no envelope. Its first error: ${quotedLine(usage.stderr)}`,
     };
   const commands = ownCommands(envelope).own;
+  const pin = judgePin(pinnedBun, runningBun);
   const checks: readonly [string, boolean][] = [
-    [
-      "bun-matches-toolchain-pin",
-      pinnedBun.kind === "none" ||
-        (pinnedBun.kind === "pinned" &&
-          pinnedBun.versions.every((version) => version === runningBun)),
-    ],
+    ["bun-matches-toolchain-pin", pin.kind === "matched"],
     ["usage-probe-exit", usage.exitCode === 2],
     ["usage-probe-stdout-empty", usage.stdout === ""],
     ["usage-probe-one-stderr-line", usageAnswered],
@@ -118,6 +307,7 @@ export function readiness(
   return {
     kind: "judged",
     failed: checks.filter(([, held]) => !held).map(([id]) => id),
+    pin,
     contractVersion: typeof version === "string" ? version : null,
     commands,
   };
@@ -178,7 +368,7 @@ export function readyCommand(bun: () => ParsedPath) {
         causeCode: "DOMAIN_VERIFY_FINDINGS",
         trigger: "The target started, and a readiness check failed.",
         repairAction:
-          "Repair each check the message names, in the target or its installed kernel, then run ready again.",
+          "Repair each check the message names (including any toolchain pin entry it names), in the target, its package.json, or its installed kernel, then run ready again.",
         guidance: {
           next: {
             kind: "instruction",
@@ -206,18 +396,24 @@ export function readyCommand(bun: () => ParsedPath) {
           },
           { message: judged.message, data: null, effects: unchangedEffects },
         );
-      if (judged.failed.length > 0)
+      if (judged.failed.length > 0) {
+        const summary = `${String(judged.failed.length)} of ${String(readinessCheckCount)} readiness checks failed: ${judged.failed.join(", ")}.`;
+        const message =
+          judged.pin.kind === "failed"
+            ? `${summary} ${judged.pin.detail} ${judged.pin.repair}`
+            : summary;
         return context.result(
           {
             commandIdentity: readyIdentity,
             causeCode: "DOMAIN_VERIFY_FINDINGS",
           },
           {
-            message: `${String(judged.failed.length)} of ${String(readinessCheckCount)} readiness checks failed: ${judged.failed.join(", ")}.`,
+            message,
             data: null,
             effects: unchangedEffects,
           },
         );
+      }
       return context.result(
         { commandIdentity: readyIdentity, causeCode: unchangedSuccess },
         {

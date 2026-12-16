@@ -120,7 +120,7 @@ describe("ready", () => {
       }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
-        message: "1 of 8 readiness checks failed: bun-matches-toolchain-pin.",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match toolchain pin "0.0.1". Switch to a Bun matching "0.0.1" or update the pin in package.json, then run ready again.`,
       });
     },
     watchdog(1),
@@ -144,7 +144,7 @@ describe("ready", () => {
       }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
-        message: "1 of 8 readiness checks failed: bun-matches-toolchain-pin.",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match toolchain pin "0.0.1". Switch to a Bun matching "0.0.1" or update the pin in package.json, then run ready again.`,
       });
     },
     watchdog(1),
@@ -301,7 +301,7 @@ describe("how ready judges its two probes", () => {
       readiness(
         usage,
         discovery,
-        { kind: "pinned", versions: ["1.4.4"] },
+        { kind: "pinned", entries: [{ kind: "exact", version: "1.4.4" }] },
         "1.4.4",
       ),
     ).toMatchObject({
@@ -361,7 +361,7 @@ describe("how ready judges its two probes", () => {
     const at = world();
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      versions: [Bun.version],
+      entries: [{ kind: "exact", version: Bun.version }],
     });
     writePackage(at.repo, { packageManager: undefined });
     expect(toolchainBun(at.repo)).toEqual({ kind: "none" });
@@ -379,7 +379,7 @@ describe("how ready judges its two probes", () => {
     writePackage(at.repo, { packageManager: "bun@1.2.3+sha512.abc" });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      versions: ["1.2.3"],
+      entries: [{ kind: "exact", version: "1.2.3" }],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -387,7 +387,7 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      versions: ["1.2.3"],
+      entries: [{ kind: "exact", version: "1.2.3" }],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -400,7 +400,25 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      versions: ["1.2.3"],
+      entries: [{ kind: "exact", version: "1.2.3" }],
+    });
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: {
+        packageManager: { name: "bun", version: ">=1.4.5 <2.0.0" },
+      },
+    });
+    expect(toolchainBun(at.repo)).toEqual({
+      kind: "pinned",
+      entries: [{ kind: "range", range: ">=1.4.5 <2.0.0" }],
+    });
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: { packageManager: { name: "bun", version: "garbage" } },
+    });
+    expect(toolchainBun(at.repo)).toEqual({
+      kind: "pinned",
+      entries: [{ kind: "invalid", raw: "garbage" }],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -609,13 +627,32 @@ describe("how ready judges its two probes", () => {
   });
 
   test("the toolchain check holds only when every pinned Bun is the running Bun", () => {
-    const both = { kind: "pinned", versions: ["1.2.3", "1.2.4"] } as const;
+    const both = {
+      kind: "pinned",
+      entries: [
+        { kind: "exact", version: "1.2.3" },
+        { kind: "exact", version: "1.2.4" },
+      ],
+    } as const;
     expect(readiness(usage, discovery, both, "1.2.3")).toMatchObject({
       failed: ["bun-matches-toolchain-pin"],
+      pin: {
+        kind: "failed",
+        detail: 'Running Bun 1.2.3 did not match toolchain pin "1.2.4".',
+        repair:
+          'Switch to a Bun matching "1.2.4" or update the pin in package.json, then run ready again.',
+      },
     });
-    const same = { kind: "pinned", versions: ["1.2.3", "1.2.3"] } as const;
+    const same = {
+      kind: "pinned",
+      entries: [
+        { kind: "exact", version: "1.2.3" },
+        { kind: "exact", version: "1.2.3" },
+      ],
+    } as const;
     expect(readiness(usage, discovery, same, "1.2.3")).toMatchObject({
       failed: [],
+      pin: { kind: "matched" },
     });
   });
 });

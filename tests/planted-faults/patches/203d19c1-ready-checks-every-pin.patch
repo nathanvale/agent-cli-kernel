@@ -1,13 +1,17 @@
 diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
-index 21f56acb..71d6bcd3 100644
+index f390665c..9511764c 100644
 --- a/skills/verify-cli/helper/ready.ts
 +++ b/skills/verify-cli/helper/ready.ts
-@@ -100,7 +100,7 @@ export function readiness(
-       "bun-matches-toolchain-pin",
-       pinnedBun.kind === "none" ||
-         (pinnedBun.kind === "pinned" &&
--          pinnedBun.versions.every((version) => version === runningBun)),
-+          pinnedBun.versions.some((version) => version === runningBun)),
-     ],
-     ["usage-probe-exit", usage.exitCode === 2],
-     ["usage-probe-stdout-empty", usage.stdout === ""],
+@@ -243,10 +243,11 @@ function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
+         repair: "Fix package.json so it is valid JSON, then run ready again.",
+       };
+     case "pinned": {
++      if (pinnedBun.entries.some((entry) => matchesPinEntry(entry, runningBun)))
++        return { kind: "matched" };
+       const failed = pinnedBun.entries.filter(
+         (entry) => !matchesPinEntry(entry, runningBun),
+       );
+-      if (failed.length === 0) return { kind: "matched" };
+       const labels = failed.map(pinEntryLabel).join(", ");
+       const hasInvalid = failed.some((entry) => entry.kind === "invalid");
+       return {
