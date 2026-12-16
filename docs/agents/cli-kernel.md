@@ -2,7 +2,7 @@
 
 These sources define the command contract the CLI kernel implements.
 
-- Frozen Command Contract 3 text: `agent-engineering` repository, skill
+- Frozen Command Contract 3 text: `agent-engineering-pilot` repository, skill
   `agent-cli-design`, `references/contract-3/`. Cite it by that path. Read
   it at published commit `648f93275717d5b031dd4bb4fc67f80cd9940383`.
 - Accepted identity: commit `5693651d19c6fba2430c904688e583266dbe58a0`,
