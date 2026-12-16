@@ -1,0 +1,7 @@
+{
+  "id": "a80ae364-input",
+  "patch": "tests/planted-faults/patches/a80ae364-input.patch",
+  "testFile": "tests/kernel/usage.test.ts",
+  "title": "declared (option|alias).*in place of its value",
+  "source": "a80ae364 fix(kernel): refuse a declared option name in place of an option's value"
+}

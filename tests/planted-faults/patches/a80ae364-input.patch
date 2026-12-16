@@ -1,0 +1,27 @@
+diff --git a/kernel/src/kernel/input.ts b/kernel/src/kernel/input.ts
+index 3bf12586..9e477646 100644
+--- a/kernel/src/kernel/input.ts
++++ b/kernel/src/kernel/input.ts
+@@ -382,13 +382,6 @@ function saveValue(
+   if (Array.isArray(previous)) previous.push(value);
+   else setValue(state.values, slot.name, [value]);
+ }
+-function namesDeclaredOption(schema: InputSchema, token: string): boolean {
+-  if (!token.startsWith("-")) return false;
+-  const { name } = splitLongOption(token);
+-  return schema.options.some(
+-    (slot) => slot.name === name || slot.aliases.includes(name),
+-  );
+-}
+ function takeSlotValue(
+   schema: InputSchema,
+   state: ParseState,
+@@ -407,7 +400,7 @@ function takeSlotValue(
+       : consumesValue
+         ? tokens[++state.index]
+         : token;
+-  if (raw === undefined || (consumesValue && namesDeclaredOption(schema, raw)))
++  if (raw === undefined)
+     return {
+       ok: false,
+       fault: { kind: "missing-value", slot: slotOf(schema, slot.name) },
