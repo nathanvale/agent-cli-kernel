@@ -1537,7 +1537,7 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         try {
           const error = new Error("Planted crash while two entries run.");
           recorder.crash(error);
-          await Promise.all([first.called, second.called]);
+          await Promise.race([first.called, second.called]);
           expect(first.calls).toEqual([[error]]);
           expect(second.calls).toEqual([[error]]);
           early.settle.resolve();
