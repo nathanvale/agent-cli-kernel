@@ -19,11 +19,10 @@ The note is in three parts by choice, to keep each under 5,000 tokens. The
 repository's size check does not cover `kernel/`, so no gate forced it.
 
 Clause tags refer to Command Contract 3 (`agent-engineering-pilot`, skill
-`agent-cli-design`, `references/contract-3/`). The clauses were read in a
-local worktree of that repository (`c3-hardening-review`). The three files
-quoted (`recovery.md`, `commands-and-addons.md`, `discovery.md`) were then
-compared with published commit `648f93275717d5b031dd4bb4fc67f80cd9940383`
-in a local clone and are byte-identical there.
+`agent-cli-design`, `references/contract-3/`). The three files quoted
+(`recovery.md`, `commands-and-addons.md`, `discovery.md`) were compared
+with published commit `648f93275717d5b031dd4bb4fc67f80cd9940383` in a
+local clone and are byte-identical there.
 
 ## 1. Why a version 2
 
