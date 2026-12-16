@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import {
   command,
@@ -11,8 +12,9 @@ import { emptyInput, unchanged } from "../kernel-repair/shapes.ts";
 import { deferred } from "./recording-host.ts";
 
 const childBound = 4_000;
-const lateThrow = new URL("fixtures/late-throw-cli.ts", import.meta.url)
-  .pathname;
+const lateThrow = fileURLToPath(
+  new URL("fixtures/late-throw-cli.ts", import.meta.url),
+);
 
 function listenerCounts() {
   return {

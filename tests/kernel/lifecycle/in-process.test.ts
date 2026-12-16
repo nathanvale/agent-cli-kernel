@@ -490,6 +490,47 @@ describe("IP07 the in-process entry checks its contract and bounds", () => {
     },
     timeout,
   );
+
+  test(
+    "IP07.rejected-run-releases a run that rejects still releases the host and forgets its onCrash",
+    async () => {
+      const recorder = recordingHost();
+      let clockFails = false;
+      const releases: string[] = [];
+      const host: ProcessHost = {
+        ...recorder.host,
+        now() {
+          if (clockFails) throw new Error("The test clock failed.");
+          return performance.now();
+        },
+        release: () => releases.push("release"),
+      };
+      const listener = recordedOnCrash();
+      const subject = holding(recorder, { host, onCrash: listener.onCrash });
+      const one = subject.start(["hold", "--deadline-ms", "60000", "--json"]);
+      await one.gate.entered.promise;
+      clockFails = true;
+      one.gate.returned.resolve();
+      const failure = await one.done.then(
+        () => "returned",
+        (error: unknown) =>
+          error instanceof Error ? error.message : "not an Error",
+      );
+      recorder.crash(new Error("Planted crash after the run rejected."));
+      expect({
+        failure,
+        releases,
+        calls: listener.calls,
+        exits: recorder.exits,
+      }).toEqual({
+        failure: "The test clock failed.",
+        releases: ["release"],
+        calls: [],
+        exits: [1],
+      });
+    },
+    timeout,
+  );
 });
 
 const reusedIdentity = {
@@ -670,6 +711,37 @@ describe("IP08 the state seam forgets a run identity when its run finishes", () 
       expect(causeOf(value)).toBe("DOMAIN_DEADLINE_BEFORE_START");
       expect(subject.entered.count).toBe(0);
       expect(attachedRunCount(subject.descriptor)).toEqual(noRunAttached);
+    },
+    timeout,
+  );
+
+  test(
+    "IP08.attached-never-entered-releases a run that attaches state but never enters its handler still releases the host",
+    async () => {
+      const recorder = recordingHost();
+      const jump = 120_000;
+      const releases: string[] = [];
+      const subject = stateHolding(recorder, (descriptor) => ({
+        ...recorder.host,
+        now: () =>
+          performance.now() + (attachedRunCount(descriptor) > 0 ? jump : 0),
+        release: () => releases.push("release"),
+      }));
+      const value = await subject.run([
+        "change",
+        "--deadline-ms",
+        "60000",
+        "--json",
+      ]);
+      expect({
+        cause: causeOf(value),
+        entered: subject.entered.count,
+        releases,
+      }).toEqual({
+        cause: "DOMAIN_DEADLINE_BEFORE_START",
+        entered: 0,
+        releases: ["release"],
+      });
     },
     timeout,
   );
