@@ -382,6 +382,13 @@ function saveValue(
   if (Array.isArray(previous)) previous.push(value);
   else setValue(state.values, slot.name, [value]);
 }
+function namesDeclaredOption(schema: InputSchema, token: string): boolean {
+  if (!token.startsWith("-")) return false;
+  const { name } = splitLongOption(token);
+  return schema.options.some(
+    (slot) => slot.name === name || slot.aliases.includes(name),
+  );
+}
 function takeSlotValue(
   schema: InputSchema,
   state: ParseState,
@@ -400,7 +407,7 @@ function takeSlotValue(
       : consumesValue
         ? tokens[++state.index]
         : token;
-  if (raw === undefined)
+  if (raw === undefined || (consumesValue && namesDeclaredOption(schema, raw)))
     return {
       ok: false,
       fault: { kind: "missing-value", slot: slotOf(schema, slot.name) },

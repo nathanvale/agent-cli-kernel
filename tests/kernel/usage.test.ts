@@ -295,6 +295,21 @@ const rows: readonly (readonly [string, readonly string[], Expected])[] = [
     refusal("x.show", "The option --title needs a value.", showNext),
   ],
   [
+    "an option followed by another declared option in place of its value",
+    ["show", "--title", "--count", "3"],
+    refusal("x.show", "The option --title needs a value.", showNext),
+  ],
+  [
+    "an option followed by a declared alias in place of its value",
+    ["show", "--title", "a", "--mode", "-t", "b"],
+    refusal("x.show", "The option --mode needs a value.", showNext),
+  ],
+  [
+    "an option followed by a declared option with an inline value",
+    ["show", "--title", "--count=3"],
+    refusal("x.show", "The option --title needs a value.", showNext),
+  ],
+  [
     "an option given twice, once by its alias",
     ["show", "--title", "a", "-t", "b"],
     refusal("x.show", "The option --title can be given only once.", showNext),
@@ -366,6 +381,18 @@ describe("a usage refusal says what was wrong", () => {
     test(`${name}: ${expected.message}`, async () => {
       await expectInProcess(argv, expected);
     });
+
+  test("a value that is not a declared option name is still taken, and an inline value may be one", async () => {
+    for (const [argv, title] of [
+      [["show", "--title", "-x"], "-x"],
+      [["show", "--title", "--nope"], "--nope"],
+      [["show", "--title=--count"], "--count"],
+    ] as const)
+      expect(await usageContract().resolve(argv)).toMatchObject({
+        ok: true,
+        value: { commandIdentity: "x.show", input: { "--title": title } },
+      });
+  });
 
   test("resolving an invocation carries the same words as the envelope", async () => {
     expect(await usageContract().resolve(["show", "--json"])).toEqual({
