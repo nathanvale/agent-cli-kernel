@@ -1,0 +1,7 @@
+{
+  "id": "0430cf05-lifecycle",
+  "patch": "tests/planted-faults/patches/0430cf05-lifecycle.patch",
+  "testFile": "tests/kernel/lifecycle/in-process-listeners.test.ts",
+  "title": "holds process listeners",
+  "source": "0430cf05 fix(kernel): release process listeners when no in-process run is in flight"
+}
