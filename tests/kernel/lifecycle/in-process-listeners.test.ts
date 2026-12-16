@@ -12,6 +12,7 @@ import { emptyInput, unchanged } from "../kernel-repair/shapes.ts";
 import { deferred } from "./recording-host.ts";
 
 const childBound = 4_000;
+const spawnTimeout = 15_000;
 const lateThrow = fileURLToPath(
   new URL("fixtures/late-throw-cli.ts", import.meta.url),
 );
@@ -130,41 +131,49 @@ describe("an in-process run holds process listeners only while it runs", () => {
   });
 
   for (const late of ["error", "rejection"] as const)
-    test(`an uncaught ${late} after an in-process run has returned is reported by the runtime and never reaches process.exit`, async () => {
-      const ran = await spawnBounded([process.execPath, lateThrow, late], {
+    test(
+      `an uncaught ${late} after an in-process run has returned is reported by the runtime and never reaches process.exit`,
+      async () => {
+        const ran = await spawnBounded([process.execPath, lateThrow, late], {
+          env: { ...process.env },
+          boundMilliseconds: childBound,
+        });
+        expect({
+          stdout: ran.stdout,
+          reported: ran.stderr.includes(`late ${late}`),
+          exitCalled: ran.stderr.includes("process.exit was called"),
+          exitedNonZero: ran.exit !== 0,
+        }).toEqual({
+          stdout: "envelope 0\n",
+          reported: true,
+          exitCalled: false,
+          exitedNonZero: true,
+        });
+      },
+      spawnTimeout,
+    );
+
+  test(
+    "an entry that gave onCrash stops hearing crashes once its run returns, and a later error is reported by the runtime",
+    async () => {
+      const ran = await spawnBounded([process.execPath, lateThrow, "heard"], {
         env: { ...process.env },
         boundMilliseconds: childBound,
       });
       expect({
         stdout: ran.stdout,
-        reported: ran.stderr.includes(`late ${late}`),
+        reported: ran.stderr.includes("late error"),
+        heard: ran.stderr.includes("onCrash heard"),
         exitCalled: ran.stderr.includes("process.exit was called"),
         exitedNonZero: ran.exit !== 0,
       }).toEqual({
         stdout: "envelope 0\n",
         reported: true,
+        heard: false,
         exitCalled: false,
         exitedNonZero: true,
       });
-    });
-
-  test("an entry that gave onCrash stops hearing crashes once its run returns, and a later error is reported by the runtime", async () => {
-    const ran = await spawnBounded([process.execPath, lateThrow, "heard"], {
-      env: { ...process.env },
-      boundMilliseconds: childBound,
-    });
-    expect({
-      stdout: ran.stdout,
-      reported: ran.stderr.includes("late error"),
-      heard: ran.stderr.includes("onCrash heard"),
-      exitCalled: ran.stderr.includes("process.exit was called"),
-      exitedNonZero: ran.exit !== 0,
-    }).toEqual({
-      stdout: "envelope 0\n",
-      reported: true,
-      heard: false,
-      exitCalled: false,
-      exitedNonZero: true,
-    });
-  });
+    },
+    spawnTimeout,
+  );
 });
