@@ -1572,6 +1572,35 @@ describe("IP09 onCrash hears the error before the process exits", () => {
   );
 
   test(
+    "IP09.listener-while-another-run an entry with two runs in flight still hears a crash after the first settles",
+    async () => {
+      const recorder = recordingHost();
+      const listener = recordedOnCrash();
+      const subject = holding(recorder, { onCrash: listener.onCrash });
+      const one = await heldRun(subject);
+      const two = await heldRun(subject);
+      one.gate.returned.resolve();
+      await one.done;
+      jest.useFakeTimers();
+      try {
+        const error = new Error("Planted crash with the second run in flight.");
+        recorder.crash(error);
+        expect(recorder.exits).toEqual([]);
+        await listener.called;
+        expect(listener.calls).toEqual([[error]]);
+        listener.settle.resolve();
+        expect(await until(() => recorder.exits.length > 0)).toBe(true);
+        expect(recorder.exits).toEqual([1]);
+      } finally {
+        jest.useRealTimers();
+        two.gate.returned.resolve();
+      }
+      await two.done;
+    },
+    timeout,
+  );
+
+  test(
     "IP09.bound-from-call synchronous work inside onCrash counts against the 450 ms wait",
     async () => {
       const recorder = recordingHost();
