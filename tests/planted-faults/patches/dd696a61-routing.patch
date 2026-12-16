@@ -1,0 +1,28 @@
+diff --git a/kernel/src/kernel/routing.ts b/kernel/src/kernel/routing.ts
+index 83226a5e..31db8a96 100644
+--- a/kernel/src/kernel/routing.ts
++++ b/kernel/src/kernel/routing.ts
+@@ -16,10 +16,7 @@ import type { RoutePrefix } from "./validation/help.ts";
+ export function discoverable(identity: string): boolean {
+   return !identity.startsWith("-") && !/[{}]/u.test(identity);
+ }
+-type UnknownCommandFault = Extract<
+-  UsageFault,
+-  { kind: "unknown-command" | "option-before-command" }
+->;
++type UnknownCommandFault = Extract<UsageFault, { kind: "unknown-command" }>;
+ export function refused(
+   cli: string,
+   fault: UsageFault,
+@@ -222,11 +219,6 @@ function unmatchedRoute(
+   );
+   for (const [index, word] of words.entries()) {
+     const next = matched.filter((item) => item.route[index] === word);
+-    if (!next.length && word.startsWith("-") && word !== "-" && word !== "--")
+-      return {
+-        kind: "option-before-command",
+-        option: word.split("=")[0] ?? "",
+-      };
+     if (!next.length)
+       return {
+         kind: "unknown-command",

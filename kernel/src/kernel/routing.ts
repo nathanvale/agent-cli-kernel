@@ -16,7 +16,10 @@ import type { RoutePrefix } from "./validation/help.ts";
 export function discoverable(identity: string): boolean {
   return !identity.startsWith("-") && !/[{}]/u.test(identity);
 }
-type UnknownCommandFault = Extract<UsageFault, { kind: "unknown-command" }>;
+type UnknownCommandFault = Extract<
+  UsageFault,
+  { kind: "unknown-command" | "option-before-command" }
+>;
 export function refused(
   cli: string,
   fault: UsageFault,
@@ -219,6 +222,11 @@ function unmatchedRoute(
   );
   for (const [index, word] of words.entries()) {
     const next = matched.filter((item) => item.route[index] === word);
+    if (!next.length && word.startsWith("-") && word !== "-" && word !== "--")
+      return {
+        kind: "option-before-command",
+        option: word.split("=")[0] ?? "",
+      };
     if (!next.length)
       return {
         kind: "unknown-command",

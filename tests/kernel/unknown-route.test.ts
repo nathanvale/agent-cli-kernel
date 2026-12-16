@@ -89,6 +89,43 @@ describe("an unknown route is refused with or without --help", () => {
     expect(await run(["nosuch", "-h"])).toEqual(refusedWith(plain));
   });
 
+  test("an undeclared option before any command names the option, with or without a command after it", async () => {
+    for (const argv of [["--nope"], ["--nope", "status"], ["--nope=1"]])
+      expect(await run(argv)).toEqual(
+        refusedWith(
+          "The invocation gives the option --nope before naming a command. Run x --help to list the commands.",
+        ),
+      );
+    expect(await run(["-z"])).toEqual(
+      refusedWith(
+        "The invocation gives the option -z before naming a command. Run x --help to list the commands.",
+      ),
+    );
+  });
+
+  test("an undeclared option after a route prefix names the option", async () => {
+    expect(await run(["family", "--nope"])).toEqual(
+      refusedWith(
+        "The invocation gives the option --nope before naming a command. Run x --help to list the commands.",
+      ),
+    );
+  });
+
+  test("an option too long or unsafe to show is not echoed, and -- alone is still an unknown command", async () => {
+    expect(await run([`--${"a".repeat(80)}`])).toEqual(
+      refusedWith(
+        "The invocation gives an option before naming a command. Run x --help to list the commands.",
+      ),
+    );
+    expect(await run(["--\u001b[31m"])).toEqual(
+      refusedWith(
+        "The invocation gives an option before naming a command. Run x --help to list the commands.",
+      ),
+    );
+    for (const argv of [["--"], ["--", "status"], ["-"]])
+      expect(await run(argv)).toEqual(refusedWith(plain));
+  });
+
   test("statsu, with or without --help, is refused with the suggestion status", async () => {
     for (const argv of [["statsu"], ["statsu", "--help"]])
       expect(await run(argv)).toEqual(

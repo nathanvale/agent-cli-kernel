@@ -1,0 +1,7 @@
+{
+  "id": "dd696a61-usage-shown",
+  "patch": "tests/planted-faults/patches/dd696a61-usage-shown.patch",
+  "testFile": "tests/kernel/unknown-route.test.ts",
+  "title": "option too long or unsafe to show is not echoed",
+  "source": "dd696a61 fix(kernel): name an undeclared option given before any command"
+}

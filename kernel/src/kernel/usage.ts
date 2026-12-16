@@ -44,7 +44,8 @@ export type UsageFault =
   | { readonly kind: "deadline-unsupported" }
   | { readonly kind: "root-input" }
   | { readonly kind: "later-step" }
-  | { readonly kind: "unknown-command"; readonly closest: string | null };
+  | { readonly kind: "unknown-command"; readonly closest: string | null }
+  | { readonly kind: "option-before-command"; readonly option: string };
 type Kind = UsageFault["kind"];
 type FaultOf<K extends Kind> = Extract<UsageFault, { readonly kind: K }>;
 type Rule = ValueCheck["rule"];
@@ -52,12 +53,15 @@ type CheckOf<R extends Rule> = Extract<ValueCheck, { readonly rule: R }>;
 
 const label = (slot: Slot) => `${slot.kind} ${slot.name}`;
 const maxOptionDisplayLength = 64;
-function unknownOptionSubject(option: string): string {
-  return option.length > 0 &&
+function shownOption(option: string): boolean {
+  return (
+    option.length > 0 &&
     option.length <= maxOptionDisplayLength &&
     !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]/u.test(option)
-    ? `${option}, an option`
-    : "an option";
+  );
+}
+function unknownOptionSubject(option: string): string {
+  return shownOption(option) ? `${option}, an option` : "an option";
 }
 function unknownCommandWords(fault: FaultOf<"unknown-command">): string {
   const plain = "No declared command matches this invocation.";
@@ -95,6 +99,8 @@ const words: {
     `No command was given. Run ${cli} --help to list the commands.`,
   invalid: () => "The invocation is not valid for the selected command.",
   "unknown-command": unknownCommandWords,
+  "option-before-command": (fault, cli) =>
+    `The invocation gives ${shownOption(fault.option) ? `the option ${fault.option}` : "an option"} before naming a command. Run ${cli} --help to list the commands.`,
   "navigation-conflict": () =>
     "Use only one of --help, -h, --version, --discover, --discover-all and --discover-command.",
   "navigation-shape": () =>
@@ -131,7 +137,7 @@ function say<K extends Kind>(fault: FaultOf<K>, cli: string): string {
 export function usageRefusal(fault: UsageFault, cli: string) {
   return {
     causeCode:
-      fault.kind === "unknown-command"
+      fault.kind === "unknown-command" || fault.kind === "option-before-command"
         ? ("USAGE_UNKNOWN_COMMAND" satisfies keyof typeof commonCauses)
         : ("USAGE_INVALID_INVOCATION" satisfies keyof typeof commonCauses),
     message: say(fault, cli),
