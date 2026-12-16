@@ -109,17 +109,20 @@ describe("an in-process run holds process listeners only while it runs", () => {
     const held = deferred();
     const run = runInProcess(heldContract(held.promise));
     const second = run(["hold"]);
-    const first = await run(["read"]);
-    expect(exitCodeOf(first)).toBe(0);
-    expect(listenerCounts()).toEqual({
-      uncaughtException: before.uncaughtException + 1,
-      unhandledRejection: before.unhandledRejection + 1,
-      SIGINT: before.SIGINT + 1,
-      SIGTERM: before.SIGTERM + 1,
-      stdoutError: before.stdoutError + 1,
-      stderrError: before.stderrError + 1,
-    });
-    held.resolve();
+    try {
+      const first = await run(["read"]);
+      expect(exitCodeOf(first)).toBe(0);
+      expect(listenerCounts()).toEqual({
+        uncaughtException: before.uncaughtException + 1,
+        unhandledRejection: before.unhandledRejection + 1,
+        SIGINT: before.SIGINT + 1,
+        SIGTERM: before.SIGTERM + 1,
+        stdoutError: before.stdoutError + 1,
+        stderrError: before.stderrError + 1,
+      });
+    } finally {
+      held.resolve();
+    }
     expect(exitCodeOf(await second)).toBe(0);
     expect(listenerCounts()).toEqual(before);
   });
