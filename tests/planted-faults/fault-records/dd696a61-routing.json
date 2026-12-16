@@ -1,0 +1,7 @@
+{
+  "id": "dd696a61-routing",
+  "patch": "tests/planted-faults/patches/dd696a61-routing.patch",
+  "testFile": "tests/kernel/unknown-route.test.ts",
+  "title": "undeclared option (before any command|after a route prefix) names the option",
+  "source": "dd696a61 fix(kernel): name an undeclared option given before any command"
+}

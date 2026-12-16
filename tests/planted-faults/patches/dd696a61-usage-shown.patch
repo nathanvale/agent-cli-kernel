@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/usage.ts b/kernel/src/kernel/usage.ts
+index 12bf10b7..3c8dbfba 100644
+--- a/kernel/src/kernel/usage.ts
++++ b/kernel/src/kernel/usage.ts
+@@ -100,7 +100,7 @@ const words: {
+   invalid: () => "The invocation is not valid for the selected command.",
+   "unknown-command": unknownCommandWords,
+   "option-before-command": (fault, cli) =>
+-    `The invocation gives ${shownOption(fault.option) ? `the option ${fault.option}` : "an option"} before naming a command. Run ${cli} --help to list the commands.`,
++    `The invocation gives the option ${fault.option} before naming a command. Run ${cli} --help to list the commands.`,
+   "navigation-conflict": () =>
+     "Use only one of --help, -h, --version, --discover, --discover-all and --discover-command.",
+   "navigation-shape": () =>
