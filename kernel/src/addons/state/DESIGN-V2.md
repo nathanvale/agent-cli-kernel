@@ -18,7 +18,7 @@ virtual machine a container runs on is the container machine.
 The note is in three parts by choice, to keep each under 5,000 tokens. The
 repository's size check does not cover `kernel/`, so no gate forced it.
 
-Clause tags refer to Command Contract 3 (`agent-engineering`, skill
+Clause tags refer to Command Contract 3 (`agent-engineering-pilot`, skill
 `agent-cli-design`, `references/contract-3/`). The clauses were read in a
 local worktree of that repository (`c3-hardening-review`). The three files
 quoted (`recovery.md`, `commands-and-addons.md`, `discovery.md`) were then

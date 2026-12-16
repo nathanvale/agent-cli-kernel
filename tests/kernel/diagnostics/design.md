@@ -7,7 +7,7 @@ in `t5-cases.json` beside this note and do not change after this commit.
 Authority: accepted contract manifest
 `c162c9850ca506fd839ce36b2b1a8172f064516b0f229dd34a5678b366b02b9d`
 (DIAG-1 to DIAG-17, CMD-16, CMD-17, LIFE-7, LIFE-9, DISC-6, V-24); oracle
-`tests/contract3/expectations.json` in the `agent-engineering` repository at
+`tests/contract3/expectations.json` in the `agent-engineering-pilot` repository at
 published commit `83ac9b4186841c89914281c097ed524fd62a5919` (frozen as
 `719c89e0cd9e35629d6fb3ee918ed729166b7b57`, mapped by
 `references/contract-3/redaction-2026-11-16.md`; SHA-256

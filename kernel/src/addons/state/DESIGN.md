@@ -4,7 +4,7 @@ Status: frozen design note for T3 (MAG-102, C3-FND-4), committed before any
 state add-on production code (CMD-11, REC-7, REC-8). A change to anything in
 this note is a new journal version with its own review; code follows this
 note, never the reverse. Clause tags refer to the frozen Contract 3 text
-(`agent-engineering` repository, skill `agent-cli-design`,
+(`agent-engineering-pilot` repository, skill `agent-cli-design`,
 `references/contract-3/`, read at published commit
 `648f93275717d5b031dd4bb4fc67f80cd9940383`). The accepted identity is
 commit `5693651d19c6fba2430c904688e583266dbe58a0` with manifest
