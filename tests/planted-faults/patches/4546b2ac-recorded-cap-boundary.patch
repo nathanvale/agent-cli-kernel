@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/recorded-host.ts b/kernel/src/kernel/recorded-host.ts
+--- a/kernel/src/kernel/recorded-host.ts
++++ b/kernel/src/kernel/recorded-host.ts
+@@ -76,7 +76,7 @@ export function createRecordedHost(
+     write(stream, bytes) {
+       if (state.kind === "overflow") return Promise.resolve(false);
+       const bucket = streams[stream];
+-      if (bucket.bytes + bytes.byteLength > capBytes) {
++      if (bucket.bytes + bytes.byteLength >= capBytes) {
+         state = { kind: "overflow", stream, cap: capBytes };
+         return Promise.resolve(false);
+       }

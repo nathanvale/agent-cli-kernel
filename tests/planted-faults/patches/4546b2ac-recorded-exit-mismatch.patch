@@ -1,0 +1,19 @@
+diff --git a/kernel/src/kernel/recorded-host.ts b/kernel/src/kernel/recorded-host.ts
+--- a/kernel/src/kernel/recorded-host.ts
++++ b/kernel/src/kernel/recorded-host.ts
+@@ -117,15 +117,6 @@ export function createRecordedHost(
+           return unhandled;
+         }
+       }
+-      if (recordedCodes.length !== 1 || recordedCodes[0] !== returnedCode) {
+-        const recorded =
+-          recordedCodes.length === 0
+-            ? "none"
+-            : recordedCodes.map(String).join(", ");
+-        throw new Error(
+-          `Recorded run exit code mismatch: run returned ${String(returnedCode)}, host recorded ${recorded}.`,
+-        );
+-      }
+       return {
+         exitCode: returnedCode,
+         stdout: decodeJoined(streams.stdout.chunks, streams.stdout.bytes),
