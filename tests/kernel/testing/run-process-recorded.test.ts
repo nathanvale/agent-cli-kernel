@@ -58,47 +58,32 @@ function pick<T>(next: () => number, values: readonly [T, ...T[]]): T {
   return values[index] ?? values[0];
 }
 
+const parityLimits = ["1", "2", "3", "9"] as const;
+const parityLabels = ["plain", "café ☕ 🚀", "row-1"] as const;
+const parityIds = ["alpha", "beta", "missing", "unknown-42"] as const;
+const parityBuilders = [
+  (next: () => number): string[] => [
+    "list",
+    ...(next() < 0.6 ? ["--limit", pick(next, parityLimits)] : []),
+    ...(next() < 0.6 ? ["--label", pick(next, parityLabels)] : []),
+  ],
+  (next: () => number): string[] => [
+    "show",
+    ...(next() < 0.85 ? ["--id", pick(next, parityIds)] : []),
+  ],
+  (next: () => number): string[] =>
+    next() < 0.5 ? ["--help"] : [pick(next, ["list", "show"]), "--help"],
+  (): string[] => ["--version"],
+  (): string[] => ["no-such-command"],
+  (): string[] => ["list", "--unknown-flag"],
+] as const;
+
 function generateParityArgv(count: number, seed: number): readonly string[][] {
   const next = seededRandom(seed);
-  const limits = ["1", "2", "3", "9"] as const;
-  const labels = ["plain", "café ☕ 🚀", "row-1"] as const;
-  const ids = ["alpha", "beta", "missing", "unknown-42"] as const;
-  const kinds = [
-    "list",
-    "show",
-    "help",
-    "version",
-    "unknown",
-    "bad-flag",
-  ] as const;
   const cases: string[][] = [];
   for (let index = 0; index < count; index += 1) {
-    const kind = pick(next, kinds);
-    const argv: string[] = [];
-    switch (kind) {
-      case "list":
-        argv.push("list");
-        if (next() < 0.6) argv.push("--limit", pick(next, limits));
-        if (next() < 0.6) argv.push("--label", pick(next, labels));
-        break;
-      case "show":
-        argv.push("show");
-        if (next() < 0.85) argv.push("--id", pick(next, ids));
-        break;
-      case "help":
-        if (next() < 0.5) argv.push("--help");
-        else argv.push(pick(next, ["list", "show"]), "--help");
-        break;
-      case "version":
-        argv.push("--version");
-        break;
-      case "unknown":
-        argv.push("no-such-command");
-        break;
-      case "bad-flag":
-        argv.push("list", "--unknown-flag");
-        break;
-    }
+    const build = pick(next, parityBuilders);
+    const argv = build(next);
     if (next() < 0.35) argv.push("--json");
     cases.push(argv);
   }

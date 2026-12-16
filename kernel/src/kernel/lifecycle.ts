@@ -1054,15 +1054,7 @@ async function deliver(
   return code;
 }
 
-async function runInvocation(run: Run, argv: unknown): Promise<number> {
-  const inFlight = inFlightOn(run.host);
-  inFlight.runs.add(run);
-  const code = await deliver(run, argv, {
-    host: run.host,
-    machine: "as-asked",
-    entry: "process",
-    rawPassthrough: "offered",
-  });
+function finishProcessRun(run: Run, code: number | undefined): number {
   if (code === undefined || run.stopped) return code ?? 1;
   run.phase = "drained";
   if (run.rawPassthrough !== undefined) {
@@ -1074,6 +1066,18 @@ async function runInvocation(run: Run, argv: unknown): Promise<number> {
   return code;
 }
 
+async function runInvocation(run: Run, argv: unknown): Promise<number> {
+  const inFlight = inFlightOn(run.host);
+  inFlight.runs.add(run);
+  const code = await deliver(run, argv, {
+    host: run.host,
+    machine: "as-asked",
+    entry: "process",
+    rawPassthrough: "offered",
+  });
+  return finishProcessRun(run, code);
+}
+
 async function runRecordedInvocation(run: Run, argv: unknown): Promise<number> {
   const inFlight = inFlightOn(run.host);
   inFlight.runs.add(run);
@@ -1083,15 +1087,7 @@ async function runRecordedInvocation(run: Run, argv: unknown): Promise<number> {
       machine: "as-asked",
       entry: "process",
     });
-    if (code === undefined || run.stopped) return code ?? 1;
-    run.phase = "drained";
-    if (run.rawPassthrough !== undefined) {
-      const status = run.rawPassthrough.exitStatus() ?? code;
-      run.host.exitWhenDrained(status);
-      return status;
-    }
-    run.host.exit(code);
-    return code;
+    return finishProcessRun(run, code);
   } catch (error) {
     run.controller.abort();
     crashRun(run);
