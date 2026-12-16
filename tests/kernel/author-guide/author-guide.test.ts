@@ -1355,7 +1355,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       '`runInProcess` returns `kind: "stopped"` after a stop signal, and `kind: "no-envelope"` when even the run\'s fallback failed to give a valid envelope.',
     );
     expect(testingText).toContain(
-      "`setup` also takes `onCrash` for crash-path tests. After an uncaught error or unhandled rejection, the kernel stops owned programs, writes an emergency record only when `setup.emergencyRecord` is supplied (without one nothing is written), and calls `onCrash` once with the error before exiting non-zero.",
+      "`setup` also takes `onCrash` for crash-path tests. After an uncaught error or unhandled rejection while one of that entry's runs is in flight, the kernel stops owned programs, writes an emergency record only when `setup.emergencyRecord` is supplied (without one nothing is written), and calls `onCrash` once with the error before exiting non-zero. Once no in-process run is in flight, the kernel removes its process listeners, so a later error reaches the test runner.",
     );
 
     for (const documentText of [testingText, stationsText]) {

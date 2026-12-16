@@ -1242,7 +1242,6 @@ function releaseWhenSettled(inFlight: InFlight, host: ProcessHost): void {
   if (
     host.release === undefined ||
     inFlight.runs.size > 0 ||
-    inFlight.stopped !== undefined ||
     inFlight.crash !== "none"
   )
     return;

@@ -1601,6 +1601,44 @@ describe("IP09 onCrash hears the error before the process exits", () => {
   );
 
   test(
+    "IP09.no-release-during-wait a host that can release keeps its process listeners while onCrash is awaited, even after every run settles",
+    async () => {
+      const recorder = recordingHost();
+      const releases: string[] = [];
+      const host: ProcessHost = {
+        ...recorder.host,
+        release: () => releases.push("release"),
+      };
+      const listener = recordedOnCrash();
+      const one = await heldRun(
+        holding(recorder, { host, onCrash: listener.onCrash }),
+      );
+      jest.useFakeTimers();
+      try {
+        recorder.crash(new Error("Planted crash with a run in flight."));
+        await listener.called;
+        one.gate.returned.resolve();
+        await one.done;
+        await turns();
+        expect({ releases, exits: recorder.exits }).toEqual({
+          releases: [],
+          exits: [],
+        });
+        listener.settle.resolve();
+        expect(await until(() => recorder.exits.length > 0)).toBe(true);
+        expect({ releases, exits: recorder.exits }).toEqual({
+          releases: [],
+          exits: [1],
+        });
+      } finally {
+        jest.useRealTimers();
+        one.gate.returned.resolve();
+      }
+    },
+    timeout,
+  );
+
+  test(
     "IP09.bound-from-call synchronous work inside onCrash counts against the 450 ms wait",
     async () => {
       const recorder = recordingHost();

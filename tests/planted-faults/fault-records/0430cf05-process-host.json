@@ -2,6 +2,6 @@
   "id": "0430cf05-process-host",
   "patch": "tests/planted-faults/patches/0430cf05-process-host.patch",
   "testFile": "tests/kernel/lifecycle/in-process-listeners.test.ts",
-  "title": "holds process listeners",
+  "title": "every process listener count is what it was before",
   "source": "0430cf05 fix(kernel): release process listeners when no in-process run is in flight"
 }

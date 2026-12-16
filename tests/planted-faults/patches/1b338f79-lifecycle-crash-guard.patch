@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index f4633727..5249f30f 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1241,8 +1241,7 @@ function forgetListener(inFlight: InFlight, listener: OnCrash): void {
+ function releaseWhenSettled(inFlight: InFlight, host: ProcessHost): void {
+   if (
+     host.release === undefined ||
+-    inFlight.runs.size > 0 ||
+-    inFlight.crash !== "none"
++    inFlight.runs.size > 0
+   )
+     return;
+   inFlightByHost.delete(host);

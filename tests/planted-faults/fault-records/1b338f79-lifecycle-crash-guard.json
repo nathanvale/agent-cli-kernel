@@ -1,0 +1,7 @@
+{
+  "id": "1b338f79-lifecycle-crash-guard",
+  "patch": "tests/planted-faults/patches/1b338f79-lifecycle-crash-guard.patch",
+  "testFile": "tests/kernel/lifecycle/in-process.test.ts",
+  "title": "IP09\\.no-release-during-wait",
+  "source": "1b338f79 fix(kernel): stop calling an entry's onCrash once its runs have settled"
+}
