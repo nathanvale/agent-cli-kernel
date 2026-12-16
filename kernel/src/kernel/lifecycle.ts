@@ -1221,5 +1221,19 @@ async function runAndReturn(
   } finally {
     if (!run.stopped) inFlight.runs.delete(run);
     forgetWhenReturned(run);
+    releaseWhenIdle(inFlight, run.host);
   }
+}
+
+function releaseWhenIdle(inFlight: InFlight, host: ProcessHost): void {
+  if (
+    host.release === undefined ||
+    inFlight.runs.size > 0 ||
+    inFlight.listeners.size > 0 ||
+    inFlight.stopped !== undefined ||
+    inFlight.crash !== "none"
+  )
+    return;
+  inFlightByHost.delete(host);
+  host.release();
 }

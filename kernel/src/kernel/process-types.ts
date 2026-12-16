@@ -33,6 +33,10 @@ export type ProcessHost = {
   readonly exitWhenDrained: (code: number) => void;
   readonly onSignal: (listener: (signal: StopSignal) => void) => void;
   readonly onCrash: (listener: (error: unknown) => void) => void;
+  // Interface: Removes what `onSignal` and `onCrash` attached to the process,
+  // so a host that in-process runs share holds no process listener between
+  // runs. Absent: the listeners last as long as the process.
+  readonly release?: () => void;
   readonly now: () => number;
   readonly terminal: () => TerminalAdapter | undefined;
   readonly env?: ProcessHostEnvironment;

@@ -221,20 +221,33 @@ const current: {
   crash?: (error: unknown) => void;
 } = {};
 let installed = false;
+const ignoreWriteError = () => undefined;
+const onInterrupt = () => current.signal?.("SIGINT");
+const onTerminate = () => current.signal?.("SIGTERM");
+const onUncaught = (error: unknown) => current.crash?.(error);
 
 function install() {
   if (installed) return;
   installed = true;
-  const ignore = () => undefined;
-  process.stdout.on("error", ignore);
-  process.stderr.on("error", ignore);
-  for (const signal of [
-    "SIGINT",
-    "SIGTERM",
-  ] as const satisfies readonly StopSignal[])
-    process.on(signal, () => current.signal?.(signal));
-  process.on("uncaughtException", (error) => current.crash?.(error));
-  process.on("unhandledRejection", (reason) => current.crash?.(reason));
+  process.stdout.on("error", ignoreWriteError);
+  process.stderr.on("error", ignoreWriteError);
+  process.on("SIGINT", onInterrupt);
+  process.on("SIGTERM", onTerminate);
+  process.on("uncaughtException", onUncaught);
+  process.on("unhandledRejection", onUncaught);
+}
+
+function uninstall() {
+  if (!installed) return;
+  installed = false;
+  process.stdout.off("error", ignoreWriteError);
+  process.stderr.off("error", ignoreWriteError);
+  process.off("SIGINT", onInterrupt);
+  process.off("SIGTERM", onTerminate);
+  process.off("uncaughtException", onUncaught);
+  process.off("unhandledRejection", onUncaught);
+  delete current.signal;
+  delete current.crash;
 }
 
 export function processHost(): ProcessHost {
@@ -264,6 +277,7 @@ export function processHost(): ProcessHost {
       install();
       current.crash = listener;
     },
+    release: uninstall,
     now: () => performance.now(),
     terminal() {
       return process.stdin.isTTY === true && process.stdout.isTTY === true
