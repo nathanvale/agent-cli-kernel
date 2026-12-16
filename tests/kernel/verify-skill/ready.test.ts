@@ -120,7 +120,7 @@ describe("ready", () => {
       }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
-        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match toolchain pin "0.0.1". Switch to a Bun matching "0.0.1" or update the pin in package.json, then run ready again.`,
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match packageManager "0.0.1". Switch to a Bun matching packageManager "0.0.1" or update it in package.json, then run ready again.`,
       });
     },
     watchdog(1),
@@ -144,7 +144,7 @@ describe("ready", () => {
       }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
-        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match toolchain pin "0.0.1". Switch to a Bun matching "0.0.1" or update the pin in package.json, then run ready again.`,
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match devEngines.packageManager "0.0.1". Switch to a Bun matching devEngines.packageManager "0.0.1" or update it in package.json, then run ready again.`,
       });
     },
     watchdog(1),
@@ -193,14 +193,15 @@ describe("ready", () => {
         },
       });
       const ran = await helper(at, ["ready", at.example]);
-      const message = String(field(JSON.parse(ran.stdout), "message"));
-      expect({ exit: ran.exit, cause: causeOf(ran) }).toEqual({
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        message: field(JSON.parse(ran.stdout), "message"),
+      }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match devEngines.packageManager ">=99.0.0 <100.0.0". Switch to a Bun matching devEngines.packageManager ">=99.0.0 <100.0.0" or update it in package.json, then run ready again.`,
       });
-      expect(message).toContain("bun-matches-toolchain-pin");
-      expect(message).toContain(">=99.0.0 <100.0.0");
-      expect(message).toContain(Bun.version);
     },
     watchdog(1),
   );
@@ -220,13 +221,15 @@ describe("ready", () => {
         },
       });
       const ran = await helper(at, ["ready", at.example]);
-      const message = String(field(JSON.parse(ran.stdout), "message"));
-      expect({ exit: ran.exit, cause: causeOf(ran) }).toEqual({
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        message: field(JSON.parse(ran.stdout), "message"),
+      }).toEqual({
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match invalid devEngines.packageManager "garbage". Replace invalid devEngines.packageManager "garbage" in package.json with an exact version or valid semver range, then run ready again.`,
       });
-      expect(message).toContain("bun-matches-toolchain-pin");
-      expect(message).toContain("garbage");
     },
     watchdog(1),
   );
@@ -301,7 +304,12 @@ describe("how ready judges its two probes", () => {
       readiness(
         usage,
         discovery,
-        { kind: "pinned", entries: [{ kind: "exact", version: "1.4.4" }] },
+        {
+          kind: "pinned",
+          entries: [
+            { kind: "exact", source: "packageManager", version: "1.4.4" },
+          ],
+        },
         "1.4.4",
       ),
     ).toMatchObject({
@@ -361,7 +369,9 @@ describe("how ready judges its two probes", () => {
     const at = world();
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "exact", version: Bun.version }],
+      entries: [
+        { kind: "exact", source: "packageManager", version: Bun.version },
+      ],
     });
     writePackage(at.repo, { packageManager: undefined });
     expect(toolchainBun(at.repo)).toEqual({ kind: "none" });
@@ -379,7 +389,7 @@ describe("how ready judges its two probes", () => {
     writePackage(at.repo, { packageManager: "bun@1.2.3+sha512.abc" });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "exact", version: "1.2.3" }],
+      entries: [{ kind: "exact", source: "packageManager", version: "1.2.3" }],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -387,7 +397,13 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "exact", version: "1.2.3" }],
+      entries: [
+        {
+          kind: "exact",
+          source: "devEngines.packageManager",
+          version: "1.2.3",
+        },
+      ],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -400,7 +416,13 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "exact", version: "1.2.3" }],
+      entries: [
+        {
+          kind: "exact",
+          source: "devEngines.packageManager",
+          version: "1.2.3",
+        },
+      ],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -410,7 +432,13 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "range", range: ">=1.4.5 <2.0.0" }],
+      entries: [
+        {
+          kind: "range",
+          source: "devEngines.packageManager",
+          range: ">=1.4.5 <2.0.0",
+        },
+      ],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -418,7 +446,13 @@ describe("how ready judges its two probes", () => {
     });
     expect(toolchainBun(at.repo)).toEqual({
       kind: "pinned",
-      entries: [{ kind: "invalid", raw: "garbage" }],
+      entries: [
+        {
+          kind: "invalid",
+          source: "devEngines.packageManager",
+          raw: "garbage",
+        },
+      ],
     });
     writePackage(at.repo, {
       packageManager: undefined,
@@ -630,24 +664,76 @@ describe("how ready judges its two probes", () => {
     const both = {
       kind: "pinned",
       entries: [
-        { kind: "exact", version: "1.2.3" },
-        { kind: "exact", version: "1.2.4" },
+        { kind: "exact", source: "packageManager", version: "1.2.3" },
+        {
+          kind: "exact",
+          source: "devEngines.packageManager",
+          version: "1.2.4",
+        },
       ],
     } as const;
     expect(readiness(usage, discovery, both, "1.2.3")).toMatchObject({
       failed: ["bun-matches-toolchain-pin"],
       pin: {
         kind: "failed",
-        detail: 'Running Bun 1.2.3 did not match toolchain pin "1.2.4".',
+        detail:
+          'Running Bun 1.2.3 did not match devEngines.packageManager "1.2.4".',
         repair:
-          'Switch to a Bun matching "1.2.4" or update the pin in package.json, then run ready again.',
+          'Switch to a Bun matching devEngines.packageManager "1.2.4" or update it in package.json, then run ready again.',
+      },
+    });
+    const mixed = {
+      kind: "pinned",
+      entries: [
+        { kind: "exact", source: "packageManager", version: "1.4.6" },
+        {
+          kind: "invalid",
+          source: "devEngines.packageManager",
+          raw: "garbage",
+        },
+      ],
+    } as const;
+    expect(readiness(usage, discovery, mixed, "1.4.5")).toMatchObject({
+      failed: ["bun-matches-toolchain-pin"],
+      pin: {
+        kind: "failed",
+        detail:
+          'Running Bun 1.4.5 did not match packageManager "1.4.6", invalid devEngines.packageManager "garbage".',
+        repair:
+          'Switch to a Bun matching packageManager "1.4.6" or update it in package.json; replace invalid devEngines.packageManager "garbage" in package.json with an exact version or valid semver range, then run ready again.',
+      },
+    });
+    const invalidPackageManager = {
+      kind: "pinned",
+      entries: [
+        {
+          kind: "invalid",
+          source: "packageManager",
+          raw: ">=1.4.5 <2.0.0",
+        },
+      ],
+    } as const;
+    expect(
+      readiness(usage, discovery, invalidPackageManager, "1.4.5"),
+    ).toMatchObject({
+      failed: ["bun-matches-toolchain-pin"],
+      pin: {
+        kind: "failed",
+        detail:
+          'Running Bun 1.4.5 did not match invalid packageManager ">=1.4.5 <2.0.0".',
+        repair:
+          'Replace invalid packageManager ">=1.4.5 <2.0.0" in package.json with an exact version, then run ready again.',
       },
     });
     const same = {
       kind: "pinned",
       entries: [
-        { kind: "exact", version: "1.2.3" },
-        { kind: "exact", version: "1.2.3" },
+        { kind: "exact", source: "packageManager", version: "1.2.3" },
+        {
+          kind: "exact",
+          source: "devEngines.packageManager",
+          version: "1.2.3",
+        },
       ],
     } as const;
     expect(readiness(usage, discovery, same, "1.2.3")).toMatchObject({

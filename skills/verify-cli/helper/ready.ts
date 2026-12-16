@@ -35,10 +35,24 @@ export function quotedLine(stderr: string): string {
   return line.slice(0, quoteLimit);
 }
 
+export type PinSource = "packageManager" | "devEngines.packageManager";
+
 export type PinEntry =
-  | { readonly kind: "exact"; readonly version: string }
-  | { readonly kind: "range"; readonly range: string }
-  | { readonly kind: "invalid"; readonly raw: string };
+  | {
+      readonly kind: "exact";
+      readonly source: PinSource;
+      readonly version: string;
+    }
+  | {
+      readonly kind: "range";
+      readonly source: "devEngines.packageManager";
+      readonly range: string;
+    }
+  | {
+      readonly kind: "invalid";
+      readonly source: PinSource;
+      readonly raw: string;
+    };
 
 export type ToolchainPin =
   | { readonly kind: "none" }
@@ -157,14 +171,16 @@ function isSemverRange(raw: string): boolean {
 
 function parseExactPinEntry(raw: string): PinEntry {
   return isExactVersion(raw)
-    ? { kind: "exact", version: raw }
-    : { kind: "invalid", raw };
+    ? { kind: "exact", source: "packageManager", version: raw }
+    : { kind: "invalid", source: "packageManager", raw };
 }
 
 function parseDevEnginePinEntry(raw: string): PinEntry {
-  if (isExactVersion(raw)) return { kind: "exact", version: raw };
-  if (isSemverRange(raw)) return { kind: "range", range: raw };
-  return { kind: "invalid", raw };
+  if (isExactVersion(raw))
+    return { kind: "exact", source: "devEngines.packageManager", version: raw };
+  if (isSemverRange(raw))
+    return { kind: "range", source: "devEngines.packageManager", range: raw };
+  return { kind: "invalid", source: "devEngines.packageManager", raw };
 }
 
 function packageManagerBun(manager: unknown): PinEntry | undefined {
@@ -217,19 +233,42 @@ function matchesPinEntry(entry: PinEntry, runningBun: string): boolean {
   }
 }
 
-function pinEntryLabel(entry: PinEntry): string {
+function pinEntryDetail(entry: PinEntry): string {
   switch (entry.kind) {
     case "exact":
-      return JSON.stringify(entry.version);
+      return `${entry.source} ${JSON.stringify(entry.version)}`;
     case "range":
-      return JSON.stringify(entry.range);
+      return `${entry.source} ${JSON.stringify(entry.range)}`;
     case "invalid":
-      return JSON.stringify(entry.raw);
+      return `invalid ${entry.source} ${JSON.stringify(entry.raw)}`;
     default: {
       const unhandled: never = entry;
       return unhandled;
     }
   }
+}
+
+function pinEntryRepair(entry: PinEntry): string {
+  switch (entry.kind) {
+    case "exact":
+      return `switch to a Bun matching ${entry.source} ${JSON.stringify(entry.version)} or update it in package.json`;
+    case "range":
+      return `switch to a Bun matching ${entry.source} ${JSON.stringify(entry.range)} or update it in package.json`;
+    case "invalid":
+      return entry.source === "packageManager"
+        ? `replace invalid ${entry.source} ${JSON.stringify(entry.raw)} in package.json with an exact version`
+        : `replace invalid ${entry.source} ${JSON.stringify(entry.raw)} in package.json with an exact version or valid semver range`;
+    default: {
+      const unhandled: never = entry;
+      return unhandled;
+    }
+  }
+}
+
+function formatPinRepair(failed: readonly PinEntry[]): string {
+  const joined = failed.map(pinEntryRepair).join("; ");
+  const head = joined.slice(0, 1).toUpperCase();
+  return `${head}${joined.slice(1)}, then run ready again.`;
 }
 
 function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
@@ -247,14 +286,11 @@ function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
         (entry) => !matchesPinEntry(entry, runningBun),
       );
       if (failed.length === 0) return { kind: "matched" };
-      const labels = failed.map(pinEntryLabel).join(", ");
-      const hasInvalid = failed.some((entry) => entry.kind === "invalid");
+      const details = failed.map(pinEntryDetail).join(", ");
       return {
         kind: "failed",
-        detail: `Running Bun ${runningBun} did not match toolchain pin ${labels}.`,
-        repair: hasInvalid
-          ? `Replace invalid toolchain pin ${labels} in package.json with an exact version or valid semver range, then run ready again.`
-          : `Switch to a Bun matching ${labels} or update the pin in package.json, then run ready again.`,
+        detail: `Running Bun ${runningBun} did not match ${details}.`,
+        repair: formatPinRepair(failed),
       };
     }
     default: {
