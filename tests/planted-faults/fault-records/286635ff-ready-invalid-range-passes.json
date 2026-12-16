@@ -1,0 +1,7 @@
+{
+  "id": "286635ff-ready-invalid-range-passes",
+  "patch": "tests/planted-faults/patches/286635ff-ready-invalid-range-passes.patch",
+  "testFile": "tests/kernel/verify-skill/ready.test.ts",
+  "title": "ready refuses an invalid devEngines Bun range and names the entry",
+  "source": "286635ff fix(verify-cli): accept devEngines Bun semver ranges in ready"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "286635ff-ready-range-string-equality",
+  "patch": "tests/planted-faults/patches/286635ff-ready-range-string-equality.patch",
+  "testFile": "tests/kernel/verify-skill/ready.test.ts",
+  "title": "ready passes a devEngines Bun range that the running Bun satisfies",
+  "source": "286635ff fix(verify-cli): accept devEngines Bun semver ranges in ready"
+}
