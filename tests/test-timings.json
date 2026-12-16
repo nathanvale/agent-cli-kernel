@@ -71,6 +71,7 @@
     "tests/kernel/kernel-repair/version.test.ts": 9,
     "tests/kernel/lifecycle/canary.test.ts": 101,
     "tests/kernel/lifecycle/cases.test.ts": 6,
+    "tests/kernel/lifecycle/in-process-listeners.test.ts": 103,
     "tests/kernel/lifecycle/in-process.test.ts": 480,
     "tests/kernel/lifecycle/lifecycle.test.ts": 14530,
     "tests/kernel/lifecycle/status-seam.test.ts": 11526,
