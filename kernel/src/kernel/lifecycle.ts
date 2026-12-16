@@ -923,7 +923,7 @@ function newRun(
 type Output = {
   readonly host: ProcessHost;
   readonly machine: "always" | "as-asked";
-  readonly entry: StatusGate["entry"];
+  readonly entry?: StatusGate["entry"];
   readonly rawPassthrough?: RawPassthroughOffer;
 };
 
@@ -970,7 +970,7 @@ function openStatus(
   openTerminalStatus({
     signal: run.controller.signal,
     gate: {
-      entry: output.entry,
+      entry: output.entry ?? "in-process",
       stderrIsTerminal: run.host.stderrIsTerminal === true,
       machineOutput: facts.machineOutput,
       stdio:
@@ -1257,11 +1257,7 @@ async function runAndReturn(
   try {
     const code = run.stopped
       ? undefined
-      : await deliver(run, argv, {
-          host: capture,
-          machine: "always",
-          entry: "in-process",
-        });
+      : await deliver(run, argv, { host: capture, machine: "always" });
     const signal = run.stopped;
     if (signal) return { kind: "stopped", runId: run.runId, signal };
     return await returnedResult(run, code ?? 1, chunks);
