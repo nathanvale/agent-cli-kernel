@@ -151,6 +151,7 @@
     "tests/kernel/terminal-status/terminal-status-process.test.ts": 320,
     "tests/kernel/terminal-status/terminal-status.test.ts": 170,
     "tests/kernel/testing/read-process-result.test.ts": 257,
+    "tests/kernel/testing/run-process-recorded.test.ts": 450,
     "tests/kernel/unknown-route.test.ts": 24,
     "tests/kernel/usage.test.ts": 2949,
     "tests/kernel/verify-skill/check-bounds.test.ts": 3119,
