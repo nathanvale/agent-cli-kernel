@@ -1,13 +1,13 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index 68a0a6c..fe367ed 100644
+index 46acab39..af2ac4b9 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -976,10 +976,10 @@ function crashEvery(inFlight: InFlight, host: ProcessHost, error: unknown) {
- // the onCrash calls wait until that handler has returned.
+@@ -1147,10 +1147,10 @@ function crashEvery(inFlight: InFlight, host: ProcessHost, error: unknown) {
  function listenThenExit(inFlight: InFlight, host: ProcessHost, error: unknown) {
    for (const run of inFlight.runs) run.controller.abort();
+   for (const run of inFlight.runs) killAll(run);
 -  const due = host.now() + stopBoundMilliseconds;
-   const listening = [...inFlight.listeners].map((each) =>
+   const listening = [...inFlight.listeners.keys()].map((each) =>
      callOnCrash(each, error),
    );
 +  const due = host.now() + stopBoundMilliseconds;

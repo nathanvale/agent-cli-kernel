@@ -1,8 +1,8 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index 949cd10..df7fd77 100644
+index 46acab39..4d1d1876 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -945,6 +945,7 @@ async function runAndReturn(run: Run, argv: unknown): Promise<InProcessResult> {
+@@ -1215,6 +1215,7 @@ async function runAndReturn(
      const code = run.stopped
        ? undefined
        : await deliver(run, argv, { host: capture, machine: "always" });
@@ -10,10 +10,11 @@ index 949cd10..df7fd77 100644
      const signal = run.stopped;
      if (signal) return { kind: "stopped", runId: run.runId, signal };
      return await returnedResult(run, code ?? 1, chunks);
-@@ -954,6 +955,5 @@ async function runAndReturn(run: Run, argv: unknown): Promise<InProcessResult> {
-     throw error;
-   } finally {
-     if (!run.stopped) inFlight.runs.delete(run);
+@@ -1227,7 +1228,6 @@ async function runAndReturn(
+       inFlight.runs.delete(run);
+       if (listener) forgetListener(inFlight, listener);
+     }
 -    forgetWhenReturned(run);
+     releaseWhenSettled(inFlight, run.host);
    }
  }

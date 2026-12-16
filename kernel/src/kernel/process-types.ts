@@ -33,6 +33,10 @@ export type ProcessHost = {
   readonly exitWhenDrained: (code: number) => void;
   readonly onSignal: (listener: (signal: StopSignal) => void) => void;
   readonly onCrash: (listener: (error: unknown) => void) => void;
+  // Interface: Removes what `onSignal` and `onCrash` attached to the process,
+  // so a host that in-process runs share holds no process listener between
+  // runs. Absent: the listeners last as long as the process.
+  readonly release?: () => void;
   readonly now: () => number;
   readonly terminal: () => TerminalAdapter | undefined;
   readonly env?: ProcessHostEnvironment;
@@ -146,12 +150,15 @@ export type RunSetup = {
 // `onCrash` once with the error, then exits 1 as soon as it settles or 450 ms
 // after the call. A throw or rejection changes nothing, a second crash during
 // the wait exits at once, and the kernel prints nothing.
+// Interface: Accepted decision (Nathan, 17 December 2026, 07:15 AEDT): an
+// entry's `onCrash` hears a crash only while one of that entry's runs is in
+// flight. Once no in-process run is in flight, the kernel removes the process
+// listeners it added, so a later error or stop signal reaches the runtime.
 // Interface: Provisional reading, for Nathan: the 450 ms counts from before
 // the first `onCrash` call, and `onCrash` must not block, because the kernel
-// cannot interrupt synchronous work inside it. Each entry's `onCrash` is
-// called once, from that entry's first call on, and exit waits for all of
-// them; the host keeps one per distinct function, so reuse one function across
-// entries. The kernel stops programs and writes records inside the host's
+// cannot interrupt synchronous work inside it. Each entry with a run in
+// flight has its `onCrash` called once, and exit waits for all of them; the
+// host keeps one per distinct function, so reuse one function across entries. The kernel stops programs and writes records inside the host's
 // crash handler, then aborts runs in flight, stops any program started since,
 // and calls every `onCrash` once that handler has returned. An error or stop signal that reaches the kernel
 // while it stops programs, writes records, aborts runs or calls `onCrash`

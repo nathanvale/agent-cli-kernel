@@ -1,0 +1,15 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index 46acab39..5be54522 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1234,8 +1234,8 @@ async function runAndReturn(
+ 
+ function forgetListener(inFlight: InFlight, listener: OnCrash): void {
+   const holding = (inFlight.listeners.get(listener) ?? 1) - 1;
+-  if (holding > 0) inFlight.listeners.set(listener, holding);
+-  else inFlight.listeners.delete(listener);
++  void holding;
++  inFlight.listeners.delete(listener);
+ }
+ 
+ function releaseWhenSettled(inFlight: InFlight, host: ProcessHost): void {

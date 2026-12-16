@@ -490,6 +490,47 @@ describe("IP07 the in-process entry checks its contract and bounds", () => {
     },
     timeout,
   );
+
+  test(
+    "IP07.rejected-run-releases a run that rejects still releases the host and forgets its onCrash",
+    async () => {
+      const recorder = recordingHost();
+      let clockFails = false;
+      const releases: string[] = [];
+      const host: ProcessHost = {
+        ...recorder.host,
+        now() {
+          if (clockFails) throw new Error("The test clock failed.");
+          return performance.now();
+        },
+        release: () => releases.push("release"),
+      };
+      const listener = recordedOnCrash();
+      const subject = holding(recorder, { host, onCrash: listener.onCrash });
+      const one = subject.start(["hold", "--deadline-ms", "60000", "--json"]);
+      await one.gate.entered.promise;
+      clockFails = true;
+      one.gate.returned.resolve();
+      const failure = await one.done.then(
+        () => "returned",
+        (error: unknown) =>
+          error instanceof Error ? error.message : "not an Error",
+      );
+      recorder.crash(new Error("Planted crash after the run rejected."));
+      expect({
+        failure,
+        releases,
+        calls: listener.calls,
+        exits: recorder.exits,
+      }).toEqual({
+        failure: "The test clock failed.",
+        releases: ["release"],
+        calls: [],
+        exits: [1],
+      });
+    },
+    timeout,
+  );
 });
 
 const reusedIdentity = {
@@ -670,6 +711,37 @@ describe("IP08 the state seam forgets a run identity when its run finishes", () 
       expect(causeOf(value)).toBe("DOMAIN_DEADLINE_BEFORE_START");
       expect(subject.entered.count).toBe(0);
       expect(attachedRunCount(subject.descriptor)).toEqual(noRunAttached);
+    },
+    timeout,
+  );
+
+  test(
+    "IP08.attached-never-entered-releases a run that attaches state but never enters its handler still releases the host",
+    async () => {
+      const recorder = recordingHost();
+      const jump = 120_000;
+      const releases: string[] = [];
+      const subject = stateHolding(recorder, (descriptor) => ({
+        ...recorder.host,
+        now: () =>
+          performance.now() + (attachedRunCount(descriptor) > 0 ? jump : 0),
+        release: () => releases.push("release"),
+      }));
+      const value = await subject.run([
+        "change",
+        "--deadline-ms",
+        "60000",
+        "--json",
+      ]);
+      expect({
+        cause: causeOf(value),
+        entered: subject.entered.count,
+        releases,
+      }).toEqual({
+        cause: "DOMAIN_DEADLINE_BEFORE_START",
+        entered: 0,
+        releases: ["release"],
+      });
     },
     timeout,
   );
@@ -988,7 +1060,7 @@ describe("IP09 onCrash hears the error before the process exits", () => {
       const recorder = recordingHost();
       const listener = recordedOnCrash();
       const subject = holding(recorder, { onCrash: listener.onCrash });
-      await subject.run(["hold", "--json"]);
+      const one = await heldRun(subject);
       jest.useFakeTimers();
       try {
         recorder.crash();
@@ -1001,7 +1073,9 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         expect(recorder.writes).toEqual([]);
       } finally {
         jest.useRealTimers();
+        one.gate.returned.resolve();
       }
+      await one.done;
     },
     timeout,
   );
@@ -1159,7 +1233,7 @@ describe("IP09 onCrash hears the error before the process exits", () => {
       const recorder = recordingHost();
       const listener = recordedOnCrash();
       const subject = holding(recorder, { onCrash: listener.onCrash });
-      await subject.run(["hold", "--json"]);
+      const one = await heldRun(subject);
       jest.useFakeTimers();
       try {
         recorder.crash();
@@ -1168,6 +1242,7 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         void late.done.then(() => {
           settled.late = true;
         });
+        await listener.called;
         listener.settle.resolve();
         expect(await until(() => recorder.exits.length > 0)).toBe(true);
         expect(recorder.exits).toEqual([1]);
@@ -1175,7 +1250,9 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         expect(settled.late).toBe(false);
       } finally {
         jest.useRealTimers();
+        one.gate.returned.resolve();
       }
+      await one.done;
     },
     timeout,
   );
@@ -1314,11 +1391,11 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         recorder.crash(new Error("Planted crash from inside onCrash."));
         return first.onCrash(error);
       };
-      await holding(recorder, { onCrash: raising }).run(["hold"]);
-      await holding(recorder, { onCrash: second.onCrash }).run(["hold"]);
+      const one = await heldRun(holding(recorder, { onCrash: raising }));
+      const two = await heldRun(holding(recorder, { onCrash: second.onCrash }));
       jest.useFakeTimers();
       try {
-        const error = new Error("Planted crash after two entries ran.");
+        const error = new Error("Planted crash while two entries run.");
         recorder.crash(error);
         await Promise.all([first.called, second.called]);
         expect(first.calls).toEqual([[error]]);
@@ -1332,7 +1409,10 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         expect(recorder.exits).toEqual([1]);
       } finally {
         jest.useRealTimers();
+        one.gate.returned.resolve();
+        two.gate.returned.resolve();
       }
+      await Promise.all([one.done, two.done]);
     },
     timeout,
   );
@@ -1517,15 +1597,19 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         const recorder = recordingHost();
         const first = recordedOnCrash();
         const second = recordedOnCrash();
-        await holding(recorder, { onCrash: first.onCrash }).run(["hold"]);
-        await holding(recorder, { onCrash: second.onCrash }).run(["hold"]);
+        const one = await heldRun(
+          holding(recorder, { onCrash: first.onCrash }),
+        );
+        const two = await heldRun(
+          holding(recorder, { onCrash: second.onCrash }),
+        );
         const [early, late] =
           last === "second" ? [first, second] : [second, first];
         jest.useFakeTimers();
         try {
-          const error = new Error("Planted crash after two entries ran.");
+          const error = new Error("Planted crash while two entries run.");
           recorder.crash(error);
-          await Promise.all([first.called, second.called]);
+          await Promise.race([first.called, second.called]);
           expect(first.calls).toEqual([[error]]);
           expect(second.calls).toEqual([[error]]);
           early.settle.resolve();
@@ -1536,10 +1620,95 @@ describe("IP09 onCrash hears the error before the process exits", () => {
           expect(recorder.exits).toEqual([1]);
         } finally {
           jest.useRealTimers();
+          one.gate.returned.resolve();
+          two.gate.returned.resolve();
         }
+        await Promise.all([one.done, two.done]);
       },
       timeout,
     );
+
+  test(
+    "IP09.listener-after-settle an entry whose runs have all settled is not called, and a later crash exits 1 at once",
+    async () => {
+      const recorder = recordingHost();
+      const listener = recordedOnCrash();
+      await holding(recorder, { onCrash: listener.onCrash }).run(["hold"]);
+      recorder.crash(new Error("Planted crash after the entry's run settled."));
+      expect({ calls: listener.calls, exits: recorder.exits }).toEqual({
+        calls: [],
+        exits: [1],
+      });
+    },
+    timeout,
+  );
+
+  test(
+    "IP09.listener-while-another-run an entry with two runs in flight still hears a crash after the first settles",
+    async () => {
+      const recorder = recordingHost();
+      const listener = recordedOnCrash();
+      const subject = holding(recorder, { onCrash: listener.onCrash });
+      const one = await heldRun(subject);
+      const two = await heldRun(subject);
+      one.gate.returned.resolve();
+      await one.done;
+      jest.useFakeTimers();
+      try {
+        const error = new Error("Planted crash with the second run in flight.");
+        recorder.crash(error);
+        expect(recorder.exits).toEqual([]);
+        await listener.called;
+        expect(listener.calls).toEqual([[error]]);
+        listener.settle.resolve();
+        expect(await until(() => recorder.exits.length > 0)).toBe(true);
+        expect(recorder.exits).toEqual([1]);
+      } finally {
+        jest.useRealTimers();
+        two.gate.returned.resolve();
+      }
+      await two.done;
+    },
+    timeout,
+  );
+
+  test(
+    "IP09.no-release-during-wait a host that can release keeps its process listeners while onCrash is awaited, even after every run settles",
+    async () => {
+      const recorder = recordingHost();
+      const releases: string[] = [];
+      const host: ProcessHost = {
+        ...recorder.host,
+        release: () => releases.push("release"),
+      };
+      const listener = recordedOnCrash();
+      const one = await heldRun(
+        holding(recorder, { host, onCrash: listener.onCrash }),
+      );
+      jest.useFakeTimers();
+      try {
+        recorder.crash(new Error("Planted crash with a run in flight."));
+        await listener.called;
+        one.gate.returned.resolve();
+        await one.done;
+        await turns();
+        expect({ releases, exits: recorder.exits }).toEqual({
+          releases: [],
+          exits: [],
+        });
+        listener.settle.resolve();
+        expect(await until(() => recorder.exits.length > 0)).toBe(true);
+        expect({ releases, exits: recorder.exits }).toEqual({
+          releases: [],
+          exits: [1],
+        });
+      } finally {
+        jest.useRealTimers();
+        one.gate.returned.resolve();
+      }
+    },
+    timeout,
+  );
 
   test(
     "IP09.bound-from-call synchronous work inside onCrash counts against the 450 ms wait",
@@ -1553,7 +1722,7 @@ describe("IP09 onCrash hears the error before the process exits", () => {
           return listener.onCrash(error);
         },
       });
-      await subject.run(["hold", "--json"]);
+      const one = await heldRun(subject);
       jest.useFakeTimers();
       try {
         const crashedAt = performance.now();
@@ -1568,7 +1737,9 @@ describe("IP09 onCrash hears the error before the process exits", () => {
         ]);
       } finally {
         jest.useRealTimers();
+        one.gate.returned.resolve();
       }
+      await one.done;
     },
     timeout,
   );

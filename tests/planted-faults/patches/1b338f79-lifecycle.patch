@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index f4633727..3f1d0d9a 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1225,7 +1225,6 @@ async function runAndReturn(
+   } finally {
+     if (!run.stopped) {
+       inFlight.runs.delete(run);
+-      if (listener) forgetListener(inFlight, listener);
+     }
+     forgetWhenReturned(run);
+     releaseWhenSettled(inFlight, run.host);
