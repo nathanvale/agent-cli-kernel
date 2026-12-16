@@ -1,5 +1,5 @@
 {
-  "source": "agent-engineering/tests/contract3/expectations.json@719c89e0cd9e35629d6fb3ee918ed729166b7b57",
+  "source": "agent-engineering-pilot/tests/contract3/expectations.json@719c89e0cd9e35629d6fb3ee918ed729166b7b57",
   "source_sha256": "16e02a3ea6ba1420b1d6e47bfb6cd1327758bca161d8ddd1d818f60f544460e4",
   "rows": [
     {
