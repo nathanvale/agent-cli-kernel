@@ -156,9 +156,8 @@ refuses any undeclared positional argument or undeclared option.
 - The kernel reads its own switches (`--json`, `--help`, `-h`, `--version`,
   `--discover`, `--discover-all`, `--discover-command` and `--deadline-ms`)
   before a command's options, in either spelling, and never takes one or a
-  declared option's name as a value. Pass such a value as `--name=value` or
-  after `--`: `--name=--help=x` gives `--name` the value `--help=x`;
-  `--name --help=x` is refused.
+  declared option's name as a value; use `=` for one: `--name=--help=x` gives
+  `--name` the value `--help=x`. Words after `--` are arguments.
 - `constraints` relate slots by name:
   `{ kind: "requires", ifPresent, thenPresent }` or
   `{ kind: "exclusive", members }`.
