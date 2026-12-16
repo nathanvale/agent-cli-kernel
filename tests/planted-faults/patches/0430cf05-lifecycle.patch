@@ -1,24 +1,12 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index d1143c15..1ae41e8c 100644
+index 46acab39..68bed22c 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -1221,19 +1221,5 @@ async function runAndReturn(
-   } finally {
-     if (!run.stopped) inFlight.runs.delete(run);
+@@ -1228,7 +1228,6 @@ async function runAndReturn(
+       if (listener) forgetListener(inFlight, listener);
+     }
      forgetWhenReturned(run);
--    releaseWhenIdle(inFlight, run.host);
+-    releaseWhenSettled(inFlight, run.host);
    }
  }
--
--function releaseWhenIdle(inFlight: InFlight, host: ProcessHost): void {
--  if (
--    host.release === undefined ||
--    inFlight.runs.size > 0 ||
--    inFlight.listeners.size > 0 ||
--    inFlight.stopped !== undefined ||
--    inFlight.crash !== "none"
--  )
--    return;
--  inFlightByHost.delete(host);
--  host.release();
--}
+ 

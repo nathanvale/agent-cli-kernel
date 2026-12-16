@@ -1,34 +1,21 @@
 import {
   command,
   contractFor,
+  emptyInput,
   runInProcess,
+  unchangedEffects,
 } from "../../../../kernel/src/kernel/index.ts";
-
-const none = {
-  arguments: [],
-  options: [],
-  constraints: [],
-  deadlineSupported: false,
-  additionalArguments: false,
-  additionalOptions: false,
-} as const;
-const empty = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
 
 const read = command({
   identity: "late.read",
   route: ["read"],
   summary: "Read late data.",
-  input: none,
+  input: emptyInput,
   capabilities: {},
   run: (_input, context) =>
     context.result(
       { commandIdentity: "late.read", causeCode: "SUCCESS_UNCHANGED" },
-      { message: "Read.", data: null, effects: empty },
+      { message: "Read.", data: null, effects: unchangedEffects },
     ),
 });
 

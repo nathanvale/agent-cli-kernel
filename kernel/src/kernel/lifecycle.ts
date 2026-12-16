@@ -1058,7 +1058,7 @@ async function runInvocation(run: Run, argv: unknown): Promise<number> {
 type OnCrash = NonNullable<InProcessSetup["onCrash"]>;
 type InFlight = {
   readonly runs: Set<Run>;
-  readonly listeners: Set<OnCrash>;
+  readonly listeners: Map<OnCrash, number>;
   stopped: StopSignal | undefined;
   crash: "none" | "stopping" | "listening" | "exited";
 };
@@ -1101,7 +1101,7 @@ function inFlightOn(host: ProcessHost): InFlight {
   if (known) return known;
   const inFlight: InFlight = {
     runs: new Set(),
-    listeners: new Set(),
+    listeners: new Map(),
     stopped: undefined,
     crash: "none",
   };
@@ -1148,7 +1148,7 @@ function listenThenExit(inFlight: InFlight, host: ProcessHost, error: unknown) {
   for (const run of inFlight.runs) run.controller.abort();
   for (const run of inFlight.runs) killAll(run);
   const due = host.now() + stopBoundMilliseconds;
-  const listening = [...inFlight.listeners].map((each) =>
+  const listening = [...inFlight.listeners.keys()].map((each) =>
     callOnCrash(each, error),
   );
   inFlight.crash = "listening";
@@ -1196,7 +1196,11 @@ async function runAndReturn(
 ): Promise<InProcessResult> {
   const inFlight = inFlightOn(run.host);
   if (inFlight.crash !== "none") return untilExit;
-  if (listener) inFlight.listeners.add(listener);
+  if (listener)
+    inFlight.listeners.set(
+      listener,
+      (inFlight.listeners.get(listener) ?? 0) + 1,
+    );
   run.stopped = inFlight.stopped;
   inFlight.runs.add(run);
   const chunks: Uint8Array[] = [];
@@ -1219,17 +1223,25 @@ async function runAndReturn(
     crashRun(run);
     throw error;
   } finally {
-    if (!run.stopped) inFlight.runs.delete(run);
+    if (!run.stopped) {
+      inFlight.runs.delete(run);
+      if (listener) forgetListener(inFlight, listener);
+    }
     forgetWhenReturned(run);
-    releaseWhenIdle(inFlight, run.host);
+    releaseWhenSettled(inFlight, run.host);
   }
 }
 
-function releaseWhenIdle(inFlight: InFlight, host: ProcessHost): void {
+function forgetListener(inFlight: InFlight, listener: OnCrash): void {
+  const holding = (inFlight.listeners.get(listener) ?? 1) - 1;
+  if (holding > 0) inFlight.listeners.set(listener, holding);
+  else inFlight.listeners.delete(listener);
+}
+
+function releaseWhenSettled(inFlight: InFlight, host: ProcessHost): void {
   if (
     host.release === undefined ||
     inFlight.runs.size > 0 ||
-    inFlight.listeners.size > 0 ||
     inFlight.stopped !== undefined ||
     inFlight.crash !== "none"
   )

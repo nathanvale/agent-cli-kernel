@@ -1,8 +1,9 @@
 diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+index a57eb7f8..5e7e54d1 100644
 --- a/kernel/src/kernel/process-host.ts
 +++ b/kernel/src/kernel/process-host.ts
-@@ -184,7 +184,7 @@ export function processHost(): ProcessHost {
-     },
+@@ -280,7 +280,7 @@ export function processHost(): ProcessHost {
+     release: uninstall,
      now: () => performance.now(),
      terminal() {
 -      return process.stdin.isTTY === true && process.stdout.isTTY === true
