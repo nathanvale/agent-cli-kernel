@@ -132,17 +132,24 @@ const contract = contractFor({
 function snapshotDiagnosticsAtEmergency(state: string): {
   readonly files: readonly string[];
   readonly events: readonly unknown[];
+  readonly seqs: readonly number[];
 } {
   const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
-  if (!existsSync(dir)) return { files: [], events: [] };
+  if (!existsSync(dir)) return { files: [], events: [], seqs: [] };
   const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
   const first = files[0];
-  if (first === undefined) return { files, events: [] };
-  const events = readFileSync(join(dir, first), "utf8")
+  if (first === undefined) return { files, events: [], seqs: [] };
+  const entries = readFileSync(join(dir, first), "utf8")
     .split("\n")
     .filter((line) => line !== "")
-    .map((line): unknown => Reflect.get(Object(JSON.parse(line)), "event"));
-  return { files, events };
+    .map((line): unknown => JSON.parse(line));
+  return {
+    files,
+    events: entries.map((entry): unknown =>
+      Reflect.get(Object(entry), "event"),
+    ),
+    seqs: entries.map((entry) => Number(Reflect.get(Object(entry), "seq"))),
+  };
 }
 
 const emergencyLedger = process.env["DXS_EMERGENCY_LEDGER"];

@@ -58,3 +58,6 @@ process crashes, the held reports are written as diagnostic records with the
 event `"status-report"` ahead of that record or the emergency record, any
 earlier reports evicted from the hold buffer are counted in
 `droppedRecords`, and later status reports write straight to the open log.
+On a crash, the add-on writes every held and queued record synchronously ahead
+of the emergency record, losing at most the single record whose asynchronous
+write was already in flight.

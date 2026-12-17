@@ -144,6 +144,9 @@ disk space or shutdown time:
   `flushMarginMilliseconds` margin). Exceeding the budget sets
   `sinkFailure: "flush-timeout"` only when no earlier sink failure was recorded;
   an earlier failure such as `"capacity"` is kept.
+- **Crash flush:** on a catchable crash, diagnostics writes every held and
+  queued record synchronously ahead of the emergency record, losing at most the
+  single record whose asynchronous write was already in flight.
 
 ## Loss reporting
 

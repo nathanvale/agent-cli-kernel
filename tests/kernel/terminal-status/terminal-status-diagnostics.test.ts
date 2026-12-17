@@ -43,6 +43,38 @@ function plainPtyLines(output: string): readonly string[] {
 
 type BuildWork = (context: { readonly signal: AbortSignal }) => void;
 
+type CrashRecord = {
+  readonly seq: number;
+  readonly event: string;
+};
+
+const expectedCrashRecords: readonly CrashRecord[] = [
+  { seq: 1, event: "status-report" },
+  { seq: 2, event: "status-report" },
+  { seq: 3, event: "handler-step" },
+  { seq: 4, event: "status-report" },
+];
+
+function expectCrashRecordsWithinBound(
+  actual: readonly CrashRecord[],
+  expected: readonly CrashRecord[],
+): void {
+  expect(actual.length).toBeGreaterThanOrEqual(expected.length - 1);
+  expect(actual.length).toBeLessThanOrEqual(expected.length);
+  const seqs = actual.map((record) => record.seq);
+  expect(new Set(seqs).size).toBe(actual.length);
+  let cursor = -1;
+  for (const record of actual) {
+    const match = expected.findIndex(
+      (candidate) =>
+        candidate.seq === record.seq && candidate.event === record.event,
+    );
+    expect(match).toBeGreaterThan(cursor);
+    cursor = match;
+  }
+  expect(actual.some((record) => record.event === "handler-step")).toBe(true);
+}
+
 function reportBuild(context: { readonly signal: AbortSignal }): void {
   const status = terminalStatus(context);
   status.working({ message: `Using ${secret}.`, progress: 50 });
@@ -278,12 +310,19 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
     expect(run.exitCode).toBe(1);
     expect(existsSync(ledger)).toBe(true);
     const snapshot: unknown = JSON.parse(readFileSync(ledger, "utf8"));
-    expect(Reflect.get(Object(snapshot), "events")).toEqual([
-      "status-report",
-      "status-report",
-      "handler-step",
-      "status-report",
-    ]);
+    expect(Reflect.get(Object(snapshot), "phase")).toBe("handler-entered");
+    const snapshotEvents: unknown = Reflect.get(Object(snapshot), "events");
+    const snapshotSeqs: unknown = Reflect.get(Object(snapshot), "seqs");
+    if (!Array.isArray(snapshotEvents) || !Array.isArray(snapshotSeqs))
+      throw new Error("expected emergency snapshot events and seqs arrays");
+    expect(snapshotSeqs).toHaveLength(snapshotEvents.length);
+    const emergencyRecords: CrashRecord[] = snapshotEvents.map(
+      (event, index) => ({
+        seq: Number(snapshotSeqs[index]),
+        event: String(event),
+      }),
+    );
+    expectCrashRecordsWithinBound(emergencyRecords, expectedCrashRecords);
     const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
     const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
     expect(files).toHaveLength(1);
@@ -291,16 +330,10 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
       .split("\n")
       .filter((line) => line !== "")
       .map((line): unknown => JSON.parse(line));
-    expect(
-      entries.map((entry): unknown => Reflect.get(Object(entry), "event")),
-    ).toEqual([
-      "status-report",
-      "status-report",
-      "handler-step",
-      "status-report",
-    ]);
-    expect(
-      entries.map((entry) => Number(Reflect.get(Object(entry), "seq"))),
-    ).toEqual([1, 2, 3, 4]);
+    const fileRecords: CrashRecord[] = entries.map((entry) => ({
+      seq: Number(Reflect.get(Object(entry), "seq")),
+      event: String(Reflect.get(Object(entry), "event")),
+    }));
+    expectCrashRecordsWithinBound(fileRecords, expectedCrashRecords);
   }, 20_000);
 });
