@@ -91,8 +91,8 @@ const kernelFaults = {
   },
   envelopeTwice: {
     file: "kernel/src/kernel/process-host.ts",
-    from: "          target.write(bytes, (error) => resolve(!error));",
-    to: '          if (stream === "stdout") target.write(bytes);\n          target.write(bytes, (error) => resolve(!error));',
+    from: "          target.write(bytes, (error) =>",
+    to: '          if (stream === "stdout") target.write(bytes);\n          target.write(bytes, (error) =>',
   },
   programsExitZero: {
     file: "kernel/src/addons/programs/index.ts",
