@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -57,7 +57,7 @@ export type StatusAddon = DiagnosticsAddon;
+ const maxHeldStatusReports =
+   Math.floor(
+     limits.bufferBytes / (limits.recordBytes + limits.recordOverheadBytes),
+-  ) - 1;
++  ) + 1;
+ 
+ const listedLevels: Readonly<Record<DiagnosticsLevel, true>> = {
+   trace: true,

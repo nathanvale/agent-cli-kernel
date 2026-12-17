@@ -1,0 +1,7 @@
+{
+  "id": "a15d3bd7-run-kill-discards-held",
+  "patch": "tests/planted-faults/patches/a15d3bd7-run-kill-discards-held.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-diagnostics.test.ts",
+  "title": "a terminal run that crashes with no handler record writes held status reports ahead of the emergency record",
+  "source": "a15d3bd7 fix(diagnostics): write held status reports on crash, count overflow drops, and update author skill"
+}

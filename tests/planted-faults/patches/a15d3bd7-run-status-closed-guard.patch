@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -350,7 +350,6 @@ function session(
+     level: DiagnosticsLevel,
+   ) {
+     if (frozen) return;
+-    if (kind === "status" && (inputClosed || run.signal.aborted)) return;
+     sequence += 1;
+     if (
+       inputClosed ||

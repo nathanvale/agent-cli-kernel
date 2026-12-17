@@ -1,0 +1,7 @@
+{
+  "id": "a15d3bd7-run-status-closed-guard",
+  "patch": "tests/planted-faults/patches/a15d3bd7-run-status-closed-guard.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "status reports after abort or closed input are ignored without counting as dropped records",
+  "source": "a15d3bd7 fix(diagnostics): write held status reports on crash, count overflow drops, and update author skill"
+}

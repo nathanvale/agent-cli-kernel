@@ -1,12 +1,12 @@
 diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
 --- a/kernel/src/addons/diagnostics/run.ts
 +++ b/kernel/src/addons/diagnostics/run.ts
-@@ -365,7 +365,7 @@ function session(
-   function finish(limitMilliseconds: number) {
-     if (!inputClosed) {
+@@ -440,7 +440,7 @@ function session(
        if (handlerRecorded) bufferedSink?.flush();
--      else bufferedSink?.discard();
-+      else bufferedSink?.flush();
+       else {
+         heldStatusReports = 0;
+-        bufferedSink?.discard();
++        bufferedSink?.flush();
+       }
      }
      inputClosed = true;
-     finishing ??= finishWork();

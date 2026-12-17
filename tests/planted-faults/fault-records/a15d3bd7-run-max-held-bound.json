@@ -1,0 +1,7 @@
+{
+  "id": "a15d3bd7-run-max-held-bound",
+  "patch": "tests/planted-faults/patches/a15d3bd7-run-max-held-bound.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "a long run with many status reports before a handler record drops oldest reports and stays within byte limits",
+  "source": "a15d3bd7 fix(diagnostics): write held status reports on crash, count overflow drops, and update author skill"
+}
