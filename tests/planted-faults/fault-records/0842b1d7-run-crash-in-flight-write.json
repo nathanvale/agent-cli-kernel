@@ -1,0 +1,7 @@
+{
+  "id": "0842b1d7-run-crash-in-flight-write",
+  "patch": "tests/planted-faults/patches/0842b1d7-run-crash-in-flight-write.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "crashing while an asynchronous write is in flight writes queued records behind it synchronously with at most the single in-flight record deferred and no duplicate writes",
+  "source": "0842b1d7 fix(diagnostics): flush queued records synchronously on crash during pending open or in-flight write"
+}

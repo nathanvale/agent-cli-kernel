@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -523,7 +523,7 @@ function session(
+       drainQueueSync(opened.descriptor);
+       return;
+     }
+-    if (inFlightOffset === 0 && queue.length > 1)
++    if (queue.length > 1)
+       drainQueuedAfterInFlightSync(opened.descriptor);
+   }
+ 

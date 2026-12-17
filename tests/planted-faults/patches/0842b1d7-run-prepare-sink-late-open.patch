@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -267,7 +267,6 @@ function session(
+       return;
+     }
+     await Promise.resolve();
+-    if (frozen || opened || state === "failed") return;
+     const immediate = allocateSync(place, run.runId, io);
+     const result =
+       immediate === "capacity"
