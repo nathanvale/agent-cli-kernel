@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1227,7 +1227,6 @@ function forgetWhenReturned(run: Run): void {
+   const enter = run.enter;
+   if (!enter) return;
+   const forget = () => run.runtime.forgetState(enter);
+   if (!run.handler || run.handler.returned) forget();
+-  else void run.handler.returning.then(forget);
+ }
+ 
+ async function runAndReturn(

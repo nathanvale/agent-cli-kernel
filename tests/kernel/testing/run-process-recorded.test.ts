@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import {
   command,
   contractFor,
@@ -32,11 +32,14 @@ import {
 import { attachedRunCount } from "../../../kernel/src/kernel/state-seam.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
+import { cancellationWait } from "../lifecycle/oracle.ts";
 import {
+  advance,
   deferred,
   holdContract,
   shell,
   stateHoldContract,
+  until,
 } from "../lifecycle/recording-host.ts";
 import { recordedParityContract } from "./fixtures/recorded-parity-cli.ts";
 
@@ -55,6 +58,7 @@ const parityEnv = { COLUMNS: "80", NO_OSC_STATUS: "1" } as const;
 const stateFolders: string[] = [];
 
 afterEach(() => {
+  jest.useRealTimers();
   for (const folder of stateFolders.splice(0))
     rmSync(folder, { recursive: true, force: true });
 });
@@ -501,6 +505,98 @@ describe("runProcessRecorded", () => {
       expect(reading.kind).toBe("valid");
     }
     expect(attachedRunCount(descriptor)).toBe(0);
+  });
+
+  test("forgets state run identity when a recorded run attaches state and never enters its handler", async () => {
+    const folder = testFolder("c3-recorded-state-");
+    stateFolders.push(folder);
+    let entered = 0;
+    let attachedDuringPrepare = 0;
+    const { contract: baseContract, descriptor } = stateHoldContract(
+      join(folder, "state"),
+      () => {
+        entered += 1;
+        return Promise.resolve();
+      },
+    );
+    const runtime = runtimeOf(baseContract);
+    if (!runtime) throw new Error("stateHoldContract built no runtime.");
+    const expiringContract = { cli: "rc" };
+    recordRuntime(expiringContract, {
+      ...runtime,
+      prepare: async (identity, args, runId, context) => {
+        const outcome = await runtime.prepare(identity, args, runId, context);
+        if (!outcome.ok) return outcome;
+        return {
+          ok: true,
+          value: () => {
+            const entry = outcome.value();
+            if (entry.ok) {
+              attachedDuringPrepare = attachedRunCount(descriptor);
+              jest.advanceTimersByTime(60_001);
+            }
+            return entry;
+          },
+        };
+      },
+    });
+    jest.useFakeTimers();
+    try {
+      expect(attachedRunCount(descriptor)).toBe(0);
+      const ran = await runProcessRecorded(expiringContract, {
+        addons: { programs: programsAddon() },
+      })(["change", "--deadline-ms", "60000", "--json"]);
+      const reading = await readProcessResult(baseContract, ran);
+      expect(reading.kind).toBe("valid");
+      if (reading.kind !== "valid") throw new Error("Expected valid reading.");
+      expect(reading.envelope.result.causeCode).toBe(
+        "DOMAIN_DEADLINE_BEFORE_START",
+      );
+      expect(entered).toBe(0);
+      expect(attachedDuringPrepare).toBe(1);
+      expect(attachedRunCount(descriptor)).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("keeps state run identity attached past deadline until a recorded handler returns", async () => {
+    const folder = testFolder("c3-recorded-state-");
+    stateFolders.push(folder);
+    const entered = deferred();
+    const release = deferred();
+    const { contract, descriptor } = stateHoldContract(
+      join(folder, "state"),
+      async () => {
+        entered.resolve();
+        await release.promise;
+      },
+    );
+    jest.useFakeTimers();
+    try {
+      expect(attachedRunCount(descriptor)).toBe(0);
+      const pending = runProcessRecorded(contract, {
+        addons: { programs: programsAddon() },
+      })(["change", "--deadline-ms", "1000", "--json"]);
+      await entered.promise;
+      expect(attachedRunCount(descriptor)).toBe(1);
+      await advance(1000 + cancellationWait);
+      const ran = await pending;
+      const reading = await readProcessResult(contract, ran);
+      expect(reading.kind).toBe("valid");
+      if (reading.kind !== "valid") throw new Error("Expected valid reading.");
+      expect(reading.envelope.result.causeCode).toBe(
+        "DOMAIN_DEADLINE_UNCHANGED",
+      );
+      expect(attachedRunCount(descriptor)).toBe(1);
+      release.resolve();
+      expect(await until(() => attachedRunCount(descriptor) === 0, 1)).toBe(
+        true,
+      );
+    } finally {
+      jest.useRealTimers();
+      release.resolve();
+    }
   });
 
   test("stops owned programs and attempts emergency record when a recorded run rejects", async () => {
