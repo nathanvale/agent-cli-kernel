@@ -54,6 +54,19 @@ const timeoutMargin = 10_000;
 const spawnTimeout = childBound + timeoutMargin;
 const propertyCaseCount = 16;
 const propertyTimeout = propertyCaseCount * childBound + timeoutMargin;
+const programTimeoutMilliseconds = 5_000;
+const programShutdownMilliseconds = 2_000;
+const programRunBound =
+  programTimeoutMilliseconds + programShutdownMilliseconds;
+const rawPassthroughShutdownMilliseconds = 200;
+const rawPassthroughTimeout =
+  programTimeoutMilliseconds +
+  rawPassthroughShutdownMilliseconds +
+  timeoutMargin;
+const stateRepeatCount = 5;
+const stateCleanupTimeout =
+  (stateRepeatCount + 1) * programRunBound + timeoutMargin;
+const rejectionTimeout = programRunBound + timeoutMargin;
 const parityEnv = { COLUMNS: "80", NO_OSC_STATUS: "1" } as const;
 const stateFolders: string[] = [];
 
@@ -177,6 +190,195 @@ describe("runProcessRecorded", () => {
     );
   });
 
+  for (const [label, invalidOptions, expectedMessage] of [
+    [
+      "null options",
+      null,
+      "runProcessRecorded options must be a plain object, or be left undefined.",
+    ],
+    [
+      "primitive options",
+      42,
+      "runProcessRecorded options must be a plain object, or be left undefined.",
+    ],
+    [
+      "array options",
+      [],
+      "runProcessRecorded options must be a plain object, or be left undefined.",
+    ],
+    [
+      "class instance options",
+      new Date(),
+      "runProcessRecorded options must be a plain object, or be left undefined.",
+    ],
+    [
+      "unknown string key on options",
+      { extra: true },
+      "runProcessRecorded options has unknown key extra.",
+    ],
+    [
+      "unknown symbol key on options",
+      { [Symbol("extra")]: true },
+      "runProcessRecorded options has unknown key Symbol(extra).",
+    ],
+    [
+      "accessor property on options",
+      Object.defineProperty({}, "env", {
+        enumerable: true,
+        get: () => ({ COLUMNS: "80" }),
+      }),
+      "runProcessRecorded options.env must be an own data property.",
+    ],
+    [
+      "non-enumerable property on options",
+      Object.defineProperty({}, "stderrIsTerminal", {
+        enumerable: false,
+        value: true,
+      }),
+      "runProcessRecorded options.stderrIsTerminal must be an own data property.",
+    ],
+    [
+      "non-boolean stderrIsTerminal string",
+      { stderrIsTerminal: "true" },
+      "runProcessRecorded options.stderrIsTerminal must be a boolean, or be left undefined.",
+    ],
+    [
+      "non-boolean stderrIsTerminal number",
+      { stderrIsTerminal: 1 },
+      "runProcessRecorded options.stderrIsTerminal must be a boolean, or be left undefined.",
+    ],
+    [
+      "non-boolean stderrIsTerminal null",
+      { stderrIsTerminal: null },
+      "runProcessRecorded options.stderrIsTerminal must be a boolean, or be left undefined.",
+    ],
+    [
+      "null env",
+      { env: null },
+      "runProcessRecorded options.env must be a plain object, or be left undefined.",
+    ],
+    [
+      "primitive env",
+      { env: "COLUMNS=80" },
+      "runProcessRecorded options.env must be a plain object, or be left undefined.",
+    ],
+    [
+      "array env",
+      { env: [] },
+      "runProcessRecorded options.env must be a plain object, or be left undefined.",
+    ],
+    [
+      "unknown string key on env",
+      { env: { PATH: "/bin" } },
+      "runProcessRecorded options.env has unknown key PATH.",
+    ],
+    [
+      "unknown symbol key on env",
+      { env: { [Symbol("k")]: "v" } },
+      "runProcessRecorded options.env has unknown key Symbol(k).",
+    ],
+    [
+      "accessor property on env",
+      {
+        env: Object.defineProperty({}, "COLUMNS", {
+          enumerable: true,
+          get: () => "80",
+        }),
+      },
+      "runProcessRecorded options.env.COLUMNS must be an own data property.",
+    ],
+    [
+      "non-enumerable property on env",
+      {
+        env: Object.defineProperty({}, "NO_OSC_STATUS", {
+          enumerable: false,
+          value: "1",
+        }),
+      },
+      "runProcessRecorded options.env.NO_OSC_STATUS must be an own data property.",
+    ],
+    [
+      "numeric env.COLUMNS",
+      { env: { COLUMNS: 80 } },
+      "runProcessRecorded options.env.COLUMNS must be a string, or be left undefined.",
+    ],
+    [
+      "null env.COLUMNS",
+      { env: { COLUMNS: null } },
+      "runProcessRecorded options.env.COLUMNS must be a string, or be left undefined.",
+    ],
+    [
+      "numeric env.NO_OSC_STATUS",
+      { env: { NO_OSC_STATUS: 1 } },
+      "runProcessRecorded options.env.NO_OSC_STATUS must be a string, or be left undefined.",
+    ],
+    [
+      "boolean env.NO_OSC_STATUS",
+      { env: { NO_OSC_STATUS: true } },
+      "runProcessRecorded options.env.NO_OSC_STATUS must be a string, or be left undefined.",
+    ],
+  ] as const)
+    test(`rejects invalid options (${label}) with its option message`, async () => {
+      const run = runProcessRecorded(recordedParityContract);
+      const call: unknown = Reflect.apply(run, undefined, [
+        ["list"],
+        invalidOptions,
+      ]);
+      let caught: unknown;
+      try {
+        await call;
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught instanceof Error ? caught.message : "").toBe(
+        expectedMessage,
+      );
+    });
+
+  test("accepts valid option shapes including absent fields and null-prototype objects, and freezes the parsed env", async () => {
+    const nullProtoEnv: Record<string, unknown> = {};
+    Object.setPrototypeOf(nullProtoEnv, null);
+    nullProtoEnv.COLUMNS = "80";
+    nullProtoEnv.NO_OSC_STATUS = "1";
+    const nullProtoOptions: Record<string, unknown> = {};
+    Object.setPrototypeOf(nullProtoOptions, null);
+    nullProtoOptions.env = nullProtoEnv;
+    nullProtoOptions.stderrIsTerminal = false;
+    const run = runProcessRecorded(recordedParityContract);
+    const baseline = await run(["list"]);
+    expect(baseline.exitCode).toBe(0);
+    expect(await run(["list"], {})).toEqual(baseline);
+    const withUndefinedFields: unknown = await Reflect.apply(run, undefined, [
+      ["list"],
+      { env: undefined, stderrIsTerminal: undefined },
+    ]);
+    expect(withUndefinedFields).toEqual(baseline);
+    expect(await run(["list"], { env: {} })).toEqual(baseline);
+    expect(
+      await run(["list"], {
+        env: { COLUMNS: undefined, NO_OSC_STATUS: undefined },
+      }),
+    ).toEqual(baseline);
+    expect(
+      await run(["list"], {
+        env: { COLUMNS: "", NO_OSC_STATUS: "" },
+        stderrIsTerminal: false,
+      }),
+    ).toEqual(baseline);
+    const withNullProto: unknown = await Reflect.apply(run, undefined, [
+      ["list"],
+      nullProtoOptions,
+    ]);
+    expect(withNullProto).toEqual(baseline);
+
+    const mutableEnv = { COLUMNS: "80" };
+    const recorded = createRecordedHost({ env: mutableEnv }, 64);
+    mutableEnv.COLUMNS = "20";
+    expect(recorded.host.env).toEqual({ COLUMNS: "80" });
+    expect(Object.isFrozen(recorded.host.env)).toBe(true);
+  });
+
   for (const [label, argv] of [
     ["plain success with renderer", ["list"]],
     ["plain success with multibyte label", ["list", "--label", "café ☕ 🚀"]],
@@ -258,6 +460,7 @@ describe("runProcessRecorded", () => {
     const contract = contractFor({ cli: "overlap", commands: [hold, quick] });
     const run = runProcessRecorded(contract);
     const heldPromise = run(["hold"]);
+    let heldResult: RecordedRun;
     try {
       expect(listenerCounts()).toEqual(before);
       const quickResult = await run(["quick"]);
@@ -269,8 +472,8 @@ describe("runProcessRecorded", () => {
       expect(listenerCounts()).toEqual(before);
     } finally {
       gate.resolve();
+      heldResult = await heldPromise;
     }
-    const heldResult = await heldPromise;
     expect(heldResult).toEqual({
       exitCode: 0,
       stdout: "Held.\n",
@@ -374,75 +577,80 @@ describe("runProcessRecorded", () => {
     );
   });
 
-  test("withholds raw passthrough just like runInProcess", async () => {
-    const raw = command({
-      identity: "rp.pass",
-      route: ["pass"],
-      summary: "Attempt inherited stdio.",
-      stdio: "raw-passthrough",
-      input: emptyInput,
-      capabilities: { programs: true },
-      run: async (_input, context) => {
-        try {
-          await context.programs.inspect({
-            executable: contract.boundary.path("/bin/sh"),
-            args: ["-c", "printf raw-bypass"],
-            stdio: "inherit",
-            timeoutMilliseconds: 5_000,
-            outputLimitBytes: 1024,
-            shutdownMilliseconds: 200,
-          });
-          return context.result(
-            { commandIdentity: "rp.pass", causeCode: "SUCCESS_UNCHANGED" },
-            {
-              message: "Inherited.",
-              data: { inherited: true },
-              effects: unchangedEffects,
-            },
-          );
-        } catch (error) {
-          return context.result(
-            { commandIdentity: "rp.pass", causeCode: "SUCCESS_UNCHANGED" },
-            {
-              message: "Withheld.",
-              data: {
-                inherited: false,
-                reason: error instanceof Error ? error.message : String(error),
+  test(
+    "withholds raw passthrough just like runInProcess",
+    async () => {
+      const raw = command({
+        identity: "rp.pass",
+        route: ["pass"],
+        summary: "Attempt inherited stdio.",
+        stdio: "raw-passthrough",
+        input: emptyInput,
+        capabilities: { programs: true },
+        run: async (_input, context) => {
+          try {
+            await context.programs.inspect({
+              executable: contract.boundary.path("/bin/sh"),
+              args: ["-c", "printf raw-bypass"],
+              stdio: "inherit",
+              timeoutMilliseconds: programTimeoutMilliseconds,
+              outputLimitBytes: 1024,
+              shutdownMilliseconds: rawPassthroughShutdownMilliseconds,
+            });
+            return context.result(
+              { commandIdentity: "rp.pass", causeCode: "SUCCESS_UNCHANGED" },
+              {
+                message: "Inherited.",
+                data: { inherited: true },
+                effects: unchangedEffects,
               },
-              effects: unchangedEffects,
-            },
-          );
-        }
-      },
-    });
-    const contract = contractFor({
-      cli: "rp",
-      commands: [raw],
-      installedAddons: ["programs"],
-    });
-    const setup = { addons: { programs: programsAddon() } };
+            );
+          } catch (error) {
+            return context.result(
+              { commandIdentity: "rp.pass", causeCode: "SUCCESS_UNCHANGED" },
+              {
+                message: "Withheld.",
+                data: {
+                  inherited: false,
+                  reason:
+                    error instanceof Error ? error.message : String(error),
+                },
+                effects: unchangedEffects,
+              },
+            );
+          }
+        },
+      });
+      const contract = contractFor({
+        cli: "rp",
+        commands: [raw],
+        installedAddons: ["programs"],
+      });
+      const setup = { addons: { programs: programsAddon() } };
 
-    const inProcess = await runInProcess(contract, setup)(["pass"]);
-    expect(inProcess.kind).toBe("envelope");
-    if (inProcess.kind !== "envelope") throw new Error("Expected envelope.");
+      const inProcess = await runInProcess(contract, setup)(["pass"]);
+      expect(inProcess.kind).toBe("envelope");
+      if (inProcess.kind !== "envelope") throw new Error("Expected envelope.");
 
-    const recorded = await runProcessRecorded(
-      contract,
-      setup,
-    )(["pass", "--json"]);
-    const reading = await readProcessResult(contract, recorded);
-    expect(reading.kind).toBe("valid");
-    if (reading.kind !== "valid") throw new Error("Expected valid reading.");
+      const recorded = await runProcessRecorded(
+        contract,
+        setup,
+      )(["pass", "--json"]);
+      const reading = await readProcessResult(contract, recorded);
+      expect(reading.kind).toBe("valid");
+      if (reading.kind !== "valid") throw new Error("Expected valid reading.");
 
-    expect(reading.envelope.result.data).toEqual(
-      inProcess.envelope.result.data,
-    );
-    expect(reading.envelope.result.data).toEqual({
-      inherited: false,
-      reason:
-        'Only a raw passthrough command run as a process starts a program with inherited stdio; declare stdio: "raw-passthrough" on the command or use buffered stdio.',
-    });
-  });
+      expect(reading.envelope.result.data).toEqual(
+        inProcess.envelope.result.data,
+      );
+      expect(reading.envelope.result.data).toEqual({
+        inherited: false,
+        reason:
+          'Only a raw passthrough command run as a process starts a program with inherited stdio; declare stdio: "raw-passthrough" on the command or use buffered stdio.',
+      });
+    },
+    rawPassthroughTimeout,
+  );
 
   test("emits terminal status on stderr only when stderrIsTerminal is true and NO_OSC_STATUS is unset", async () => {
     const withStatus = await runProcessRecorded(recordedParityContract)(
@@ -464,48 +672,58 @@ describe("runProcessRecorded", () => {
     expect(nonTerminal.stderr).toBe("");
   });
 
-  test("forgets state run identity after recorded runs so attached run count returns to start", async () => {
-    const folder = testFolder("c3-recorded-state-");
-    stateFolders.push(folder);
-    const entered = deferred();
-    const release = deferred();
-    let pauseNext = true;
-    const { contract, descriptor } = stateHoldContract(
-      join(folder, "state"),
-      async (programs) => {
-        await programs.inspect(shell("exit 0", { timeoutMilliseconds: 5_000 }));
-        if (!pauseNext) return;
-        pauseNext = false;
-        entered.resolve();
-        await release.promise;
-      },
-    );
-    const run = runProcessRecorded(contract, {
-      addons: { programs: programsAddon() },
-    });
+  test(
+    "forgets state run identity after recorded runs so attached run count returns to start",
+    async () => {
+      const folder = testFolder("c3-recorded-state-");
+      stateFolders.push(folder);
+      const entered = deferred();
+      const release = deferred();
+      let pauseNext = true;
+      const { contract, descriptor } = stateHoldContract(
+        join(folder, "state"),
+        async (programs) => {
+          await programs.inspect(
+            shell("exit 0", {
+              timeoutMilliseconds: programTimeoutMilliseconds,
+              shutdownMilliseconds: programShutdownMilliseconds,
+            }),
+          );
+          if (!pauseNext) return;
+          pauseNext = false;
+          entered.resolve();
+          await release.promise;
+        },
+      );
+      const run = runProcessRecorded(contract, {
+        addons: { programs: programsAddon() },
+      });
 
-    expect(attachedRunCount(descriptor)).toBe(0);
-    const pending = run(["change", "--json"]);
-    try {
-      await entered.promise;
-      expect(attachedRunCount(descriptor)).toBe(1);
-    } finally {
-      release.resolve();
-    }
-    const first = await pending;
-    const firstReading = await readProcessResult(contract, first);
-    expect(firstReading.kind).toBe("valid");
-    if (firstReading.kind !== "valid")
-      throw new Error("Expected valid reading.");
-    expect(firstReading.envelope.result.causeCode).toBe("DOMAIN_RC_DECLINED");
+      expect(attachedRunCount(descriptor)).toBe(0);
+      const pending = run(["change", "--json"]);
+      let first: RecordedRun;
+      try {
+        await entered.promise;
+        expect(attachedRunCount(descriptor)).toBe(1);
+      } finally {
+        release.resolve();
+        first = await pending;
+      }
+      const firstReading = await readProcessResult(contract, first);
+      expect(firstReading.kind).toBe("valid");
+      if (firstReading.kind !== "valid")
+        throw new Error("Expected valid reading.");
+      expect(firstReading.envelope.result.causeCode).toBe("DOMAIN_RC_DECLINED");
 
-    for (let index = 0; index < 5; index += 1) {
-      const next = await run(["change", "--json"]);
-      const reading = await readProcessResult(contract, next);
-      expect(reading.kind).toBe("valid");
-    }
-    expect(attachedRunCount(descriptor)).toBe(0);
-  });
+      for (let index = 0; index < stateRepeatCount; index += 1) {
+        const next = await run(["change", "--json"]);
+        const reading = await readProcessResult(contract, next);
+        expect(reading.kind).toBe("valid");
+      }
+      expect(attachedRunCount(descriptor)).toBe(0);
+    },
+    stateCleanupTimeout,
+  );
 
   test("forgets state run identity when a recorded run attaches state and never enters its handler", async () => {
     const folder = testFolder("c3-recorded-state-");
@@ -573,9 +791,10 @@ describe("runProcessRecorded", () => {
       },
     );
     jest.useFakeTimers();
+    let pending: Promise<RecordedRun> | undefined;
     try {
       expect(attachedRunCount(descriptor)).toBe(0);
-      const pending = runProcessRecorded(contract, {
+      pending = runProcessRecorded(contract, {
         addons: { programs: programsAddon() },
       })(["change", "--deadline-ms", "1000", "--json"]);
       await entered.promise;
@@ -596,60 +815,71 @@ describe("runProcessRecorded", () => {
     } finally {
       jest.useRealTimers();
       release.resolve();
+      await pending;
+      await until(() => attachedRunCount(descriptor) === 0, 1);
     }
   });
 
-  test("stops owned programs and attempts emergency record when a recorded run rejects", async () => {
-    const controls: RunControl[] = [];
-    const kills: string[] = [];
-    const facts: EmergencyFacts[] = [];
-    const inner = programsAddon();
-    const watchedPrograms: RunAddon<ProgramsCapability> = {
-      attach(run) {
-        controls.push(run);
-        const attached = inner.attach(run);
-        return {
-          ...attached,
-          killNow() {
-            kills.push(run.runId);
-            attached.killNow();
-          },
-        };
-      },
-    };
-    const baseContract = holdContract(async (programs) => {
-      await programs.inspect(shell("exit 0", { timeoutMilliseconds: 5_000 }));
-    });
-    const runtime = runtimeOf(baseContract);
-    if (!runtime) throw new Error("holdContract built no runtime.");
-    const failingContract = { cli: "rc" };
-    recordRuntime(failingContract, {
-      ...runtime,
-      buildResult: () =>
-        Promise.reject(new Error("The test result builder failed.")),
-    });
+  test(
+    "stops owned programs and attempts emergency record when a recorded run rejects",
+    async () => {
+      const controls: RunControl[] = [];
+      const kills: string[] = [];
+      const facts: EmergencyFacts[] = [];
+      const inner = programsAddon();
+      const watchedPrograms: RunAddon<ProgramsCapability> = {
+        attach(run) {
+          controls.push(run);
+          const attached = inner.attach(run);
+          return {
+            ...attached,
+            killNow() {
+              kills.push(run.runId);
+              attached.killNow();
+            },
+          };
+        },
+      };
+      const baseContract = holdContract(async (programs) => {
+        await programs.inspect(
+          shell("exit 0", {
+            timeoutMilliseconds: programTimeoutMilliseconds,
+            shutdownMilliseconds: programShutdownMilliseconds,
+          }),
+        );
+      });
+      const runtime = runtimeOf(baseContract);
+      if (!runtime) throw new Error("holdContract built no runtime.");
+      const failingContract = { cli: "rc" };
+      recordRuntime(failingContract, {
+        ...runtime,
+        buildResult: () =>
+          Promise.reject(new Error("The test result builder failed.")),
+      });
 
-    const failure = await runProcessRecorded(failingContract, {
-      addons: { programs: watchedPrograms },
-      emergencyRecord: (fact) => facts.push(fact),
-    })(["hold", "--json"]).then(
-      () => "returned",
-      (error: unknown) =>
-        error instanceof Error ? error.message : "not an Error",
-    );
+      const failure = await runProcessRecorded(failingContract, {
+        addons: { programs: watchedPrograms },
+        emergencyRecord: (fact) => facts.push(fact),
+      })(["hold", "--json"]).then(
+        () => "returned",
+        (error: unknown) =>
+          error instanceof Error ? error.message : "not an Error",
+      );
 
-    expect(failure).toBe("The test result builder failed.");
-    expect(controls).toHaveLength(1);
-    const [control] = controls;
-    if (!control) throw new Error("Expected one attached control.");
-    expect(control.signal.aborted).toBe(true);
-    expect(kills).toEqual([control.runId]);
-    expect(facts).toEqual([
-      {
-        runId: control.runId,
-        commandIdentity: "rc.hold",
-        phase: "handler-entered",
-      },
-    ]);
-  });
+      expect(failure).toBe("The test result builder failed.");
+      expect(controls).toHaveLength(1);
+      const [control] = controls;
+      if (!control) throw new Error("Expected one attached control.");
+      expect(control.signal.aborted).toBe(true);
+      expect(kills).toEqual([control.runId]);
+      expect(facts).toEqual([
+        {
+          runId: control.runId,
+          commandIdentity: "rc.hold",
+          phase: "handler-entered",
+        },
+      ]);
+    },
+    rejectionTimeout,
+  );
 });
