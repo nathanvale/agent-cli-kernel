@@ -129,26 +129,38 @@ const contract = contractFor({
   installedAddons: ["diagnostics"],
 });
 
+function ownField(value: unknown, key: string): unknown {
+  return typeof value === "object" &&
+    value !== null &&
+    Object.hasOwn(value, key)
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
 function snapshotDiagnosticsAtEmergency(state: string): {
   readonly files: readonly string[];
   readonly events: readonly unknown[];
-  readonly seqs: readonly number[];
+  readonly records: readonly {
+    readonly seq: number;
+    readonly event: unknown;
+  }[];
 } {
   const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
-  if (!existsSync(dir)) return { files: [], events: [], seqs: [] };
+  if (!existsSync(dir)) return { files: [], events: [], records: [] };
   const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
   const first = files[0];
-  if (first === undefined) return { files, events: [], seqs: [] };
+  if (first === undefined) return { files, events: [], records: [] };
   const entries = readFileSync(join(dir, first), "utf8")
     .split("\n")
     .filter((line) => line !== "")
     .map((line): unknown => JSON.parse(line));
   return {
     files,
-    events: entries.map((entry): unknown =>
-      Reflect.get(Object(entry), "event"),
-    ),
-    seqs: entries.map((entry) => Number(Reflect.get(Object(entry), "seq"))),
+    events: entries.map((entry): unknown => ownField(entry, "event")),
+    records: entries.map((entry) => ({
+      seq: Number(ownField(entry, "seq")),
+      event: ownField(entry, "event"),
+    })),
   };
 }
 
