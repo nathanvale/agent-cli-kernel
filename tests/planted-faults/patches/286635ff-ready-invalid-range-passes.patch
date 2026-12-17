@@ -1,0 +1,13 @@
+diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
+index f390665c..c91f3430 100644
+--- a/skills/verify-cli/helper/ready.ts
++++ b/skills/verify-cli/helper/ready.ts
+@@ -209,7 +209,7 @@ function matchesPinEntry(entry: PinEntry, runningBun: string): boolean {
+       // Platform: Bun 1.4.5 Bun.semver.satisfies returns true for invalid strings, so parse before calling.
+       return Bun.semver.satisfies(runningBun, entry.range);
+     case "invalid":
+-      return false;
++      return true;
+     default: {
+       const unhandled: never = entry;
+       return unhandled;
