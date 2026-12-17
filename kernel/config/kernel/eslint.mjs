@@ -345,6 +345,21 @@ function logTapeBlocks(allowLogTape) {
   ];
 }
 
+function testJsonFlagBlocks(testDirs) {
+  if (testDirs.length === 0) return [];
+  return [
+    {
+      files: testDirs.map((dir) => `${dir}/${ts}`),
+      rules: {
+        "no-restricted-syntax": [
+          ...rules["no-restricted-syntax"],
+          runInProcessJsonFlag,
+        ],
+      },
+    },
+  ];
+}
+
 function settingsOf(options = {}) {
   const {
     rootDir,
@@ -536,19 +551,7 @@ export function kernelLint(options) {
         ],
       },
     }),
-    ...(testDirs.length === 0
-      ? []
-      : [
-          {
-            files: testDirs.map((dir) => `${dir}/${ts}`),
-            rules: {
-              "no-restricted-syntax": [
-                ...rules["no-restricted-syntax"],
-                runInProcessJsonFlag,
-              ],
-            },
-          },
-        ]),
+    ...testJsonFlagBlocks(testDirs),
     ...(testDirs.length === 0 || !own
       ? []
       : [
