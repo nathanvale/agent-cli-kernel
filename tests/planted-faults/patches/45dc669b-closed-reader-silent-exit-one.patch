@@ -1,0 +1,13 @@
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -288,8 +288,9 @@ export function createWriter(options: {
+     if (outcome === undefined) return undefined;
+     switch (outcome.kind) {
+       case "written":
+-      case "reader-closed":
+         return exitCode;
++      case "reader-closed":
++        return 1;
+       case "failed": {
+         if (stopping()) return undefined;
+         await host

@@ -1,0 +1,7 @@
+{
+  "id": "45dc669b-write-failure-as-closed-reader",
+  "patch": "tests/planted-faults/patches/45dc669b-write-failure-as-closed-reader.patch",
+  "testFile": "tests/kernel/writer/closed-reader.test.ts",
+  "title": "a non-EPIPE write failure exits 1 with exactly one stderr line naming stream and code",
+  "source": "45dc669b fix(kernel): distinguish closed reader EPIPE from write failures"
+}

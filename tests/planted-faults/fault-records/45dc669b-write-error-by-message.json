@@ -1,0 +1,7 @@
+{
+  "id": "45dc669b-write-error-by-message",
+  "patch": "tests/planted-faults/patches/45dc669b-write-error-by-message.patch",
+  "testFile": "tests/kernel/writer/closed-reader.test.ts",
+  "title": "write error classification reads error\\.code only, never error\\.message",
+  "source": "45dc669b fix(kernel): distinguish closed reader EPIPE from write failures"
+}

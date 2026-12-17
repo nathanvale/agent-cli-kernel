@@ -141,7 +141,8 @@ index 8c650a38..e4902317 100644
 +
    const host: ProcessHost = {
      write(stream, bytes) {
-       if (state.kind === "overflow") return Promise.resolve(false);
+       if (state.kind === "overflow")
+         return Promise.resolve({ kind: "failed", stream, code: "EFBIG" });
 @@ -174,8 +98,8 @@ export function createRecordedHost(
      },
      now: () => performance.now(),

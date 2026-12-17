@@ -1,0 +1,12 @@
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -265,7 +265,8 @@ export function classifyWriteError(
+   error: unknown,
+ ): Exclude<WriteResult, { readonly kind: "written" }> {
+   const code = errorCodeOf(error);
+-  return code === "EPIPE"
++  const message = error instanceof Error ? error.message : "";
++  return message.includes("EPIPE")
+     ? { kind: "reader-closed" }
+     : { kind: "failed", stream, code };
+ }
