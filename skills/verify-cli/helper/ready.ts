@@ -199,7 +199,10 @@ function parseDevEnginePinEntry(raw: string): PinEntry {
 function packageManagerBun(manager: unknown): PinEntry | undefined {
   if (typeof manager !== "string" || !manager.startsWith("bun@"))
     return undefined;
-  const version = manager.slice("bun@".length).split("+")[0] ?? "";
+  const raw = manager.slice("bun@".length);
+  if (!isExactVersion(raw))
+    return { kind: "invalid", source: "packageManager", raw };
+  const version = raw.split("+")[0] ?? "";
   return parseExactPinEntry(version);
 }
 
@@ -302,6 +305,8 @@ function unreadableRepair(reason: string): string {
     reason.includes(" bytes while reading")
   )
     return `Keep package.json within the ${String(evidenceBytesLimit)}-byte limit, then run ready again.`;
+  if (reason.includes("EACCES") || reason.includes("EPERM"))
+    return "Grant read permission on package.json, then run ready again.";
   return `Fix package.json (${reason}), then run ready again.`;
 }
 

@@ -1,13 +1,12 @@
 diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
-index f390665c..be20e583 100644
 --- a/skills/verify-cli/helper/ready.ts
 +++ b/skills/verify-cli/helper/ready.ts
-@@ -170,7 +170,7 @@ function parseDevEnginePinEntry(raw: string): PinEntry {
- function packageManagerBun(manager: unknown): PinEntry | undefined {
-   if (typeof manager !== "string" || !manager.startsWith("bun@"))
-     return undefined;
--  const version = manager.slice("bun@".length).split("+")[0] ?? "";
-+  const version = manager.slice("bun@".length);
+@@ -200,6 +200,6 @@ function packageManagerBun(manager: unknown): PinEntry | undefined {
+   const raw = manager.slice("bun@".length);
+   if (!isExactVersion(raw))
+     return { kind: "invalid", source: "packageManager", raw };
+-  const version = raw.split("+")[0] ?? "";
++  const version = raw;
    return parseExactPinEntry(version);
  }
  

@@ -732,9 +732,29 @@ describe("how ready judges its two probes", () => {
         packageManager: undefined,
         devEngines: { packageManager: { name: "bun", version: invalid } },
       });
-      expect(
-        readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
-      ).toMatchObject({
+      const pin = toolchainBun(at.repo);
+      expect(pin).toEqual({
+        kind: "pinned",
+        entries: [
+          {
+            kind: "invalid",
+            source: "devEngines.packageManager",
+            raw: invalid,
+          },
+        ],
+      });
+      expect(readiness(usage, discovery, pin, "1.4.5")).toMatchObject({
+        failed: ["bun-matches-toolchain-pin"],
+      });
+    }
+    for (const invalid of ["1.4.5+", "1.4.5+bad..x", "1.4.5+a+b"]) {
+      writePackage(at.repo, { packageManager: `bun@${invalid}` });
+      const pin = toolchainBun(at.repo);
+      expect(pin).toEqual({
+        kind: "pinned",
+        entries: [{ kind: "invalid", source: "packageManager", raw: invalid }],
+      });
+      expect(readiness(usage, discovery, pin, "1.4.5")).toMatchObject({
         failed: ["bun-matches-toolchain-pin"],
       });
     }
@@ -938,9 +958,18 @@ describe("how ready judges its two probes", () => {
           "Keep package.json within the 134217728-byte limit, then run ready again.",
       },
       {
-        reason: "EACCES: permission denied, open '/repo/package.json'",
+        reason: "/repo/package.json exceeded 134217728 bytes while reading",
         repair:
-          "Fix package.json (EACCES: permission denied, open '/repo/package.json'), then run ready again.",
+          "Keep package.json within the 134217728-byte limit, then run ready again.",
+      },
+      {
+        reason: "EACCES: permission denied, open '/repo/package.json'",
+        repair: "Grant read permission on package.json, then run ready again.",
+      },
+      {
+        reason: "EIO: i/o error, read '/repo/package.json'",
+        repair:
+          "Fix package.json (EIO: i/o error, read '/repo/package.json'), then run ready again.",
       },
       {
         reason: "/repo/package.json is not JSON: JSON Parse error",
