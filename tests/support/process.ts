@@ -295,6 +295,7 @@ export async function runInPty(
     };
   } finally {
     clearTimeout(timer);
+    if (child.exitCode === null) child.kill("SIGKILL");
     child.terminal?.close();
   }
 }

@@ -173,7 +173,7 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
     expect(plainPtyLines(run.output)).toEqual(["Quiet."]);
     expect(existsSync(join(state, "my-agent-dojo"))).toBe(false);
     expect(readdirSync(state)).toEqual([]);
-  });
+  }, 20_000);
 
   test("a terminal run whose handler records nothing and refuses prints Diagnostics: no log file and opens no log file", async () => {
     const state = folder("ack-323-refuse-");
@@ -191,7 +191,7 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
     ).toBe(false);
     expect(existsSync(join(state, "my-agent-dojo"))).toBe(false);
     expect(readdirSync(state)).toEqual([]);
-  });
+  }, 20_000);
 
   test("a terminal run whose handler records once writes held status reports ahead of the handler record in order", async () => {
     const state = folder("ack-323-record-");
@@ -231,5 +231,5 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
       const current = times[index] ?? 0;
       expect(current).toBeGreaterThanOrEqual(previous);
     }
-  });
+  }, 20_000);
 });

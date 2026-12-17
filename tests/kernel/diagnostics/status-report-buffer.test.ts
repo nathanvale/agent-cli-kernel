@@ -12,13 +12,11 @@ import {
   terminalStatusOf,
 } from "../../../kernel/src/kernel/terminal-status.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
+import { seeded } from "../terminal-status/status-reports.ts";
 
 const folder = ownedFolders();
 
-const maxHeldStatusReports =
-  Math.floor(
-    limits.bufferBytes / (limits.recordBytes + limits.recordOverheadBytes),
-  ) - 1;
+const expectedMaxHeldStatusReports = 14;
 
 function makeLogRecord(
   event: string,
@@ -70,7 +68,7 @@ function throwingFacts(): JsonValue {
 
 function attachWithTerminalStatus(state: string) {
   const controller = new AbortController();
-  let tick = 100;
+  let current = 100;
   openTerminalStatus({
     signal: controller.signal,
     gate: {
@@ -92,21 +90,17 @@ function attachWithTerminalStatus(state: string) {
     commandIdentity: "dxs.check",
     summary: "Check status report buffering.",
     signal: controller.signal,
-    now: () => {
-      tick += 10;
-      return tick;
-    },
+    now: () => current,
   });
   const status = terminalStatusOf(controller.signal);
   if (!status) throw new Error("expected terminal status run");
-  return { attached, status, controller };
-}
-
-function seededGenerator(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
-    return state / 0x1_0000_0000;
+  return {
+    attached,
+    status,
+    controller,
+    advance: (milliseconds: number) => {
+      current += milliseconds;
+    },
   };
 }
 
@@ -116,7 +110,7 @@ describe("pinned LogTape 2.4.2 fingersCrossed behaviour relied on by diagnostics
     const sink = fingersCrossed((record) => emitted.push(record), {
       triggerLevel: "fatal",
       afterTrigger: "passthrough",
-      maxBufferSize: maxHeldStatusReports,
+      maxBufferSize: expectedMaxHeldStatusReports,
       bufferAction(record) {
         return record.properties.event === "status-report"
           ? undefined
@@ -163,7 +157,7 @@ describe("pinned LogTape 2.4.2 fingersCrossed behaviour relied on by diagnostics
     const emitted: LogRecord[] = [];
     const sink = fingersCrossed((record) => emitted.push(record), {
       triggerLevel: "fatal",
-      maxBufferSize: maxHeldStatusReports,
+      maxBufferSize: expectedMaxHeldStatusReports,
       bufferAction(record) {
         return record.properties.event === "status-report"
           ? undefined
@@ -218,7 +212,7 @@ describe("diagnostics status-report buffering", () => {
     const state = folder("ack-323-long-flush-");
     const { attached, status } = attachWithTerminalStatus(state);
     status.working(["check"]);
-    const totalReports = maxHeldStatusReports + 25;
+    const totalReports = expectedMaxHeldStatusReports + 25;
     for (let index = 1; index < totalReports; index += 1)
       status.report({
         id: [],
@@ -238,21 +232,48 @@ describe("diagnostics status-report buffering", () => {
     const logPath = files[0] ?? "";
     expect(statSync(logPath).size).toBeLessThanOrEqual(limits.runBytes);
     const entries = readEntries(logPath);
-    expect(entries).toHaveLength(maxHeldStatusReports + 2);
+    expect(entries).toHaveLength(expectedMaxHeldStatusReports + 2);
     expect(fieldOf(entries[0], "event")).toBe("status-report");
-    expect(fieldOf(entries[maxHeldStatusReports - 1], "event")).toBe(
+    expect(fieldOf(entries[expectedMaxHeldStatusReports - 1], "event")).toBe(
       "status-report",
     );
-    expect(fieldOf(entries[maxHeldStatusReports], "event")).toBe(
+    expect(fieldOf(entries[expectedMaxHeldStatusReports], "event")).toBe(
       "first-handler",
     );
-    expect(fieldOf(entries[maxHeldStatusReports + 1], "event")).toBe(
+    expect(fieldOf(entries[expectedMaxHeldStatusReports + 1], "event")).toBe(
       "status-report",
     );
   });
 
+  test("held status reports keep their original elapsed times ahead of the first handler record", async () => {
+    const state = folder("ack-323-times-");
+    const { attached, status, advance } = attachWithTerminalStatus(state);
+    advance(10);
+    status.working(["check"]);
+    advance(15);
+    status.report({ id: [], raw: [], value: "working", message: "mid" });
+    advance(75);
+    attached.capability.record("handler-event", { ok: true });
+    advance(60);
+    status.decide({ value: "done" });
+    const frozen = await attached.freeze(500);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    const files = logFilesUnder(state);
+    expect(files).toHaveLength(1);
+    const entries = readEntries(files[0] ?? "");
+    expect(entries.map((entry) => fieldOf(entry, "event"))).toEqual([
+      "status-report",
+      "status-report",
+      "handler-event",
+      "status-report",
+    ]);
+    expect(
+      entries.map((entry) => fieldOf(entry, "elapsedMilliseconds")),
+    ).toEqual([10, 25, 100, 160]);
+  });
+
   test("seeded random sequences of status reports, handler records, redaction refusals, freeze and killNow match the model", async () => {
-    const next = seededGenerator(323_202_617);
+    const next = seeded(323_202_617);
     const trials = 24;
     for (let trial = 0; trial < trials; trial += 1) {
       const state = folder(`ack-323-prop-${String(trial)}-`);
@@ -276,8 +297,10 @@ describe("diagnostics status-report buffering", () => {
           if (opened) emitted.push(`status:${tag}`);
           else {
             buffered.push(`status:${tag}`);
-            if (buffered.length > maxHeldStatusReports)
-              buffered = buffered.slice(buffered.length - maxHeldStatusReports);
+            if (buffered.length > expectedMaxHeldStatusReports)
+              buffered = buffered.slice(
+                buffered.length - expectedMaxHeldStatusReports,
+              );
           }
         } else if (roll < 0.85) {
           attached.capability.record("refused", throwingFacts());
