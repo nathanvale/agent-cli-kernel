@@ -34,15 +34,15 @@ const expectedTriggers: Record<
   USAGE_UNKNOWN_COMMAND:
     "The invocation does not match any command this CLI declares.",
   SCHEMA_INVALID_INPUT:
-    "The command input does not match the declared input schema.",
+    "The command found the input invalid after the invocation passed its declared checks.",
   INTERNAL_PREPARATION:
     "The CLI could not prepare this command before running it.",
   INTERNAL_RESULT_UNCHANGED:
     "The command failed to produce a valid result, and nothing changed.",
   INTERNAL_RESULT_COMPLETED:
-    "The command failed to produce a valid result after all declared changes completed.",
+    "The command failed to produce a valid result, and all declared changes completed.",
   INTERNAL_RESULT_PARTIAL:
-    "The command failed to produce a valid result after some declared changes completed.",
+    "The command failed to produce a valid result, and some declared changes completed.",
   INTERNAL_RESULT_UNKNOWN:
     "The command failed to produce a valid result, and whether changes happened is not confirmed.",
   DOMAIN_DEADLINE_BEFORE_START:
@@ -50,9 +50,9 @@ const expectedTriggers: Record<
   DOMAIN_DEADLINE_UNCHANGED:
     "The deadline passed after the command started, and nothing changed.",
   DOMAIN_DEADLINE_COMPLETED:
-    "The deadline passed after all declared changes completed.",
+    "The deadline passed before a result, and all declared changes completed.",
   DOMAIN_DEADLINE_PARTIAL:
-    "The deadline passed after some declared changes completed.",
+    "The deadline passed before a result, and some declared changes completed.",
   DOMAIN_DEADLINE_UNKNOWN:
     "The deadline passed after the command started, and whether changes happened is not confirmed.",
   DOMAIN_AUTHORITY_REQUIRED:
@@ -410,6 +410,81 @@ describe("kernel station triggers", () => {
         expect(trigger).not.toContain(causeCode);
       }
     }
+  });
+
+  test("declared check refusal exits 2 with USAGE_INVALID_INVOCATION and help states SCHEMA_INVALID_INPUT happens after declared checks", async () => {
+    let entered = false;
+    const boundedCommand = command({
+      identity: "bounds.inspect",
+      route: ["inspect"],
+      summary: "Inspect a bounded name.",
+      input: {
+        ...emptyInput,
+        options: [
+          {
+            name: "--name",
+            aliases: [],
+            summary: "Bounded item name.",
+            required: false,
+            repeatable: false,
+            value: {
+              kind: "string",
+              minLength: 2,
+              maxLength: 4,
+              choices: null,
+              pattern: null,
+            },
+          },
+        ],
+      },
+      capabilities: {},
+      run: (input, context) => {
+        entered = true;
+        return readsUnchanged("bounds.inspect")(input, context);
+      },
+    });
+    const contract = contractFor({
+      cli: "bounds",
+      commands: [boundedCommand],
+      causes: commonCauses,
+    });
+
+    const refused = await runPlain(contract, [
+      "inspect",
+      "--name",
+      "x",
+      "--json",
+    ]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toBe("");
+    expect(entered).toBe(false);
+    const envelope: unknown = JSON.parse(refused.stdout);
+    expect(envelope).toMatchObject({
+      result: {
+        commandIdentity: "bounds.inspect",
+        causeCode: "USAGE_INVALID_INVOCATION",
+        exitCode: 2,
+      },
+    });
+
+    const accepted = await runPlain(contract, [
+      "inspect",
+      "--name",
+      "ab",
+      "--json",
+    ]);
+    expect(accepted.code).toBe(0);
+    expect(entered).toBe(true);
+
+    const help = await runPlain(contract, ["inspect", "--help"]);
+    expect(help.code).toBe(0);
+    expect(help.stderr).toBe("");
+    const schemaLine = help.stdout
+      .split("\n")
+      .find((line) => line.includes("SCHEMA_INVALID_INPUT"));
+    expect(schemaLine).toBe(
+      "  refused SCHEMA_INVALID_INPUT  The command found the input invalid after the invocation passed its declared checks.",
+    );
   });
 
   test("preserves existing station fields on every kernel station", () => {

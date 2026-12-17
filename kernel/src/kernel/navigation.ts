@@ -261,15 +261,15 @@ export const kernelStationTriggers = {
   USAGE_UNKNOWN_COMMAND:
     "The invocation does not match any command this CLI declares.",
   SCHEMA_INVALID_INPUT:
-    "The command input does not match the declared input schema.",
+    "The command found the input invalid after the invocation passed its declared checks.",
   INTERNAL_PREPARATION:
     "The CLI could not prepare this command before running it.",
   INTERNAL_RESULT_UNCHANGED:
     "The command failed to produce a valid result, and nothing changed.",
   INTERNAL_RESULT_COMPLETED:
-    "The command failed to produce a valid result after all declared changes completed.",
+    "The command failed to produce a valid result, and all declared changes completed.",
   INTERNAL_RESULT_PARTIAL:
-    "The command failed to produce a valid result after some declared changes completed.",
+    "The command failed to produce a valid result, and some declared changes completed.",
   INTERNAL_RESULT_UNKNOWN:
     "The command failed to produce a valid result, and whether changes happened is not confirmed.",
   DOMAIN_DEADLINE_BEFORE_START:
@@ -277,9 +277,9 @@ export const kernelStationTriggers = {
   DOMAIN_DEADLINE_UNCHANGED:
     "The deadline passed after the command started, and nothing changed.",
   DOMAIN_DEADLINE_COMPLETED:
-    "The deadline passed after all declared changes completed.",
+    "The deadline passed before a result, and all declared changes completed.",
   DOMAIN_DEADLINE_PARTIAL:
-    "The deadline passed after some declared changes completed.",
+    "The deadline passed before a result, and some declared changes completed.",
   DOMAIN_DEADLINE_UNKNOWN:
     "The deadline passed after the command started, and whether changes happened is not confirmed.",
   DOMAIN_AUTHORITY_REQUIRED:

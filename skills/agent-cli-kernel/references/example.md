@@ -658,7 +658,7 @@ Possible results:
   success SUCCESS_UNCHANGED  The planet is one this CLI knows.
   refused DOMAIN_MOONS_UNKNOWN_PLANET  The planet is not one this CLI knows.
   refused USAGE_INVALID_INVOCATION  The invocation is not valid for this command.
-  refused SCHEMA_INVALID_INPUT  The command input does not match the declared input schema.
+  refused SCHEMA_INVALID_INPUT  The command found the input invalid after the invocation passed its declared checks.
   refused INTERNAL_PREPARATION  The CLI could not prepare this command before running it.
   failed INTERNAL_RESULT_UNCHANGED  The command failed to produce a valid result, and nothing changed.
 ```
