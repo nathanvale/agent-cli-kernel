@@ -57,7 +57,9 @@ import {
   runFailed,
   terminalStatusOf,
 } from "./terminal-status.ts";
-import type { FinalStatus } from "./terminal-status.ts";
+import { createRecordedHost, recordedStreamCapBytes } from "./recorded-host.ts";
+import type { RecordedRun, RecordedRunOptions } from "./recorded-host.ts";
+import type { FinalStatus, StatusGate } from "./terminal-status.ts";
 import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 
@@ -183,7 +185,7 @@ type Prepared = {
 function prepare(
   contract: ContractKey,
   setup: RunSetup,
-  entry: "runProcess" | "runInProcess",
+  entry: "runProcess" | "runInProcess" | "runProcessRecorded",
 ): Prepared {
   const runtime = runtimeOf(contract);
   if (!runtime)
@@ -225,6 +227,21 @@ export function runInProcessOn(
   const listener = setup.onCrash;
   return (argv) =>
     runAndReturn(newRun(prepared, host(), setup.terminal), argv, listener);
+}
+
+export function runProcessRecorded(
+  contract: ContractKey,
+  setup: RunSetup = {},
+): (argv: unknown, options?: RecordedRunOptions) => Promise<RecordedRun> {
+  const prepared = prepare(contract, setup, "runProcessRecorded");
+  return async (argv, options) => {
+    const recorded = createRecordedHost(options, recordedStreamCapBytes);
+    const returnedCode = await runRecordedInvocation(
+      newRun(prepared, recorded.host),
+      argv,
+    );
+    return recorded.finish(returnedCode);
+  };
 }
 
 type Run = {
@@ -906,6 +923,7 @@ function newRun(
 type Output = {
   readonly host: ProcessHost;
   readonly machine: "always" | "as-asked";
+  readonly entry?: StatusGate["entry"];
   readonly rawPassthrough?: RawPassthroughOffer;
 };
 
@@ -952,7 +970,7 @@ function openStatus(
   openTerminalStatus({
     signal: run.controller.signal,
     gate: {
-      entry: output.rawPassthrough === "offered" ? "process" : "in-process",
+      entry: output.entry ?? "in-process",
       stderrIsTerminal: run.host.stderrIsTerminal === true,
       machineOutput: facts.machineOutput,
       stdio:
@@ -1036,14 +1054,7 @@ async function deliver(
   return code;
 }
 
-async function runInvocation(run: Run, argv: unknown): Promise<number> {
-  const inFlight = inFlightOn(run.host);
-  inFlight.runs.add(run);
-  const code = await deliver(run, argv, {
-    host: run.host,
-    machine: "as-asked",
-    rawPassthrough: "offered",
-  });
+function finishProcessRun(run: Run, code: number | undefined): number {
   if (code === undefined || run.stopped) return code ?? 1;
   run.phase = "drained";
   if (run.rawPassthrough !== undefined) {
@@ -1053,6 +1064,38 @@ async function runInvocation(run: Run, argv: unknown): Promise<number> {
   }
   run.host.exit(code);
   return code;
+}
+
+async function runInvocation(run: Run, argv: unknown): Promise<number> {
+  const inFlight = inFlightOn(run.host);
+  inFlight.runs.add(run);
+  const code = await deliver(run, argv, {
+    host: run.host,
+    machine: "as-asked",
+    entry: "process",
+    rawPassthrough: "offered",
+  });
+  return finishProcessRun(run, code);
+}
+
+async function runRecordedInvocation(run: Run, argv: unknown): Promise<number> {
+  const inFlight = inFlightOn(run.host);
+  inFlight.runs.add(run);
+  try {
+    const code = await deliver(run, argv, {
+      host: run.host,
+      machine: "as-asked",
+      entry: "process",
+    });
+    return finishProcessRun(run, code);
+  } catch (error) {
+    run.controller.abort();
+    crashRun(run);
+    throw error;
+  } finally {
+    inFlight.runs.delete(run);
+    forgetWhenReturned(run);
+  }
 }
 
 type OnCrash = NonNullable<InProcessSetup["onCrash"]>;

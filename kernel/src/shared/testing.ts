@@ -190,3 +190,6 @@ export async function readProcessResult<E extends Envelope = Envelope>(
 
   return { kind: "valid", envelope: checked.envelope };
 }
+
+export { runProcessRecorded } from "../kernel/lifecycle.ts";
+export type { RecordedRun } from "../kernel/recorded-host.ts";

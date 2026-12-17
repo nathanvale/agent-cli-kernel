@@ -1,0 +1,14 @@
+diff --git a/kernel/src/kernel/recorded-host.ts b/kernel/src/kernel/recorded-host.ts
+--- a/kernel/src/kernel/recorded-host.ts
++++ b/kernel/src/kernel/recorded-host.ts
+@@ -90,8 +90,8 @@ export function createRecordedHost(
+     exitWhenDrained(code) {
+       recordedCodes.push(code);
+     },
+-    onSignal() {
+-      return;
++    onSignal(listener) {
++      process.on("SIGINT", () => listener("SIGINT"));
+     },
+     onCrash() {
+       return;

@@ -1,0 +1,7 @@
+{
+  "id": "eaa45dc8-recorded-host",
+  "patch": "tests/planted-faults/patches/eaa45dc8-recorded-host.patch",
+  "testFile": "tests/kernel/testing/run-process-recorded.test.ts",
+  "title": "rejects invalid options",
+  "source": "eaa45dc8 fix(testing): parse recorded options, derive test timeouts and await teardown"
+}

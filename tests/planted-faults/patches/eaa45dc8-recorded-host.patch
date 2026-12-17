@@ -1,0 +1,155 @@
+diff --git a/kernel/src/kernel/recorded-host.ts b/kernel/src/kernel/recorded-host.ts
+index 8c650a38..e4902317 100644
+--- a/kernel/src/kernel/recorded-host.ts
++++ b/kernel/src/kernel/recorded-host.ts
+@@ -1,5 +1,5 @@
++import { ownProperty } from "../shared/secrets.ts";
+ import type { ProcessHost, ProcessHostEnvironment } from "./process-types.ts";
+-import { record } from "./validation/primitives.ts";
+ 
+ export type RecordedRun = {
+   readonly exitCode: number;
+@@ -24,100 +24,16 @@ type BufferState =
+       readonly cap: number;
+     };
+ 
+-type ParsedRecordedRunOptions = {
+-  readonly env: ProcessHostEnvironment | undefined;
+-  readonly stderrIsTerminal: boolean;
+-};
+-
+-const defaultRecordedRunOptions: ParsedRecordedRunOptions = Object.freeze({
+-  env: undefined,
+-  stderrIsTerminal: false,
+-});
+-
+-const optionKeys = ["env", "stderrIsTerminal"] as const;
+-const environmentKeys = ["COLUMNS", "NO_OSC_STATUS"] as const;
+-
+-function findAllowedKey<const K extends string>(
+-  key: string | symbol,
+-  allowed: readonly K[],
+-): K | undefined {
+-  if (typeof key !== "string") return undefined;
+-  return allowed.find((candidate) => candidate === key);
+-}
+-
+-function readKnownFields<const K extends string>(
+-  raw: Record<string, unknown>,
+-  allowed: readonly K[],
+-  label: string,
+-): ReadonlyMap<K, unknown> {
+-  const fields = new Map<K, unknown>();
+-  for (const key of Reflect.ownKeys(raw)) {
+-    const matched = findAllowedKey(key, allowed);
+-    if (matched === undefined)
+-      throw new Error(`${label} has unknown key ${String(key)}.`);
+-    const descriptor = Object.getOwnPropertyDescriptor(raw, matched);
+-    if (!descriptor?.enumerable || !Object.hasOwn(descriptor, "value"))
+-      throw new Error(`${label}.${matched} must be an own data property.`);
+-    fields.set(matched, descriptor.value);
+-  }
+-  return fields;
+-}
+-
+-function parseOptionalString(
+-  value: unknown,
+-  option: string,
+-): string | undefined {
+-  if (value === undefined) return undefined;
+-  if (typeof value !== "string")
+-    throw new Error(`${option} must be a string, or be left undefined.`);
+-  return value;
+-}
+-
+-function parseOptionalBoolean(value: unknown, option: string): boolean {
+-  if (value === undefined) return false;
+-  if (typeof value !== "boolean")
+-    throw new Error(`${option} must be a boolean, or be left undefined.`);
+-  return value;
+-}
+-
+-function parseEnvironment(raw: unknown): ProcessHostEnvironment | undefined {
+-  if (raw === undefined) return undefined;
+-  if (!record(raw))
+-    throw new Error(
+-      "runProcessRecorded options.env must be a plain object, or be left undefined.",
+-    );
+-  const fields = readKnownFields(
+-    raw,
+-    environmentKeys,
+-    "runProcessRecorded options.env",
+-  );
+-  const columns = parseOptionalString(
+-    fields.get("COLUMNS"),
+-    "runProcessRecorded options.env.COLUMNS",
+-  );
+-  const noOscStatus = parseOptionalString(
+-    fields.get("NO_OSC_STATUS"),
+-    "runProcessRecorded options.env.NO_OSC_STATUS",
+-  );
+-  return Object.freeze({
++function readEnvironment(
++  env: ProcessHostEnvironment | undefined,
++): ProcessHostEnvironment | undefined {
++  if (typeof env !== "object" || env === null) return undefined;
++  const columns = ownProperty(env, "COLUMNS");
++  const noOscStatus = ownProperty(env, "NO_OSC_STATUS");
++  return {
+     ...(columns === undefined ? {} : { COLUMNS: columns }),
+     ...(noOscStatus === undefined ? {} : { NO_OSC_STATUS: noOscStatus }),
+-  });
+-}
+-
+-function parseRecordedRunOptions(raw: unknown): ParsedRecordedRunOptions {
+-  if (raw === undefined) return defaultRecordedRunOptions;
+-  if (!record(raw))
+-    throw new Error(
+-      "runProcessRecorded options must be a plain object, or be left undefined.",
+-    );
+-  const fields = readKnownFields(raw, optionKeys, "runProcessRecorded options");
+-  const stderrIsTerminal = parseOptionalBoolean(
+-    fields.get("stderrIsTerminal"),
+-    "runProcessRecorded options.stderrIsTerminal",
+-  );
+-  const env = parseEnvironment(fields.get("env"));
+-  return Object.freeze({ env, stderrIsTerminal });
++  };
+ }
+ 
+ function decodeJoined(
+@@ -140,7 +56,6 @@ export function createRecordedHost(
+   readonly host: ProcessHost;
+   readonly finish: (returnedCode: number) => RecordedRun;
+ } {
+-  const parsed = parseRecordedRunOptions(options);
+   const streams: Record<StreamName, { chunks: Uint8Array[]; bytes: number }> = {
+     stdout: { chunks: [], bytes: 0 },
+     stderr: { chunks: [], bytes: 0 },
+@@ -148,6 +63,15 @@ export function createRecordedHost(
+   let state: BufferState = { kind: "ok" };
+   const recordedCodes: number[] = [];
+ 
++  const env =
++    typeof options === "object" && options !== null
++      ? readEnvironment(ownProperty(options, "env"))
++      : undefined;
++  const stderrIsTerminal =
++    typeof options === "object" && options !== null
++      ? ownProperty(options, "stderrIsTerminal") === true
++      : false;
++
+   const host: ProcessHost = {
+     write(stream, bytes) {
+       if (state.kind === "overflow") return Promise.resolve(false);
+@@ -174,8 +98,8 @@ export function createRecordedHost(
+     },
+     now: () => performance.now(),
+     terminal: () => undefined,
+-    ...(parsed.env === undefined ? {} : { env: parsed.env }),
+-    stderrIsTerminal: parsed.stderrIsTerminal,
++    ...(env === undefined ? {} : { env }),
++    stderrIsTerminal,
+   };
+ 
+   return {

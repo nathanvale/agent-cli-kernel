@@ -1,0 +1,7 @@
+{
+  "id": "4546b2ac-recorded-attach-listener",
+  "patch": "tests/planted-faults/patches/4546b2ac-recorded-attach-listener.patch",
+  "testFile": "tests/kernel/testing/run-process-recorded.test.ts",
+  "title": "overlapping recorded runs share nothing and attach no process listeners",
+  "source": "4546b2ac feat(testing): add runProcessRecorded to agent-cli-kernel/testing"
+}
