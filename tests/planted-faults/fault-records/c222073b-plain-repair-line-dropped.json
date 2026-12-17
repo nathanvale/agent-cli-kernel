@@ -1,0 +1,7 @@
+{
+  "id": "c222073b-plain-repair-line-dropped",
+  "patch": "tests/planted-faults/patches/c222073b-plain-repair-line-dropped.patch",
+  "testFile": "tests/kernel/writer/plain-repair.test.ts",
+  "title": "refused result without Repair: in message prints two stderr lines",
+  "source": "c222073b feat(kernel): print repair line in plain output on non-success results"
+}
