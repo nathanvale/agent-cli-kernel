@@ -91,35 +91,37 @@ function isPrerelease(prerelease: string): boolean {
   });
 }
 
-function isExactVersion(value: string): boolean {
-  const dash = value.indexOf("-");
-  const core = dash === -1 ? value : value.slice(0, dash);
-  const parts = core.split(".");
-  if (parts.length !== 3 || !parts.every(isNumericPart)) return false;
-  return dash === -1 || isPrerelease(value.slice(dash + 1));
+function isBuildMetadata(build: string): boolean {
+  if (build.length === 0) return false;
+  return build.split(".").every((part) => prereleasePart.test(part));
 }
 
-function isNumericOrWildcard(part: string): boolean {
-  return isNumericPart(part) || isWildcardPart(part);
+function isExactVersion(value: string): boolean {
+  const plus = value.indexOf("+");
+  const withoutBuild = plus === -1 ? value : value.slice(0, plus);
+  if (plus !== -1 && !isBuildMetadata(value.slice(plus + 1))) return false;
+  const dash = withoutBuild.indexOf("-");
+  const core = dash === -1 ? withoutBuild : withoutBuild.slice(0, dash);
+  const parts = core.split(".");
+  if (parts.length !== 3 || !parts.every(isNumericPart)) return false;
+  return dash === -1 || isPrerelease(withoutBuild.slice(dash + 1));
 }
 
 function isRangeCore(parts: readonly string[]): boolean {
-  const [major, minor, patch] = parts;
-  if (parts.length > 3 || major === undefined) return false;
-  if (isWildcardPart(major)) {
-    if (minor === undefined) return true;
-    if (patch === undefined) return isWildcardPart(minor);
-    return isWildcardPart(minor) && isWildcardPart(patch);
+  if (parts.length === 0 || parts.length > 3) return false;
+  let seenWildcard = false;
+  for (const part of parts) {
+    if (isWildcardPart(part)) {
+      seenWildcard = true;
+      continue;
+    }
+    if (seenWildcard || !isNumericPart(part)) return false;
   }
-  if (!isNumericPart(major)) return false;
-  if (minor === undefined) return true;
-  if (patch === undefined) return isNumericOrWildcard(minor);
-  if (isWildcardPart(minor)) return isWildcardPart(patch);
-  return isNumericPart(minor) && isNumericOrWildcard(patch);
+  return true;
 }
 
 function isRangeVersion(token: string): boolean {
-  return token.includes("-")
+  return token.includes("-") || token.includes("+")
     ? isExactVersion(token)
     : isRangeCore(token.split("."));
 }

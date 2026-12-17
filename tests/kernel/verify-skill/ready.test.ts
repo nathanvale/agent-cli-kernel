@@ -462,7 +462,13 @@ describe("how ready judges its two probes", () => {
   });
 
   test("on the pinned Bun, Bun.semver.satisfies fails open on invalid strings, so the toolchain check parses before calling it", () => {
-    for (const invalid of ["garbage", "", "not a range >="])
+    for (const invalid of [
+      "garbage",
+      "",
+      "not a range >=",
+      "^1.4.5+bad..x",
+      ">=1.4.5+",
+    ])
       expect(Bun.semver.satisfies("1.4.5", invalid)).toBe(true);
   });
 
@@ -579,6 +585,70 @@ describe("how ready judges its two probes", () => {
     }
   });
 
+  test("well-formed build metadata is accepted on exact versions and range operands, while exact devEngines entries still match exactly", () => {
+    const at = world();
+    for (const range of [
+      ">=1.4.5+build.1 <2.0.0",
+      "^1.4.5+build.1",
+      ">=1.4.5-alpha.1+build-1 <2.0.0",
+      "1.4.5+001 - 2.0.0+build.2",
+    ]) {
+      writePackage(at.repo, {
+        packageManager: undefined,
+        devEngines: { packageManager: { name: "bun", version: range } },
+      });
+      expect(toolchainBun(at.repo)).toEqual({
+        kind: "pinned",
+        entries: [
+          { kind: "range", source: "devEngines.packageManager", range },
+        ],
+      });
+      expect(
+        readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
+      ).toMatchObject({
+        failed: [],
+      });
+    }
+    writePackage(at.repo, {
+      packageManager: undefined,
+      devEngines: {
+        packageManager: { name: "bun", version: ">=1.5.0+build.1 <2.0.0" },
+      },
+    });
+    expect(
+      readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
+    ).toMatchObject({
+      failed: ["bun-matches-toolchain-pin"],
+    });
+
+    for (const version of [
+      "1.4.5+build.1",
+      "1.4.5+build-1",
+      "1.4.5-alpha.1+build.1",
+    ]) {
+      writePackage(at.repo, {
+        packageManager: undefined,
+        devEngines: { packageManager: { name: "bun", version } },
+      });
+      expect(toolchainBun(at.repo)).toEqual({
+        kind: "pinned",
+        entries: [
+          { kind: "exact", source: "devEngines.packageManager", version },
+        ],
+      });
+      expect(
+        readiness(usage, discovery, toolchainBun(at.repo), version),
+      ).toMatchObject({
+        failed: [],
+      });
+      expect(
+        readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
+      ).toMatchObject({
+        failed: ["bun-matches-toolchain-pin"],
+      });
+    }
+  });
+
   test("invalid toolchain pin strings fail closed", () => {
     const at = world();
     const invalidInputs = [
@@ -596,6 +666,13 @@ describe("how ready judges its two probes", () => {
       "01.4.5",
       "v1.4.5",
       "1.4.5-",
+      "1.4.5+",
+      ">=1.4.5+",
+      "^1.4.5+bad..x",
+      "1.4.5+.a",
+      "1.4.5+a.",
+      "1.4.5+a+b",
+      "1.4.5+bad!",
     ];
     for (const invalid of invalidInputs) {
       writePackage(at.repo, {
@@ -650,6 +727,9 @@ describe("how ready judges its two probes", () => {
       (): string => "*",
       (): string => "x",
       (): string => "X",
+      (): string => `^${randomVersion()}+build.${String(nextInt(10))}`,
+      (): string =>
+        `>=${randomVersion()}+meta-${String(nextInt(10))} <${String(nextInt(4) + 1)}.0.0`,
     ];
     for (let index = 0; index < 30; index += 1) {
       const builder = rangeBuilders[index % rangeBuilders.length];
@@ -681,6 +761,8 @@ describe("how ready judges its two probes", () => {
       (): string => `>=${randomVersion()} || `,
       (): string => `0${String(nextInt(9) + 1)}.${String(nextInt(10))}.0`,
       (): string => `${randomVersion()}.${String(nextInt(10))}`,
+      (): string => `^${randomVersion()}+bad..x`,
+      (): string => `>=${randomVersion()}+`,
     ];
     for (let index = 0; index < 21; index += 1) {
       const builder = invalidBuilders[index % invalidBuilders.length];
