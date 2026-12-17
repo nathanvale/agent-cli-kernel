@@ -191,7 +191,7 @@ async function runApply(
   });
   await runInProcess(contract, {
     emergencyRecord: state.emergencyRecord,
-  })(["apply", "--json"]);
+  })(["apply"]);
   if (outcome === undefined) throw new Error("Expected a transaction outcome.");
   return outcome;
 }
@@ -252,7 +252,7 @@ async function runClose(
   });
   await runInProcess(contract, {
     emergencyRecord: state.emergencyRecord,
-  })(["close", "--json"]);
+  })(["close"]);
   if (outcome === undefined) throw new Error("Expected a close outcome.");
   return outcome;
 }

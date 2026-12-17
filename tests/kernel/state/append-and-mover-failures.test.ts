@@ -305,7 +305,7 @@ supportingTest(
     });
     await runInProcess(contract1, {
       emergencyRecord: state1.emergencyRecord,
-    })(["apply", "--json"]);
+    })(["apply"]);
 
     expect(capturedResult).toBe("kept-value");
     expect(outcome1?.kind).toBe("ran");
@@ -379,7 +379,7 @@ supportingTest(
     });
     await runInProcess(contract2, {
       emergencyRecord: state2.emergencyRecord,
-    })(["apply", "--json"]);
+    })(["apply"]);
 
     expect(caughtError).toBe("domain-operation-error");
     expect(outcome2?.kind).toBe("ran");
@@ -448,7 +448,7 @@ supportingTest(
     });
     await runInProcess(seedContract, {
       emergencyRecord: seedState.emergencyRecord,
-    })(["apply", "--json"]);
+    })(["apply"]);
     if (firstId === undefined) throw new Error("Expected first operation id.");
 
     const reports: {
@@ -506,7 +506,7 @@ supportingTest(
     });
     await runInProcess(moverContract, {
       emergencyRecord: moverState.emergencyRecord,
-    })(["apply", "--json"]);
+    })(["apply"]);
 
     expect(existsSync(join(root, "settled", firstId))).toBe(true);
     expect(secondOutcome?.kind).toBe("ran");

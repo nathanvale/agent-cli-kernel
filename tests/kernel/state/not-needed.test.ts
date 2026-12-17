@@ -851,7 +851,7 @@ async function runClose<Effect extends string>(
   });
   await runInProcess(contract, {
     emergencyRecord: state.emergencyRecord,
-  })(["close", "--json"]);
+  })(["close"]);
   if (closeResult === undefined) throw new Error("Expected a close result.");
   return { closeResult, state };
 }

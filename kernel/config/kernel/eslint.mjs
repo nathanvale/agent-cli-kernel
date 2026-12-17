@@ -91,6 +91,15 @@ const reachability = [
       "Code outside the state add-on imports it through its public index only.",
   },
 ];
+const runInProcessCallee =
+  "CallExpression[callee.type='CallExpression']:matches([callee.callee.type='Identifier'][callee.callee.name='runInProcess'], [callee.callee.type='MemberExpression'][callee.callee.computed=false][callee.callee.property.name='runInProcess'], [callee.callee.type='MemberExpression'][callee.callee.computed=true][callee.callee.property.value='runInProcess'], [callee.callee.type='MemberExpression'][callee.callee.computed=true][callee.callee.property.type='TemplateLiteral'][callee.callee.property.expressions.length=0][callee.callee.property.quasis.0.value.cooked='runInProcess'])";
+const jsonFlagLiteral =
+  ":matches(Literal[value='--json'], TemplateLiteral[expressions.length=0][quasis.0.value.cooked='--json'])";
+const runInProcessJsonFlag = {
+  selector: `:matches(${runInProcessCallee} > ArrayExpression.arguments:first-child, ${runInProcessCallee} > TSAsExpression.arguments:first-child > ArrayExpression.expression) > ${jsonFlagLiteral}`,
+  message:
+    "runInProcess always returns the envelope, so drop --json; to test plain output, use runProcessRecorded from agent-cli-kernel/testing.",
+};
 const programProperties = [
   { object: "Bun", property: "spawn" },
   { object: "Bun", property: "spawnSync" },
@@ -527,6 +536,19 @@ export function kernelLint(options) {
         ],
       },
     }),
+    ...(testDirs.length === 0
+      ? []
+      : [
+          {
+            files: testDirs.map((dir) => `${dir}/${ts}`),
+            rules: {
+              "no-restricted-syntax": [
+                ...rules["no-restricted-syntax"],
+                runInProcessJsonFlag,
+              ],
+            },
+          },
+        ]),
     ...(testDirs.length === 0 || !own
       ? []
       : [
