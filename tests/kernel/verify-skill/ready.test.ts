@@ -462,7 +462,7 @@ describe("how ready judges its two probes", () => {
   });
 
   test("on the pinned Bun, Bun.semver.satisfies fails open on invalid strings, so the toolchain check parses before calling it", () => {
-    for (const invalid of ["garbage", "", "not a range >=", "*"])
+    for (const invalid of ["garbage", "", "not a range >="])
       expect(Bun.semver.satisfies("1.4.5", invalid)).toBe(true);
   });
 
@@ -538,6 +538,47 @@ describe("how ready judges its two probes", () => {
     });
   });
 
+  test("wildcard devEngines ranges pass when satisfied and fail when unsatisfied", () => {
+    const at = world();
+    for (const range of [
+      "*",
+      "x",
+      "X",
+      "*.*",
+      "x.x.x",
+      "1.x",
+      "1.4.x",
+      ">=1.4.5 || *",
+    ]) {
+      writePackage(at.repo, {
+        packageManager: undefined,
+        devEngines: { packageManager: { name: "bun", version: range } },
+      });
+      expect(toolchainBun(at.repo)).toEqual({
+        kind: "pinned",
+        entries: [
+          { kind: "range", source: "devEngines.packageManager", range },
+        ],
+      });
+      expect(
+        readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
+      ).toMatchObject({
+        failed: [],
+      });
+    }
+    for (const range of ["2.x", "1.5.x"]) {
+      writePackage(at.repo, {
+        packageManager: undefined,
+        devEngines: { packageManager: { name: "bun", version: range } },
+      });
+      expect(
+        readiness(usage, discovery, toolchainBun(at.repo), "1.4.5"),
+      ).toMatchObject({
+        failed: ["bun-matches-toolchain-pin"],
+      });
+    }
+  });
+
   test("invalid toolchain pin strings fail closed", () => {
     const at = world();
     const invalidInputs = [
@@ -545,13 +586,11 @@ describe("how ready judges its two probes", () => {
       "",
       "   ",
       "not a range >=",
-      "*",
-      "x",
-      "X",
+      "*.1",
+      "x.1.0",
       ">=1.4.5 garbage",
       ">=1.4.5 || ",
       "|| >=1.4.5",
-      ">=1.4.5 || *",
       ">=",
       "1.4.5.6",
       "01.4.5",
@@ -607,6 +646,10 @@ describe("how ready judges its two probes", () => {
       (): string =>
         `>=${randomVersion()} <${String(nextInt(4) + 1)}.0.0 || >=${randomVersion()}`,
       (): string => `${String(nextInt(4))}.${String(nextInt(10))}.x`,
+      (): string => `${String(nextInt(4))}.x`,
+      (): string => "*",
+      (): string => "x",
+      (): string => "X",
     ];
     for (let index = 0; index < 30; index += 1) {
       const builder = rangeBuilders[index % rangeBuilders.length];
@@ -634,7 +677,7 @@ describe("how ready judges its two probes", () => {
       (): string => `bad-${String(nextInt(999))}`,
       (): string => `>=${randomVersion()} extra`,
       (): string => `not a range >=`,
-      (): string => `*`,
+      (): string => `*.${String(nextInt(10))}`,
       (): string => `>=${randomVersion()} || `,
       (): string => `0${String(nextInt(9) + 1)}.${String(nextInt(10))}.0`,
       (): string => `${randomVersion()}.${String(nextInt(10))}`,

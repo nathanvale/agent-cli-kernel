@@ -105,8 +105,13 @@ function isNumericOrWildcard(part: string): boolean {
 
 function isRangeCore(parts: readonly string[]): boolean {
   const [major, minor, patch] = parts;
-  if (parts.length > 3 || major === undefined || !isNumericPart(major))
-    return false;
+  if (parts.length > 3 || major === undefined) return false;
+  if (isWildcardPart(major)) {
+    if (minor === undefined) return true;
+    if (patch === undefined) return isWildcardPart(minor);
+    return isWildcardPart(minor) && isWildcardPart(patch);
+  }
+  if (!isNumericPart(major)) return false;
   if (minor === undefined) return true;
   if (patch === undefined) return isNumericOrWildcard(minor);
   if (isWildcardPart(minor)) return isWildcardPart(patch);
