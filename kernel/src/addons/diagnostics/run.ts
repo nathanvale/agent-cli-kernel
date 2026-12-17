@@ -1,4 +1,5 @@
-import type { LogRecord } from "@logtape/logtape";
+import { fingersCrossed } from "@logtape/logtape";
+import type { FingersCrossedSink, LogRecord } from "@logtape/logtape";
 import type {
   AttachedAddon,
   Diagnostics,
@@ -46,6 +47,11 @@ export type DiagnosticsAddon = {
 export type StatusAttached = DiagnosticsAttached;
 /** @deprecated Use DiagnosticsAddon; accepted decision N11 keeps this alias. */
 export type StatusAddon = DiagnosticsAddon;
+
+const maxHeldStatusReports =
+  Math.floor(
+    limits.bufferBytes / (limits.recordBytes + limits.recordOverheadBytes),
+  ) - 1;
 
 const listedLevels: Readonly<Record<DiagnosticsLevel, true>> = {
   trace: true,
@@ -106,6 +112,10 @@ function session(
   let closed = false;
   let released = false;
   let pipeline: RunPipeline | undefined;
+  let makeLine: ((record: LogRecord) => Line) | undefined;
+  let bufferedSink: FingersCrossedSink | undefined;
+  let recordingStatus = false;
+  let handlerRecorded = false;
   let setup: Promise<void> | undefined;
   let pumping: Promise<void> | undefined;
   let finishing: Promise<void> | undefined;
@@ -194,31 +204,18 @@ function session(
     pump();
   }
 
-  function pipelineWith(secrets: readonly string[]): RunPipeline | undefined {
-    try {
-      const make = lineMaker(secrets);
-      const sink = (record: LogRecord) => {
-        arrived += 1;
-        try {
-          admit(make(record));
-        } catch {
-          dropped += 1;
-        }
-      };
-      return pipelineFor([options.cli, "diagnostics"], sink, () => {
-        selfReports += 1;
-      });
-    } catch {
-      return undefined;
-    }
-  }
-
-  function begin() {
+  function openSink() {
     if (state !== "idle") return;
     state = "pending";
     const secrets = secretValues(options);
-    pipeline = secrets === undefined ? undefined : pipelineWith(secrets);
-    if (!pipeline) {
+    if (secrets === undefined) {
+      fail("setup");
+      state = "failed";
+      return;
+    }
+    try {
+      makeLine = lineMaker(secrets);
+    } catch {
       fail("setup");
       state = "failed";
       return;
@@ -226,12 +223,61 @@ function session(
     setup = prepareSink();
   }
 
-  function record(
+  function pipelineWith(): RunPipeline | undefined {
+    try {
+      const sink = (record: LogRecord) => {
+        openSink();
+        if (!makeLine) {
+          dropped += 1;
+          return;
+        }
+        try {
+          admit(makeLine(record));
+        } catch {
+          dropped += 1;
+        }
+      };
+      // Interface: LogTape 2.4.2 resets the buffer lifecycle after bufferAction("flush")
+      // rather than entering passthrough mode, and triggerLevel defaults to "error";
+      // setting triggerLevel to "fatal" and returning "flush" once a handler record
+      // arrives keeps later status reports flowing to the open log.
+      bufferedSink = fingersCrossed(sink, {
+        triggerLevel: "fatal",
+        afterTrigger: "passthrough",
+        maxBufferSize: maxHeldStatusReports,
+        bufferAction() {
+          if (recordingStatus) return handlerRecorded ? "flush" : undefined;
+          arrived += 1;
+          handlerRecorded = true;
+          return "flush";
+        },
+      });
+      return pipelineFor([options.cli, "diagnostics"], bufferedSink, () => {
+        selfReports += 1;
+      });
+    } catch {
+      bufferedSink = undefined;
+      return undefined;
+    }
+  }
+
+  function ensurePipeline() {
+    if (pipeline || state === "failed") return;
+    pipeline = pipelineWith();
+    if (!pipeline) {
+      fail("setup");
+      state = "failed";
+    }
+  }
+
+  function submit(
+    kind: "handler" | "status",
     event: string,
     facts: JsonValue,
-    level: DiagnosticsLevel = "info",
+    level: DiagnosticsLevel,
   ) {
     if (frozen) return;
+    if (kind === "status" && (inputClosed || run.signal.aborted)) return;
     sequence += 1;
     if (
       inputClosed ||
@@ -241,20 +287,33 @@ function session(
       dropped += 1;
       return;
     }
-    begin();
+    ensurePipeline();
     if (!pipeline) {
-      dropped += 1;
+      if (kind === "handler") dropped += 1;
       return;
     }
-    handed += 1;
-    pipeline(level, {
-      runId: run.runId,
-      commandIdentity: run.commandIdentity,
-      event,
-      facts,
-      seq: sequence,
-      elapsedMilliseconds: Math.round(run.now() - started),
-    });
+    if (kind === "handler") handed += 1;
+    recordingStatus = kind === "status";
+    try {
+      pipeline(level, {
+        runId: run.runId,
+        commandIdentity: run.commandIdentity,
+        event,
+        facts,
+        seq: sequence,
+        elapsedMilliseconds: Math.round(run.now() - started),
+      });
+    } finally {
+      recordingStatus = false;
+    }
+  }
+
+  function record(
+    event: string,
+    facts: JsonValue,
+    level: DiagnosticsLevel = "info",
+  ) {
+    submit("handler", event, facts, level);
   }
 
   function checkedSize(descriptor: number): number | undefined {
@@ -304,6 +363,10 @@ function session(
   }
 
   function finish(limitMilliseconds: number) {
+    if (!inputClosed) {
+      if (handlerRecorded) bufferedSink?.flush();
+      else bufferedSink?.discard();
+    }
     inputClosed = true;
     finishing ??= finishWork();
     return race(finishing, budgetFor(limitMilliseconds));
@@ -365,7 +428,7 @@ function session(
   }
 
   terminalStatusOf(run.signal)?.observe((fields) => {
-    record("status-report", { ...fields });
+    submit("status", "status-report", { ...fields }, "info");
   });
 
   return {
@@ -385,6 +448,7 @@ function session(
       return true;
     },
     killNow() {
+      bufferedSink?.discard();
       inputClosed = true;
       frozen = true;
       if (!pumping) closeWithoutMarker();

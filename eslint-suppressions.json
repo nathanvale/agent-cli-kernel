@@ -76,11 +76,6 @@
       "count": 2
     }
   },
-  "tests/kernel/default-command.test.ts": {
-    "repository/tests-use-bounded-runner": {
-      "count": 1
-    }
-  },
   "tests/kernel/diagnostics/cases.test.ts": {
     "repository/tests-use-test-folder": {
       "count": 2

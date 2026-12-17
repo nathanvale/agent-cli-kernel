@@ -261,8 +261,8 @@ describe("D16 record context", () => {
       expectAvailable(status);
       expect(get(status, "countsComplete")).toBe(false);
       expect(get(status, "droppedRecords")).toBe(2_000);
-      expect(observe(where.state).exists).toBe(true);
-      for (const entry of observe(where.dir).files) expect(entry.size).toBe(0);
+      expect(get(status, "file")).toBeNull();
+      expect(observe(where.dir).files).toEqual([]);
     },
     timeout,
   );

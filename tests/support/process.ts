@@ -255,6 +255,50 @@ export function processGroupOf(pid: number): number | undefined {
   return Number.isInteger(group) && group > 0 ? group : undefined;
 }
 
+export async function runInPty(
+  argv: readonly string[],
+  options: {
+    readonly boundMilliseconds?: number;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
+): Promise<{ readonly exitCode: number; readonly output: string }> {
+  const boundMilliseconds = options.boundMilliseconds ?? 15_000;
+  const chunks: Uint8Array[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const child = Bun.spawn([...argv], {
+    ...(options.env === undefined
+      ? {}
+      : { env: { ...process.env, ...options.env } }),
+    terminal: {
+      cols: 80,
+      rows: 24,
+      data(_terminal, data) {
+        chunks.push(new Uint8Array(data));
+      },
+    },
+  });
+  const expired = new Promise<"expired">((resolve) => {
+    timer = setTimeout(() => resolve("expired"), boundMilliseconds);
+  });
+  try {
+    const outcome = await Promise.race([child.exited, expired]);
+    if (outcome === "expired") {
+      child.kill("SIGKILL");
+      await child.exited;
+      throw new Error(
+        `PTY child ${argv.join(" ")} did not exit within ${String(boundMilliseconds)} ms.`,
+      );
+    }
+    return {
+      exitCode: outcome,
+      output: new TextDecoder().decode(Buffer.concat(chunks)),
+    };
+  } finally {
+    clearTimeout(timer);
+    child.terminal?.close();
+  }
+}
+
 export function readDarwinSysctl(name: string): string | undefined {
   try {
     const result = Bun.spawnSync(["sysctl", "-n", name], {

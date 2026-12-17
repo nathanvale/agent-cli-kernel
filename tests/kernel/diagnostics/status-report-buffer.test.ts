@@ -1,0 +1,346 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fingersCrossed } from "@logtape/logtape";
+import type { LogLevel, LogRecord } from "@logtape/logtape";
+import { nodeIo } from "../../../kernel/src/addons/diagnostics/io.ts";
+import { limits } from "../../../kernel/src/addons/diagnostics/limits.ts";
+import { createDiagnostics } from "../../../kernel/src/addons/diagnostics/run.ts";
+import type { JsonValue } from "../../../kernel/src/kernel/index.ts";
+import {
+  openTerminalStatus,
+  terminalStatusOf,
+} from "../../../kernel/src/kernel/terminal-status.ts";
+import { ownedFolders } from "../../support/fixture-files.ts";
+
+const folder = ownedFolders();
+
+const maxHeldStatusReports =
+  Math.floor(
+    limits.bufferBytes / (limits.recordBytes + limits.recordOverheadBytes),
+  ) - 1;
+
+function makeLogRecord(
+  event: string,
+  level: LogLevel,
+  timestamp: number,
+  seq: number,
+): LogRecord {
+  return {
+    category: ["dxs", "diagnostics"],
+    level,
+    timestamp,
+    rawMessage: "{event}",
+    message: ["", event, ""],
+    properties: { event, seq },
+  };
+}
+
+function logFilesUnder(state: string): readonly string[] {
+  const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".jsonl"))
+    .map((name) => join(dir, name));
+}
+
+function readEntries(path: string): readonly unknown[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): unknown => JSON.parse(line));
+}
+
+function fieldOf(entry: unknown, key: string): unknown {
+  return typeof entry === "object" && entry !== null
+    ? Reflect.get(entry, key)
+    : undefined;
+}
+
+function throwingFacts(): JsonValue {
+  const value: { readonly [key: string]: JsonValue } = {};
+  Object.defineProperty(value, "broken", {
+    enumerable: true,
+    get() {
+      throw new Error("redaction refusal");
+    },
+  });
+  return value;
+}
+
+function attachWithTerminalStatus(state: string) {
+  const controller = new AbortController();
+  let tick = 100;
+  openTerminalStatus({
+    signal: controller.signal,
+    gate: {
+      entry: "process",
+      stderrIsTerminal: true,
+      machineOutput: false,
+      stdio: "envelope",
+      optOut: undefined,
+    },
+    cli: "dxs",
+    secrets: () => [],
+    write: () => Promise.resolve(true),
+  });
+  const attached = createDiagnostics(
+    { cli: "dxs", environment: { XDG_STATE_HOME: state } },
+    nodeIo,
+  ).attach({
+    runId: crypto.randomUUID(),
+    commandIdentity: "dxs.check",
+    summary: "Check status report buffering.",
+    signal: controller.signal,
+    now: () => {
+      tick += 10;
+      return tick;
+    },
+  });
+  const status = terminalStatusOf(controller.signal);
+  if (!status) throw new Error("expected terminal status run");
+  return { attached, status, controller };
+}
+
+function seededGenerator(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
+describe("pinned LogTape 2.4.2 fingersCrossed behaviour relied on by diagnostics", () => {
+  test("bufferAction flush emits held records before the trigger record in order with original timestamps", () => {
+    const emitted: LogRecord[] = [];
+    const sink = fingersCrossed((record) => emitted.push(record), {
+      triggerLevel: "fatal",
+      afterTrigger: "passthrough",
+      maxBufferSize: maxHeldStatusReports,
+      bufferAction(record) {
+        return record.properties.event === "status-report"
+          ? undefined
+          : "flush";
+      },
+    });
+    sink(makeLogRecord("status-report", "info", 1_000, 1));
+    sink(makeLogRecord("status-report", "info", 2_000, 2));
+    expect(emitted).toHaveLength(0);
+    sink(makeLogRecord("handler", "info", 3_000, 3));
+    expect(
+      emitted.map((record) => ({
+        event: record.properties.event,
+        seq: record.properties.seq,
+        timestamp: record.timestamp,
+      })),
+    ).toEqual([
+      { event: "status-report", seq: 1, timestamp: 1_000 },
+      { event: "status-report", seq: 2, timestamp: 2_000 },
+      { event: "handler", seq: 3, timestamp: 3_000 },
+    ]);
+  });
+
+  test("maxBufferSize drops the oldest records first on overflow", () => {
+    const emitted: LogRecord[] = [];
+    const sink = fingersCrossed((record) => emitted.push(record), {
+      triggerLevel: "fatal",
+      maxBufferSize: 3,
+      bufferAction(record) {
+        return record.properties.event === "status-report"
+          ? undefined
+          : "flush";
+      },
+    });
+    for (let seq = 1; seq <= 5; seq += 1)
+      sink(makeLogRecord("status-report", "info", seq * 1_000, seq));
+    sink(makeLogRecord("handler", "info", 6_000, 6));
+    expect(emitted.map((record) => record.properties.seq)).toEqual([
+      3, 4, 5, 6,
+    ]);
+  });
+
+  test("discard writes nothing", () => {
+    const emitted: LogRecord[] = [];
+    const sink = fingersCrossed((record) => emitted.push(record), {
+      triggerLevel: "fatal",
+      maxBufferSize: maxHeldStatusReports,
+      bufferAction(record) {
+        return record.properties.event === "status-report"
+          ? undefined
+          : "flush";
+      },
+    });
+    sink(makeLogRecord("status-report", "info", 1_000, 1));
+    sink(makeLogRecord("status-report", "info", 2_000, 2));
+    sink.discard();
+    expect(emitted).toHaveLength(0);
+  });
+});
+
+describe("diagnostics status-report buffering", () => {
+  test("a handler record refused by redaction does not flush held status reports or open a log file", async () => {
+    const state = folder("ack-323-redact-");
+    const { attached, status } = attachWithTerminalStatus(state);
+    status.working(["check"]);
+    attached.capability.record("secret-throw", throwingFacts());
+    status.decide({ value: "done" });
+    const frozen = await attached.freeze(500);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "file")).toBeNull();
+    expect(fieldOf(frozen, "closed")).toBe(false);
+    expect(fieldOf(frozen, "droppedRecords")).toBe(1);
+    expect(fieldOf(frozen, "countsComplete")).toBe(false);
+    expect(logFilesUnder(state)).toEqual([]);
+  });
+
+  test("a long run with many status reports and no handler record stays within byte limits and opens no file", async () => {
+    const state = folder("ack-323-long-quiet-");
+    const { attached, status } = attachWithTerminalStatus(state);
+    status.working(["check"]);
+    for (let index = 0; index < 300; index += 1)
+      status.report({
+        id: [],
+        raw: [],
+        value: "working",
+        message: `step ${String(index)} ${"x".repeat(512)}`,
+      });
+    status.decide({ value: "done" });
+    const frozen = await attached.freeze(500);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "file")).toBeNull();
+    expect(fieldOf(frozen, "closed")).toBe(false);
+    expect(fieldOf(frozen, "droppedRecords")).toBe(0);
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(logFilesUnder(state)).toEqual([]);
+  });
+
+  test("a long run with many status reports before a handler record drops oldest reports and stays within byte limits", async () => {
+    const state = folder("ack-323-long-flush-");
+    const { attached, status } = attachWithTerminalStatus(state);
+    status.working(["check"]);
+    const totalReports = maxHeldStatusReports + 25;
+    for (let index = 1; index < totalReports; index += 1)
+      status.report({
+        id: [],
+        raw: [],
+        value: "working",
+        message: `step-${String(index)}`,
+      });
+    attached.capability.record("first-handler", { ok: true });
+    status.decide({ value: "done" });
+    const frozen = await attached.freeze(500);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "file")).not.toBeNull();
+    expect(fieldOf(frozen, "closed")).toBe(true);
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    const files = logFilesUnder(state);
+    expect(files).toHaveLength(1);
+    const logPath = files[0] ?? "";
+    expect(statSync(logPath).size).toBeLessThanOrEqual(limits.runBytes);
+    const entries = readEntries(logPath);
+    expect(entries).toHaveLength(maxHeldStatusReports + 2);
+    expect(fieldOf(entries[0], "event")).toBe("status-report");
+    expect(fieldOf(entries[maxHeldStatusReports - 1], "event")).toBe(
+      "status-report",
+    );
+    expect(fieldOf(entries[maxHeldStatusReports], "event")).toBe(
+      "first-handler",
+    );
+    expect(fieldOf(entries[maxHeldStatusReports + 1], "event")).toBe(
+      "status-report",
+    );
+  });
+
+  test("seeded random sequences of status reports, handler records, redaction refusals, freeze and killNow match the model", async () => {
+    const next = seededGenerator(323_202_617);
+    const trials = 24;
+    for (let trial = 0; trial < trials; trial += 1) {
+      const state = folder(`ack-323-prop-${String(trial)}-`);
+      const { attached, status } = attachWithTerminalStatus(state);
+      status.working(["check"]);
+      let buffered: string[] = ["status:init"];
+      const emitted: string[] = [];
+      let opened = false;
+      let refused = 0;
+      const steps = 1 + Math.floor(next() * 35);
+      for (let step = 0; step < steps; step += 1) {
+        const roll = next();
+        if (roll < 0.65) {
+          const tag = `s-${String(step)}`;
+          status.report({
+            id: [],
+            raw: [],
+            value: "working",
+            message: tag,
+          });
+          if (opened) emitted.push(`status:${tag}`);
+          else {
+            buffered.push(`status:${tag}`);
+            if (buffered.length > maxHeldStatusReports)
+              buffered = buffered.slice(buffered.length - maxHeldStatusReports);
+          }
+        } else if (roll < 0.85) {
+          attached.capability.record("refused", throwingFacts());
+          refused += 1;
+        } else {
+          const event = `h-${String(step)}`;
+          attached.capability.record(event, { step });
+          if (!opened) {
+            emitted.push(...buffered);
+            buffered = [];
+            opened = true;
+          }
+          emitted.push(`handler:${event}`);
+        }
+      }
+      const killPath = next() < 0.25;
+      if (killPath) {
+        attached.killNow();
+        const frozen = await attached.freeze(500);
+        expect(fieldOf(frozen, "status")).toBe("available");
+        const files = logFilesUnder(state);
+        if (!opened) expect(files).toEqual([]);
+        else if (files[0] !== undefined)
+          expect(statSync(files[0]).size).toBeLessThanOrEqual(limits.runBytes);
+        continue;
+      }
+      status.decide({ value: "done" });
+      if (opened) emitted.push("status:done");
+      const frozen = await attached.freeze(500);
+      expect(fieldOf(frozen, "status")).toBe("available");
+      const files = logFilesUnder(state);
+      if (!opened) {
+        expect(files).toEqual([]);
+        expect(fieldOf(frozen, "file")).toBeNull();
+        expect(fieldOf(frozen, "closed")).toBe(false);
+        expect(fieldOf(frozen, "droppedRecords")).toBe(refused);
+      } else {
+        expect(files).toHaveLength(1);
+        const logPath = files[0] ?? "";
+        expect(fieldOf(frozen, "file")).toBe(logPath);
+        expect(fieldOf(frozen, "closed")).toBe(true);
+        expect(fieldOf(frozen, "droppedRecords")).toBe(refused);
+        expect(statSync(logPath).size).toBeLessThanOrEqual(limits.runBytes);
+        const entries = readEntries(logPath);
+        expect(entries).toHaveLength(emitted.length);
+        const actual = entries.map((entry) => {
+          const event = fieldOf(entry, "event");
+          if (event !== "status-report") return `handler:${String(event)}`;
+          const facts = fieldOf(entry, "facts");
+          if (fieldOf(facts, "state") === "done") return "status:done";
+          const msg = fieldOf(facts, "msg");
+          return typeof msg === "string" && msg !== ""
+            ? `status:${msg}`
+            : "status:init";
+        });
+        expect(actual).toEqual(emitted);
+        let previousSeq = 0;
+        for (const entry of entries) {
+          const seq = Number(fieldOf(entry, "seq"));
+          expect(seq).toBeGreaterThan(previousSeq);
+          previousSeq = seq;
+        }
+      }
+    }
+  });
+});

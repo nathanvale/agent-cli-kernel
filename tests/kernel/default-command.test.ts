@@ -20,6 +20,7 @@ import { builtins } from "../../kernel/src/kernel/navigation.ts";
 import { resolveInvocation } from "../../kernel/src/kernel/routing.ts";
 import { stateAddon } from "../../kernel/src/addons/state/index.ts";
 import { ownedFolders } from "../support/fixture-files.ts";
+import { runInPty } from "../support/process.ts";
 import {
   emptyInput,
   refusedHandoff,
@@ -152,43 +153,6 @@ function requiredOptionInput(): InputSchema {
       },
     ],
   };
-}
-
-async function runInPty(
-  argv: readonly string[],
-  boundMilliseconds = 15_000,
-): Promise<{ readonly exitCode: number; readonly output: string }> {
-  const chunks: Uint8Array[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const child = Bun.spawn([...argv], {
-    terminal: {
-      cols: 80,
-      rows: 24,
-      data(_terminal, data) {
-        chunks.push(new Uint8Array(data));
-      },
-    },
-  });
-  const expired = new Promise<"expired">((resolve) => {
-    timer = setTimeout(() => resolve("expired"), boundMilliseconds);
-  });
-  try {
-    const outcome = await Promise.race([child.exited, expired]);
-    if (outcome === "expired") {
-      child.kill("SIGKILL");
-      await child.exited;
-      throw new Error(
-        `PTY child ${argv.join(" ")} did not exit within ${String(boundMilliseconds)} ms.`,
-      );
-    }
-    return {
-      exitCode: outcome,
-      output: new TextDecoder().decode(Buffer.concat(chunks)),
-    };
-  } finally {
-    clearTimeout(timer);
-    child.terminal?.close();
-  }
 }
 
 describe("default command start-up checks", () => {
