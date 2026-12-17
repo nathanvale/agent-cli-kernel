@@ -1,0 +1,7 @@
+{
+  "id": "4546b2ac-recorded-rejected",
+  "patch": "tests/planted-faults/patches/4546b2ac-recorded-rejected.patch",
+  "testFile": "tests/kernel/testing/run-process-recorded.test.ts",
+  "title": "stops owned programs and attempts emergency record when a recorded run rejects",
+  "source": "4546b2ac feat(testing): add runProcessRecorded to agent-cli-kernel/testing"
+}

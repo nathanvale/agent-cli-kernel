@@ -1,5 +1,7 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   command,
   contractFor,
@@ -13,12 +15,29 @@ import {
   runProcessRecorded,
   type RecordedRun,
 } from "agent-cli-kernel/testing";
+import type {
+  EmergencyFacts,
+  ProgramsCapability,
+  RunAddon,
+  RunControl,
+} from "../../../kernel/src/kernel/index.ts";
 import {
   createRecordedHost,
   recordedStreamCapBytes,
 } from "../../../kernel/src/kernel/recorded-host.ts";
+import {
+  recordRuntime,
+  runtimeOf,
+} from "../../../kernel/src/kernel/runtime.ts";
+import { attachedRunCount } from "../../../kernel/src/kernel/state-seam.ts";
+import { testFolder } from "../../support/test-folder.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
-import { deferred } from "../lifecycle/recording-host.ts";
+import {
+  deferred,
+  holdContract,
+  shell,
+  stateHoldContract,
+} from "../lifecycle/recording-host.ts";
 import { recordedParityContract } from "./fixtures/recorded-parity-cli.ts";
 
 const parityCli = fileURLToPath(
@@ -31,6 +50,12 @@ const childBound = 4_000;
 const spawnTimeout = 15_000;
 const propertyTimeout = 45_000;
 const parityEnv = { COLUMNS: "80", NO_OSC_STATUS: "1" } as const;
+const stateFolders: string[] = [];
+
+afterEach(() => {
+  for (const folder of stateFolders.splice(0))
+    rmSync(folder, { recursive: true, force: true });
+});
 
 function listenerCounts() {
   return {
@@ -430,5 +455,102 @@ describe("runProcessRecorded", () => {
       { env: { COLUMNS: "80" } },
     );
     expect(nonTerminal.stderr).toBe("");
+  });
+
+  test("forgets state run identity after recorded runs so attached run count returns to start", async () => {
+    const folder = testFolder("c3-recorded-state-");
+    stateFolders.push(folder);
+    const entered = deferred();
+    const release = deferred();
+    let pauseNext = true;
+    const { contract, descriptor } = stateHoldContract(
+      join(folder, "state"),
+      async (programs) => {
+        await programs.inspect(shell("exit 0", { timeoutMilliseconds: 5_000 }));
+        if (!pauseNext) return;
+        pauseNext = false;
+        entered.resolve();
+        await release.promise;
+      },
+    );
+    const run = runProcessRecorded(contract, {
+      addons: { programs: programsAddon() },
+    });
+
+    expect(attachedRunCount(descriptor)).toBe(0);
+    const pending = run(["change", "--json"]);
+    try {
+      await entered.promise;
+      expect(attachedRunCount(descriptor)).toBe(1);
+    } finally {
+      release.resolve();
+    }
+    const first = await pending;
+    const firstReading = await readProcessResult(contract, first);
+    expect(firstReading.kind).toBe("valid");
+    if (firstReading.kind !== "valid")
+      throw new Error("Expected valid reading.");
+    expect(firstReading.envelope.result.causeCode).toBe("DOMAIN_RC_DECLINED");
+
+    for (let index = 0; index < 5; index += 1) {
+      const next = await run(["change", "--json"]);
+      const reading = await readProcessResult(contract, next);
+      expect(reading.kind).toBe("valid");
+    }
+    expect(attachedRunCount(descriptor)).toBe(0);
+  });
+
+  test("stops owned programs and attempts emergency record when a recorded run rejects", async () => {
+    const controls: RunControl[] = [];
+    const kills: string[] = [];
+    const facts: EmergencyFacts[] = [];
+    const inner = programsAddon();
+    const watchedPrograms: RunAddon<ProgramsCapability> = {
+      attach(run) {
+        controls.push(run);
+        const attached = inner.attach(run);
+        return {
+          ...attached,
+          killNow() {
+            kills.push(run.runId);
+            attached.killNow();
+          },
+        };
+      },
+    };
+    const baseContract = holdContract(async (programs) => {
+      await programs.inspect(shell("exit 0", { timeoutMilliseconds: 5_000 }));
+    });
+    const runtime = runtimeOf(baseContract);
+    if (!runtime) throw new Error("holdContract built no runtime.");
+    const failingContract = { cli: "rc" };
+    recordRuntime(failingContract, {
+      ...runtime,
+      buildResult: () =>
+        Promise.reject(new Error("The test result builder failed.")),
+    });
+
+    const failure = await runProcessRecorded(failingContract, {
+      addons: { programs: watchedPrograms },
+      emergencyRecord: (fact) => facts.push(fact),
+    })(["hold", "--json"]).then(
+      () => "returned",
+      (error: unknown) =>
+        error instanceof Error ? error.message : "not an Error",
+    );
+
+    expect(failure).toBe("The test result builder failed.");
+    expect(controls).toHaveLength(1);
+    const [control] = controls;
+    if (!control) throw new Error("Expected one attached control.");
+    expect(control.signal.aborted).toBe(true);
+    expect(kills).toEqual([control.runId]);
+    expect(facts).toEqual([
+      {
+        runId: control.runId,
+        commandIdentity: "rc.hold",
+        phase: "handler-entered",
+      },
+    ]);
   });
 });
