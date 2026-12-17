@@ -1,0 +1,7 @@
+{
+  "id": "5ad73e5e-eslint",
+  "patch": "tests/planted-faults/patches/5ad73e5e-eslint.patch",
+  "testFile": "tests/kernel/lint-rules.test.ts",
+  "title": "kernelLint refuses literal --json passed directly to runInProcess in test folders and allows other shapes and non-test folders",
+  "source": "5ad73e5e feat(lint): flag literal --json in direct runInProcess test calls"
+}
