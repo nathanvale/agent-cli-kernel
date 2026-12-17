@@ -89,7 +89,7 @@ describe("public redaction on message and data", () => {
       expect(refused.stdout).toBe("");
       expect(refused.stderr).not.toContain(token);
       expect(refused.stderr).toBe(
-        "redact: Refused for token [REDACTED]. [DOMAIN_LEAK_REFUSED]\n",
+        "redact: Refused for token [REDACTED]. [DOMAIN_LEAK_REFUSED]\nRepair: Run without --refuse.\n",
       );
     },
     processWatchdog(2),
@@ -812,7 +812,7 @@ describe("public redaction on bindings, idempotencyKey, rendered guidance and us
       expect(plainRun.stdout).toBe("");
       expect(plainRun.stderr).not.toContain(secretOption);
       expect(plainRun.stderr).toBe(
-        "redact: The invocation uses [REDACTED], an option this command does not declare. [USAGE_INVALID_INVOCATION]\n",
+        "redact: The invocation uses [REDACTED], an option this command does not declare. [USAGE_INVALID_INVOCATION]\nRepair: Correct the invocation using this command's discovery.\n",
       );
     },
     processWatchdog(3),

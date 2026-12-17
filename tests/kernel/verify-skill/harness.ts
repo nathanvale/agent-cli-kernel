@@ -135,7 +135,8 @@ export const readOnlyScenario = {
       expect: {
         exitCode: 3,
         stdout: "",
-        stderr: "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\n",
+        stderr:
+          "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\nRepair: Use a planet that the list command returns.\n",
       },
     },
   ],

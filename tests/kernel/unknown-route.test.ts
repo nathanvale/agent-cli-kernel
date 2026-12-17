@@ -64,7 +64,10 @@ function refusedWith(message: string) {
     causeCode: unknownCause,
     message,
     human: [
-      { stream: "stderr" as const, text: `x: ${message} [${unknownCause}]\n` },
+      {
+        stream: "stderr" as const,
+        text: `x: ${message} [${unknownCause}]\nRepair: Use a command identity this CLI declares.\n`,
+      },
     ],
   };
 }

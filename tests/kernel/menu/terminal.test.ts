@@ -574,7 +574,7 @@ describe("menu real-process PTY proofs", () => {
       expect(pipedHuman.exit).toBe(3);
       expect(pipedHuman.stdout).toBe("");
       expect(pipedHuman.stderr).toBe(
-        "doorway: A terminal is required to show the menu. [DOMAIN_DOORWAY_NEEDS_TERMINAL]\n",
+        "doorway: A terminal is required to show the menu. [DOMAIN_DOORWAY_NEEDS_TERMINAL]\nRepair: Run doorway menu in an interactive terminal.\n",
       );
 
       expect(stdoutPiped.exitCode).toBe(3);

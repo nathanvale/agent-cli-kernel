@@ -130,3 +130,12 @@ export function kernelAdded(cause: string, trigger: string): boolean {
     ([code, text]) => code === cause && text === trigger,
   );
 }
+
+export function plainStderrMatchesCause(
+  stderr: string,
+  causes: readonly string[],
+): boolean {
+  return new RegExp(
+    `^[^\\n]+ \\[(${causes.join("|")})\\]\\n(?:Repair: [^\\n]+\\n)?$`,
+  ).test(stderr);
+}

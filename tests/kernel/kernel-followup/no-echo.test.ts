@@ -134,7 +134,10 @@ describe("KF10.a no-argument-value-in-kernel-refusals", () => {
       expect({
         machine: runs.machine.envelope?.message,
         human: runs.human.stderr,
-      }).toEqual({ machine: message, human: `kf: ${message} [${usage}]\n` });
+      }).toEqual({
+        machine: message,
+        human: `kf: ${message} [${usage}]\nRepair: Correct the invocation using this command's discovery.\n`,
+      });
       expectRefusal(runs, "kf.pair", usage, 2);
     },
     processWatchdog(2),

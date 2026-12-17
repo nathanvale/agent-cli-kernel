@@ -4,8 +4,8 @@ A user runs a command that only reads. With `--json` it prints one envelope
 naming the command and its cause; without it, the message on stdout,
 followed on a success by the result's data as indented JSON when `data` is
 not `null`, or by the lines its `plain` renderer gives when the command
-declares one, as `moons list` does. A domain refusal prints one stderr line
-and exits 3 (a usage refusal exits 2). Nothing changes: a `--json` envelope
+declares one, as `moons list` does. A domain refusal prints its message and
+`Repair:` lines on stderr and exits 3 (a usage refusal exits 2). Nothing changes: a `--json` envelope
 says `transactionState` `unchanged`, and its `effects` lists are empty.
 
 ## Sub-features
@@ -48,7 +48,7 @@ Preconditions: `verify.ts ready src/cli.ts` exits 0, and a run folder from
       "expect": {
         "exitCode": 3,
         "stdout": "",
-        "stderr": "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\n"
+        "stderr": "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\nRepair: Use a planet that the list command returns.\n"
       }
     }
   ]

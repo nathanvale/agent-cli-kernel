@@ -97,8 +97,9 @@ two shapes:
   `domain` cause row with `carriesData: true` and return findings in `data`
   when any finding is present (and `SUCCESS_UNCHANGED` when clean). Use this
   when any finding must fail the invocation. With `--json`, the envelope
-  carries `data`; without `--json`, plain output prints only one line to
-  stderr (`<cli>: <message> [<causeCode>]`) and omits `data`, even when the
+  carries `data`; without `--json`, plain output prints the message line to
+  stderr (`<cli>: <message> [<causeCode>]`), followed by `Repair: <repairAction>`
+  unless the message already contains `Repair:`, and omits `data`, even when the
   command declares a plain renderer, which runs for successes only.
 
 ## A station

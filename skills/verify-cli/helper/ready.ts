@@ -6,7 +6,7 @@ import {
   stationDefaults,
   unchangedEffects,
 } from "agent-cli-kernel";
-import type { ParsedPath } from "agent-cli-kernel";
+import type { commonCauses, ParsedPath } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
 import { causes, targetArgument, unchangedSuccess } from "./causes.ts";
 import {
@@ -23,14 +23,21 @@ import {
   repositoryRoot,
   usageProbe,
 } from "./place.ts";
-import { envelopeOf, ownCommands, targetRunner } from "./target.ts";
+import {
+  envelopeOf,
+  ownCommands,
+  plainStderrMatchesCause,
+  targetRunner,
+} from "./target.ts";
 import type { TargetRunner, Listed, Ran } from "./target.ts";
 
 const readyIdentity = "verify-cli.ready";
 const probeIdentity = "verify-cli.probe";
 const quoteLimit = 300;
-const usageLine =
-  /^[^\n]+ \[(USAGE_UNKNOWN_COMMAND|USAGE_INVALID_INVOCATION)\]\n$/;
+const usageCauses = [
+  "USAGE_UNKNOWN_COMMAND" satisfies keyof typeof commonCauses,
+  "USAGE_INVALID_INVOCATION" satisfies keyof typeof commonCauses,
+] as const;
 
 export function quotedLine(stderr: string): string {
   const lines = stderr.split("\n");
@@ -356,7 +363,7 @@ export function readiness(
   runningBun: string,
 ): Readiness {
   const envelope = envelopeOf(discovery.stdout);
-  const usageAnswered = usageLine.test(usage.stderr);
+  const usageAnswered = plainStderrMatchesCause(usage.stderr, usageCauses);
   if (!usageAnswered && envelope === null)
     return {
       kind: "not-started",

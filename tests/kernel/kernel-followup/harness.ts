@@ -95,10 +95,13 @@ export function oneEnvelope(run: KfRun): boolean {
   );
 }
 export function humanOneLine(run: KfRun): boolean {
+  if (run.stdout !== "" || !run.stderr.endsWith("\n")) return false;
+  const lines = run.stderr.slice(0, -1).split("\n");
   return (
-    run.stdout === "" &&
-    run.stderr.endsWith("\n") &&
-    run.stderr.indexOf("\n") === run.stderr.length - 1
+    lines.length === 2 &&
+    (lines[0]?.trim().length ?? 0) > 0 &&
+    (lines[1]?.startsWith("Repair: ") ?? false) &&
+    (lines[1]?.slice("Repair: ".length).trim().length ?? 0) > 0
   );
 }
 

@@ -646,6 +646,7 @@ mars has 2 moons.
 }
 $ bun src/cli.ts show pluto
 moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]
+Repair: Use a planet that the list command returns.
 $ bun src/cli.ts show --help
 moons.show (inspect)
 Show how many moons one planet has.

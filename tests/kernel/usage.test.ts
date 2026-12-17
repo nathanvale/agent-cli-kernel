@@ -103,10 +103,30 @@ async function inProcess(argv: readonly string[], contract?: object) {
   };
 }
 
+function expectedRepair(expected: Expected): string {
+  if (expected.causeCode === "USAGE_UNKNOWN_COMMAND")
+    return "Use a command identity this CLI declares.";
+  if (
+    expected.commandIdentity === "x.dispatch" ||
+    expected.commandIdentity === "x.help" ||
+    expected.commandIdentity === "x.version" ||
+    expected.commandIdentity === "x.discovery" ||
+    expected.commandIdentity === "x.full-discovery" ||
+    expected.commandIdentity === "x.command-discovery"
+  )
+    return "Inspect the command, its input and independently observable resource before a new run.";
+  return "Correct the invocation using this command's discovery.";
+}
+
+function expectedStderr(expected: Expected, repair?: string): string {
+  return `x: ${expected.message} [${expected.causeCode}]\nRepair: ${repair ?? expectedRepair(expected)}\n`;
+}
+
 async function expectInProcess(
   argv: readonly string[],
   expected: Expected,
   contract?: object,
+  repair?: string,
 ) {
   expect(await inProcess(argv, contract)).toEqual({
     exitCode: 2,
@@ -114,7 +134,7 @@ async function expectInProcess(
     human: [
       {
         stream: "stderr",
-        text: `x: ${expected.message} [${expected.causeCode}]\n`,
+        text: expectedStderr(expected, repair),
       },
     ],
   });
@@ -137,7 +157,7 @@ async function expectProcess(
   }).toEqual({
     exit: 2,
     stdout: "",
-    stderr: `x: ${expected.message} [${expected.causeCode}]\n`,
+    stderr: expectedStderr(expected),
   });
   const machine = await run(["--json", ...argv]);
   expect({ exit: machine.exit, stderr: machine.stderr }).toEqual({
@@ -872,6 +892,7 @@ describe("a host command's usage refusal points at its own discovery", () => {
       ["own"],
       refusal("x.own", "The required argument item is missing.", ownNext),
       contract,
+      "Name one item.",
     );
     expect(repairOf((await envelopeOf(["own"], contract)).envelope)).toEqual({
       repairAction: "Name one item.",
