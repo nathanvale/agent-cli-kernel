@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/navigation.ts b/kernel/src/kernel/navigation.ts
+--- a/kernel/src/kernel/navigation.ts
++++ b/kernel/src/kernel/navigation.ts
+@@ -355,7 +355,7 @@ function addKernelStations(
+       trigger:
+         causeCode === "SUCCESS_UNCHANGED"
+           ? command.summary
+-          : kernelStationTriggers[causeCode],
++          : `Kernel ${causeCode}.`,
+       guidance: kernelWords(causeCode, command, cli, hostStep),
+       repairAction: kernelRepair(
+         causeCode,

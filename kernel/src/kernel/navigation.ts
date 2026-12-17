@@ -239,31 +239,86 @@ function kernelWords(
     return { next: { kind: "instruction", text: instruction.next } };
   return { next: hostStep?.next ?? helpStep(cli) };
 }
-export function hostKernelCauses(command: CommandDeclaration): string[] {
-  const needed = [
-    ...(command.stations.length === 0 ? ["SUCCESS_UNCHANGED"] : []),
+export type KernelInjectedCause =
+  | "SUCCESS_UNCHANGED"
+  | "USAGE_INVALID_INVOCATION"
+  | "USAGE_UNKNOWN_COMMAND"
+  | "SCHEMA_INVALID_INPUT"
+  | "INTERNAL_PREPARATION"
+  | "INTERNAL_RESULT_UNCHANGED"
+  | "INTERNAL_RESULT_COMPLETED"
+  | "INTERNAL_RESULT_PARTIAL"
+  | "INTERNAL_RESULT_UNKNOWN"
+  | "DOMAIN_DEADLINE_BEFORE_START"
+  | "DOMAIN_DEADLINE_UNCHANGED"
+  | "DOMAIN_DEADLINE_COMPLETED"
+  | "DOMAIN_DEADLINE_PARTIAL"
+  | "DOMAIN_DEADLINE_UNKNOWN"
+  | "DOMAIN_AUTHORITY_REQUIRED";
+
+export const kernelStationTriggers = {
+  USAGE_INVALID_INVOCATION: "The invocation is not valid for this command.",
+  USAGE_UNKNOWN_COMMAND:
+    "The invocation does not match any command this CLI declares.",
+  SCHEMA_INVALID_INPUT:
+    "The command found the input invalid after the invocation passed its declared checks.",
+  INTERNAL_PREPARATION:
+    "The CLI could not prepare this command before running it.",
+  INTERNAL_RESULT_UNCHANGED:
+    "The command failed to produce a valid result, and nothing changed.",
+  INTERNAL_RESULT_COMPLETED:
+    "The command failed to produce a valid result, and all declared changes completed.",
+  INTERNAL_RESULT_PARTIAL:
+    "The command failed to produce a valid result, and some declared changes completed.",
+  INTERNAL_RESULT_UNKNOWN:
+    "The command failed to produce a valid result, and whether changes happened is not confirmed.",
+  DOMAIN_DEADLINE_BEFORE_START:
+    "The deadline passed before the command started running.",
+  DOMAIN_DEADLINE_UNCHANGED:
+    "The deadline passed after the command started, and nothing changed.",
+  DOMAIN_DEADLINE_COMPLETED:
+    "The deadline passed before a result, and all declared changes completed.",
+  DOMAIN_DEADLINE_PARTIAL:
+    "The deadline passed before a result, and some declared changes completed.",
+  DOMAIN_DEADLINE_UNKNOWN:
+    "The deadline passed after the command started, and whether changes happened is not confirmed.",
+  DOMAIN_AUTHORITY_REQUIRED:
+    "The command requires an approval grant that was not confirmed.",
+} as const satisfies Record<
+  Exclude<KernelInjectedCause, "SUCCESS_UNCHANGED">,
+  string
+>;
+
+export function hostKernelCauses(
+  command: CommandDeclaration,
+): readonly KernelInjectedCause[] {
+  return [
+    ...(command.stations.length === 0 ? (["SUCCESS_UNCHANGED"] as const) : []),
     "USAGE_INVALID_INVOCATION",
     ...(command.input.arguments.length + command.input.options.length > 0
-      ? ["SCHEMA_INVALID_INPUT"]
+      ? (["SCHEMA_INVALID_INPUT"] as const)
       : []),
     "INTERNAL_PREPARATION",
     internalResultCause.unchanged,
+    ...effectKernelCauses(command),
   ];
-  addEffectStations(command, needed);
-  return needed;
 }
 function builtinKernelCauses(
   command: CommandDeclaration,
   cli: string,
-): string[] {
-  const needed = ["INTERNAL_PREPARATION", internalResultCause.unchanged];
-  if (command.commandIdentity === `${cli}.dispatch`)
-    needed.unshift("USAGE_INVALID_INVOCATION", "USAGE_UNKNOWN_COMMAND");
-  else needed.unshift("SUCCESS_UNCHANGED");
+): readonly KernelInjectedCause[] {
+  const leading: KernelInjectedCause[] = [];
   if (command.commandIdentity === `${cli}.command-discovery`)
-    needed.unshift("USAGE_UNKNOWN_COMMAND");
-  addEffectStations(command, needed);
-  return needed;
+    leading.push("USAGE_UNKNOWN_COMMAND");
+  if (command.commandIdentity === `${cli}.dispatch`)
+    leading.push("USAGE_INVALID_INVOCATION", "USAGE_UNKNOWN_COMMAND");
+  else leading.push("SUCCESS_UNCHANGED");
+  return [
+    ...leading,
+    "INTERNAL_PREPARATION",
+    internalResultCause.unchanged,
+    ...effectKernelCauses(command),
+  ];
 }
 export function stationsFor(
   command: CommandDeclaration,
@@ -282,7 +337,7 @@ function addKernelStations(
   command: CommandDeclaration,
   cli: string,
   causes: CauseTable,
-  needed: readonly string[],
+  needed: readonly KernelInjectedCause[],
   host: boolean,
 ): readonly DeclaredStation[] {
   const entries = [...command.stations];
@@ -300,7 +355,7 @@ function addKernelStations(
       trigger:
         causeCode === "SUCCESS_UNCHANGED"
           ? command.summary
-          : `Kernel ${causeCode}.`,
+          : kernelStationTriggers[causeCode],
       guidance: kernelWords(causeCode, command, cli, hostStep),
       repairAction: kernelRepair(
         causeCode,
@@ -328,10 +383,10 @@ export const exitMeanings = Object.fromEntries(
 );
 export const signalExits = { "130": "SIGINT", "143": "SIGTERM" } as const;
 
-function addEffectStations(
+function effectKernelCauses(
   command: CommandDeclaration,
-  needed: string[],
-): void {
+): readonly KernelInjectedCause[] {
+  const needed: KernelInjectedCause[] = [];
   if (command.effectClass !== "inspect") {
     needed.push(internalResultCause.completed, internalResultCause.unknown);
     if ((command.effects?.length ?? 0) > 1)
@@ -345,4 +400,5 @@ function addEffectStations(
       needed.push(deadlineCause["partially-completed"]);
   }
   if (command.capabilities.approval) needed.push("DOMAIN_AUTHORITY_REQUIRED");
+  return needed;
 }

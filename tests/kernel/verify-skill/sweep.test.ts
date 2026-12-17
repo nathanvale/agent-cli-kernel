@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { kernelStationTriggers } from "../../../kernel/src/kernel/navigation.ts";
 import { sweep } from "../../../skills/verify-cli/helper/sweep.ts";
 import {
   kernelAdded,
+  kernelTriggers,
   ownCommands,
 } from "../../../skills/verify-cli/helper/target.ts";
 import {
@@ -241,13 +243,13 @@ describe("which commands and stations the sweep counts", () => {
     });
   });
 
-  test("a station the kernel adds has the trigger Kernel and its cause code, exactly", () => {
-    expect(
-      kernelAdded(
-        "USAGE_INVALID_INVOCATION",
-        "Kernel USAGE_INVALID_INVOCATION.",
-      ),
-    ).toBe(true);
+  test("a station the kernel adds matches the kernel's trigger for its cause code", () => {
+    expect(Object.keys(kernelTriggers)).toHaveLength(14);
+    expect(kernelTriggers).toEqual(kernelStationTriggers);
+    for (const [cause, trigger] of Object.entries(kernelStationTriggers)) {
+      expect(kernelAdded(cause, trigger)).toBe(true);
+      expect(kernelAdded(cause, `Kernel ${cause}.`)).toBe(false);
+    }
     expect(kernelAdded("SUCCESS_UNCHANGED", "Kernel decides.")).toBe(false);
     expect(
       kernelAdded("SUCCESS_UNCHANGED", "List the planets this CLI knows."),

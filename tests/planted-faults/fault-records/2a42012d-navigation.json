@@ -1,0 +1,7 @@
+{
+  "id": "2a42012d-navigation",
+  "patch": "tests/planted-faults/patches/2a42012d-navigation.patch",
+  "testFile": "tests/kernel/writer/kernel-station-triggers.test.ts",
+  "title": "pins all 14 non-success kernel station triggers across all command shapes and preserves SUCCESS_UNCHANGED and consumer triggers",
+  "source": "2a42012d feat(kernel): replace Kernel placeholder triggers with plain text"
+}

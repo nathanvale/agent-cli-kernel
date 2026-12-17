@@ -101,7 +101,7 @@ export function resultContext<
       );
       const baseAdded =
         !reservedFallbackCause(selected.causeCode) &&
-        hostKernelCauses(command).includes(selected.causeCode);
+        hostKernelCauses(command).some((cause) => cause === selected.causeCode);
       if (
         selected.commandIdentity !== command.commandIdentity ||
         (!declared && !baseAdded)

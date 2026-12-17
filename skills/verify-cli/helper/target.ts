@@ -93,6 +93,40 @@ export function ownCommands(discovery: unknown): Commands {
   };
 }
 
+// Interface: Mirrors kernelStationTriggers because kernel/src/kernel/index.ts is
+// qualified source whose hash must not change; sweep.test.ts pins exact equality.
+export const kernelTriggers: Readonly<Record<string, string>> = {
+  USAGE_INVALID_INVOCATION: "The invocation is not valid for this command.",
+  USAGE_UNKNOWN_COMMAND:
+    "The invocation does not match any command this CLI declares.",
+  SCHEMA_INVALID_INPUT:
+    "The command found the input invalid after the invocation passed its declared checks.",
+  INTERNAL_PREPARATION:
+    "The CLI could not prepare this command before running it.",
+  INTERNAL_RESULT_UNCHANGED:
+    "The command failed to produce a valid result, and nothing changed.",
+  INTERNAL_RESULT_COMPLETED:
+    "The command failed to produce a valid result, and all declared changes completed.",
+  INTERNAL_RESULT_PARTIAL:
+    "The command failed to produce a valid result, and some declared changes completed.",
+  INTERNAL_RESULT_UNKNOWN:
+    "The command failed to produce a valid result, and whether changes happened is not confirmed.",
+  DOMAIN_DEADLINE_BEFORE_START:
+    "The deadline passed before the command started running.",
+  DOMAIN_DEADLINE_UNCHANGED:
+    "The deadline passed after the command started, and nothing changed.",
+  DOMAIN_DEADLINE_COMPLETED:
+    "The deadline passed before a result, and all declared changes completed.",
+  DOMAIN_DEADLINE_PARTIAL:
+    "The deadline passed before a result, and some declared changes completed.",
+  DOMAIN_DEADLINE_UNKNOWN:
+    "The deadline passed after the command started, and whether changes happened is not confirmed.",
+  DOMAIN_AUTHORITY_REQUIRED:
+    "The command requires an approval grant that was not confirmed.",
+};
+
 export function kernelAdded(cause: string, trigger: string): boolean {
-  return trigger === `Kernel ${cause}.`;
+  return Object.entries(kernelTriggers).some(
+    ([code, text]) => code === cause && text === trigger,
+  );
 }
