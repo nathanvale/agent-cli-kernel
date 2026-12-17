@@ -2,8 +2,10 @@ import { openSync, writeSync } from "node:fs";
 import { ReadStream } from "node:tty";
 import type {
   ProcessHost,
+  ProcessStream,
   StopSignal,
   TerminalAdapter,
+  WriteResult,
 } from "./process-types.ts";
 
 const encoder = new TextEncoder();
@@ -250,15 +252,37 @@ function uninstall() {
   delete current.crash;
 }
 
+function errorCodeOf(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const code: unknown = Reflect.get(error, "code");
+    if (typeof code === "string" && code.length > 0) return code;
+  }
+  return "UNKNOWN";
+}
+
+export function classifyWriteError(
+  stream: ProcessStream,
+  error: unknown,
+): Exclude<WriteResult, { readonly kind: "written" }> {
+  const code = errorCodeOf(error);
+  return code === "EPIPE"
+    ? { kind: "reader-closed" }
+    : { kind: "failed", stream, code };
+}
+
 export function processHost(): ProcessHost {
   return {
     write(stream, bytes) {
       const target = stream === "stdout" ? process.stdout : process.stderr;
       return new Promise((resolve) => {
         try {
-          target.write(bytes, (error) => resolve(!error));
-        } catch {
-          resolve(false);
+          target.write(bytes, (error) =>
+            resolve(
+              error ? classifyWriteError(stream, error) : { kind: "written" },
+            ),
+          );
+        } catch (error) {
+          resolve(classifyWriteError(stream, error));
         }
       });
     },

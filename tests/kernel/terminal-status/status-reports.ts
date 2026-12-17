@@ -145,7 +145,7 @@ export function reporting(
     secrets: options.secrets ?? (() => []),
     write: (bytes) => {
       written.push(decoder.decode(bytes));
-      return Promise.resolve(true);
+      return Promise.resolve({ kind: "written" });
     },
   });
   const status = terminalStatusOf(controller.signal);

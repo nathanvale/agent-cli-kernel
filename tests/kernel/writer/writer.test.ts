@@ -55,7 +55,13 @@ async function check(entry: Case) {
         const expected = entry.expect;
         expect(observed.signal).toBeNull();
         expect(observed.code).toBe(1);
-        expect(observed.stderr.byteLength).toBe(0);
+        if (expected.stderr === "write-failure") {
+          expect(text(observed.stderr)).toBe(
+            "fx: failed to write stdout (EIO)\n",
+          );
+        } else {
+          expect(observed.stderr.byteLength).toBe(0);
+        }
         expect(count(observed, "stdout-write fallback")).toBe(
           n(expected.fallbackWriteAttempts),
         );

@@ -1616,7 +1616,7 @@
       "stdin": "closed",
       "expect": {
         "stdout": "empty",
-        "stderr": "empty",
+        "stderr": "write-failure",
         "exit": 1,
         "fallbackWriteAttempts": 1
       }
@@ -1631,7 +1631,7 @@
       "stdin": "closed",
       "expect": {
         "stdout": "prefix",
-        "stderr": "empty",
+        "stderr": "write-failure",
         "exit": 1,
         "fallbackWriteAttempts": 0
       }

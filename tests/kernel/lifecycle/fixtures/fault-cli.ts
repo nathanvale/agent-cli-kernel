@@ -1499,13 +1499,14 @@ function faultHost(host: ProcessHost): ProcessHost {
       if (stream !== "stdout") return host.write(stream, bytes);
       const fallback = fallbackCause(bytes);
       ledger(`stdout-write ${fallback ? "fallback" : "result"}`);
-      if (scenario.has("fallback-write-fails") && fallback) return false;
+      if (scenario.has("fallback-write-fails") && fallback)
+        return { kind: "failed", stream, code: "EIO" };
       if (scenario.has("output-began-fails")) {
         await host.write(
           stream,
           bytes.subarray(0, Math.floor(bytes.byteLength / 2)),
         );
-        return false;
+        return { kind: "failed", stream, code: "EIO" };
       }
       return host.write(stream, bytes);
     },

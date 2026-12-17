@@ -75,6 +75,7 @@ export async function spawnBounded(
     readonly boundMilliseconds?: number;
     readonly signalAt?: SignalAt | undefined;
     readonly processGroup?: boolean;
+    readonly closeStdoutAfterBytes?: number;
   } = {},
 ): Promise<{
   stdout: string;
@@ -109,13 +110,36 @@ export async function spawnBounded(
   let firstByteAt: number | undefined;
   const stdoutChunks: Uint8Array[] = [];
   const stderrChunks: Uint8Array[] = [];
-  const drained = Promise.all([
-    (async () => {
+  const closeAt = options.closeStdoutAfterBytes;
+  const drainStdout = async () => {
+    if (closeAt === undefined) {
       for await (const chunk of child.stdout) {
         firstByteAt ??= Date.now();
         stdoutChunks.push(chunk);
       }
-    })(),
+      return;
+    }
+    const reader = child.stdout.getReader();
+    let received = 0;
+    try {
+      if (closeAt <= 0) {
+        await reader.cancel();
+        return;
+      }
+      while (received < closeAt) {
+        const next = await reader.read();
+        if (next.done) return;
+        firstByteAt ??= Date.now();
+        stdoutChunks.push(next.value);
+        received += next.value.byteLength;
+      }
+      await reader.cancel();
+    } finally {
+      reader.releaseLock();
+    }
+  };
+  const drained = Promise.all([
+    drainStdout(),
     (async () => {
       for await (const chunk of child.stderr) stderrChunks.push(chunk);
     })(),
