@@ -47,8 +47,10 @@ const selfExitCli = fileURLToPath(
   new URL("fixtures/recorded-self-exit-cli.ts", import.meta.url),
 );
 const childBound = 4_000;
-const spawnTimeout = 15_000;
-const propertyTimeout = 45_000;
+const timeoutMargin = 10_000;
+const spawnTimeout = childBound + timeoutMargin;
+const propertyCaseCount = 16;
+const propertyTimeout = propertyCaseCount * childBound + timeoutMargin;
 const parityEnv = { COLUMNS: "80", NO_OSC_STATUS: "1" } as const;
 const stateFolders: string[] = [];
 
@@ -191,7 +193,8 @@ describe("runProcessRecorded", () => {
   test(
     "matches spawned runProcess across seeded random argv combinations",
     async () => {
-      const cases = generateParityArgv(16, 0x5eed0308);
+      const cases = generateParityArgv(propertyCaseCount, 0x5eed0308);
+      expect(propertyTimeout).toBeGreaterThanOrEqual(cases.length * childBound);
       for (const argv of cases) await assertParityWithSpawned(argv);
     },
     propertyTimeout,
