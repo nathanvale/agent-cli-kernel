@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "path": "CODING_STANDARDS.md",
+      "description": "Repository coding standards: the rule table with each rule's gates and guide."
+    },
+    {
+      "path": "GLOSSARY.md",
+      "description": "Preferred domain and tool terms for naming files, folders, and symbols."
+    },
+    {
+      "path": "GLOSSARY-MAP.md",
+      "description": "Ownership map showing which glossary defines each term."
+    },
+    {
+      "path": "docs/agents/pull-requests.md",
+      "description": "Pull request workflow and review policy."
+    }
+  ]
+}

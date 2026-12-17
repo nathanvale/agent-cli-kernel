@@ -1,0 +1,6 @@
+{
+  "autoReview": [],
+  "effort": "base",
+  "ignorePatterns": "tests/planted-faults/patches/**\ntests/planted-faults/fault-records/**\ntests/planted-faults/fault-timings/**\nbun.lock\n**/bun.lock\ntests/test-timings.json",
+  "instructions": "Read the ticket the pull request closes and the acceptance criteria quoted in its body, then judge the diff against them. Cite a CODING_STANDARDS.md rule by its name in the rule table and follow its Guide link. Skip what a listed gate already enforces. Use the terms in GLOSSARY.md and the glossaries GLOSSARY-MAP.md names; flag a name that uses a listed term with a different meaning."
+}
