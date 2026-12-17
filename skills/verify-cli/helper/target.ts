@@ -93,7 +93,9 @@ export function ownCommands(discovery: unknown): Commands {
   };
 }
 
-const kernelTriggers: Readonly<Record<string, string>> = {
+// Interface: Mirrors kernelStationTriggers because verify-cli stays self-contained
+// and kernel/src/kernel/index.ts is qualified source; sweep.test.ts pins exact equality.
+export const kernelTriggers: Readonly<Record<string, string>> = {
   USAGE_INVALID_INVOCATION: "The invocation is not valid for this command.",
   USAGE_UNKNOWN_COMMAND:
     "The invocation does not match any command this CLI declares.",
