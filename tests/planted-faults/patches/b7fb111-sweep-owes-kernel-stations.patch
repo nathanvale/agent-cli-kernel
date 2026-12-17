@@ -1,12 +1,12 @@
 diff --git a/skills/verify-cli/helper/target.ts b/skills/verify-cli/helper/target.ts
 --- a/skills/verify-cli/helper/target.ts
 +++ b/skills/verify-cli/helper/target.ts
-@@ -96,5 +96,5 @@ export function ownCommands(discovery: unknown): Commands {
- }
+@@ -126,7 +126,7 @@ const kernelTriggers: Readonly<Record<string, string>> = {
+ };
  
  export function kernelAdded(cause: string, trigger: string): boolean {
--  return Object.entries(kernelStationTriggers).some(
-+  return false && Object.entries(kernelStationTriggers).some(
+-  return Object.entries(kernelTriggers).some(
++  return false && Object.entries(kernelTriggers).some(
      ([code, text]) => code === cause && text === trigger,
    );
  }

@@ -65,7 +65,6 @@ export { boundary } from "./validation/brands.ts";
 export { copyJson } from "./validation/primitives.ts";
 export { issuedScope } from "./state-seam.ts";
 export { commonCauses } from "./causes.ts";
-export { kernelStationTriggers } from "./navigation.ts";
 export const defaultCommandDisclosure =
   "Runs when the CLI's name is typed alone in a terminal.";
 function validateDefaultCommand(
