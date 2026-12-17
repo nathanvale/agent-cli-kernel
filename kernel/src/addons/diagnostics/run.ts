@@ -126,6 +126,7 @@ function session(
   let crashing = false;
   let setup: Promise<void> | undefined;
   let pumping: Promise<void> | undefined;
+  let inFlightOffset = 0;
   let finishing: Promise<void> | undefined;
   let freezing: Promise<Diagnostics> | undefined;
   const queue: Line[] = [];
@@ -187,16 +188,43 @@ function session(
     }
   }
 
+  function drainQueuedAfterInFlightSync(descriptor: number) {
+    const pending = queue.splice(1);
+    let index = 0;
+    try {
+      for (; index < pending.length; index += 1) {
+        const line = pending[index];
+        if (!line) continue;
+        writeHeadSync(descriptor, line);
+        queuedBytes -= line.bytes.length + limits.recordOverheadBytes;
+        written += 1;
+      }
+    } catch {
+      queue.push(...pending.slice(index));
+      fail("write");
+      state = "failed";
+    }
+  }
+
   async function writeHead(descriptor: number, line: Line) {
     let offset = 0;
-    while (offset < line.bytes.length) {
-      const remaining = line.bytes.length - offset;
-      const accepted = await io.write(descriptor, line.bytes.subarray(offset));
-      if (!Number.isSafeInteger(accepted) || accepted <= 0)
-        throw new Error("The file descriptor accepted no bytes.");
-      if (accepted > remaining) accounting = "invalid";
-      writtenBytes += accepted;
-      offset += accepted;
+    inFlightOffset = 0;
+    try {
+      while (offset < line.bytes.length) {
+        const remaining = line.bytes.length - offset;
+        const accepted = await io.write(
+          descriptor,
+          line.bytes.subarray(offset),
+        );
+        if (!Number.isSafeInteger(accepted) || accepted <= 0)
+          throw new Error("The file descriptor accepted no bytes.");
+        if (accepted > remaining) accounting = "invalid";
+        writtenBytes += accepted;
+        offset += accepted;
+        inFlightOffset = offset;
+      }
+    } finally {
+      inFlightOffset = 0;
     }
   }
 
@@ -222,6 +250,14 @@ function session(
     });
   }
 
+  function discardLateOpen(descriptor: number) {
+    try {
+      io.close(descriptor);
+    } catch {
+      return;
+    }
+  }
+
   async function prepareSink() {
     const directory = locate(options.environment, options.cli);
     const place = directory === undefined ? undefined : prepare(directory);
@@ -230,10 +266,22 @@ function session(
       state = "failed";
       return;
     }
-    const result = await allocate(place, run.runId, io, () => frozen, run.now);
+    await Promise.resolve();
+    if (frozen || opened || state === "failed") return;
+    const immediate = allocateSync(place, run.runId, io);
+    const result =
+      immediate === "capacity"
+        ? await allocate(place, run.runId, io, () => frozen, run.now)
+        : immediate;
     if (typeof result === "string") {
-      if (result !== "abandoned") fail(result);
-      state = "failed";
+      if (!opened) {
+        if (result !== "abandoned") fail(result);
+        state = "failed";
+      }
+      return;
+    }
+    if (frozen || opened) {
+      discardLateOpen(result.descriptor);
       return;
     }
     opened = result;
@@ -448,35 +496,44 @@ function session(
     return race(finishing, budgetFor(limitMilliseconds));
   }
 
+  function flushHeldStatusOnCrash() {
+    if (!openSinkSync()) {
+      dropped += heldStatusReports;
+      heldStatusReports = 0;
+      bufferedSink?.discard();
+      return;
+    }
+    dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
+    heldStatusReports = 0;
+    crashing = true;
+    try {
+      bufferedSink?.flush();
+    } finally {
+      crashing = false;
+    }
+    if (opened && !pumping && queue.length > 0 && io.writeSync)
+      drainQueueSync(opened.descriptor);
+  }
+
+  function flushRecordedOnCrash() {
+    if (queue.length === 0 || !io.writeSync) return;
+    if (!opened && !openSinkSync()) return;
+    if (!opened) return;
+    if (!pumping) {
+      drainQueueSync(opened.descriptor);
+      return;
+    }
+    if (inFlightOffset === 0 && queue.length > 1)
+      drainQueuedAfterInFlightSync(opened.descriptor);
+  }
+
   function flushOnCrash() {
     if (inputClosed || frozen) return;
     if (!handlerRecorded && heldStatusReports > 0) {
-      if (!openSinkSync()) {
-        dropped += heldStatusReports;
-        heldStatusReports = 0;
-        bufferedSink?.discard();
-        return;
-      }
-      dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
-      heldStatusReports = 0;
-      crashing = true;
-      try {
-        bufferedSink?.flush();
-      } finally {
-        crashing = false;
-      }
-      if (opened && !pumping && queue.length > 0 && io.writeSync)
-        drainQueueSync(opened.descriptor);
+      flushHeldStatusOnCrash();
       return;
     }
-    if (
-      handlerRecorded &&
-      opened &&
-      !pumping &&
-      queue.length > 0 &&
-      io.writeSync
-    )
-      drainQueueSync(opened.descriptor);
+    if (handlerRecorded) flushRecordedOnCrash();
   }
 
   function facts(complete: boolean): Available {

@@ -111,9 +111,9 @@ const crashRecord = command({
     terminalStatus(context).working({ message: "Before record." });
     context.diagnostics.record("handler-step", { ok: true });
     terminalStatus(context).working({ message: "After record." });
-    setTimeout(() => {
+    process.nextTick(() => {
       throw new Error("uncaught crash with handler record");
-    }, 1);
+    });
     await new Promise(() => undefined);
     return context.result(
       { commandIdentity: "dxs.crash-record", causeCode: "SUCCESS_UNCHANGED" },

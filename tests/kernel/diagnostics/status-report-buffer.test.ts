@@ -1,9 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fingersCrossed } from "@logtape/logtape";
 import type { LogLevel, LogRecord } from "@logtape/logtape";
+import {
+  locate,
+  prepare,
+} from "../../../kernel/src/addons/diagnostics/custody.ts";
 import { nodeIo } from "../../../kernel/src/addons/diagnostics/io.ts";
+import type { DiagnosticsIo } from "../../../kernel/src/addons/diagnostics/io.ts";
 import { limits } from "../../../kernel/src/addons/diagnostics/limits.ts";
 import { createDiagnostics } from "../../../kernel/src/addons/diagnostics/run.ts";
 import type { JsonValue } from "../../../kernel/src/kernel/index.ts";
@@ -66,7 +79,7 @@ function throwingFacts(): JsonValue {
   return value;
 }
 
-function attachWithTerminalStatus(state: string) {
+function attachWithTerminalStatus(state: string, io: DiagnosticsIo = nodeIo) {
   const controller = new AbortController();
   let current = 100;
   openTerminalStatus({
@@ -84,7 +97,7 @@ function attachWithTerminalStatus(state: string) {
   });
   const attached = createDiagnostics(
     { cli: "dxs", environment: { XDG_STATE_HOME: state } },
-    nodeIo,
+    io,
   ).attach({
     runId: crypto.randomUUID(),
     commandIdentity: "dxs.check",
@@ -429,5 +442,251 @@ describe("diagnostics status-report buffering", () => {
         }
       }
     }
+  });
+
+  test("crashing after a handler record while the asynchronous open is pending writes held status reports and the handler record once into one log file", async () => {
+    const state = folder("ack-323-crash-open-pending-");
+    let openCalls = 0;
+    let closeCalls = 0;
+    const io: DiagnosticsIo = {
+      ...nodeIo,
+      open: (path, flags, mode) => {
+        openCalls += 1;
+        return nodeIo.open(path, flags, mode);
+      },
+      close: (descriptor) => {
+        closeCalls += 1;
+        nodeIo.close(descriptor);
+      },
+    };
+    const { attached, status } = attachWithTerminalStatus(state, io);
+    status.working(["check"]);
+    status.report({ id: [], raw: [], value: "working", message: "before" });
+    attached.capability.record("handler-step", { ok: true });
+    status.report({ id: [], raw: [], value: "working", message: "after" });
+    attached.killNow();
+
+    const immediateFiles = logFilesUnder(state);
+    expect(immediateFiles).toHaveLength(1);
+    const immediateEntries = readEntries(immediateFiles[0] ?? "");
+    expect(immediateEntries.map((entry) => fieldOf(entry, "event"))).toEqual([
+      "status-report",
+      "status-report",
+      "handler-step",
+      "status-report",
+    ]);
+    expect(immediateEntries.map((entry) => fieldOf(entry, "seq"))).toEqual([
+      1, 2, 3, 4,
+    ]);
+
+    const frozen = await attached.freeze(500);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(openCalls).toBe(1);
+    expect(closeCalls).toBe(1);
+    expect(logFilesUnder(state)).toHaveLength(1);
+    const settledEntries = readEntries(immediateFiles[0] ?? "");
+    expect(settledEntries.map((entry) => fieldOf(entry, "seq"))).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "file")).toBe(immediateFiles[0]);
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "unflushedRecords")).toBe(0);
+    expect(fieldOf(frozen, "closed")).toBe(false);
+  });
+
+  test("crashing while a contested allocation lock keeps the asynchronous open pending writes all queued records once without a second open", async () => {
+    const state = folder("ack-323-crash-lock-pending-");
+    const directory = locate({ XDG_STATE_HOME: state }, "dxs");
+    if (!directory) throw new Error("expected diagnostics directory");
+    const place = prepare(directory);
+    if (!place) throw new Error("expected prepared diagnostics directory");
+    const lock = join(place.directory, ".allocation-lock");
+    mkdirSync(lock, { mode: 0o700 });
+    writeFileSync(join(lock, "holder"), "");
+
+    let openCalls = 0;
+    let closeCalls = 0;
+    const io: DiagnosticsIo = {
+      ...nodeIo,
+      open: (path, flags, mode) => {
+        openCalls += 1;
+        return nodeIo.open(path, flags, mode);
+      },
+      close: (descriptor) => {
+        closeCalls += 1;
+        nodeIo.close(descriptor);
+      },
+    };
+    const { attached, status } = attachWithTerminalStatus(state, io);
+    try {
+      status.working(["check"]);
+      status.report({ id: [], raw: [], value: "working", message: "before" });
+      attached.capability.record("handler-step", { ok: true });
+      status.report({ id: [], raw: [], value: "working", message: "after" });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(openCalls).toBe(0);
+    } finally {
+      rmSync(lock, { recursive: true, force: true });
+    }
+    attached.killNow();
+
+    const immediateFiles = logFilesUnder(state);
+    expect(immediateFiles).toHaveLength(1);
+    const immediateEntries = readEntries(immediateFiles[0] ?? "");
+    expect(immediateEntries.map((entry) => fieldOf(entry, "event"))).toEqual([
+      "status-report",
+      "status-report",
+      "handler-step",
+      "status-report",
+    ]);
+    expect(immediateEntries.map((entry) => fieldOf(entry, "seq"))).toEqual([
+      1, 2, 3, 4,
+    ]);
+
+    const frozen = await attached.freeze(500);
+    expect(openCalls).toBe(1);
+    expect(closeCalls).toBe(1);
+    expect(logFilesUnder(state)).toHaveLength(1);
+    expect(
+      readEntries(immediateFiles[0] ?? "").map((entry) =>
+        fieldOf(entry, "seq"),
+      ),
+    ).toEqual([1, 2, 3, 4]);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "unflushedRecords")).toBe(0);
+    expect(fieldOf(frozen, "closed")).toBe(false);
+  });
+
+  test("crashing while an asynchronous write is in flight writes queued records behind it synchronously with at most the single in-flight record deferred and no duplicate writes", async () => {
+    const state = folder("ack-323-crash-write-in-flight-");
+    let resolveEntered!: () => void;
+    const firstWriteEntered = new Promise<void>((resolve) => {
+      resolveEntered = resolve;
+    });
+    let releaseFirstWrite!: () => void;
+    const holdFirstWrite = new Promise<void>((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+    let asyncWrites = 0;
+    let closeCalls = 0;
+    const io: DiagnosticsIo = {
+      ...nodeIo,
+      write: async (descriptor, bytes) => {
+        asyncWrites += 1;
+        if (asyncWrites === 1) {
+          resolveEntered();
+          await holdFirstWrite;
+        }
+        return nodeIo.write(descriptor, bytes);
+      },
+      close: (descriptor) => {
+        closeCalls += 1;
+        nodeIo.close(descriptor);
+      },
+    };
+    const { attached, status } = attachWithTerminalStatus(state, io);
+    status.working(["check"]);
+    status.report({ id: [], raw: [], value: "working", message: "before" });
+    attached.capability.record("handler-step", { ok: true });
+    status.report({ id: [], raw: [], value: "working", message: "after" });
+    await firstWriteEntered;
+    attached.killNow();
+
+    expect(closeCalls).toBe(0);
+    const files = logFilesUnder(state);
+    expect(files).toHaveLength(1);
+    const immediateEntries = readEntries(files[0] ?? "");
+    expect(immediateEntries.map((entry) => fieldOf(entry, "event"))).toEqual([
+      "status-report",
+      "handler-step",
+      "status-report",
+    ]);
+    expect(immediateEntries.map((entry) => fieldOf(entry, "seq"))).toEqual([
+      2, 3, 4,
+    ]);
+
+    releaseFirstWrite();
+    const frozen = await attached.freeze(500);
+    expect(closeCalls).toBe(1);
+    expect(logFilesUnder(state)).toHaveLength(1);
+    const settledEntries = readEntries(files[0] ?? "");
+    expect(settledEntries).toHaveLength(4);
+    expect(
+      settledEntries
+        .map((entry) => Number(fieldOf(entry, "seq")))
+        .sort((left, right) => left - right),
+    ).toEqual([1, 2, 3, 4]);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "unflushedRecords")).toBe(0);
+    expect(fieldOf(frozen, "droppedRecords")).toBe(0);
+    expect(fieldOf(frozen, "closed")).toBe(false);
+  });
+
+  test("crashing while a partial asynchronous write is in flight skips synchronous writes to avoid byte interleaving", async () => {
+    const state = folder("ack-323-crash-partial-write-");
+    let resolveSecondChunk!: () => void;
+    const secondChunkEntered = new Promise<void>((resolve) => {
+      resolveSecondChunk = resolve;
+    });
+    let releaseSecondChunk!: () => void;
+    const holdSecondChunk = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve;
+    });
+    let asyncWrites = 0;
+    let writeSyncCalls = 0;
+    let closeCalls = 0;
+    const io: DiagnosticsIo = {
+      ...nodeIo,
+      write: async (descriptor, bytes) => {
+        asyncWrites += 1;
+        if (asyncWrites === 1) {
+          const half = Math.max(1, Math.floor(bytes.length / 2));
+          const writeNow = nodeIo.writeSync;
+          if (!writeNow) throw new Error("expected nodeIo.writeSync");
+          return writeNow(descriptor, bytes.subarray(0, half));
+        }
+        if (asyncWrites === 2) {
+          resolveSecondChunk();
+          await holdSecondChunk;
+        }
+        return nodeIo.write(descriptor, bytes);
+      },
+      writeSync: (descriptor, bytes) => {
+        writeSyncCalls += 1;
+        const writeNow = nodeIo.writeSync;
+        if (!writeNow) throw new Error("expected nodeIo.writeSync");
+        return writeNow(descriptor, bytes);
+      },
+      close: (descriptor) => {
+        closeCalls += 1;
+        nodeIo.close(descriptor);
+      },
+    };
+    const { attached, status } = attachWithTerminalStatus(state, io);
+    status.working(["check"]);
+    status.report({ id: [], raw: [], value: "working", message: "before" });
+    attached.capability.record("handler-step", { ok: true });
+    await secondChunkEntered;
+    attached.killNow();
+
+    expect(writeSyncCalls).toBe(0);
+    expect(closeCalls).toBe(0);
+
+    releaseSecondChunk();
+    const frozen = await attached.freeze(500);
+    expect(closeCalls).toBe(1);
+    const files = logFilesUnder(state);
+    expect(files).toHaveLength(1);
+    const entries = readEntries(files[0] ?? "");
+    expect(entries).toHaveLength(1);
+    expect(fieldOf(entries[0], "event")).toBe("status-report");
+    expect(fieldOf(entries[0], "seq")).toBe(1);
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "unflushedRecords")).toBe(2);
+    expect(fieldOf(frozen, "closed")).toBe(false);
   });
 });
