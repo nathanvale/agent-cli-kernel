@@ -9,7 +9,13 @@ import {
 import type { ParsedPath } from "agent-cli-kernel";
 import { callerProgramDisclosure } from "agent-cli-kernel/addons/programs";
 import { causes, targetArgument, unchangedSuccess } from "./causes.ts";
-import { at, readJsonFile } from "./json.ts";
+import {
+  at,
+  evidenceBytesLimit,
+  parseJson,
+  readRegularFileNoFollow,
+} from "./json.ts";
+import type { JsonRead } from "./json.ts";
 import {
   discoveryProbe,
   probeResult,
@@ -207,9 +213,15 @@ function devEnginesBun(engines: unknown): readonly PinEntry[] {
   });
 }
 
+function readPackageJson(path: string): JsonRead {
+  const file = readRegularFileNoFollow(path, evidenceBytesLimit);
+  if (file.kind !== "read") return file;
+  return parseJson(path, file.bytes.toString("utf8"));
+}
+
 export function toolchainBun(root: string | undefined): ToolchainPin {
   if (root === undefined) return { kind: "none" };
-  const read = readJsonFile(join(root, "package.json"));
+  const read = readPackageJson(join(root, "package.json"));
   if (read.kind === "unreadable")
     return { kind: "unreadable", reason: read.reason };
   if (read.kind === "missing") return { kind: "none" };
@@ -278,6 +290,21 @@ function formatPinRepair(failed: readonly PinEntry[]): string {
   return `${head}${joined.slice(1)}, then run ready again.`;
 }
 
+function unreadableRepair(reason: string): string {
+  if (reason.endsWith(" is a symbolic link"))
+    return "Replace the symbolic link at package.json with a regular file, then run ready again.";
+  if (reason.endsWith(" is not a regular file"))
+    return "Replace package.json with a regular file, then run ready again.";
+  if (reason.includes(" is not JSON:"))
+    return "Fix package.json so it is valid JSON, then run ready again.";
+  if (
+    reason.includes(" bytes, over ") ||
+    reason.includes(" bytes while reading")
+  )
+    return `Keep package.json within the ${String(evidenceBytesLimit)}-byte limit, then run ready again.`;
+  return `Fix package.json (${reason}), then run ready again.`;
+}
+
 function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
   switch (pinnedBun.kind) {
     case "none":
@@ -286,7 +313,7 @@ function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
       return {
         kind: "failed",
         detail: `Could not read package.json (${pinnedBun.reason}).`,
-        repair: "Fix package.json so it is valid JSON, then run ready again.",
+        repair: unreadableRepair(pinnedBun.reason),
       };
     case "pinned": {
       const failed = pinnedBun.entries.filter(

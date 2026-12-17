@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   quotedLine,
@@ -229,6 +229,59 @@ describe("ready", () => {
         exit: 3,
         cause: "DOMAIN_VERIFY_FINDINGS",
         message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Running Bun ${Bun.version} did not match invalid devEngines.packageManager "garbage". Replace invalid devEngines.packageManager "garbage" in package.json with an exact version or valid semver range, then run ready again.`,
+      });
+    },
+    watchdog(1),
+  );
+
+  test(
+    "ready refuses a symbolic-link package.json and names the symbolic-link restriction in the repair",
+    async () => {
+      const at = world();
+      const target = join(at.folder, "linked-package.json");
+      const packagePath = join(at.repo, "package.json");
+      writeFileSync(
+        target,
+        `${JSON.stringify({ packageManager: `bun@${Bun.version}` })}\n`,
+      );
+      rmSync(packagePath);
+      symlinkSync(target, packagePath);
+      const ran = await helper(at, ["ready", at.example]);
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        message: field(JSON.parse(ran.stdout), "message"),
+      }).toEqual({
+        exit: 3,
+        cause: "DOMAIN_VERIFY_FINDINGS",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Could not read package.json (${packagePath} is a symbolic link). Replace the symbolic link at package.json with a regular file, then run ready again.`,
+      });
+    },
+    watchdog(1),
+  );
+
+  test(
+    "ready refuses an invalid-JSON package.json and names the JSON error and repair",
+    async () => {
+      const at = world();
+      const packagePath = join(at.repo, "package.json");
+      const badJson = "{ not json";
+      let parseMessage = "";
+      try {
+        JSON.parse(badJson);
+      } catch (error) {
+        parseMessage = error instanceof Error ? error.message : String(error);
+      }
+      writeFileSync(packagePath, badJson);
+      const ran = await helper(at, ["ready", at.example]);
+      expect({
+        exit: ran.exit,
+        cause: causeOf(ran),
+        message: field(JSON.parse(ran.stdout), "message"),
+      }).toEqual({
+        exit: 3,
+        cause: "DOMAIN_VERIFY_FINDINGS",
+        message: `1 of 8 readiness checks failed: bun-matches-toolchain-pin. Could not read package.json (${packagePath} is not JSON: ${parseMessage}). Fix package.json so it is valid JSON, then run ready again.`,
       });
     },
     watchdog(1),
@@ -865,5 +918,51 @@ describe("how ready judges its two probes", () => {
       failed: [],
       pin: { kind: "matched" },
     });
+  });
+
+  test("unreadable package.json repairs name each exact restriction", () => {
+    const cases = [
+      {
+        reason: "/repo/package.json is a symbolic link",
+        repair:
+          "Replace the symbolic link at package.json with a regular file, then run ready again.",
+      },
+      {
+        reason: "/repo/package.json is not a regular file",
+        repair:
+          "Replace package.json with a regular file, then run ready again.",
+      },
+      {
+        reason: "/repo/package.json is 200000000 bytes, over 134217728",
+        repair:
+          "Keep package.json within the 134217728-byte limit, then run ready again.",
+      },
+      {
+        reason: "EACCES: permission denied, open '/repo/package.json'",
+        repair:
+          "Fix package.json (EACCES: permission denied, open '/repo/package.json'), then run ready again.",
+      },
+      {
+        reason: "/repo/package.json is not JSON: JSON Parse error",
+        repair: "Fix package.json so it is valid JSON, then run ready again.",
+      },
+    ];
+    for (const entry of cases) {
+      expect(
+        readiness(
+          usage,
+          discovery,
+          { kind: "unreadable", reason: entry.reason },
+          "1.4.5",
+        ),
+      ).toMatchObject({
+        failed: ["bun-matches-toolchain-pin"],
+        pin: {
+          kind: "failed",
+          detail: `Could not read package.json (${entry.reason}).`,
+          repair: entry.repair,
+        },
+      });
+    }
   });
 });

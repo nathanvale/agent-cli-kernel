@@ -1,9 +1,8 @@
 diff --git a/skills/verify-cli/helper/ready.ts b/skills/verify-cli/helper/ready.ts
-index f390665c..9511764c 100644
 --- a/skills/verify-cli/helper/ready.ts
 +++ b/skills/verify-cli/helper/ready.ts
-@@ -243,10 +243,11 @@ function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
-         repair: "Fix package.json so it is valid JSON, then run ready again.",
+@@ -316,10 +316,11 @@ function judgePin(pinnedBun: ToolchainPin, runningBun: string): PinMatch {
+         repair: unreadableRepair(pinnedBun.reason),
        };
      case "pinned": {
 +      if (pinnedBun.entries.some((entry) => matchesPinEntry(entry, runningBun)))
@@ -12,6 +11,6 @@ index f390665c..9511764c 100644
          (entry) => !matchesPinEntry(entry, runningBun),
        );
 -      if (failed.length === 0) return { kind: "matched" };
-       const labels = failed.map(pinEntryLabel).join(", ");
-       const hasInvalid = failed.some((entry) => entry.kind === "invalid");
+       const details = failed.map(pinEntryDetail).join(", ");
        return {
+         kind: "failed",
