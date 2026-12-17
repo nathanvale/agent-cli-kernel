@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { unchangedEffects } from "../../../kernel/src/kernel/index.ts";
 import { renderHuman } from "../../../kernel/src/kernel/human.ts";
 import type { Envelope } from "../../../kernel/src/kernel/types.ts";
 import {
@@ -77,12 +78,7 @@ function buildEnvelope(
       data: null,
       retryable: false,
       repairAction,
-      effects: {
-        completed: [],
-        remaining: [],
-        uncertain: [],
-        inventoryComplete: true,
-      },
+      effects: unchangedEffects,
       next: { kind: "instruction", text: "Run pr list." },
     },
   };
@@ -297,6 +293,36 @@ describe("plain output prints the repair line on refused and failed results", ()
   );
 });
 
+function assertGeneratedRepairCase(
+  outcome: "refused" | "failed",
+  message: string,
+  repairAction: string,
+  embedRepair: boolean,
+): void {
+  const writes = renderHuman(
+    "pr",
+    buildEnvelope(outcome, message, repairAction),
+  );
+  expect(writes).toHaveLength(1);
+  const write = writes[0];
+  expect(write?.stream).toBe("stderr");
+  const text = write?.text ?? "";
+  expect(text.endsWith("\n")).toBe(true);
+
+  const lines = text.slice(0, -1).split("\n");
+  expect(lines.length === 1 || lines.length === 2).toBe(true);
+  for (const line of lines) expect(line.trim().length).toBeGreaterThan(0);
+
+  expect(countOccurrences(text, "Repair:")).toBe(1);
+  if (embedRepair) {
+    expect(lines).toHaveLength(1);
+    return;
+  }
+  expect(lines).toHaveLength(2);
+  expect(lines[1]?.startsWith("Repair: ")).toBe(true);
+  expect(lines[1]?.startsWith("pr:")).toBe(false);
+}
+
 describe("property: generated messages and repair actions always hold the repair-line invariants", () => {
   test("200 seeded cases produce 1 or 2 non-blank stderr lines and Repair: once when absent and never twice", () => {
     let seed = 0x51a7_3190;
@@ -318,30 +344,7 @@ describe("property: generated messages and repair actions always hold the repair
         ? `${head} Repair: ${tail}`
         : `${head}\n${tail}`;
       const repairAction = `${pick(repairFragments)}\n${pick(repairFragments)}`;
-
-      const writes = renderHuman(
-        "pr",
-        buildEnvelope(outcome, message, repairAction),
-      );
-      expect(writes).toHaveLength(1);
-      const write = writes[0];
-      expect(write?.stream).toBe("stderr");
-      const text = write?.text ?? "";
-      expect(text.endsWith("\n")).toBe(true);
-
-      const lines = text.slice(0, -1).split("\n");
-      expect(lines.length === 1 || lines.length === 2).toBe(true);
-      for (const line of lines) expect(line.trim().length).toBeGreaterThan(0);
-
-      if (embedRepair) {
-        expect(lines).toHaveLength(1);
-        expect(countOccurrences(text, "Repair:")).toBe(1);
-      } else {
-        expect(lines).toHaveLength(2);
-        expect(lines[1]?.startsWith("Repair: ")).toBe(true);
-        expect(lines[1]?.startsWith("pr:")).toBe(false);
-        expect(countOccurrences(text, "Repair:")).toBe(1);
-      }
+      assertGeneratedRepairCase(outcome, message, repairAction, embedRepair);
     }
   });
 });

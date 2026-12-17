@@ -4,6 +4,7 @@ import {
   contractFor,
   station,
   stationDefaults,
+  unchangedEffects,
 } from "../../../kernel/src/kernel/index.ts";
 import type { CauseTable } from "../../../kernel/src/kernel/index.ts";
 
@@ -36,12 +37,58 @@ const ownCauses = {
 
 const causes = { ...commonCauses, ...ownCauses } as const;
 
-const emptyEffects = {
-  completed: [],
-  remaining: [],
-  uncertain: [],
-  inventoryComplete: true,
-} as const;
+type NonSuccessEntry = {
+  readonly causeCode:
+    | "DOMAIN_PR_UNKNOWN_PLANET"
+    | "DOMAIN_PR_MULTILINE_REPAIR"
+    | "DOMAIN_PR_FAILED";
+  readonly message: string;
+};
+
+const nonSuccessModes: ReadonlyMap<string, NonSuccessEntry> = new Map([
+  [
+    "refuse",
+    {
+      causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
+      message: "No planet named pluto.",
+    },
+  ],
+  [
+    "refuse-with-repair",
+    {
+      causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
+      message: "No planet named pluto. Repair: pass mars or earth.",
+    },
+  ],
+  [
+    "refuse-leading-repair",
+    {
+      causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
+      message: "Repair: pass mars or earth.",
+    },
+  ],
+  [
+    "refuse-lowercase-repair",
+    {
+      causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
+      message: "No planet named pluto. repair: pass mars.",
+    },
+  ],
+  [
+    "refuse-multiline",
+    {
+      causeCode: "DOMAIN_PR_MULTILINE_REPAIR",
+      message: "Planet lookup refused.",
+    },
+  ],
+  [
+    "fail-domain",
+    {
+      causeCode: "DOMAIN_PR_FAILED",
+      message: "Catalog lookup failed.",
+    },
+  ],
+]);
 
 const modeOption = {
   name: "--mode",
@@ -121,88 +168,26 @@ export function plainRepairContract() {
     ],
     run(input, context) {
       const mode = input["--mode"] ?? "ok";
-      switch (mode) {
-        case "refuse":
-          return context.result(
-            {
-              commandIdentity: "pr.show",
-              causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
-            },
-            {
-              message: "No planet named pluto.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "refuse-with-repair":
-          return context.result(
-            {
-              commandIdentity: "pr.show",
-              causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
-            },
-            {
-              message: "No planet named pluto. Repair: pass mars or earth.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "refuse-leading-repair":
-          return context.result(
-            {
-              commandIdentity: "pr.show",
-              causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
-            },
-            {
-              message: "Repair: pass mars or earth.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "refuse-lowercase-repair":
-          return context.result(
-            {
-              commandIdentity: "pr.show",
-              causeCode: "DOMAIN_PR_UNKNOWN_PLANET",
-            },
-            {
-              message: "No planet named pluto. repair: pass mars.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "refuse-multiline":
-          return context.result(
-            {
-              commandIdentity: "pr.show",
-              causeCode: "DOMAIN_PR_MULTILINE_REPAIR",
-            },
-            {
-              message: "Planet lookup refused.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "fail-domain":
-          return context.result(
-            { commandIdentity: "pr.show", causeCode: "DOMAIN_PR_FAILED" },
-            {
-              message: "Catalog lookup failed.",
-              data: null,
-              effects: emptyEffects,
-            },
-          );
-        case "fail-internal":
-          throw new Error("Simulated internal fault.");
-        default:
-          return context.result(
-            { commandIdentity: "pr.show", causeCode: "SUCCESS_UNCHANGED" },
-            {
-              message: "mars has 2 moons.",
-              data: { planet: "mars", moons: 2 },
-              effects: emptyEffects,
-            },
-          );
-      }
+      if (mode === "fail-internal")
+        throw new Error("Simulated internal fault.");
+      const entry = nonSuccessModes.get(mode);
+      if (entry !== undefined)
+        return context.result(
+          { commandIdentity: "pr.show", causeCode: entry.causeCode },
+          {
+            message: entry.message,
+            data: null,
+            effects: unchangedEffects,
+          },
+        );
+      return context.result(
+        { commandIdentity: "pr.show", causeCode: "SUCCESS_UNCHANGED" },
+        {
+          message: "mars has 2 moons.",
+          data: { planet: "mars", moons: 2 },
+          effects: unchangedEffects,
+        },
+      );
     },
   });
 

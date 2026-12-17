@@ -96,3 +96,12 @@ export function ownCommands(discovery: unknown): Commands {
 export function kernelAdded(cause: string, trigger: string): boolean {
   return trigger === `Kernel ${cause}.`;
 }
+
+export function plainStderrMatchesCause(
+  stderr: string,
+  causes: readonly string[],
+): boolean {
+  return new RegExp(
+    `^[^\\n]+ \\[(${causes.join("|")})\\]\\n(?:Repair: [^\\n]+\\n)?$`,
+  ).test(stderr);
+}

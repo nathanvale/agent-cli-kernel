@@ -14,6 +14,7 @@ import {
   envelopeOf,
   kernelAdded,
   ownCommands,
+  plainStderrMatchesCause,
   stringAt,
   targetRunner,
 } from "./target.ts";
@@ -71,11 +72,7 @@ function expecter(tally: Tally) {
 type Expect = ReturnType<typeof expecter>;
 
 function oneLineEnding(stderr: string, cause: string): string {
-  return String(
-    new RegExp(`^[^\\n]+ \\[${cause}\\]\\n(?:Repair: [^\\n]+\\n)?$`).test(
-      stderr,
-    ),
-  );
+  return String(plainStderrMatchesCause(stderr, [cause]));
 }
 
 async function cliChecks(
