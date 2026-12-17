@@ -919,7 +919,8 @@ describe("KF6 the human Diagnostics line", () => {
         const run = await human(argv, "available");
         const twin = await machineTwin(argv, "available");
         expect(twin.envelope.diagnostics).toEqual(ownAvailable);
-        expect(lineCount(run.stderr)).toBe(1);
+        expect(lineCount(run.stderr)).toBe(2);
+        expect(run.stderr.split("\n")[1]?.startsWith("Repair: ")).toBe(true);
         expect(run.stdout).toBe(`Diagnostics: ${ownAvailable.file}\n`);
       },
       timeout,
@@ -992,7 +993,8 @@ describe("KF6 the human Diagnostics line", () => {
         const run = await human(argv, status, env);
         expect(run.code).not.toBe(0);
         expect(run.stdout).toBe("");
-        expect(lineCount(run.stderr)).toBe(1);
+        expect(lineCount(run.stderr)).toBe(2);
+        expect(run.stderr.split("\n")[1]?.startsWith("Repair: ")).toBe(true);
         expect(run.stderr).not.toContain("Diagnostics:");
       },
       timeout,
@@ -1044,7 +1046,7 @@ describe("KF6 the human Diagnostics line", () => {
       );
       const refused = await human(["lines", "--refuse"], "available");
       expect(refused.stderr).toBe(
-        "st: The lines refused. [DOMAIN_ST_REPORT_REFUSED]\n",
+        "st: The lines refused. [DOMAIN_ST_REPORT_REFUSED]\nRepair: Correct the fixture input.\n",
       );
       expect(refused.stdout).toBe(`Diagnostics: ${ownAvailable.file}\n`);
     },
@@ -1077,7 +1079,8 @@ describe("KF6 the human Diagnostics line", () => {
       async () => {
         const run = await human(argv, "no-file-no-failure");
         expect(run.code).not.toBe(0);
-        expect(lineCount(run.stderr)).toBe(1);
+        expect(lineCount(run.stderr)).toBe(2);
+        expect(run.stderr.split("\n")[1]?.startsWith("Repair: ")).toBe(true);
         expect(run.stdout).toBe("Diagnostics: no log file\n");
       },
       timeout,

@@ -226,8 +226,8 @@ plain: (envelope) => {
 
 - The kernel calls `plain` only for a success your handler returned,
   including the implicit `SUCCESS_UNCHANGED` of a command that declares no
-  stations. A refusal or failure still prints its one stderr line and never
-  calls `plain`. A result the kernel builds itself (a usage or deadline
+  stations. A refusal or failure prints its stderr lines without calling
+  `plain`. A result the kernel builds itself (a usage or deadline
   refusal, an internal failure, a declared station the kernel emits, the
   fallback result) never reaches it.
 - The kernel prints the message line, then your lines, on stdout, in place
@@ -349,8 +349,8 @@ pass `addons: { programs: programsAddon() }` (from
   `--discover-all` and `--discover-command <identity>`. With `--json` the
   result is one JSON envelope on stdout.
 - Without `--json`, a success prints its message to stdout, then its data
-  unless `null`, or its [plain renderer](#plain-output) lines. Any other
-  result prints one stderr line.
+  unless `null`, or its [plain renderer](#plain-output) lines. Other results
+  print message and `Repair: <repairAction>` on stderr unless already present.
 - With the diagnostics add-on, plain output ends with a `Diagnostics:` line
   on stdout naming the log file or failure. A clean success (no log file, no
   sink failure, zero dropped/unflushed/truncated/uncounted records) omits it;

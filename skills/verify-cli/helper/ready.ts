@@ -24,7 +24,7 @@ const readyIdentity = "verify-cli.ready";
 const probeIdentity = "verify-cli.probe";
 const quoteLimit = 300;
 const usageLine =
-  /^[^\n]+ \[(USAGE_UNKNOWN_COMMAND|USAGE_INVALID_INVOCATION)\]\n$/;
+  /^[^\n]+ \[(USAGE_UNKNOWN_COMMAND|USAGE_INVALID_INVOCATION)\]\n(?:Repair: [^\n]+\n)?$/;
 
 export function quotedLine(stderr: string): string {
   const lines = stderr.split("\n");

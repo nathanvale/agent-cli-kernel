@@ -241,8 +241,11 @@ function assertHumanText(entry: Case, out: string) {
 
 function assertLine(err: string) {
   expect(err.endsWith("\n")).toBe(true);
-  expect(err.indexOf("\n")).toBe(err.length - 1);
-  expect(err.trim().length).toBeGreaterThan(0);
+  const lines = err.slice(0, -1).split("\n");
+  expect(lines).toHaveLength(2);
+  expect(lines[0]?.trim().length).toBeGreaterThan(0);
+  expect(lines[1]?.startsWith("Repair: ")).toBe(true);
+  expect(lines[1]?.slice("Repair: ".length).trim().length).toBeGreaterThan(0);
 }
 
 export function assertHuman(entry: Case, observed: Observed) {

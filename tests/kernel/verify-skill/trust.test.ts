@@ -106,8 +106,8 @@ const kernelFaults = {
   },
   refusalOnStdout: {
     file: "kernel/src/kernel/human.ts",
-    from: '  if (result.outcome !== "success")\n    return {\n      stream: "stderr",',
-    to: '  if (result.outcome !== "success")\n    return {\n      stream: "stdout",',
+    from: '  if (envelope.result.outcome !== "success")\n    return { stream: "stderr", text: failureText(cli, envelope) };',
+    to: '  if (envelope.result.outcome !== "success")\n    return { stream: "stdout", text: failureText(cli, envelope) };',
   },
 } as const satisfies Record<string, KernelFault>;
 
