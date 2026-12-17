@@ -49,6 +49,12 @@ is sent at all. Never build a segment from a secret.
 
 While `context.menu.show` waits for a choice, the menu add-on reports
 `blocked` with kind `"question"`, then reports `working` again with the last
-message and progress the command gave. With the diagnostics add-on, each
-status report the run sends is also kept as a diagnostic record with the
-event `"status-report"`, after redaction.
+message and progress the command gave. With the diagnostics add-on, status
+reports the run sends are redacted and held in memory (keeping only the
+newest 14 while held) until the command records its first diagnostic record,
+so a run whose handler records nothing opens no log file and discards them
+on a clean finish. When the command writes its first record, or when the
+process crashes, the held reports are written as diagnostic records with the
+event `"status-report"` ahead of that record or the emergency record, any
+earlier reports evicted from the hold buffer are counted in
+`droppedRecords`, and later status reports write straight to the open log.

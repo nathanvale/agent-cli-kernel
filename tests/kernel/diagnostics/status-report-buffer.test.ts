@@ -227,6 +227,10 @@ describe("diagnostics status-report buffering", () => {
     expect(fieldOf(frozen, "file")).not.toBeNull();
     expect(fieldOf(frozen, "closed")).toBe(true);
     expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "droppedRecords")).toBe(
+      totalReports - expectedMaxHeldStatusReports,
+    );
+    expect(fieldOf(frozen, "countsComplete")).toBe(true);
     const files = logFilesUnder(state);
     expect(files).toHaveLength(1);
     const logPath = files[0] ?? "";
@@ -272,6 +276,46 @@ describe("diagnostics status-report buffering", () => {
     ).toEqual([10, 25, 100, 160]);
   });
 
+  test("status reports after abort or closed input are ignored without counting as dropped records", async () => {
+    const abortedState = folder("ack-323-aborted-status-");
+    const abortedRun = attachWithTerminalStatus(abortedState);
+    abortedRun.status.working(["check"]);
+    abortedRun.controller.abort();
+    abortedRun.status.report({
+      id: [],
+      raw: [],
+      value: "working",
+      message: "after-abort",
+    });
+    const abortedFrozen = await abortedRun.attached.freeze(500);
+    expect(fieldOf(abortedFrozen, "status")).toBe("available");
+    expect(fieldOf(abortedFrozen, "file")).toBeNull();
+    expect(fieldOf(abortedFrozen, "droppedRecords")).toBe(0);
+
+    const closedState = folder("ack-323-closed-status-");
+    const closedRun = attachWithTerminalStatus(closedState);
+    closedRun.status.working(["check"]);
+    await closedRun.attached.settle(500);
+    closedRun.status.report({
+      id: [],
+      raw: [],
+      value: "working",
+      message: "after-close",
+    });
+    const closedFrozen = await closedRun.attached.freeze(500);
+    expect(fieldOf(closedFrozen, "status")).toBe("available");
+    expect(fieldOf(closedFrozen, "file")).toBeNull();
+    expect(fieldOf(closedFrozen, "droppedRecords")).toBe(0);
+
+    const controlState = folder("ack-323-aborted-handler-");
+    const controlRun = attachWithTerminalStatus(controlState);
+    controlRun.controller.abort();
+    controlRun.attached.capability.record("after-abort", { ok: true });
+    const controlFrozen = await controlRun.attached.freeze(500);
+    expect(fieldOf(controlFrozen, "status")).toBe("available");
+    expect(fieldOf(controlFrozen, "droppedRecords")).toBe(1);
+  });
+
   test("seeded random sequences of status reports, handler records, redaction refusals, freeze and killNow match the model", async () => {
     const next = seeded(323_202_617);
     const trials = 24;
@@ -283,6 +327,7 @@ describe("diagnostics status-report buffering", () => {
       const emitted: string[] = [];
       let opened = false;
       let refused = 0;
+      let evicted = 0;
       const steps = 1 + Math.floor(next() * 35);
       for (let step = 0; step < steps; step += 1) {
         const roll = next();
@@ -297,10 +342,12 @@ describe("diagnostics status-report buffering", () => {
           if (opened) emitted.push(`status:${tag}`);
           else {
             buffered.push(`status:${tag}`);
-            if (buffered.length > expectedMaxHeldStatusReports)
+            if (buffered.length > expectedMaxHeldStatusReports) {
+              evicted += buffered.length - expectedMaxHeldStatusReports;
               buffered = buffered.slice(
                 buffered.length - expectedMaxHeldStatusReports,
               );
+            }
           }
         } else if (roll < 0.85) {
           attached.capability.record("refused", throwingFacts());
@@ -321,10 +368,27 @@ describe("diagnostics status-report buffering", () => {
         attached.killNow();
         const frozen = await attached.freeze(500);
         expect(fieldOf(frozen, "status")).toBe("available");
+        expect(fieldOf(frozen, "closed")).toBe(false);
         const files = logFilesUnder(state);
-        if (!opened) expect(files).toEqual([]);
-        else if (files[0] !== undefined)
+        if (!opened) {
+          expect(files).toHaveLength(1);
+          const logPath = files[0] ?? "";
+          expect(fieldOf(frozen, "file")).toBe(logPath);
+          expect(fieldOf(frozen, "droppedRecords")).toBe(refused + evicted);
+          expect(statSync(logPath).size).toBeLessThanOrEqual(limits.runBytes);
+          const entries = readEntries(logPath);
+          expect(entries).toHaveLength(buffered.length);
+          const actual = entries.map((entry) => {
+            const facts = fieldOf(entry, "facts");
+            const msg = fieldOf(facts, "msg");
+            return typeof msg === "string" && msg !== ""
+              ? `status:${msg}`
+              : "status:init";
+          });
+          expect(actual).toEqual(buffered);
+        } else if (files[0] !== undefined) {
           expect(statSync(files[0]).size).toBeLessThanOrEqual(limits.runBytes);
+        }
         continue;
       }
       status.decide({ value: "done" });
@@ -342,7 +406,7 @@ describe("diagnostics status-report buffering", () => {
         const logPath = files[0] ?? "";
         expect(fieldOf(frozen, "file")).toBe(logPath);
         expect(fieldOf(frozen, "closed")).toBe(true);
-        expect(fieldOf(frozen, "droppedRecords")).toBe(refused);
+        expect(fieldOf(frozen, "droppedRecords")).toBe(refused + evicted);
         expect(statSync(logPath).size).toBeLessThanOrEqual(limits.runBytes);
         const entries = readEntries(logPath);
         expect(entries).toHaveLength(emitted.length);

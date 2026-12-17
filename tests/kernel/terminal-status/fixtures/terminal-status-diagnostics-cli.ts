@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { diagnosticsAddon } from "../../../../kernel/src/addons/diagnostics/index.ts";
 import {
   command,
@@ -80,12 +82,70 @@ const record = command({
   },
 });
 
+const crashQuiet = command({
+  identity: "dxs.crash-quiet",
+  route: ["crash-quiet"],
+  summary: "Crash without recording diagnostics.",
+  input: emptyInput,
+  capabilities: { diagnostics: true },
+  run: async (_input, context) => {
+    terminalStatus(context).working({ message: "Before crash." });
+    setTimeout(() => {
+      throw new Error("uncaught crash without handler record");
+    }, 1);
+    await new Promise(() => undefined);
+    return context.result(
+      { commandIdentity: "dxs.crash-quiet", causeCode: "SUCCESS_UNCHANGED" },
+      { message: "Unreachable.", data: null, effects: unchanged },
+    );
+  },
+});
+
+const crashRecord = command({
+  identity: "dxs.crash-record",
+  route: ["crash-record"],
+  summary: "Crash after recording diagnostics.",
+  input: emptyInput,
+  capabilities: { diagnostics: true },
+  run: async (_input, context) => {
+    terminalStatus(context).working({ message: "Before record." });
+    context.diagnostics.record("handler-step", { ok: true });
+    terminalStatus(context).working({ message: "After record." });
+    setTimeout(() => {
+      throw new Error("uncaught crash with handler record");
+    }, 1);
+    await new Promise(() => undefined);
+    return context.result(
+      { commandIdentity: "dxs.crash-record", causeCode: "SUCCESS_UNCHANGED" },
+      { message: "Unreachable.", data: null, effects: unchanged },
+    );
+  },
+});
+
 const contract = contractFor({
   cli: "dxs",
   causes,
-  commands: [quiet, refuse, record],
+  commands: [quiet, refuse, record, crashQuiet, crashRecord],
   installedAddons: ["diagnostics"],
 });
+
+function snapshotDiagnosticsAtEmergency(state: string): {
+  readonly files: readonly string[];
+  readonly events: readonly unknown[];
+} {
+  const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
+  if (!existsSync(dir)) return { files: [], events: [] };
+  const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+  const first = files[0];
+  if (first === undefined) return { files, events: [] };
+  const events = readFileSync(join(dir, first), "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): unknown => Reflect.get(Object(JSON.parse(line)), "event"));
+  return { files, events };
+}
+
+const emergencyLedger = process.env["DXS_EMERGENCY_LEDGER"];
 
 await runProcess(contract, {
   addons: {
@@ -95,4 +155,17 @@ await runProcess(contract, {
       argv: process.argv.slice(2),
     }),
   },
+  ...(emergencyLedger !== undefined && emergencyLedger !== ""
+    ? {
+        emergencyRecord(facts) {
+          const state = process.env["XDG_STATE_HOME"] ?? "";
+          const snapshot = snapshotDiagnosticsAtEmergency(state);
+          writeFileSync(
+            emergencyLedger,
+            JSON.stringify({ phase: facts.phase, ...snapshot }),
+            "utf8",
+          );
+        },
+      }
+    : {}),
 })(process.argv.slice(2));

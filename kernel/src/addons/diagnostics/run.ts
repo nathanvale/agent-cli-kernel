@@ -12,7 +12,13 @@ import type {
 import { terminalStatusOf } from "../../kernel/terminal-status.ts";
 import { secretValues } from "../../shared/secrets.ts";
 import type { SecretSources } from "../../shared/secrets.ts";
-import { allocate, confirmClosed, locate, prepare } from "./custody.ts";
+import {
+  allocate,
+  allocateSync,
+  confirmClosed,
+  locate,
+  prepare,
+} from "./custody.ts";
 import type { Opened } from "./custody.ts";
 import type { DiagnosticsIo } from "./io.ts";
 import { limits } from "./limits.ts";
@@ -116,6 +122,8 @@ function session(
   let bufferedSink: FingersCrossedSink | undefined;
   let recordingStatus = false;
   let handlerRecorded = false;
+  let heldStatusReports = 0;
+  let crashing = false;
   let setup: Promise<void> | undefined;
   let pumping: Promise<void> | undefined;
   let finishing: Promise<void> | undefined;
@@ -146,7 +154,36 @@ function session(
       reservedBytes += line.bytes.length;
       admitted += 1;
       if (line.truncated) truncated += 1;
-      pump();
+      if (!crashing) pump();
+    }
+  }
+
+  function writeHeadSync(descriptor: number, line: Line) {
+    const writeNow = io.writeSync;
+    if (!writeNow) throw new Error("Synchronous write is unavailable.");
+    let offset = 0;
+    while (offset < line.bytes.length) {
+      const remaining = line.bytes.length - offset;
+      const accepted = writeNow(descriptor, line.bytes.subarray(offset));
+      if (!Number.isSafeInteger(accepted) || accepted <= 0)
+        throw new Error("The file descriptor accepted no bytes.");
+      if (accepted > remaining) accounting = "invalid";
+      writtenBytes += accepted;
+      offset += accepted;
+    }
+  }
+
+  function drainQueueSync(descriptor: number) {
+    try {
+      for (let head = queue[0]; head; head = queue[0]) {
+        writeHeadSync(descriptor, head);
+        queue.shift();
+        queuedBytes -= head.bytes.length + limits.recordOverheadBytes;
+        written += 1;
+      }
+    } catch {
+      fail("write");
+      state = "failed";
     }
   }
 
@@ -204,29 +241,57 @@ function session(
     pump();
   }
 
-  function openSink() {
-    if (state !== "idle") return;
-    state = "pending";
+  function prepareLineMaker(): boolean {
+    if (makeLine) return true;
     const secrets = secretValues(options);
     if (secrets === undefined) {
       fail("setup");
       state = "failed";
-      return;
+      return false;
     }
     try {
       makeLine = lineMaker(secrets);
+      return true;
     } catch {
       fail("setup");
       state = "failed";
-      return;
+      return false;
     }
+  }
+
+  function openSink() {
+    if (state !== "idle") return;
+    state = "pending";
+    if (!prepareLineMaker()) return;
     setup = prepareSink();
+  }
+
+  function openSinkSync(): boolean {
+    if (opened) return true;
+    if (state === "failed" || !io.writeSync) return false;
+    if (!prepareLineMaker()) return false;
+    const directory = locate(options.environment, options.cli);
+    const place = directory === undefined ? undefined : prepare(directory);
+    if (!place) {
+      fail("setup");
+      state = "failed";
+      return false;
+    }
+    const result = allocateSync(place, run.runId, io);
+    if (typeof result === "string") {
+      if (result !== "abandoned") fail(result);
+      state = "failed";
+      return false;
+    }
+    opened = result;
+    state = "open";
+    return true;
   }
 
   function pipelineWith(): RunPipeline | undefined {
     try {
       const sink = (record: LogRecord) => {
-        openSink();
+        if (!crashing) openSink();
         if (!makeLine) {
           dropped += 1;
           return;
@@ -246,9 +311,17 @@ function session(
         afterTrigger: "passthrough",
         maxBufferSize: maxHeldStatusReports,
         bufferAction() {
-          if (recordingStatus) return handlerRecorded ? "flush" : undefined;
+          if (recordingStatus) {
+            if (handlerRecorded) return "flush";
+            heldStatusReports += 1;
+            return undefined;
+          }
           arrived += 1;
-          handlerRecorded = true;
+          if (!handlerRecorded) {
+            dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
+            heldStatusReports = 0;
+            handlerRecorded = true;
+          }
           return "flush";
         },
       });
@@ -365,11 +438,45 @@ function session(
   function finish(limitMilliseconds: number) {
     if (!inputClosed) {
       if (handlerRecorded) bufferedSink?.flush();
-      else bufferedSink?.discard();
+      else {
+        heldStatusReports = 0;
+        bufferedSink?.discard();
+      }
     }
     inputClosed = true;
     finishing ??= finishWork();
     return race(finishing, budgetFor(limitMilliseconds));
+  }
+
+  function flushOnCrash() {
+    if (inputClosed || frozen) return;
+    if (!handlerRecorded && heldStatusReports > 0) {
+      if (!openSinkSync()) {
+        dropped += heldStatusReports;
+        heldStatusReports = 0;
+        bufferedSink?.discard();
+        return;
+      }
+      dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
+      heldStatusReports = 0;
+      crashing = true;
+      try {
+        bufferedSink?.flush();
+      } finally {
+        crashing = false;
+      }
+      if (opened && !pumping && queue.length > 0 && io.writeSync)
+        drainQueueSync(opened.descriptor);
+      return;
+    }
+    if (
+      handlerRecorded &&
+      opened &&
+      !pumping &&
+      queue.length > 0 &&
+      io.writeSync
+    )
+      drainQueueSync(opened.descriptor);
   }
 
   function facts(complete: boolean): Available {
@@ -448,7 +555,7 @@ function session(
       return true;
     },
     killNow() {
-      bufferedSink?.discard();
+      flushOnCrash();
       inputClosed = true;
       frozen = true;
       if (!pumping) closeWithoutMarker();

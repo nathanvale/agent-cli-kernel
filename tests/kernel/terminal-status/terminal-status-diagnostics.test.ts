@@ -232,4 +232,75 @@ describe("the diagnostics add-on keeps each status report as a diagnostic record
       expect(current).toBeGreaterThanOrEqual(previous);
     }
   }, 20_000);
+
+  test("a terminal run that crashes with no handler record writes held status reports ahead of the emergency record", async () => {
+    const state = folder("ack-323-crash-quiet-");
+    const ledger = join(state, "emergency.json");
+    const run = await runInPty([process.execPath, ptyCli, "crash-quiet"], {
+      env: {
+        XDG_STATE_HOME: state,
+        NO_OSC_STATUS: "",
+        DXS_EMERGENCY_LEDGER: ledger,
+      },
+    });
+    expect(run.exitCode).toBe(1);
+    expect(existsSync(ledger)).toBe(true);
+    const snapshot: unknown = JSON.parse(readFileSync(ledger, "utf8"));
+    expect(Reflect.get(Object(snapshot), "events")).toEqual([
+      "status-report",
+      "status-report",
+    ]);
+    const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
+    const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+    expect(files).toHaveLength(1);
+    const entries: unknown[] = readFileSync(join(dir, files[0] ?? ""), "utf8")
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line): unknown => JSON.parse(line));
+    expect(
+      entries.map((entry): unknown => Reflect.get(Object(entry), "event")),
+    ).toEqual(["status-report", "status-report"]);
+    expect(
+      entries.map((entry) => Number(Reflect.get(Object(entry), "seq"))),
+    ).toEqual([1, 2]);
+  }, 20_000);
+
+  test("a terminal run that crashes after a handler record writes held status reports and the handler record ahead of the emergency record", async () => {
+    const state = folder("ack-323-crash-record-");
+    const ledger = join(state, "emergency.json");
+    const run = await runInPty([process.execPath, ptyCli, "crash-record"], {
+      env: {
+        XDG_STATE_HOME: state,
+        NO_OSC_STATUS: "",
+        DXS_EMERGENCY_LEDGER: ledger,
+      },
+    });
+    expect(run.exitCode).toBe(1);
+    expect(existsSync(ledger)).toBe(true);
+    const snapshot: unknown = JSON.parse(readFileSync(ledger, "utf8"));
+    expect(Reflect.get(Object(snapshot), "events")).toEqual([
+      "status-report",
+      "status-report",
+      "handler-step",
+      "status-report",
+    ]);
+    const dir = join(state, "my-agent-dojo", "dxs", "diagnostics");
+    const files = readdirSync(dir).filter((name) => name.endsWith(".jsonl"));
+    expect(files).toHaveLength(1);
+    const entries: unknown[] = readFileSync(join(dir, files[0] ?? ""), "utf8")
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line): unknown => JSON.parse(line));
+    expect(
+      entries.map((entry): unknown => Reflect.get(Object(entry), "event")),
+    ).toEqual([
+      "status-report",
+      "status-report",
+      "handler-step",
+      "status-report",
+    ]);
+    expect(
+      entries.map((entry) => Number(Reflect.get(Object(entry), "seq"))),
+    ).toEqual([1, 2, 3, 4]);
+  }, 20_000);
 });
