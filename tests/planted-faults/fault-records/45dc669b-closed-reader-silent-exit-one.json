@@ -1,0 +1,7 @@
+{
+  "id": "45dc669b-closed-reader-silent-exit-one",
+  "patch": "tests/planted-faults/patches/45dc669b-closed-reader-silent-exit-one.patch",
+  "testFile": "tests/kernel/writer/closed-reader.test.ts",
+  "title": "a success whose stdout reader closes early exits 0 with empty stderr in plain mode",
+  "source": "45dc669b fix(kernel): distinguish closed reader EPIPE from write failures"
+}

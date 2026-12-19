@@ -550,8 +550,14 @@ describe("runProcessRecorded", () => {
 
   test("rejects stderr one byte past the per-stream byte cap naming cap and stream", async () => {
     const recorded = createRecordedHost({}, 8);
-    expect(await recorded.host.write("stderr", new Uint8Array(8))).toBe(true);
-    expect(await recorded.host.write("stderr", new Uint8Array(1))).toBe(false);
+    expect(await recorded.host.write("stderr", new Uint8Array(8))).toEqual({
+      kind: "written",
+    });
+    expect(await recorded.host.write("stderr", new Uint8Array(1))).toEqual({
+      kind: "failed",
+      stream: "stderr",
+      code: "EFBIG",
+    });
     recorded.host.exit(0);
     expect(() => recorded.finish(0)).toThrow(
       "Recorded stderr exceeded the 8-byte cap.",

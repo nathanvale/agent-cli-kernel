@@ -9,6 +9,7 @@ import type {
   ProcessHost,
   ProcessHostEnvironment,
   RunSetup,
+  WriteResult,
 } from "../../../kernel/src/kernel/process-types.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { exactStopBound } from "../lifecycle/oracle.ts";
@@ -146,7 +147,7 @@ describe("terminal status on a process run whose stderr is a terminal", () => {
         if (!text.includes("state=done"))
           return recorder.host.write(stream, bytes);
         finalStarted = true;
-        return new Promise<boolean>(() => undefined);
+        return new Promise<WriteResult>(() => undefined);
       },
     };
     jest.useFakeTimers();

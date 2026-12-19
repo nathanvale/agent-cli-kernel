@@ -82,6 +82,17 @@ const causes = {
   `unknown` row uses `guidance: "handoff"`. A malformed row throws
   `Invalid cause row.` at start-up.
 
+## Closed readers and write failures
+
+- A reader that closes stdout or stderr early (`EPIPE`) does not change the
+  exit code: the kernel writes nothing more and exits with the result's own
+  code (0 for a success, the station's code for a refusal), with nothing added
+  to stderr.
+- Any other write failure (such as `ENOSPC` or `EIO`) exits 1 and writes one
+  stderr line naming the stream and error code (`<cli>: failed to write
+  <stream> (<code>)`). If that stderr write also fails, the kernel exits 1
+  silently.
+
 ## Check commands
 
 A read-only check command (`command({...})`) that reports findings uses one of

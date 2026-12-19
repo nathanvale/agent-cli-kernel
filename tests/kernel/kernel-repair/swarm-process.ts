@@ -62,6 +62,29 @@ function killRun(
   }
 }
 
+const closeImmediatelyScript =
+  'exec 3>&1; status=$(exec 4>&1; { "$@" 3>&- 4>&-; printf "%s" $? >&4; } | (exec <&-) >&3 3>&- 4>&-); exit "${status:-1}"';
+const closeAfterBytesScript =
+  'bytes=$1; shift; exec 3>&1; status=$(exec 4>&1; { "$@" 3>&- 4>&-; printf "%s" $? >&4; } | head -c "$bytes" >&3 3>&- 4>&-); exit "${status:-1}"';
+
+// Platform: Bun reader.cancel() leaves the child pipe open on macOS, so closing through a POSIX pipe reader delivers EPIPE on both Linux and macOS.
+function closedStdoutCommand(
+  argv: readonly string[],
+  closeAt: number,
+): string[] {
+  const bytes = Math.floor(closeAt);
+  if (bytes <= 0)
+    return ["sh", "-c", closeImmediatelyScript, "closed-reader", ...argv];
+  return [
+    "sh",
+    "-c",
+    closeAfterBytesScript,
+    "closed-reader",
+    String(bytes),
+    ...argv,
+  ];
+}
+
 export type SignalAt = {
   readonly ledger: string;
   readonly line: string;
@@ -75,6 +98,7 @@ export async function spawnBounded(
     readonly boundMilliseconds?: number;
     readonly signalAt?: SignalAt | undefined;
     readonly processGroup?: boolean;
+    readonly closeStdoutAfterBytes?: number;
   } = {},
 ): Promise<{
   stdout: string;
@@ -84,15 +108,19 @@ export async function spawnBounded(
   firstByteAt?: number | undefined;
 }> {
   const bound = options.boundMilliseconds ?? exitBound;
+  const closeAt = options.closeStdoutAfterBytes;
+  const commandArgv =
+    closeAt === undefined ? [...argv] : closedStdoutCommand(argv, closeAt);
+  const useGroup = options.processGroup === true || closeAt !== undefined;
   const streams = {
     stdout: "pipe",
     stderr: "pipe",
-    detached: options.processGroup === true,
+    detached: useGroup,
   } as const;
   const placed =
     options.cwd === undefined ? streams : { ...streams, cwd: options.cwd };
   const child = Bun.spawn(
-    [...argv],
+    commandArgv,
     options.env === undefined ? placed : { ...placed, env: { ...options.env } },
   );
   const barrier = options.signalAt;
@@ -128,7 +156,7 @@ export async function spawnBounded(
   );
   clearInterval(poll);
   if (finished === "expired") {
-    killRun(child, options.processGroup === true);
+    killRun(child, useGroup);
     await settledWithin(Promise.all([child.exited, drained]), killedExitBound);
     if (child.exitCode === null && child.signalCode === null)
       throw new Error(

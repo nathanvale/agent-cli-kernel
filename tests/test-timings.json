@@ -171,6 +171,7 @@
     "tests/kernel/verify-skill/sweep.test.ts": 33633,
     "tests/kernel/verify-skill/trust.test.ts": 19296,
     "tests/kernel/version-and-short-help.test.ts": 63,
+    "tests/kernel/writer/closed-reader.test.ts": 450,
     "tests/kernel/writer/human-text.test.ts": 155,
     "tests/kernel/writer/kernel-station-triggers.test.ts": 773,
     "tests/kernel/writer/kernel-words.test.ts": 16,

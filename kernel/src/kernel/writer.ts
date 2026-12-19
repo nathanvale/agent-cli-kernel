@@ -13,7 +13,11 @@ import type { HumanWrite } from "./human.ts";
 import { defaultColumns } from "./validation/help.ts";
 import type { Columns } from "./validation/help.ts";
 import { isNavigationIdentity } from "./navigation.ts";
-import type { ProcessHost } from "./process-types.ts";
+import type {
+  ProcessHost,
+  ProcessStream,
+  WriteResult,
+} from "./process-types.ts";
 import type { ContractRuntime } from "./runtime.ts";
 import type { Diagnostics, Envelope, Validation } from "./types.ts";
 import { diagnostics } from "./validation/diagnostics.ts";
@@ -242,17 +246,67 @@ export function createWriter(options: {
     return renderHuman(runtime.cli, envelope, plain, columns);
   }
 
-  async function write(stream: "stdout" | "stderr", text: string) {
+  async function write(
+    stream: ProcessStream,
+    text: string,
+  ): Promise<WriteResult | undefined> {
     if (stopping()) return undefined;
     return host.write(stream, encoder.encode(text));
   }
 
-  async function writeAll(writes: readonly HumanWrite[]) {
+  async function writeAll(
+    writes: readonly HumanWrite[],
+  ): Promise<WriteResult | undefined> {
     for (const item of writes) {
-      const drained = await write(item.stream, item.text).catch(() => false);
-      if (drained !== true) return drained;
+      const outcome = await write(item.stream, item.text).catch(
+        (): WriteResult => ({
+          kind: "failed",
+          stream: item.stream,
+          code: "UNKNOWN",
+        }),
+      );
+      if (outcome === undefined) return undefined;
+      switch (outcome.kind) {
+        case "written":
+          continue;
+        case "reader-closed":
+        case "failed":
+          return outcome;
+        default: {
+          const unhandled: never = outcome;
+          return unhandled;
+        }
+      }
     }
-    return true;
+    return { kind: "written" };
+  }
+
+  async function finishWrite(
+    outcome: WriteResult | undefined,
+    exitCode: number,
+  ): Promise<number | undefined> {
+    if (outcome === undefined) return undefined;
+    switch (outcome.kind) {
+      case "written":
+      case "reader-closed":
+        return exitCode;
+      case "failed": {
+        if (stopping()) return undefined;
+        await host
+          .write(
+            "stderr",
+            encoder.encode(
+              `${runtime.cli}: failed to write ${outcome.stream} (${outcome.code})\n`,
+            ),
+          )
+          .catch(() => undefined);
+        return 1;
+      }
+      default: {
+        const unhandled: never = outcome;
+        return unhandled;
+      }
+    }
   }
 
   async function validateCandidateForWrite(
@@ -275,8 +329,8 @@ export function createWriter(options: {
     try {
       const ready = await fallbackText(runtime, trusted);
       if (ready === undefined) return 1;
-      const drained = await writeAll(output(ready.text, ready.envelope));
-      return drained === undefined ? undefined : 1;
+      const outcome = await writeAll(output(ready.text, ready.envelope));
+      return await finishWrite(outcome, 1);
     } catch {
       return 1;
     }
@@ -297,9 +351,8 @@ export function createWriter(options: {
       );
       if (!ready) return fallback(run);
       accepted = true;
-      const drained = await writeAll(ready.target);
-      if (drained === undefined) return undefined;
-      return drained ? ready.envelope.result.exitCode : 1;
+      const outcome = await writeAll(ready.target);
+      return finishWrite(outcome, ready.envelope.result.exitCode);
     },
   };
 }

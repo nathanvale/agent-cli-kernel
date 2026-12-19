@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { conceal, forms } from "../shared/secrets.ts";
+import type { WriteResult } from "./process-types.ts";
 import type { CommandStdio } from "./raw-passthrough.ts";
 import type { Validation } from "./types.ts";
 import { record } from "./validation/primitives.ts";
@@ -239,7 +240,7 @@ function spanClears(
 function reporter(options: {
   readonly cli: string;
   readonly secrets: () => readonly string[] | undefined;
-  readonly write: (bytes: Uint8Array) => Promise<boolean>;
+  readonly write: (bytes: Uint8Array) => Promise<WriteResult>;
 }): TerminalStatusRun {
   const app = appPattern.test(options.cli) ? options.cli : undefined;
   let phase: "ready" | "working" | "final" | "closed" | "interrupted" = "ready";
@@ -268,8 +269,8 @@ function reporter(options: {
     } = {},
   ): Promise<void> => {
     const next = written
-      .then(() => {
-        if (phase === "interrupted") return false;
+      .then((): Promise<unknown> | undefined => {
+        if (phase === "interrupted") return undefined;
         if (sending.closes) phase = "closed";
         const [cleared, span] = sending.cleared ?? [];
         if (cleared !== undefined && openSpans.get(cleared) === span)
@@ -279,7 +280,7 @@ function reporter(options: {
           .join("");
         return options.write(encoder.encode(text));
       })
-      .catch(() => false);
+      .catch(() => undefined);
     written = next;
     return next.then(() => undefined);
   };
@@ -421,7 +422,7 @@ export function openTerminalStatus(options: {
   readonly gate: StatusGate;
   readonly cli: string;
   readonly secrets: () => readonly string[] | undefined;
-  readonly write: (bytes: Uint8Array) => Promise<boolean>;
+  readonly write: (bytes: Uint8Array) => Promise<WriteResult>;
 }): void {
   if (gateOpen(options.gate)) runs.set(options.signal, reporter(options));
 }
