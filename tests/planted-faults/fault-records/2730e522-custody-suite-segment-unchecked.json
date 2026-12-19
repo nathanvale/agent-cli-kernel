@@ -1,0 +1,7 @@
+{
+  "id": "2730e522-custody-suite-segment-unchecked",
+  "patch": "tests/planted-faults/patches/2730e522-custody-suite-segment-unchecked.patch",
+  "testFile": "tests/kernel/diagnostics/suite.test.ts",
+  "title": "invalid suite \\(slash\\) gives setup refusal, no log, and creates nothing$",
+  "source": "2730e522 feat(diagnostics): let caller name the suite folder for the log"
+}

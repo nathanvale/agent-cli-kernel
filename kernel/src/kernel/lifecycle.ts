@@ -1251,7 +1251,7 @@ async function runAndReturn(
     ...run.host,
     write(stream, bytes) {
       if (stream === "stdout") chunks.push(bytes);
-      return Promise.resolve(true);
+      return Promise.resolve({ kind: "written" });
     },
   };
   try {

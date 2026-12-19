@@ -200,7 +200,7 @@ describe("D17 finalisation freeze", () => {
       open(go);
       const outer = await launched.finished;
       expect(outer.stdout).toBe("");
-      expect(readFileSync(exitFile, "utf8").trim()).toBe("1");
+      expect(readFileSync(exitFile, "utf8").trim()).toBe("0");
       const log = onlyLog(where.dir);
       const text = readFileSync(log.path, "utf8");
       expect(lines(log.path)).toHaveLength(3);

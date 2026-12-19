@@ -586,4 +586,80 @@ describe("kernelLint settings", () => {
     },
     lintBound,
   );
+
+  test(
+    "kernelLint refuses literal --json passed directly to runInProcess in configured testDirs in a host layout and leaves non-test folders alone",
+    async () => {
+      const tree = await hostTree([], []);
+      await mkdir(join(tree, "tests"), { recursive: true });
+      await writeFile(
+        join(tree, "tsconfig.json"),
+        JSON.stringify({
+          extends: join(repository, "tsconfig.base.json"),
+          include: ["src/**/*.ts", "tests/**/*.ts"],
+        }),
+      );
+      await writeFile(
+        join(tree, "tests/bad.test.ts"),
+        [
+          "declare function runInProcess(c: unknown): (argv: readonly string[]) => unknown;",
+          'export const run = (c: unknown): unknown => runInProcess(c)(["status", "--json"]);',
+          "",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(tree, "tests/good.test.ts"),
+        [
+          "declare function runInProcess(c: unknown): (argv: readonly string[]) => unknown;",
+          'export const run = (c: unknown): unknown => runInProcess(c)(["--help"]);',
+          "",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(tree, "src/app/in-process-caller.ts"),
+        [
+          "declare function runInProcess(c: unknown): (argv: readonly string[]) => unknown;",
+          'export const run = (c: unknown): unknown => runInProcess(c)(["status", "--json"]);',
+          "",
+        ].join("\n"),
+      );
+      await writeFile(
+        join(tree, "tests.config.mjs"),
+        [
+          'import { kernelLint } from "./config/kernel/eslint.mjs";',
+          "export default kernelLint({",
+          "  rootDir: import.meta.dirname,",
+          '  srcDir: "src",',
+          '  testDirs: ["tests"],',
+          "  addons: [],",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const results = await new ESLint({
+        cwd: tree,
+        overrideConfigFile: "tests.config.mjs",
+      }).lintFiles([
+        "tests/bad.test.ts",
+        "tests/good.test.ts",
+        "src/app/in-process-caller.ts",
+      ]);
+      expect(
+        results.map((result) => [
+          relative(tree, result.filePath),
+          result.messages.map(({ ruleId, message }) => `${ruleId}: ${message}`),
+        ]),
+      ).toEqual([
+        [
+          "tests/bad.test.ts",
+          [
+            "no-restricted-syntax: runInProcess always returns the envelope, so drop --json; to test plain output, use runProcessRecorded from agent-cli-kernel/testing.",
+          ],
+        ],
+        ["tests/good.test.ts", []],
+        ["src/app/in-process-caller.ts", []],
+      ]);
+    },
+    lintBound,
+  );
 });

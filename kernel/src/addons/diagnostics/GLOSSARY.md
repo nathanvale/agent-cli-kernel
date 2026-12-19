@@ -14,3 +14,8 @@ The optional diagnostics capability. `DiagnosticsAddon` is its public type;
 `DiagnosticsAttached` is the attachment to one run, including its bounded
 `freeze` operation. `StatusAddon` and `StatusAttached` remain exported as
 deprecated aliases of those types under accepted decision N11.
+
+**Suite folder**:
+The single path-segment folder under the XDG state base folder that groups a
+CLI's diagnostics logs (`<state>/<suite>/<cli>/diagnostics`). Supplied by the
+caller through `DiagnosticsOptions.suite`; defaults to `my-agent-dojo`.

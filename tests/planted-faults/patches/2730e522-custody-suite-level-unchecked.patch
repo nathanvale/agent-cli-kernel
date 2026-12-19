@@ -1,0 +1,13 @@
+diff --git a/kernel/src/addons/diagnostics/custody.ts b/kernel/src/addons/diagnostics/custody.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/diagnostics/custody.ts
++++ b/kernel/src/addons/diagnostics/custody.ts
+@@ -136,7 +136,7 @@ export function prepare(directory: string): Place | undefined {
+     const base = prepareBase(dirname(suiteDirectory));
+     if (base === undefined) return undefined;
+     const suiteLevel = join(base, basename(suiteDirectory));
+-    if (!ownedLevel(suiteLevel)) return undefined;
++    createPrivate(suiteLevel);
+     const cli = join(suiteLevel, basename(cliDirectory));
+     if (!ownedLevel(cli)) return undefined;
+     const target = join(cli, "diagnostics");

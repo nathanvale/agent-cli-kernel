@@ -21,11 +21,22 @@ export type ProcessHostEnvironment = {
   readonly NO_OSC_STATUS?: string | undefined;
 };
 
+export type ProcessStream = "stdout" | "stderr";
+
+export type WriteResult =
+  | { readonly kind: "written" }
+  | { readonly kind: "reader-closed" }
+  | {
+      readonly kind: "failed";
+      readonly stream: ProcessStream;
+      readonly code: string;
+    };
+
 export type ProcessHost = {
   readonly write: (
-    stream: "stdout" | "stderr",
+    stream: ProcessStream,
     bytes: Uint8Array,
-  ) => Promise<boolean>;
+  ) => Promise<WriteResult>;
   readonly exit: (code: number) => void;
   // Interface: Leaves with `code` once nothing is left to do, without ending
   // the process itself, so no pending write is cut short. The host ends the

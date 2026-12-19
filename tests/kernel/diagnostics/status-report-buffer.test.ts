@@ -104,7 +104,7 @@ function attachWithTerminalStatus(
     },
     cli: "dxs",
     secrets: () => [],
-    write: () => Promise.resolve(true),
+    write: () => Promise.resolve({ kind: "written" }),
   });
   const attached = createDiagnostics(
     {

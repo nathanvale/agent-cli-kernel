@@ -250,7 +250,7 @@ const checks: Record<string, (entry: Case) => Promise<void>> = {
     const observed = await finish(entry, launched);
     try {
       expect(observed.signal).toBeNull();
-      expect(observed.code).toBe(1);
+      expect(observed.code).toBe(0);
       expect(observed.stderr.byteLength).toBe(0);
       if (entry.expect.stdout === "empty")
         expect(observed.stdout.byteLength).toBe(0);

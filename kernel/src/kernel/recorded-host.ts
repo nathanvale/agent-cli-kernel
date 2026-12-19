@@ -150,15 +150,16 @@ export function createRecordedHost(
 
   const host: ProcessHost = {
     write(stream, bytes) {
-      if (state.kind === "overflow") return Promise.resolve(false);
+      if (state.kind === "overflow")
+        return Promise.resolve({ kind: "failed", stream, code: "EFBIG" });
       const bucket = streams[stream];
       if (bucket.bytes + bytes.byteLength > capBytes) {
         state = { kind: "overflow", stream, cap: capBytes };
-        return Promise.resolve(false);
+        return Promise.resolve({ kind: "failed", stream, code: "EFBIG" });
       }
       bucket.chunks.push(bytes.slice());
       bucket.bytes += bytes.byteLength;
-      return Promise.resolve(true);
+      return Promise.resolve({ kind: "written" });
     },
     exit(code) {
       recordedCodes.push(code);

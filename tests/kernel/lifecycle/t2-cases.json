@@ -1616,7 +1616,7 @@
       "stdin": "closed",
       "expect": {
         "stdout": "empty",
-        "stderr": "empty",
+        "stderr": "write-failure",
         "exit": 1,
         "fallbackWriteAttempts": 1
       }
@@ -1631,7 +1631,7 @@
       "stdin": "closed",
       "expect": {
         "stdout": "prefix",
-        "stderr": "empty",
+        "stderr": "write-failure",
         "exit": 1,
         "fallbackWriteAttempts": 0
       }
@@ -2282,7 +2282,7 @@
       "expect": {
         "stdout": "empty",
         "stderr": "empty",
-        "exit": 1,
+        "exit": 0,
         "reader": "closed-at-start"
       }
     },
@@ -2296,7 +2296,7 @@
       "expect": {
         "stdout": "prefix",
         "stderr": "empty",
-        "exit": 1,
+        "exit": 0,
         "reader": "close-after-first-chunk"
       }
     },

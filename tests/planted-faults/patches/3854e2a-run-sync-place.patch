@@ -7,6 +7,6 @@ index 0a258359..1f2d366d 100644
  
    async function prepareSink() {
 +    await Promise.resolve();
-     const directory = locate(options.environment, options.cli);
+     const directory = locate(options.environment, options.cli, options.suite);
      const place = directory === undefined ? undefined : prepare(directory);
      if (!place) {

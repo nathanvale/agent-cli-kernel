@@ -1,0 +1,24 @@
+--- a/kernel/src/kernel/writer.ts
++++ b/kernel/src/kernel/writer.ts
+@@ -289,19 +289,9 @@ export function createWriter(options: {
+     switch (outcome.kind) {
+       case "written":
+       case "reader-closed":
+-        return exitCode;
+-      case "failed": {
+-        if (stopping()) return undefined;
+-        await host
+-          .write(
+-            "stderr",
+-            encoder.encode(
+-              `${runtime.cli}: failed to write ${outcome.stream} (${outcome.code})\n`,
+-            ),
+-          )
+-          .catch(() => undefined);
+-        return 1;
+-      }
++      case "failed":
++        return exitCode;
+       default: {
+         const unhandled: never = outcome;
+         return unhandled;

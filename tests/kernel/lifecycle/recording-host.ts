@@ -59,7 +59,7 @@ export function recordingHost(
         text: decoder.decode(bytes),
         at: performance.now(),
       });
-      return Promise.resolve(true);
+      return Promise.resolve({ kind: "written" });
     },
     exit(code) {
       exits.push(code);

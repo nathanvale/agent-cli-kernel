@@ -12,9 +12,12 @@ the writer emits them.
 2. In each command declaration (`command` or `changing`) that records
    diagnostics, set `capabilities: { diagnostics: true }`.
 3. Import `diagnosticsAddon` from `agent-cli-kernel/addons/diagnostics` and
-   pass `addons: { diagnostics: diagnosticsAddon({ cli, environment, argv, secrets }) }`
+   pass `addons: { diagnostics: diagnosticsAddon({ cli, suite, environment, argv, secrets }) }`
    in `setup` to `runProcess` or `runInProcess`.
    - `cli` names the CLI (a safe path segment matching `contractFor`'s `cli`).
+   - `suite` (optional) names the suite folder under the state base folder (one
+     safe path segment, following the same rule as `cli`). When omitted, it
+     defaults to `my-agent-dojo`.
    - `environment` is the process environment, used to resolve the state folder
      and read environment secrets.
    - `argv` (optional) is the invocation's argument array, used to read option
@@ -27,13 +30,14 @@ handler writes no records, no log file is opened (`file` is `null` and `closed`
 is `false`).
 
 When opened, the log file lives under
-`$XDG_STATE_HOME/my-agent-dojo/<cli>/diagnostics/` (or
-`~/.local/state/my-agent-dojo/<cli>/diagnostics/` when `XDG_STATE_HOME` is
-unset or invalid). The folder is created with mode `0700` under trusted ancestors, and each run's
-log file is created with mode `0600`. When the descriptor closes cleanly before
-freezing, the add-on attempts to create a closed marker beside the file; any
-marker-creation failure is ignored, so `closed` reports a clean descriptor
-close, not a confirmed marker.
+`$XDG_STATE_HOME/<suite>/<cli>/diagnostics/` (or
+`~/.local/state/<suite>/<cli>/diagnostics/` when `XDG_STATE_HOME` is unset or
+invalid), where `<suite>` defaults to `my-agent-dojo` when `suite` is omitted.
+The suite folder, `<cli>` folder and `diagnostics` folder are created with mode
+`0700` under trusted ancestors, and each run's log file is created with mode
+`0600`. When the descriptor closes cleanly before freezing, the add-on attempts
+to create a closed marker beside the file; any marker-creation failure is
+ignored, so `closed` reports a clean descriptor close, not a confirmed marker.
 
 ## Recording
 

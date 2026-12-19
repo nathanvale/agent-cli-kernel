@@ -4,6 +4,7 @@ import { runProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
 import type {
   ProcessHost,
   StopSignal,
+  WriteResult,
 } from "../../../kernel/src/kernel/process-types.ts";
 import { terminalStatusOf } from "../../../kernel/src/kernel/terminal-status.ts";
 import type { TerminalStatusRun } from "../../../kernel/src/kernel/terminal-status.ts";
@@ -85,7 +86,7 @@ describe("an interrupted run ends on idle", () => {
         const text = new TextDecoder().decode(bytes);
         if (text.includes("]7501;")) return recorder.host.write(stream, bytes);
         envelopeStarted = true;
-        return new Promise<boolean>(() => undefined);
+        return new Promise<WriteResult>(() => undefined);
       },
     };
     void runProcessOn(
@@ -229,7 +230,7 @@ describe("an interrupted run ends on idle", () => {
         if (!text.includes("state=idle"))
           return recorder.host.write(stream, bytes);
         idleStarted = true;
-        return new Promise<boolean>(() => undefined);
+        return new Promise<WriteResult>(() => undefined);
       },
     };
     const entered = deferred();

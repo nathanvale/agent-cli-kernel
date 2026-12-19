@@ -1,0 +1,7 @@
+{
+  "id": "2730e522-custody-suite-ignored",
+  "patch": "tests/planted-faults/patches/2730e522-custody-suite-ignored.patch",
+  "testFile": "tests/kernel/diagnostics/suite.test.ts",
+  "title": "with suite nathanvale\\.com the log is under \\$XDG_STATE_HOME/nathanvale\\.com/dxs/diagnostics and no my-agent-dojo folder is created$",
+  "source": "2730e522 feat(diagnostics): let caller name the suite folder for the log"
+}
