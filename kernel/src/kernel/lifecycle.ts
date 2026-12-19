@@ -1115,28 +1115,36 @@ function exitAfterEvent(host: ProcessHost, exit: ProcessExit): void {
   host.exit(exit.kind === "crashed" ? 1 : exit.code);
 }
 
-function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
-  const code = stopCode(signal);
-  const runs = [...inFlight.runs];
-  if (inFlight.crash === "stopping" || inFlight.crash === "exited") return;
+function stopAlreadyEnding(
+  inFlight: InFlight,
+  host: ProcessHost,
+  runs: readonly Run[],
+  code: number,
+): boolean {
+  if (inFlight.crash === "stopping" || inFlight.crash === "exited") return true;
   if (inFlight.crash === "listening") {
     for (const run of runs) killAll(run);
     inFlight.crash = "exited";
     exitAfterEvent(host, { kind: "immediate", code: 1 });
-    return;
+    return true;
   }
-  const allDrained =
-    runs.length > 0 && runs.every((run) => run.phase === "drained");
   if (inFlight.stopped) {
     for (const run of runs) killAll(run);
     exitAfterEvent(host, { kind: "immediate", code });
-    return;
+    return true;
   }
-  if (allDrained) {
-    for (const run of runs) killAll(run);
-    exitAfterEvent(host, { kind: "stopped", code });
-    return;
-  }
+  const allDrained =
+    runs.length > 0 && runs.every((run) => run.phase === "drained");
+  if (!allDrained) return false;
+  for (const run of runs) killAll(run);
+  exitAfterEvent(host, { kind: "stopped", code });
+  return true;
+}
+
+function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
+  const code = stopCode(signal);
+  const runs = [...inFlight.runs];
+  if (stopAlreadyEnding(inFlight, host, runs, code)) return;
   inFlight.stopped = signal;
   for (const run of runs) {
     run.statusTeardown = terminalStatusOf(run.controller.signal)?.interrupt();

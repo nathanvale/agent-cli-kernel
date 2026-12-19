@@ -297,6 +297,44 @@ const silentHostCommand = command({
   },
 });
 
+const sharedOnCrashCommand = command({
+  identity: "outer.shared-on-crash",
+  route: ["shared-on-crash"],
+  summary:
+    "Run two overlapping in-process entries with one onCrash listener, then throw.",
+  input: emptyInput,
+  capabilities: {},
+  run: async (_input, context) => {
+    const firstEntered = deferred();
+    const secondEntered = deferred();
+    const onCrash = () => {
+      logLine("shared-on-crash");
+    };
+    void runInProcess(
+      innerHoldContract(() => firstEntered.resolve(), "hang-on-stop"),
+      { onCrash },
+    )(["hold"]);
+    void runInProcess(
+      innerHoldContract(() => secondEntered.resolve(), "hang-on-stop"),
+      { onCrash },
+    )(["hold"]);
+    await Promise.all([firstEntered.promise, secondEntered.promise]);
+    setTimeout(() => {
+      throw new Error("Planted shared onCrash error.");
+    }, 0);
+    await new Promise<void>(() => {
+      setInterval(() => undefined, 1_000);
+    });
+    return context.result(
+      {
+        commandIdentity: "outer.shared-on-crash",
+        causeCode: "SUCCESS_UNCHANGED",
+      },
+      { message: "Unreachable.", data: null, effects: unchangedEffects },
+    );
+  },
+});
+
 const outerContract = contractFor({
   cli: "outer",
   commands: [
@@ -306,6 +344,7 @@ const outerContract = contractFor({
     sigintNestedSecondCommand,
     crashAfterSettleCommand,
     silentHostCommand,
+    sharedOnCrashCommand,
   ],
   causes: outerCauses,
   installedAddons: ["programs"],

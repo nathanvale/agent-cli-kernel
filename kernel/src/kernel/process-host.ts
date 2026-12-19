@@ -374,26 +374,22 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
     }
   }
 
-  function requestExit(subscriber: HostSubscription, exit: ProcessExit): void {
-    if (shutdown.kind === "exited") return;
-    const waiting =
-      shutdown.kind === "waiting"
-        ? shutdown
-        : beginWaiting(
-            exit.kind === "crashed" ? 1 : exit.code,
-            exit.kind === "crashed",
-          );
+  function applyExit(
+    waiting: WaitingShutdown,
+    subscriber: HostSubscription,
+    exit: ProcessExit,
+  ): void {
     switch (exit.kind) {
       case "stopped": {
         if (!waiting.crashed) waiting.code = exit.code;
         waiting.ready.add(subscriber);
-        break;
+        return;
       }
       case "crashed": {
         waiting.crashed = true;
         waiting.code = 1;
         waiting.ready.add(subscriber);
-        break;
+        return;
       }
       case "immediate": {
         if (!waiting.crashed) waiting.code = exit.code;
@@ -403,13 +399,25 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
         }
         waiting.immediate = true;
         waiting.ready.add(subscriber);
-        break;
+        return;
       }
       default: {
         const unhandled: never = exit;
         return unhandled;
       }
     }
+  }
+
+  function requestExit(subscriber: HostSubscription, exit: ProcessExit): void {
+    if (shutdown.kind === "exited") return;
+    const waiting =
+      shutdown.kind === "waiting"
+        ? shutdown
+        : beginWaiting(
+            exit.kind === "crashed" ? 1 : exit.code,
+            exit.kind === "crashed",
+          );
+    applyExit(waiting, subscriber, exit);
     if (!dispatching) maybeExit();
   }
 

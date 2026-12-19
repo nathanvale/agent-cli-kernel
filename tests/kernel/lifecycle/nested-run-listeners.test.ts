@@ -45,6 +45,91 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+function fakeHostGroup() {
+  let installed = 0;
+  let active:
+    | {
+        readonly onSignal: (signal: StopSignal) => void;
+        readonly onCrash: (error: unknown) => void;
+      }
+    | undefined;
+  const exits: number[] = [];
+  const timers: (() => void)[] = [];
+  const group = createProcessHostGroup({
+    install(handlers) {
+      installed += 1;
+      active = handlers;
+    },
+    uninstall() {
+      installed -= 1;
+      active = undefined;
+    },
+    exit(code) {
+      exits.push(code);
+    },
+    setTimer(fire) {
+      timers.push(fire);
+      return () => {
+        const index = timers.indexOf(fire);
+        if (index >= 0) timers.splice(index, 1);
+      };
+    },
+    stopBoundMilliseconds,
+  });
+  return {
+    group,
+    exits,
+    timers,
+    installedCount: () => installed,
+    sendSignal: (signal: StopSignal) => active?.onSignal(signal),
+  };
+}
+
+function runSignalPropertyTrial(next: () => number): void {
+  const harness = fakeHostGroup();
+  const hostCount = 6;
+  const hosts = Array.from({ length: hostCount }, () => harness.group.create());
+  const subscribed = new Set<number>();
+  const heard = new Map<number, StopSignal[]>();
+  for (let step = 0; step < 30; step++) {
+    const index = Math.floor(next() * hostCount);
+    const host = hosts[index];
+    if (!host) throw new Error("Missing host.");
+    if (next() < 0.55) {
+      const log: StopSignal[] = [];
+      heard.set(index, log);
+      host.onSignal((signal) => log.push(signal));
+      host.onCrash(() => undefined);
+      subscribed.add(index);
+    } else {
+      host.release();
+      subscribed.delete(index);
+      heard.delete(index);
+    }
+    expect(harness.installedCount()).toBe(subscribed.size > 0 ? 1 : 0);
+  }
+  if (subscribed.size > 0) {
+    const signal: StopSignal = next() < 0.5 ? "SIGINT" : "SIGTERM";
+    const expectedCode = signal === "SIGINT" ? 130 : 143;
+    harness.sendSignal(signal);
+    for (const id of subscribed) expect(heard.get(id)).toEqual([signal]);
+    const ids = [...subscribed];
+    const crashOne = next() < 0.4;
+    for (let position = 0; position < ids.length; position++) {
+      const id = ids[position];
+      const host = id === undefined ? undefined : hosts[id];
+      if (!host) throw new Error("Missing subscribed host.");
+      expect(harness.exits).toEqual([]);
+      if (crashOne && position === 0) host.requestExit({ kind: "crashed" });
+      else host.requestExit({ kind: "stopped", code: expectedCode });
+    }
+    expect(harness.exits).toEqual([crashOne ? 1 : expectedCode]);
+    expect(harness.timers).toEqual([]);
+  }
+  for (const host of hosts) host.release();
+  expect(harness.installedCount()).toBe(0);
+}
+
 describe("nested in-process runs share process listeners with an outer runProcess run", () => {
   test(
     "after a nested in-process run settles, the outer run still ignores stdout EPIPE and keeps its own exit code",
@@ -188,6 +273,27 @@ describe("nested in-process runs share process listeners with an outer runProces
     spawnTimeout,
   );
 
+  test(
+    "two overlapping in-process entries sharing one onCrash listener call it once on crash",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["shared-on-crash", "--json"],
+      });
+      try {
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(1);
+        expect(
+          observed.ledger.filter((line) => line === "shared-on-crash"),
+        ).toEqual(["shared-on-crash"]);
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
   test("property: random subscribes and releases across hosts keep real process listeners installed exactly while some host is subscribed", () => {
     const before = listenerCounts();
     const next = mulberry32(0x3310c0de);
@@ -227,78 +333,6 @@ describe("nested in-process runs share process listeners with an outer runProces
 
   test("property: random subscribes, releases, and signals deliver every signal to every subscribed host and exit once", () => {
     const next = mulberry32(0x3310beef);
-    for (let trial = 0; trial < 20; trial++) {
-      let installed = 0;
-      let active:
-        | {
-            readonly onSignal: (signal: StopSignal) => void;
-            readonly onCrash: (error: unknown) => void;
-          }
-        | undefined;
-      const exits: number[] = [];
-      const timers: (() => void)[] = [];
-      const group = createProcessHostGroup({
-        install(handlers) {
-          installed += 1;
-          active = handlers;
-        },
-        uninstall() {
-          installed -= 1;
-          active = undefined;
-        },
-        exit(code) {
-          exits.push(code);
-        },
-        setTimer(fire) {
-          timers.push(fire);
-          return () => {
-            const index = timers.indexOf(fire);
-            if (index >= 0) timers.splice(index, 1);
-          };
-        },
-        stopBoundMilliseconds,
-      });
-      const hostCount = 6;
-      const hosts = Array.from({ length: hostCount }, () => group.create());
-      const subscribed = new Set<number>();
-      const heard = new Map<number, StopSignal[]>();
-      for (let step = 0; step < 30; step++) {
-        const index = Math.floor(next() * hostCount);
-        const host = hosts[index];
-        if (!host) throw new Error("Missing host.");
-        if (next() < 0.55) {
-          const log: StopSignal[] = [];
-          heard.set(index, log);
-          host.onSignal((signal) => log.push(signal));
-          host.onCrash(() => undefined);
-          subscribed.add(index);
-        } else {
-          host.release();
-          subscribed.delete(index);
-          heard.delete(index);
-        }
-        expect(installed).toBe(subscribed.size > 0 ? 1 : 0);
-      }
-      if (subscribed.size > 0) {
-        const signal: StopSignal = next() < 0.5 ? "SIGINT" : "SIGTERM";
-        const expectedCode = signal === "SIGINT" ? 130 : 143;
-        active?.onSignal(signal);
-        for (const id of subscribed) expect(heard.get(id)).toEqual([signal]);
-        const ids = [...subscribed];
-        const crashOne = next() < 0.4;
-        for (let position = 0; position < ids.length; position++) {
-          const id = ids[position];
-          const host = id === undefined ? undefined : hosts[id];
-          if (!host) throw new Error("Missing subscribed host.");
-          expect(exits).toEqual([]);
-          if (crashOne && position === 0) host.requestExit({ kind: "crashed" });
-          else host.requestExit({ kind: "stopped", code: expectedCode });
-        }
-        expect(exits).toEqual([crashOne ? 1 : expectedCode]);
-        expect(timers).toEqual([]);
-      }
-      for (const host of hosts) host.release();
-      expect(installed).toBe(0);
-    }
+    for (let trial = 0; trial < 20; trial++) runSignalPropertyTrial(next);
   });
 });
