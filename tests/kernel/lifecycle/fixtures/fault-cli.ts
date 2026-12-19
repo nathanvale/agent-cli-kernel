@@ -661,6 +661,8 @@ const programCommand = command({
       );
     }
     const result = await context.programs.inspect(request);
+    if (result.kind !== "ran")
+      throw new Error(`Program did not start: ${result.code}`);
     const detail = programDetails(result);
     return context.result(
       { commandIdentity: "fx.program", causeCode: "SUCCESS_UNCHANGED" },
@@ -718,6 +720,8 @@ const supplied = command({
       outputLimitBytes: 4096,
       shutdownMilliseconds: 1000,
     });
+    if (result.kind !== "ran")
+      throw new Error(`Program did not start: ${result.code}`);
     return context.result(
       { commandIdentity: "fx.supplied", causeCode: "SUCCESS_UNCHANGED" },
       {

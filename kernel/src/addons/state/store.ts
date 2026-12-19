@@ -332,6 +332,7 @@ const startingEventKinds = [
   "effect-not-needed",
 ] as const;
 const settlingEventKinds = [
+  "delegate-not-started",
   "effect-confirmed",
   "effect-unconfirmed",
   "completion",
@@ -346,6 +347,7 @@ export type EventKind = (typeof eventKinds)[number];
 const effectEvents: readonly EventKind[] = [
   "effect-started",
   "delegate-admitted",
+  "delegate-not-started",
   "effect-confirmed",
   "effect-unconfirmed",
   "effect-not-needed",
@@ -367,7 +369,17 @@ export type JournalEvent =
       readonly payload: Readonly<Record<string, unknown>>;
     }
   | {
-      readonly kind: Exclude<EventKind, "effect-not-needed">;
+      readonly kind: "delegate-not-started";
+      readonly effect: string;
+      readonly program: string;
+      readonly code: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly kind: Exclude<
+        EventKind,
+        "effect-not-needed" | "delegate-not-started"
+      >;
       readonly effect?: string;
       readonly payload: Readonly<Record<string, unknown>>;
     };
@@ -560,6 +572,13 @@ function parseEvent(
     const reason = parseNotNeededReason(record.payload.reason);
     if (effect === undefined || reason === undefined) return undefined;
     return { kind, effect, reason, payload: record.payload };
+  }
+  if (kind === "delegate-not-started") {
+    const program = text(record.payload.program);
+    const code = text(record.payload.code);
+    if (effect === undefined || program === undefined || code === undefined)
+      return undefined;
+    return { kind, effect, program, code, payload: record.payload };
   }
   return effect === undefined
     ? { kind, payload: record.payload }

@@ -7,7 +7,7 @@
     "release": "25.6.0",
     "majorRelease": "25",
     "architecture": "arm64",
-    "runtime": "bun 1.4.4",
+    "runtime": "bun 1.4.5",
     "distribution": "Darwin",
     "cLibrary": "not read off Linux",
     "container": false
@@ -23,11 +23,11 @@
   "runs": [
     {
       "entry": "fixture.ts",
-      "session": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
-      "commit": "913c09ddb03c9d81a5af7b8979dc1a07db730fd7",
-      "sourceHash": "e6e447e81abe541860df2504c8a8d37321ddca185b6a800a93fb266f99bfaf1f",
-      "started": "2026-12-09T14:40:42.526Z",
-      "ended": "2026-12-09T14:40:51.252Z",
+      "session": "9f0738c9-d59d-4cf7-98cf-f9b9be4c9292",
+      "commit": "afb483f72f535b52a6c85c1ee1e0de67aeef010a",
+      "sourceHash": "e0c54c17c0a0e408234133c310e706b4b36317c521a93b3bdbd6233f2d3472a4",
+      "started": "2026-12-19T21:24:03.702Z",
+      "ended": "2026-12-19T21:24:12.401Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",
@@ -213,11 +213,11 @@
     },
     {
       "entry": "index.ts",
-      "session": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
-      "commit": "df7e6eaa8afa866c8383a761334217ef883ed7c6",
-      "sourceHash": "e6e447e81abe541860df2504c8a8d37321ddca185b6a800a93fb266f99bfaf1f",
-      "started": "2026-12-09T14:49:01.744Z",
-      "ended": "2026-12-09T14:49:09.488Z",
+      "session": "9f0738c9-d59d-4cf7-98cf-f9b9be4c9292",
+      "commit": "e2650768d19186eaeb36654ef17712f6480b77d4",
+      "sourceHash": "e0c54c17c0a0e408234133c310e706b4b36317c521a93b3bdbd6233f2d3472a4",
+      "started": "2026-12-19T21:24:18.732Z",
+      "ended": "2026-12-19T21:24:26.202Z",
       "cases": [
         {
           "id": "K02.a-kill-after-effect-two-later-changes",

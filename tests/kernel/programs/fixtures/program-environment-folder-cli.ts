@@ -258,6 +258,12 @@ function buildProbe(input: Readonly<Record<string, unknown>>): BuiltProbe {
 function payload(result: unknown) {
   if (typeof result !== "object" || result === null)
     throw new Error("Unexpected program result shape.");
+  if (Reflect.get(result, "kind") === "not-started") {
+    const message: unknown = Reflect.get(result, "message");
+    return errorSnapshot(
+      new Error(typeof message === "string" ? message : "Program not started."),
+    );
+  }
   const stdout: unknown = Reflect.get(result, "stdout");
   const stderr: unknown = Reflect.get(result, "stderr");
   const exitCode: unknown = Reflect.get(result, "exitCode");
@@ -544,7 +550,12 @@ const domainCommand = changing({
                 built.mutateAfter.A = "mutated";
               return Promise.resolve(pending);
             },
-            () => Promise.resolve(true),
+            (result) =>
+              Promise.resolve(
+                typeof result === "object" &&
+                  result !== null &&
+                  Reflect.get(result, "kind") === "ran",
+              ),
           );
           observed = { ...payload(result), admitted, folderExistedAtSpawn };
         } catch (error) {

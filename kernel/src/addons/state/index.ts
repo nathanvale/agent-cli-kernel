@@ -48,6 +48,7 @@ export type {
   HistoryJournalEvent,
   HistoryResult,
   NotNeededMark,
+  NotStartedProgram,
   Observation,
   Observer,
   PublishedOperation,

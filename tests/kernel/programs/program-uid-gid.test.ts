@@ -12,7 +12,6 @@ import {
   type ProgramRequest,
 } from "../../../kernel/src/kernel/index.ts";
 import { record } from "../../../kernel/src/kernel/validation/primitives.ts";
-import { errorCode } from "../../../kernel/src/shared/error-code.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { emptyInput, unchanged } from "../kernel-repair/shapes.ts";
 import {
@@ -309,6 +308,8 @@ describe("a started program's uid and gid across all routes", () => {
         shutdownMilliseconds: 500,
       };
       const result = await attached.capability.inspect(request);
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe(`${String(own.uid)}\n`);
     },
@@ -385,12 +386,15 @@ describe("a started program's uid and gid across all routes", () => {
         const own = currentIds();
         if (own.uid === 0)
           throw new Error("UNPROVED as root: root is not denied uid change.");
-        const outcome = await expectRefused(
+        const run = await startRoute(
           route,
           baseIdRequest("-u", { uid: own.uid + 1 }),
         );
-        expect(errorCode(outcome.error)).toBe("EPERM");
-        expect(outcome.admitted).toBe(route === "domain" ? 1 : 0);
+        expect(run.result).toMatchObject({
+          kind: "not-started",
+          code: "EPERM",
+        });
+        expect(run.admitted).toBe(route === "domain" ? 1 : 0);
       },
       timeout,
     );
@@ -401,12 +405,15 @@ describe("a started program's uid and gid across all routes", () => {
         const own = currentIds();
         if (own.uid === 0)
           throw new Error("UNPROVED as root: root is not denied gid change.");
-        const outcome = await expectRefused(
+        const run = await startRoute(
           route,
           baseIdRequest("-g", { gid: own.gid + 1 }),
         );
-        expect(errorCode(outcome.error)).toBe("EPERM");
-        expect(outcome.admitted).toBe(route === "domain" ? 1 : 0);
+        expect(run.result).toMatchObject({
+          kind: "not-started",
+          code: "EPERM",
+        });
+        expect(run.admitted).toBe(route === "domain" ? 1 : 0);
       },
       timeout,
     );

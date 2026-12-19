@@ -1,0 +1,7 @@
+{
+  "id": "cc9244d2-forensics-malformed-not-started",
+  "patch": "tests/planted-faults/patches/cc9244d2-forensics-malformed-not-started.patch",
+  "testFile": "tests/kernel/verify-skill/forensics.test.ts",
+  "title": "marks delegate-not-started events with missing or empty program or code as corrupt",
+  "source": "cc9244d2 feat(programs): return not-started ProgramResult and record unresolved case details"
+}

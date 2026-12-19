@@ -319,6 +319,87 @@ describe("kernel-free forensics in-process", () => {
     );
   });
 
+  test("marks delegate-not-started events with missing or empty program or code as corrupt", () => {
+    const root = createStateTree("contract3.state.2");
+    const goodIntent = (id: string) =>
+      encodeC3s1("intent", {
+        operationId: id,
+        commandIdentity: "notes.save",
+        runId: `run-${id}`,
+        effects: ["note.write"],
+        scope: { resources: [], invariants: [], unknown: false, keys: ["k1"] },
+        revisions: {},
+        owner: { lease: "owner.lease", pid: 4242, startedAt: 1000 },
+        coordination: [],
+        approval: null,
+        closes: null,
+      });
+
+    const cases: readonly {
+      readonly id: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+      readonly expectedStatus: "unresolved" | "corrupt";
+    }[] = [
+      {
+        id: "op-00000000000000000000000000000010",
+        payload: {
+          effect: "note.write",
+          program: "/bin/missing",
+          code: "ENOENT",
+        },
+        expectedStatus: "unresolved",
+      },
+      {
+        id: "op-00000000000000000000000000000011",
+        payload: { effect: "note.write", code: "ENOENT" },
+        expectedStatus: "corrupt",
+      },
+      {
+        id: "op-00000000000000000000000000000012",
+        payload: { effect: "note.write", program: "", code: "ENOENT" },
+        expectedStatus: "corrupt",
+      },
+      {
+        id: "op-00000000000000000000000000000013",
+        payload: { effect: "note.write", program: "/bin/missing" },
+        expectedStatus: "corrupt",
+      },
+      {
+        id: "op-00000000000000000000000000000014",
+        payload: { effect: "note.write", program: "/bin/missing", code: "" },
+        expectedStatus: "corrupt",
+      },
+    ];
+
+    for (const entry of cases) {
+      const opDir = join(root, "operations", entry.id);
+      mkdirSync(opDir, { mode: 0o700 });
+      writeFileSync(join(opDir, "intent"), goodIntent(entry.id));
+      writeFileSync(
+        join(opDir, "events"),
+        encodeC3s1("delegate-not-started", entry.payload),
+      );
+    }
+
+    const inspected = inspectStateRoot(root);
+    expect(inspected.ok).toBe(true);
+    if (!inspected.ok) return;
+
+    for (const entry of cases) {
+      const found = inspected.report.cases.find(
+        (c) => c.operationId === entry.id,
+      );
+      expect(found?.status).toBe(entry.expectedStatus);
+      if (entry.expectedStatus === "corrupt") {
+        expect(found?.problems).toContain(
+          "events file contains invalid program or code on delegate-not-started",
+        );
+      } else {
+        expect(found?.problems).toEqual([]);
+      }
+    }
+  });
+
   test("distinguishes real closure journalRevision mismatches from concurrent event updates", () => {
     const root = createStateTree("contract3.state.2");
     const opMismatch = "op-0000000000000000000000000000001a";

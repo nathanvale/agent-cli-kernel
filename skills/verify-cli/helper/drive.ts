@@ -306,14 +306,26 @@ export async function fileSeen(
 }
 
 export function stepRunOf(ran: ProgramResult): StepRun {
-  return {
-    exitCode: ran.exitCode,
-    timedOut: programDetails(ran)?.timedOut ?? false,
-    outputTruncated: ran.outputTruncated,
-    terminationConfirmed: ran.terminationConfirmed,
-    stdout: ran.stdout,
-    stderr: ran.stderr,
-  };
+  switch (ran.kind) {
+    case "ran":
+      return {
+        exitCode: ran.exitCode,
+        timedOut: programDetails(ran)?.timedOut ?? false,
+        outputTruncated: ran.outputTruncated,
+        terminationConfirmed: ran.terminationConfirmed,
+        stdout: ran.stdout,
+        stderr: ran.stderr,
+      };
+    case "not-started":
+      return {
+        exitCode: null,
+        timedOut: false,
+        outputTruncated: false,
+        terminationConfirmed: true,
+        stdout: "",
+        stderr: ran.message,
+      };
+  }
 }
 
 export function stepArgs(step: ScenarioStep, run: RunRow): readonly string[] {
@@ -582,12 +594,13 @@ export function driveCommand(
                     outputLimitBytes: step.outputLimitBytes,
                     shutdownMilliseconds: targetLimits.shutdownMilliseconds,
                   });
+                  const observed = stepRunOf(ran);
                   context.diagnostics.record("drive.step", {
                     feature: scenario.feature,
                     step: step.name,
-                    exitCode: ran.exitCode,
-                    timedOut: programDetails(ran)?.timedOut ?? false,
-                    terminationConfirmed: ran.terminationConfirmed,
+                    exitCode: observed.exitCode,
+                    timedOut: observed.timedOut,
+                    terminationConfirmed: observed.terminationConfirmed,
                   });
                   const kept = await keptStep(
                     scenario.feature,

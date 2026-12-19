@@ -1,12 +1,12 @@
 {
   "schema": "capability-qualification-review/1",
   "row": "linux-7-btrfs",
-  "session": "9ffd3e43-c7c6-476b-9fcf-e45b64ef0f64",
-  "date": "2026-12-09",
-  "sourceHash": "e6e447e81abe541860df2504c8a8d37321ddca185b6a800a93fb266f99bfaf1f",
+  "session": "3cf59d2e-8f27-450a-b425-1af003c9a2ee",
+  "date": "2026-12-20",
+  "sourceHash": "e0c54c17c0a0e408234133c310e706b4b36317c521a93b3bdbd6233f2d3472a4",
   "runs": {
-    "fixture.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63",
-    "index.ts": "49a274b7-c6ba-49b3-9f95-7b7893e77d63"
+    "fixture.ts": "9f0738c9-d59d-4cf7-98cf-f9b9be4c9292",
+    "index.ts": "9f0738c9-d59d-4cf7-98cf-f9b9be4c9292"
   },
   "parts": [
     {
@@ -16,10 +16,10 @@
         "P06.b-contender-versus-closure (fixture.ts: pass; index.ts: not-runnable, closure-staged pause point only in the test entry)"
       ],
       "notApplied": [
-        "index.ts execution of O07.a and P06.b: they need the closure-staged pause point the production entry does not have",
-        "reclaim-only controls"
+        "index.ts execution of O07.a and P06.b: they wait for the closure-staged pause point the production entry does not have",
+        "reclaim-only controls (reused process id, incarnation checking, atomic takeover): automatic reclaim stays unavailable, and O07.b-reclaim-race stays unproved"
       ],
-      "why": "The closure part of V-22 applies per DESIGN-V2-CLOSURE.md section 3; O07.a-two-closers and P06.b-contender-versus-closure pass in fixture.ts and carry the case-table not-runnable reason in index.ts, while reclaim-only controls stay not applicable and O07.b-reclaim-race stays unproved. The Issue #242 diff (b72975e3..8d493844) touches only darwin-system.ts, qualification.ts, and rooted-store.ts, preserving O_EXLOCK at open on Darwin, flock(LOCK_EX|LOCK_NB) through libc.so.6 on Linux, case locks, and owner.lease serialization."
+      "why": "Both race cases pass through fixture.ts on a throwaway contract3-linux:ubuntu24.04-bun1.4.4 container on the Mac mini, as uid 1000, on an anonymous OrbStack btrfs volume (kernel 7.2.12-orbstack) and carry the case table's reason unchanged in index.ts. #324 changes no lock, lease or closure publication code, so at most one closure still wins. The #324 diff (f75538a9..b8e2d3ae) makes ProgramResult a union on kind (ran or not-started) and appends a delegate-not-started settling event after the delegate-admitted event when a program inside a recorded effect cannot start. statusOf still reads only completion and not-applied, classify still reads only effect-started and effect-not-needed, and stoppedOwnerProblem still reads delegate-admitted, so a delegate-not-started event neither settles a case nor stands in for the observer's excluded evidence nor lifts the same-boot delegate-recorded refusal."
     },
     {
       "part": "V-22.2",
@@ -28,8 +28,10 @@
         "O04.b-stopped-process-still-owner (pass in both)",
         "K11.e-transaction-waits-for-started-effects (pass in both)"
       ],
-      "notApplied": ["reclaim-only controls"],
-      "why": "K08.a-live-writer-blocks-closure, O04.b-stopped-process-still-owner, and K11.e-transaction-waits-for-started-effects all pass in both runs. Darwin O_EXLOCK with O_CLOEXEC at open and Linux flock(LOCK_EX|LOCK_NB) through libc.so.6 both keep live and stopped owners excluded from closure without altering coordination or lease handling."
+      "notApplied": [
+        "reclaim-only controls: automatic reclaim stays unavailable"
+      ],
+      "why": "All three live-owner cases pass in both runs. The delegate-not-started append happens inside the recorded effect while the owner still holds its lease and is awaited through the same in-flight starts counter, so K11.e's wait for started effects still covers a program that could not start."
     },
     {
       "part": "V-22.3",
@@ -38,10 +40,13 @@
         "K08.c-surviving-delegate-process (pass in both)",
         "K11.a-delegate-same-boot-refused (pass in both)",
         "K11.f-record-hidden-in-torn-tail-refuses (pass in both)",
-        "K11.g-no-append-after-torn-tail (pass in both)"
+        "K11.g-no-append-after-torn-tail (pass in both)",
+        "source read of #324: delegate-admitted is still appended before the spawn, so a not-started program leaves a delegate-admitted event and closure on the same boot still refuses delegate-recorded (install.ts stoppedOwnerProblem; program-not-started.test.ts asserts the same-boot refusal and a closed result only on a new boot with the observer returning excluded)"
       ],
-      "notApplied": ["reclaim-only controls"],
-      "why": "All five V-22.3 delegate and torn-tail cases (K08.b, K08.c, K11.a, K11.f, K11.g) pass in both runs. Boot identity reads use sysctlbyname kern.bootsessionuuid on Darwin and /proc/sys/kernel/random/boot_id on Linux, preserving same-boot delegate-recorded refusals and torn-tail refusal rules."
+      "notApplied": [
+        "reclaim-only controls: automatic reclaim stays unavailable"
+      ],
+      "why": "All five delegate and torn-tail cases pass in both runs. The #324 diff (f75538a9..b8e2d3ae) makes ProgramResult a union on kind (ran or not-started) and appends a delegate-not-started settling event after the delegate-admitted event when a program inside a recorded effect cannot start. statusOf still reads only completion and not-applied, classify still reads only effect-started and effect-not-needed, and stoppedOwnerProblem still reads delegate-admitted, so a delegate-not-started event neither settles a case nor stands in for the observer's excluded evidence nor lifts the same-boot delegate-recorded refusal. A program that could not start is therefore treated as a possibly surviving delegate until the machine restarts, which is the conservative reading this part requires."
     },
     {
       "part": "V-22.4",
@@ -51,9 +56,9 @@
       ],
       "notApplied": [
         "index.ts execution of O05.a: the production table has the matching row",
-        "reclaim-only controls"
+        "reclaim-only controls: automatic reclaim stays unavailable"
       ],
-      "why": "O04.a-age-is-not-proof passes in both runs, and O05.a-pid-not-consulted passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Lock age and PID checks remain unconsulted on both Darwin APFS and Linux btrfs."
+      "why": "Lock age and the owner's process id are still not consulted for closure: O04.a passes in both runs and O05.a passes through fixture.ts with the case table's reason in index.ts. #324 adds no age or process id read."
     },
     {
       "part": "V-22.5",
@@ -62,10 +67,10 @@
         "K11.h-post-lease-reread-refuses-stale (fixture.ts: pass; index.ts: not-runnable, closure-read pause point only in the test entry)"
       ],
       "notApplied": [
-        "index.ts execution of K11.h: it needs the closure-read pause point",
-        "reclaim-only controls"
+        "index.ts execution of K11.h: it waits for the closure-read pause point",
+        "reclaim-only controls: automatic reclaim stays unavailable"
       ],
-      "why": "K06.c-stale-revision-refused passes in both runs, and K11.h-post-lease-reread-refuses-stale passes in fixture.ts and is recorded not-runnable with the case-table reason in index.ts. Post-lease case re-reads and stale-revision refusals are unchanged by the Issue #242 diff."
+      "why": "A delegate-not-started event is a journal append like any other, so it advances the case revision; a closer that read before it still refuses stale after its post-lease re-read. K06.c passes in both runs and K11.h passes through fixture.ts."
     },
     {
       "part": "V-22.6",
@@ -77,22 +82,26 @@
         "O03.c-deadline-during-wait (pass in both)",
         "T04.b-held-lock-never-75 (pass in both)"
       ],
-      "notApplied": ["reclaim-only controls"],
-      "why": "All six V-22.6 admission wait and held-lock cases (O01.a, O01.b, O03.a, O03.b, O03.c, T04.b) pass in both runs. Bounded admission waits, signal and deadline handling, and non-retryable held-lock refusals are preserved on Darwin APFS and Linux btrfs."
+      "notApplied": [
+        "reclaim-only controls: automatic reclaim stays unavailable"
+      ],
+      "why": "All six admission, wait and held-lock cases pass in both runs. #324 only adds notStarted and repairAction to the unresolved-case refusal; the held-lock refusal and the bounded waits are unchanged and held-lock is still never exit 75."
     },
     {
       "part": "V-42",
       "applied": [
         "Q02.e-production-row-closes (fixture.ts: not-runnable, needs the production row; index.ts: pass, closures stamped with the row id)",
         "K07.a-closed-stays-closed (pass in both)",
-        "record facts: factSource observed, linux 7 release 7.2.12-orbstack-00394-gbecdd6130068, btrfs type 2435016766, bun 1.4.4, ubuntu 24.04, glibc 2.39, flock through libc.so.6, boot_id readable, container true",
-        "both runs carry sourceHash e6e447e8 equal to the qualified source at head 8d493844 (fixture.ts at 1771f9d2 recorded in f628475f, index.ts at f628475f recorded in 8d493844), required cases all pass, reviewing session 9ffd3e43 distinct from run session 49a274b7"
+        "record facts: factSource observed, linux 7 release 7.2.12-orbstack-00394-gbecdd6130068, arm64, bun 1.4.4, ubuntu 24.04, cLibrary glibc 2.39, container true, filesystem type 0x9123683e (btrfs), linux flock(LOCK_EX|LOCK_NB) through libc.so.6, /proc/sys/kernel/random/boot_id readable true",
+        "both runs made by bun run capability-qualification-run on a throwaway contract3-linux:ubuntu24.04-bun1.4.4 container on the Mac mini, as uid 1000, on an anonymous OrbStack btrfs volume (kernel 7.2.12-orbstack): fixture.ts at f66bc0e3 recorded in 22ef0e3e, index.ts at 22ef0e3e recorded in d032c67d; the index commit only appends the second run",
+        "both runs carry sourceHash e0c54c17, equal to the qualified source at head a25ae4c6 recomputed by this review; fixture.ts 34 pass, 1 unproved (O07.b), 1 not-runnable (Q02.e); index.ts 29 pass, 1 unproved (O07.b), 6 not-runnable with the case table's reasons",
+        "reviewing session 3cf59d2e is distinct from run session 9f0738c9 and built, ran and merged nothing in #324"
       ],
       "notApplied": [
-        "full Contract 3 text of V-42 is not available locally, so the design application in DESIGN-V2-CLOSURE.md section 3 was applied",
-        "external host attestation beyond the observed facts the record schema carries"
+        "the full Contract 3 text of V-42 is not in the repository, so the application in DESIGN-V2-CLOSURE.md section 3 was used",
+        "independent re-observation of the run host beyond the facts the record schema carries"
       ],
-      "why": "V-42 applies in full per DESIGN-V2-CLOSURE.md section 3; the record and both runs meet every Q03.a condition, with Q02.e-production-row-closes passing in index.ts and K07.a-closed-stays-closed passing in both runs. The Issue #242 diff (b72975e3..8d493844) modifies three qualified source files (darwin-system.ts, qualification.ts, rooted-store.ts) to add Darwin FFI readers for sysctl kern.bootsessionuuid and statfs f_fstypename, discriminate Linux f_type matching (btrfs 0x9123683E) from Darwin f_fstypename matching (apfs), and preserve device-match and localFilesystem checks while leaving coordination locks, owner leases, delegate boot checks, torn-tail rules, post-lease re-reads, and bounded waits unchanged."
+      "why": "V-42 applies in full per DESIGN-V2-CLOSURE.md section 3. The record was made by the real run on its own platform with every fact observed, is committed, is pinned by a sourceHash that matches the current qualified source, and both runs pass every required case. The #324 change to qualified source (programs/index.ts, programs/start-result.ts, state/index.ts, state/install.ts, state/store.ts, kernel/capabilities.ts) is why both runs were made again."
     }
   ]
 }
