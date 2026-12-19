@@ -70,8 +70,8 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         record:
           "tests/kernel/state/capability-qualification/linux-7-btrfs.json",
         review: {
-          session: "9ffd3e43-c7c6-476b-9fcf-e45b64ef0f64",
-          date: "2026-12-09",
+          session: "3cf59d2e-8f27-450a-b425-1af003c9a2ee",
+          date: "2026-12-20",
           record:
             "tests/kernel/state/capability-qualification/linux-7-btrfs.review.json",
         },
@@ -100,8 +100,8 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         record:
           "tests/kernel/state/capability-qualification/darwin-27-apfs.json",
         review: {
-          session: "9ffd3e43-c7c6-476b-9fcf-e45b64ef0f64",
-          date: "2026-12-09",
+          session: "3cf59d2e-8f27-450a-b425-1af003c9a2ee",
+          date: "2026-12-20",
           record:
             "tests/kernel/state/capability-qualification/darwin-27-apfs.review.json",
         },
@@ -130,8 +130,8 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         record:
           "tests/kernel/state/capability-qualification/darwin-25-apfs.json",
         review: {
-          session: "9ffd3e43-c7c6-476b-9fcf-e45b64ef0f64",
-          date: "2026-12-09",
+          session: "3cf59d2e-8f27-450a-b425-1af003c9a2ee",
+          date: "2026-12-20",
           record:
             "tests/kernel/state/capability-qualification/darwin-25-apfs.review.json",
         },
