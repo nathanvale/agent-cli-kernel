@@ -10,12 +10,14 @@ export const fixtureChildBound = 20_000;
 export function attachedIn(
   where: Tree,
   now: () => number = () => performance.now(),
+  suite?: string,
 ) {
   const runId = crypto.randomUUID();
-  const attached = createDiagnostics(
-    { cli: "dxs", environment: { XDG_STATE_HOME: where.state } },
-    nodeIo,
-  ).attach({
+  const options =
+    suite === undefined
+      ? { cli: "dxs", environment: { XDG_STATE_HOME: where.state } }
+      : { cli: "dxs", suite, environment: { XDG_STATE_HOME: where.state } };
+  const attached = createDiagnostics(options, nodeIo).attach({
     runId,
     commandIdentity: "dxs.read",
     summary: "In-process run.",

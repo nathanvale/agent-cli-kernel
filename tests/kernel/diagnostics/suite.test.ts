@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { diagnosticsAddon } from "../../../kernel/src/addons/diagnostics/index.ts";
 import { cleanTrees, dojo, get, lines, observe, run, tree } from "./harness.ts";
 import {
+  attachedIn,
   expectAvailable,
   expectSuccess,
   expectTwinEqual,
@@ -34,29 +34,16 @@ function expectSetupRefusal(status: unknown) {
   expect(get(status, "file")).toBeNull();
 }
 
-async function recordInProcess(
-  state: string,
-  suiteName: string | undefined,
-): Promise<{ readonly runId: string; readonly status: unknown }> {
-  const runId = crypto.randomUUID();
-  const options =
-    suiteName === undefined
-      ? { cli: "dxs", environment: { XDG_STATE_HOME: state } }
-      : {
-          cli: "dxs",
-          suite: suiteName,
-          environment: { XDG_STATE_HOME: state },
-        };
-  const attached = diagnosticsAddon(options).attach({
-    runId,
-    commandIdentity: "dxs.read",
-    summary: "In-process suite test.",
-    signal: new AbortController().signal,
-    now: () => performance.now(),
-  });
-  attached.capability.record("step", { suite: suiteName ?? null });
+async function recordInProcess(suiteName: string): Promise<{
+  readonly where: ReturnType<typeof tree>;
+  readonly runId: string;
+  readonly status: unknown;
+}> {
+  const where = tree();
+  const { runId, attached } = attachedIn(where, undefined, suiteName);
+  attached.capability.record("step", { suite: suiteName });
   const status = await attached.freeze(500);
-  return { runId, status };
+  return { where, runId, status };
 }
 
 describe("diagnostics suite folder", () => {
@@ -165,8 +152,7 @@ describe("diagnostics suite folder", () => {
         `9${"x".repeat(127)}`,
       ];
       for (const candidate of validSuites) {
-        const where = tree();
-        const { runId, status } = await recordInProcess(where.state, candidate);
+        const { where, runId, status } = await recordInProcess(candidate);
         const dir = join(where.state, candidate, "dxs", "diagnostics");
         const file = onlyLog(dir);
         expect(get(status, "status")).toBe("available");
@@ -196,8 +182,7 @@ describe("diagnostics suite folder", () => {
         "z".repeat(200),
       ];
       for (const candidate of invalidSuites) {
-        const where = tree();
-        const { status } = await recordInProcess(where.state, candidate);
+        const { where, status } = await recordInProcess(candidate);
         expectSetupRefusal(status);
         expect(observe(where.state).exists).toBe(false);
       }
