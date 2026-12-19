@@ -32,6 +32,11 @@ export type WriteResult =
       readonly code: string;
     };
 
+export type ProcessExit =
+  | { readonly kind: "stopped"; readonly code: number }
+  | { readonly kind: "crashed" }
+  | { readonly kind: "immediate"; readonly code: number };
+
 export type ProcessHost = {
   readonly write: (
     stream: ProcessStream,
@@ -42,6 +47,10 @@ export type ProcessHost = {
   // the process itself, so no pending write is cut short. The host ends the
   // process with `code` if it is still alive after its own stated bound.
   readonly exitWhenDrained: (code: number) => void;
+  // Interface: Coordinates a stop or crash exit across subscribed hosts so the
+  // process ends once after every host has asked to exit or the stop bound
+  // passes. Absent: falls back to `exit`.
+  readonly requestExit?: (exit: ProcessExit) => void;
   readonly onSignal: (listener: (signal: StopSignal) => void) => void;
   readonly onCrash: (listener: (error: unknown) => void) => void;
   // Interface: Removes what `onSignal` and `onCrash` attached to the process,

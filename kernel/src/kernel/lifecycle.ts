@@ -7,12 +7,13 @@ import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
-import { processHost } from "./process-host.ts";
+import { processHost, stopBoundMilliseconds } from "./process-host.ts";
 import type {
   AttachedAddon,
   EmergencyFacts,
   InProcessResult,
   InProcessSetup,
+  ProcessExit,
   ProcessHost,
   RunAddon,
   RunControl,
@@ -64,7 +65,6 @@ import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 
 const settleLimitMilliseconds = 300;
-const stopBoundMilliseconds = 450;
 const cancellationMilliseconds = 500;
 const flushMilliseconds = 500;
 
@@ -1107,21 +1107,34 @@ type InFlight = {
 };
 const inFlightByHost = new WeakMap<ProcessHost, InFlight>();
 
+function exitAfterEvent(host: ProcessHost, exit: ProcessExit): void {
+  if (host.requestExit) {
+    host.requestExit(exit);
+    return;
+  }
+  host.exit(exit.kind === "crashed" ? 1 : exit.code);
+}
+
 function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
   const code = stopCode(signal);
   const runs = [...inFlight.runs];
-  if (inFlight.crash === "stopping") return;
+  if (inFlight.crash === "stopping" || inFlight.crash === "exited") return;
   if (inFlight.crash === "listening") {
     for (const run of runs) killAll(run);
     inFlight.crash = "exited";
-    host.exit(1);
+    exitAfterEvent(host, { kind: "immediate", code: 1 });
     return;
   }
   const allDrained =
     runs.length > 0 && runs.every((run) => run.phase === "drained");
-  if (inFlight.stopped || allDrained) {
+  if (inFlight.stopped) {
     for (const run of runs) killAll(run);
-    host.exit(code);
+    exitAfterEvent(host, { kind: "immediate", code });
+    return;
+  }
+  if (allDrained) {
+    for (const run of runs) killAll(run);
+    exitAfterEvent(host, { kind: "stopped", code });
     return;
   }
   inFlight.stopped = signal;
@@ -1135,7 +1148,8 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
     stopBoundMilliseconds,
     host.now,
   ).then(() => {
-    if (inFlight.crash === "none") host.exit(code);
+    if (inFlight.crash === "none")
+      exitAfterEvent(host, { kind: "stopped", code });
   });
 }
 
@@ -1166,17 +1180,22 @@ function callOnCrash(listener: OnCrash, error: unknown): Promise<void> {
 
 function crashEvery(inFlight: InFlight, host: ProcessHost, error: unknown) {
   if (inFlight.crash === "stopping") return;
-  if (inFlight.crash !== "none") {
+  if (inFlight.crash === "listening") {
     for (const run of inFlight.runs) crashRun(run);
     inFlight.crash = "exited";
-    host.exit(1);
+    exitAfterEvent(host, { kind: "immediate", code: 1 });
+    return;
+  }
+  if (inFlight.crash === "exited") {
+    for (const run of inFlight.runs) crashRun(run);
+    exitAfterEvent(host, { kind: "crashed" });
     return;
   }
   inFlight.crash = "stopping";
   for (const run of inFlight.runs) crashRun(run);
   if (inFlight.listeners.size === 0) {
     inFlight.crash = "exited";
-    host.exit(1);
+    exitAfterEvent(host, { kind: "crashed" });
     return;
   }
   queueMicrotask(() => {
@@ -1199,7 +1218,7 @@ function listenThenExit(inFlight: InFlight, host: ProcessHost, error: unknown) {
     () => {
       if (inFlight.crash !== "listening") return;
       inFlight.crash = "exited";
-      host.exit(1);
+      exitAfterEvent(host, { kind: "crashed" });
     },
   );
 }

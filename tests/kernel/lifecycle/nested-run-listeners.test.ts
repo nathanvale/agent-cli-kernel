@@ -1,0 +1,304 @@
+import { existsSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "bun:test";
+import {
+  createProcessHostGroup,
+  processHost,
+  stopBoundMilliseconds,
+} from "../../../kernel/src/kernel/process-host.ts";
+import type {
+  ProcessHost,
+  StopSignal,
+} from "../../../kernel/src/kernel/process-types.ts";
+import { testFolder } from "../../support/test-folder.ts";
+import { spawnBounded } from "../kernel-repair/swarm-process.ts";
+import { exitWithin, launch, release } from "./harness.ts";
+import { stopBound, tolerance } from "./oracle.ts";
+import { killMarked, markedPids } from "./recording-host.ts";
+
+const nestedCli = fileURLToPath(
+  new URL("fixtures/nested-run-cli.ts", import.meta.url),
+);
+const spawnTimeout = 15_000;
+const closeAfterBytes = 100;
+
+function listenerCounts() {
+  return {
+    uncaughtException: process.listenerCount("uncaughtException"),
+    unhandledRejection: process.listenerCount("unhandledRejection"),
+    SIGINT: process.listenerCount("SIGINT"),
+    SIGTERM: process.listenerCount("SIGTERM"),
+    stdoutError: process.stdout.listenerCount("error"),
+    stderrError: process.stderr.listenerCount("error"),
+  };
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+describe("nested in-process runs share process listeners with an outer runProcess run", () => {
+  test(
+    "after a nested in-process run settles, the outer run still ignores stdout EPIPE and keeps its own exit code",
+    async () => {
+      const ran = await spawnBounded(
+        [process.execPath, nestedCli, "epipe", "--json"],
+        { closeStdoutAfterBytes: closeAfterBytes },
+      );
+      expect(ran.signal).toBeUndefined();
+      expect(ran.stdout.length).toBe(closeAfterBytes);
+      expect(ran.exit).toBe(3);
+      expect(ran.stderr).toBe("");
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "after a nested in-process run settles, SIGINT still stops the outer run with 130 after its stopped work completes",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["sigint-after-settle", "--json"],
+      });
+      try {
+        await launched.barrier("ready");
+        launched.signal("SIGINT");
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(130);
+        expect(observed.ledger).toContain("outer-stopped");
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "when SIGINT arrives while both runs are in flight, the outer run writes its stopped result before the process exits",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["sigint-nested", "--json"],
+      });
+      try {
+        await launched.barrier("ready");
+        launched.signal("SIGINT");
+        const observed = await exitWithin(launched);
+        const stoppedFile = `${launched.ledgerPath}.stopped`;
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(130);
+        expect(observed.ledger).toContain("outer-stopped:stopped");
+        expect(existsSync(stoppedFile)).toBe(true);
+        expect(readFileSync(stoppedFile, "utf8")).toBe(
+          "outer-stopped:stopped:SIGINT\n",
+        );
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "in the nested case, a second SIGINT exits at once without waiting for the stop bound",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["sigint-nested-second", "--json"],
+      });
+      try {
+        await launched.barrier("ready");
+        launched.signal("SIGINT");
+        await launched.barrier("first-sigint");
+        const secondSentAt = launched.signal("SIGINT");
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(130);
+        expect(observed.exitedAt - secondSentAt).toBeLessThan(stopBound);
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "after a nested in-process run settles, an uncaught error still kills the outer run's program and writes its emergency record",
+    async () => {
+      const tempDir = testFolder("kernel-nested-crash-");
+      const emergencyPath = join(tempDir, "emergency.json");
+      const marker = `FX-NESTED-CRASH-${crypto.randomUUID()}`;
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["crash-after-settle", "--json"],
+        env: {
+          NESTED_EMERGENCY: emergencyPath,
+          NESTED_MARKER: marker,
+        },
+      });
+      try {
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(1);
+        expect(existsSync(emergencyPath)).toBe(true);
+        expect(JSON.parse(readFileSync(emergencyPath, "utf8"))).toMatchObject({
+          commandIdentity: "outer.crash-after-settle",
+          phase: "handler-entered",
+        });
+        expect(markedPids(marker)).toEqual([]);
+      } finally {
+        killMarked(marker);
+        await release(launched);
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "a subscribed host that never asks to exit does not hold the process past the stop bound",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["silent-host", "--json"],
+      });
+      try {
+        await launched.barrier("ready");
+        const sentAt = launched.signal("SIGINT");
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(130);
+        expect(observed.ledger).toContain("outer-stopped");
+        expect(observed.exitedAt - sentAt).toBeLessThanOrEqual(
+          stopBound + tolerance,
+        );
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test("property: random subscribes and releases across hosts keep real process listeners installed exactly while some host is subscribed", () => {
+    const before = listenerCounts();
+    const next = mulberry32(0x3310c0de);
+    const hostCount = 6;
+    const hosts: ProcessHost[] = Array.from({ length: hostCount }, () =>
+      processHost(),
+    );
+    const subscribed = new Set<number>();
+    try {
+      for (let step = 0; step < 80; step++) {
+        const index = Math.floor(next() * hostCount);
+        const host = hosts[index];
+        if (!host) throw new Error("Missing host.");
+        if (next() < 0.5) {
+          host.onSignal(() => undefined);
+          host.onCrash(() => undefined);
+          subscribed.add(index);
+        } else {
+          host.release?.();
+          subscribed.delete(index);
+        }
+        const delta = subscribed.size > 0 ? 1 : 0;
+        expect(listenerCounts()).toEqual({
+          uncaughtException: before.uncaughtException + delta,
+          unhandledRejection: before.unhandledRejection + delta,
+          SIGINT: before.SIGINT + delta,
+          SIGTERM: before.SIGTERM + delta,
+          stdoutError: before.stdoutError + delta,
+          stderrError: before.stderrError + delta,
+        });
+      }
+    } finally {
+      for (const host of hosts) host.release?.();
+    }
+    expect(listenerCounts()).toEqual(before);
+  });
+
+  test("property: random subscribes, releases, and signals deliver every signal to every subscribed host and exit once", () => {
+    const next = mulberry32(0x3310beef);
+    for (let trial = 0; trial < 20; trial++) {
+      let installed = 0;
+      let active:
+        | {
+            readonly onSignal: (signal: StopSignal) => void;
+            readonly onCrash: (error: unknown) => void;
+          }
+        | undefined;
+      const exits: number[] = [];
+      const timers: (() => void)[] = [];
+      const group = createProcessHostGroup({
+        install(handlers) {
+          installed += 1;
+          active = handlers;
+        },
+        uninstall() {
+          installed -= 1;
+          active = undefined;
+        },
+        exit(code) {
+          exits.push(code);
+        },
+        setTimer(fire) {
+          timers.push(fire);
+          return () => {
+            const index = timers.indexOf(fire);
+            if (index >= 0) timers.splice(index, 1);
+          };
+        },
+        stopBoundMilliseconds,
+      });
+      const hostCount = 6;
+      const hosts = Array.from({ length: hostCount }, () => group.create());
+      const subscribed = new Set<number>();
+      const heard = new Map<number, StopSignal[]>();
+      for (let step = 0; step < 30; step++) {
+        const index = Math.floor(next() * hostCount);
+        const host = hosts[index];
+        if (!host) throw new Error("Missing host.");
+        if (next() < 0.55) {
+          const log: StopSignal[] = [];
+          heard.set(index, log);
+          host.onSignal((signal) => log.push(signal));
+          host.onCrash(() => undefined);
+          subscribed.add(index);
+        } else {
+          host.release();
+          subscribed.delete(index);
+          heard.delete(index);
+        }
+        expect(installed).toBe(subscribed.size > 0 ? 1 : 0);
+      }
+      if (subscribed.size > 0) {
+        const signal: StopSignal = next() < 0.5 ? "SIGINT" : "SIGTERM";
+        const expectedCode = signal === "SIGINT" ? 130 : 143;
+        active?.onSignal(signal);
+        for (const id of subscribed) expect(heard.get(id)).toEqual([signal]);
+        const ids = [...subscribed];
+        const crashOne = next() < 0.4;
+        for (let position = 0; position < ids.length; position++) {
+          const id = ids[position];
+          const host = id === undefined ? undefined : hosts[id];
+          if (!host) throw new Error("Missing subscribed host.");
+          expect(exits).toEqual([]);
+          if (crashOne && position === 0) host.requestExit({ kind: "crashed" });
+          else host.requestExit({ kind: "stopped", code: expectedCode });
+        }
+        expect(exits).toEqual([crashOne ? 1 : expectedCode]);
+        expect(timers).toEqual([]);
+      }
+      for (const host of hosts) host.release();
+      expect(installed).toBe(0);
+    }
+  });
+});

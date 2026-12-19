@@ -1,12 +1,15 @@
 import { openSync, writeSync } from "node:fs";
 import { ReadStream } from "node:tty";
 import type {
+  ProcessExit,
   ProcessHost,
   ProcessStream,
   StopSignal,
   TerminalAdapter,
   WriteResult,
 } from "./process-types.ts";
+
+export const stopBoundMilliseconds = 450;
 
 const encoder = new TextEncoder();
 const maxQueuedChunks = 64;
@@ -218,39 +221,268 @@ function ttyTerminal(): TerminalAdapter {
   });
 }
 
-const current: {
-  signal?: (signal: StopSignal) => void;
-  crash?: (error: unknown) => void;
-} = {};
-let installed = false;
+type HostSubscription = {
+  signal: ((signal: StopSignal) => void) | undefined;
+  crash: ((error: unknown) => void) | undefined;
+};
+
+type WaitingShutdown = {
+  readonly kind: "waiting";
+  code: number;
+  crashed: boolean;
+  readonly ready: Set<HostSubscription>;
+  cancelTimer: () => void;
+  immediate: boolean;
+};
+
+type ShutdownState =
+  | { readonly kind: "idle" }
+  | WaitingShutdown
+  | { readonly kind: "exited" };
+
+export type ProcessHostRuntime = {
+  readonly install: (handlers: {
+    readonly onSignal: (signal: StopSignal) => void;
+    readonly onCrash: (error: unknown) => void;
+  }) => void;
+  readonly uninstall: () => void;
+  readonly exit: (code: number) => void;
+  readonly setTimer: (fire: () => void, milliseconds: number) => () => void;
+  readonly stopBoundMilliseconds: number;
+};
+
+export type ProcessHostRegistration = {
+  readonly onSignal: (listener: (signal: StopSignal) => void) => void;
+  readonly onCrash: (listener: (error: unknown) => void) => void;
+  readonly release: () => void;
+  readonly requestExit: (exit: ProcessExit) => void;
+};
+
+export function createProcessHostGroup(runtime: ProcessHostRuntime): {
+  readonly create: () => ProcessHostRegistration;
+} {
+  const subscribers = new Set<HostSubscription>();
+  let installed = false;
+  let dispatching = false;
+  let shutdown: ShutdownState = { kind: "idle" };
+
+  function finishExit(): void {
+    if (shutdown.kind !== "waiting") return;
+    const code = shutdown.crashed ? 1 : shutdown.code;
+    const cancelTimer = shutdown.cancelTimer;
+    shutdown = { kind: "exited" };
+    cancelTimer();
+    runtime.exit(code);
+  }
+
+  function allSubscribedReady(waiting: WaitingShutdown): boolean {
+    if (subscribers.size === 0) return waiting.ready.size > 0;
+    for (const subscriber of subscribers) {
+      if (!waiting.ready.has(subscriber)) return false;
+    }
+    return true;
+  }
+
+  function maybeExit(): void {
+    if (shutdown.kind !== "waiting") return;
+    if (shutdown.immediate || allSubscribedReady(shutdown)) finishExit();
+  }
+
+  function beginWaiting(code: number, crashed: boolean): WaitingShutdown {
+    const cancelTimer = runtime.setTimer(
+      finishExit,
+      runtime.stopBoundMilliseconds,
+    );
+    const waiting: WaitingShutdown = {
+      kind: "waiting",
+      code,
+      crashed,
+      ready: new Set(),
+      cancelTimer,
+      immediate: false,
+    };
+    shutdown = waiting;
+    return waiting;
+  }
+
+  function dispatchSignal(signal: StopSignal): void {
+    if (shutdown.kind === "exited") return;
+    const code = signal === "SIGINT" ? 130 : 143;
+    if (shutdown.kind === "idle") {
+      beginWaiting(code, false);
+    } else if (!shutdown.crashed) {
+      shutdown.code = code;
+    }
+    dispatching = true;
+    try {
+      for (const subscriber of [...subscribers]) subscriber.signal?.(signal);
+    } finally {
+      dispatching = false;
+    }
+    maybeExit();
+  }
+
+  function dispatchCrash(error: unknown): void {
+    if (shutdown.kind === "exited") return;
+    if (shutdown.kind === "idle") {
+      beginWaiting(1, true);
+    } else if (!shutdown.crashed) {
+      shutdown.crashed = true;
+      shutdown.code = 1;
+      shutdown.ready.clear();
+      shutdown.cancelTimer();
+      shutdown.cancelTimer = runtime.setTimer(
+        finishExit,
+        runtime.stopBoundMilliseconds,
+      );
+    }
+    dispatching = true;
+    try {
+      for (const subscriber of [...subscribers]) subscriber.crash?.(error);
+    } finally {
+      dispatching = false;
+    }
+    maybeExit();
+  }
+
+  function subscribe(subscriber: HostSubscription): void {
+    subscribers.add(subscriber);
+    if (installed) return;
+    installed = true;
+    runtime.install({
+      onSignal: dispatchSignal,
+      onCrash: dispatchCrash,
+    });
+  }
+
+  function release(subscriber: HostSubscription): void {
+    subscriber.signal = undefined;
+    subscriber.crash = undefined;
+    subscribers.delete(subscriber);
+    if (installed && subscribers.size === 0) {
+      installed = false;
+      runtime.uninstall();
+    }
+    if (shutdown.kind === "waiting") {
+      shutdown.ready.delete(subscriber);
+      if (subscribers.size === 0 && shutdown.ready.size === 0) {
+        shutdown.cancelTimer();
+        shutdown = { kind: "idle" };
+        return;
+      }
+      if (!dispatching) maybeExit();
+    }
+  }
+
+  function requestExit(subscriber: HostSubscription, exit: ProcessExit): void {
+    if (shutdown.kind === "exited") return;
+    const waiting =
+      shutdown.kind === "waiting"
+        ? shutdown
+        : beginWaiting(
+            exit.kind === "crashed" ? 1 : exit.code,
+            exit.kind === "crashed",
+          );
+    switch (exit.kind) {
+      case "stopped": {
+        if (!waiting.crashed) waiting.code = exit.code;
+        waiting.ready.add(subscriber);
+        break;
+      }
+      case "crashed": {
+        waiting.crashed = true;
+        waiting.code = 1;
+        waiting.ready.add(subscriber);
+        break;
+      }
+      case "immediate": {
+        if (!waiting.crashed) waiting.code = exit.code;
+        if (exit.code === 1) {
+          waiting.crashed = true;
+          waiting.code = 1;
+        }
+        waiting.immediate = true;
+        waiting.ready.add(subscriber);
+        break;
+      }
+      default: {
+        const unhandled: never = exit;
+        return unhandled;
+      }
+    }
+    if (!dispatching) maybeExit();
+  }
+
+  return {
+    create(): ProcessHostRegistration {
+      const subscriber: HostSubscription = {
+        signal: undefined,
+        crash: undefined,
+      };
+      return {
+        onSignal(listener) {
+          subscriber.signal = listener;
+          subscribe(subscriber);
+        },
+        onCrash(listener) {
+          subscriber.crash = listener;
+          subscribe(subscriber);
+        },
+        release() {
+          release(subscriber);
+        },
+        requestExit(exit) {
+          requestExit(subscriber, exit);
+        },
+      };
+    },
+  };
+}
+
 const ignoreWriteError = () => undefined;
-const onInterrupt = () => current.signal?.("SIGINT");
-const onTerminate = () => current.signal?.("SIGTERM");
-const onUncaught = (error: unknown) => current.crash?.(error);
+let activeHandlers:
+  | {
+      readonly onInterrupt: () => void;
+      readonly onTerminate: () => void;
+      readonly onUncaught: (error: unknown) => void;
+    }
+  | undefined;
 
-function install() {
-  if (installed) return;
-  installed = true;
-  process.stdout.on("error", ignoreWriteError);
-  process.stderr.on("error", ignoreWriteError);
-  process.on("SIGINT", onInterrupt);
-  process.on("SIGTERM", onTerminate);
-  process.on("uncaughtException", onUncaught);
-  process.on("unhandledRejection", onUncaught);
-}
-
-function uninstall() {
-  if (!installed) return;
-  installed = false;
-  process.stdout.off("error", ignoreWriteError);
-  process.stderr.off("error", ignoreWriteError);
-  process.off("SIGINT", onInterrupt);
-  process.off("SIGTERM", onTerminate);
-  process.off("uncaughtException", onUncaught);
-  process.off("unhandledRejection", onUncaught);
-  delete current.signal;
-  delete current.crash;
-}
+const defaultHostGroup = createProcessHostGroup({
+  install(handlers) {
+    const bound = {
+      onInterrupt: () => handlers.onSignal("SIGINT"),
+      onTerminate: () => handlers.onSignal("SIGTERM"),
+      onUncaught: (error: unknown) => handlers.onCrash(error),
+    };
+    activeHandlers = bound;
+    process.stdout.on("error", ignoreWriteError);
+    process.stderr.on("error", ignoreWriteError);
+    process.on("SIGINT", bound.onInterrupt);
+    process.on("SIGTERM", bound.onTerminate);
+    process.on("uncaughtException", bound.onUncaught);
+    process.on("unhandledRejection", bound.onUncaught);
+  },
+  uninstall() {
+    const bound = activeHandlers;
+    if (!bound) return;
+    activeHandlers = undefined;
+    process.stdout.off("error", ignoreWriteError);
+    process.stderr.off("error", ignoreWriteError);
+    process.off("SIGINT", bound.onInterrupt);
+    process.off("SIGTERM", bound.onTerminate);
+    process.off("uncaughtException", bound.onUncaught);
+    process.off("unhandledRejection", bound.onUncaught);
+  },
+  exit(code) {
+    process.exit(code);
+  },
+  setTimer(fire, milliseconds) {
+    const timer = setTimeout(fire, milliseconds);
+    return () => clearTimeout(timer);
+  },
+  stopBoundMilliseconds,
+});
 
 function errorCodeOf(error: unknown): string {
   if (typeof error === "object" && error !== null) {
@@ -271,6 +503,7 @@ export function classifyWriteError(
 }
 
 export function processHost(): ProcessHost {
+  const registration = defaultHostGroup.create();
   return {
     write(stream, bytes) {
       const target = stream === "stdout" ? process.stdout : process.stderr;
@@ -293,15 +526,10 @@ export function processHost(): ProcessHost {
       process.exitCode = code;
       setTimeout(() => process.exit(code), drainMilliseconds).unref();
     },
-    onSignal(listener) {
-      install();
-      current.signal = listener;
-    },
-    onCrash(listener) {
-      install();
-      current.crash = listener;
-    },
-    release: uninstall,
+    requestExit: registration.requestExit,
+    onSignal: registration.onSignal,
+    onCrash: registration.onCrash,
+    release: registration.release,
     now: () => performance.now(),
     terminal() {
       return process.stdin.isTTY === true && process.stdout.isTTY === true
