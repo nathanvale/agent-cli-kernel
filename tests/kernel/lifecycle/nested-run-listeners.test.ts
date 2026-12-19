@@ -120,6 +120,79 @@ function runSignalPropertyTrial(next: () => number): void {
   expect(harness.installedCount()).toBe(0);
 }
 
+type DeliveryAction = "ack-and-release" | "release-only" | "ack-only" | "defer";
+
+function pickDeliveryAction(roll: number): DeliveryAction {
+  if (roll < 0.3) return "ack-and-release";
+  if (roll < 0.5) return "release-only";
+  if (roll < 0.75) return "ack-only";
+  return "defer";
+}
+
+function wireDeliverySubscriber(
+  host: ReturnType<ReturnType<typeof fakeHostGroup>["group"]["create"]>,
+  mode:
+    | { readonly kind: "stop"; readonly code: number }
+    | { readonly kind: "crash" },
+  action: DeliveryAction,
+): void {
+  const react = () => {
+    if (action === "ack-and-release" || action === "ack-only") {
+      host.requestExit(
+        mode.kind === "crash"
+          ? { kind: "crashed" }
+          : { kind: "stopped", code: mode.code },
+      );
+    }
+    if (action === "ack-and-release" || action === "release-only") {
+      host.release();
+    }
+  };
+  if (mode.kind === "crash") host.onCrash(react);
+  else host.onSignal(react);
+}
+
+function runDeliveryReleaseTrial(next: () => number): void {
+  const harness = fakeHostGroup();
+  const isCrash = next() < 0.5;
+  const signal: StopSignal = next() < 0.5 ? "SIGINT" : "SIGTERM";
+  const expectedCode = isCrash ? 1 : signal === "SIGINT" ? 130 : 143;
+  const mode = isCrash
+    ? ({ kind: "crash" } as const)
+    : ({ kind: "stop", code: expectedCode } as const);
+  const count = 1 + Math.floor(next() * 5);
+  const hosts = Array.from({ length: count }, () => harness.group.create());
+  const actions = hosts.map(() => pickDeliveryAction(next()));
+  hosts.forEach((host, index) => {
+    const action = actions[index];
+    if (action) wireDeliverySubscriber(host, mode, action);
+  });
+  if (isCrash) harness.sendCrash(new Error("boom"));
+  else harness.sendSignal(signal);
+  const anyAcked = actions.some(
+    (action) => action === "ack-and-release" || action === "ack-only",
+  );
+  const deferredHosts = hosts.filter(
+    (_host, index) => actions[index] === "defer",
+  );
+  if (deferredHosts.length === 0) {
+    expect(harness.exits).toEqual(anyAcked ? [expectedCode] : []);
+    expect(harness.timers).toEqual([]);
+  } else {
+    for (const host of deferredHosts) {
+      expect(harness.exits).toEqual([]);
+      expect(harness.timers).toHaveLength(1);
+      host.requestExit(
+        isCrash ? { kind: "crashed" } : { kind: "stopped", code: expectedCode },
+      );
+    }
+    expect(harness.exits).toEqual([expectedCode]);
+    expect(harness.timers).toEqual([]);
+  }
+  for (const host of hosts) host.release();
+  expect(harness.installedCount()).toBe(0);
+}
+
 describe("nested in-process runs share process listeners with an outer runProcess run", () => {
   test(
     "after a nested in-process run settles, the outer run still ignores stdout EPIPE and keeps its own exit code",
@@ -446,5 +519,10 @@ describe("nested in-process runs share process listeners with an outer runProces
     expect(harness.timers).toEqual([]);
     second.release();
     expect(harness.installedCount()).toBe(0);
+  });
+
+  test("property: random in-delivery acknowledgements and releases exit once when all remaining subscribers are ready and never exit early", () => {
+    const next = mulberry32(0x3310cafe);
+    for (let trial = 0; trial < 40; trial++) runDeliveryReleaseTrial(next);
   });
 });
