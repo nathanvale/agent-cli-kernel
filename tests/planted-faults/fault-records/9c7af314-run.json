@@ -1,0 +1,7 @@
+{
+  "id": "9c7af314-run",
+  "patch": "tests/planted-faults/patches/9c7af314-run.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "reads declared secret files before the handler can replace them while keeping log allocation deferred",
+  "source": "9c7af314 fix(diagnostics): read declared secrets at attach time before the handler runs"
+}

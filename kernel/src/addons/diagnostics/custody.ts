@@ -567,6 +567,29 @@ export async function allocate(
   }
 }
 
+export function allocateSync(
+  place: Place,
+  runId: string,
+  io: DiagnosticsIo,
+): Allocation {
+  if (!segment.test(runId)) return "setup";
+  let release: (() => void) | undefined;
+  try {
+    release = tryLock(place.directory);
+  } catch {
+    return "setup";
+  }
+  if (!release) return "capacity";
+  try {
+    if (!prune(place.directory, Date.now())) return "capacity";
+    return open(place, runId, io);
+  } catch {
+    return "setup";
+  } finally {
+    release();
+  }
+}
+
 export function confirmClosed(opened: Opened, size: number): void {
   try {
     const current = lookup(opened.file);

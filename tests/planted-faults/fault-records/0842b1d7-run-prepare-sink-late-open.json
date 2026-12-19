@@ -1,0 +1,7 @@
+{
+  "id": "0842b1d7-run-prepare-sink-late-open",
+  "patch": "tests/planted-faults/patches/0842b1d7-run-prepare-sink-late-open.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "crashing after a handler record while the asynchronous open is pending writes held status reports and the handler record once into one log file",
+  "source": "0842b1d7 fix(diagnostics): flush queued records synchronously on crash during pending open or in-flight write"
+}

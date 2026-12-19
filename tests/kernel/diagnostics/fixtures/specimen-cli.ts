@@ -26,6 +26,7 @@ type Script = {
   readonly depth?: number | undefined;
   readonly keys?: number | undefined;
   readonly secretFacts?: boolean;
+  readonly replaceSecretFile?: string | undefined;
   readonly tasks?: number | undefined;
   readonly hostile?: boolean;
   readonly limitForms?: boolean;
@@ -62,6 +63,7 @@ function script(): Script {
   const after = field("after");
   const ready = field("ready");
   const go = field("go");
+  const replaceSecretFile = read("replaceSecretFile");
   const base = {
     records: number("records"),
     size: number("size"),
@@ -69,6 +71,8 @@ function script(): Script {
     keys: number("keys"),
     tasks: number("tasks"),
     secretFacts: read("secretFacts") === true,
+    replaceSecretFile:
+      typeof replaceSecretFile === "string" ? replaceSecretFile : undefined,
     hostile: read("hostile") === true,
     limitForms: read("limitForms") === true,
     crash: read("crash") === true,
@@ -148,6 +152,13 @@ async function perform(
         nested: { inner: [typedForm(parsed["--token"])] },
       }
     : {};
+  if (
+    plan.replaceSecretFile !== undefined &&
+    parsed["--token-file"] !== undefined
+  )
+    writeFileSync(parsed["--token-file"], plan.replaceSecretFile, {
+      mode: 0o600,
+    });
   const marker = parsed["--token"] ?? "";
   const limitForms: Record<string, JsonValue> = plan.limitForms
     ? {

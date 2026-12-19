@@ -1,0 +1,20 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+index da4c509e..a0c1a705 100644
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -99,7 +99,6 @@ function session(
+   run: RunControl,
+ ): DiagnosticsAttached {
+   const started = run.now();
+-  const secrets = secretValues(options);
+   let sequence = 0;
+   let handed = 0;
+   let arrived = 0;
+@@ -292,6 +291,7 @@ function session(
+ 
+   function prepareLineMaker(): boolean {
+     if (makeLine) return true;
++    const secrets = secretValues(options);
+     if (secrets === undefined) {
+       fail("setup");
+       state = "failed";

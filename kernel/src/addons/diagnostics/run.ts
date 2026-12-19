@@ -1,4 +1,5 @@
-import type { LogRecord } from "@logtape/logtape";
+import { fingersCrossed } from "@logtape/logtape";
+import type { FingersCrossedSink, LogRecord } from "@logtape/logtape";
 import type {
   AttachedAddon,
   Diagnostics,
@@ -11,7 +12,13 @@ import type {
 import { terminalStatusOf } from "../../kernel/terminal-status.ts";
 import { secretValues } from "../../shared/secrets.ts";
 import type { SecretSources } from "../../shared/secrets.ts";
-import { allocate, confirmClosed, locate, prepare } from "./custody.ts";
+import {
+  allocate,
+  allocateSync,
+  confirmClosed,
+  locate,
+  prepare,
+} from "./custody.ts";
 import type { Opened } from "./custody.ts";
 import type { DiagnosticsIo } from "./io.ts";
 import { limits } from "./limits.ts";
@@ -47,6 +54,11 @@ export type DiagnosticsAddon = {
 export type StatusAttached = DiagnosticsAttached;
 /** @deprecated Use DiagnosticsAddon; accepted decision N11 keeps this alias. */
 export type StatusAddon = DiagnosticsAddon;
+
+const maxHeldStatusReports =
+  Math.floor(
+    limits.bufferBytes / (limits.recordBytes + limits.recordOverheadBytes),
+  ) - 1;
 
 const listedLevels: Readonly<Record<DiagnosticsLevel, true>> = {
   trace: true,
@@ -88,6 +100,7 @@ function session(
   run: RunControl,
 ): DiagnosticsAttached {
   const started = run.now();
+  const secrets = secretValues(options);
   let sequence = 0;
   let handed = 0;
   let arrived = 0;
@@ -107,8 +120,15 @@ function session(
   let closed = false;
   let released = false;
   let pipeline: RunPipeline | undefined;
+  let makeLine: ((record: LogRecord) => Line) | undefined;
+  let bufferedSink: FingersCrossedSink | undefined;
+  let recordingStatus = false;
+  let handlerRecorded = false;
+  let heldStatusReports = 0;
+  let crashing = false;
   let setup: Promise<void> | undefined;
   let pumping: Promise<void> | undefined;
+  let inFlightOffset = 0;
   let finishing: Promise<void> | undefined;
   let freezing: Promise<Diagnostics> | undefined;
   const queue: Line[] = [];
@@ -137,20 +157,76 @@ function session(
       reservedBytes += line.bytes.length;
       admitted += 1;
       if (line.truncated) truncated += 1;
-      pump();
+      if (!crashing) pump();
     }
   }
 
-  async function writeHead(descriptor: number, line: Line) {
+  function writeHeadSync(descriptor: number, line: Line) {
+    const writeNow = io.writeSync;
+    if (!writeNow) throw new Error("Synchronous write is unavailable.");
     let offset = 0;
     while (offset < line.bytes.length) {
       const remaining = line.bytes.length - offset;
-      const accepted = await io.write(descriptor, line.bytes.subarray(offset));
+      const accepted = writeNow(descriptor, line.bytes.subarray(offset));
       if (!Number.isSafeInteger(accepted) || accepted <= 0)
         throw new Error("The file descriptor accepted no bytes.");
       if (accepted > remaining) accounting = "invalid";
       writtenBytes += accepted;
       offset += accepted;
+    }
+  }
+
+  function drainQueueSync(descriptor: number) {
+    try {
+      for (let head = queue[0]; head; head = queue[0]) {
+        writeHeadSync(descriptor, head);
+        queue.shift();
+        queuedBytes -= head.bytes.length + limits.recordOverheadBytes;
+        written += 1;
+      }
+    } catch {
+      fail("write");
+      state = "failed";
+    }
+  }
+
+  function drainQueuedAfterInFlightSync(descriptor: number) {
+    const pending = queue.splice(1);
+    let index = 0;
+    try {
+      for (; index < pending.length; index += 1) {
+        const line = pending[index];
+        if (!line) continue;
+        writeHeadSync(descriptor, line);
+        queuedBytes -= line.bytes.length + limits.recordOverheadBytes;
+        written += 1;
+      }
+    } catch {
+      queue.push(...pending.slice(index));
+      fail("write");
+      state = "failed";
+    }
+  }
+
+  async function writeHead(descriptor: number, line: Line) {
+    let offset = 0;
+    inFlightOffset = 0;
+    try {
+      while (offset < line.bytes.length) {
+        const remaining = line.bytes.length - offset;
+        const accepted = await io.write(
+          descriptor,
+          line.bytes.subarray(offset),
+        );
+        if (!Number.isSafeInteger(accepted) || accepted <= 0)
+          throw new Error("The file descriptor accepted no bytes.");
+        if (accepted > remaining) accounting = "invalid";
+        writtenBytes += accepted;
+        offset += accepted;
+        inFlightOffset = offset;
+      }
+    } finally {
+      inFlightOffset = 0;
     }
   }
 
@@ -176,6 +252,14 @@ function session(
     });
   }
 
+  function discardLateOpen(descriptor: number) {
+    try {
+      io.close(descriptor);
+    } catch {
+      return;
+    }
+  }
+
   async function prepareSink() {
     const directory = locate(options.environment, options.cli, options.suite);
     const place = directory === undefined ? undefined : prepare(directory);
@@ -184,10 +268,22 @@ function session(
       state = "failed";
       return;
     }
-    const result = await allocate(place, run.runId, io, () => frozen, run.now);
+    await Promise.resolve();
+    if (frozen || opened || state === "failed") return;
+    const immediate = allocateSync(place, run.runId, io);
+    const result =
+      immediate === "capacity"
+        ? await allocate(place, run.runId, io, () => frozen, run.now)
+        : immediate;
     if (typeof result === "string") {
-      if (result !== "abandoned") fail(result);
-      state = "failed";
+      if (!opened) {
+        if (result !== "abandoned") fail(result);
+        state = "failed";
+      }
+      return;
+    }
+    if (frozen || opened) {
+      discardLateOpen(result.descriptor);
       return;
     }
     opened = result;
@@ -195,44 +291,115 @@ function session(
     pump();
   }
 
-  function pipelineWith(secrets: readonly string[]): RunPipeline | undefined {
+  function prepareLineMaker(): boolean {
+    if (makeLine) return true;
+    if (secrets === undefined) {
+      fail("setup");
+      state = "failed";
+      return false;
+    }
     try {
-      const make = lineMaker(secrets);
+      makeLine = lineMaker(secrets);
+      return true;
+    } catch {
+      fail("setup");
+      state = "failed";
+      return false;
+    }
+  }
+
+  function openSink() {
+    if (state !== "idle") return;
+    state = "pending";
+    if (!prepareLineMaker()) return;
+    setup = prepareSink();
+  }
+
+  function openSinkSync(): boolean {
+    if (opened) return true;
+    if (state === "failed" || !io.writeSync) return false;
+    if (!prepareLineMaker()) return false;
+    const directory = locate(options.environment, options.cli);
+    const place = directory === undefined ? undefined : prepare(directory);
+    if (!place) {
+      fail("setup");
+      state = "failed";
+      return false;
+    }
+    const result = allocateSync(place, run.runId, io);
+    if (typeof result === "string") {
+      if (result !== "abandoned") fail(result);
+      state = "failed";
+      return false;
+    }
+    opened = result;
+    state = "open";
+    return true;
+  }
+
+  function pipelineWith(): RunPipeline | undefined {
+    try {
       const sink = (record: LogRecord) => {
-        arrived += 1;
+        if (!crashing) openSink();
+        if (!makeLine) {
+          dropped += 1;
+          return;
+        }
         try {
-          admit(make(record));
+          admit(makeLine(record));
         } catch {
           dropped += 1;
         }
       };
-      return pipelineFor([options.cli, "diagnostics"], sink, () => {
+      // Interface: LogTape 2.4.2 resets the buffer lifecycle after bufferAction("flush")
+      // rather than entering passthrough mode, and triggerLevel defaults to "error";
+      // setting triggerLevel to "fatal" and returning "flush" once a handler record
+      // arrives keeps later status reports flowing to the open log.
+      bufferedSink = fingersCrossed(sink, {
+        triggerLevel: "fatal",
+        afterTrigger: "passthrough",
+        maxBufferSize: maxHeldStatusReports,
+        bufferAction() {
+          if (recordingStatus) {
+            if (handlerRecorded) return "flush";
+            heldStatusReports += 1;
+            return undefined;
+          }
+          arrived += 1;
+          if (!handlerRecorded) {
+            dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
+            heldStatusReports = 0;
+            handlerRecorded = true;
+          }
+          return "flush";
+        },
+      });
+      return pipelineFor([options.cli, "diagnostics"], bufferedSink, () => {
         selfReports += 1;
       });
     } catch {
+      bufferedSink = undefined;
       return undefined;
     }
   }
 
-  function begin() {
-    if (state !== "idle") return;
-    state = "pending";
-    const secrets = secretValues(options);
-    pipeline = secrets === undefined ? undefined : pipelineWith(secrets);
+  function ensurePipeline() {
+    if (pipeline || state === "failed") return;
+    pipeline = pipelineWith();
     if (!pipeline) {
       fail("setup");
       state = "failed";
-      return;
     }
-    setup = prepareSink();
   }
 
-  function record(
+  function submit(
+    kind: "handler" | "status",
     event: string,
     facts: JsonValue,
-    level: DiagnosticsLevel = "info",
+    level: DiagnosticsLevel,
   ) {
     if (frozen) return;
+    if (kind === "status" && (inputClosed || run.signal.aborted)) return;
     sequence += 1;
     if (
       inputClosed ||
@@ -242,20 +409,33 @@ function session(
       dropped += 1;
       return;
     }
-    begin();
+    ensurePipeline();
     if (!pipeline) {
-      dropped += 1;
+      if (kind === "handler") dropped += 1;
       return;
     }
-    handed += 1;
-    pipeline(level, {
-      runId: run.runId,
-      commandIdentity: run.commandIdentity,
-      event,
-      facts,
-      seq: sequence,
-      elapsedMilliseconds: Math.round(run.now() - started),
-    });
+    if (kind === "handler") handed += 1;
+    recordingStatus = kind === "status";
+    try {
+      pipeline(level, {
+        runId: run.runId,
+        commandIdentity: run.commandIdentity,
+        event,
+        facts,
+        seq: sequence,
+        elapsedMilliseconds: Math.round(run.now() - started),
+      });
+    } finally {
+      recordingStatus = false;
+    }
+  }
+
+  function record(
+    event: string,
+    facts: JsonValue,
+    level: DiagnosticsLevel = "info",
+  ) {
+    submit("handler", event, facts, level);
   }
 
   function checkedSize(descriptor: number): number | undefined {
@@ -305,9 +485,56 @@ function session(
   }
 
   function finish(limitMilliseconds: number) {
+    if (!inputClosed) {
+      if (handlerRecorded) bufferedSink?.flush();
+      else {
+        heldStatusReports = 0;
+        bufferedSink?.discard();
+      }
+    }
     inputClosed = true;
     finishing ??= finishWork();
     return race(finishing, budgetFor(limitMilliseconds));
+  }
+
+  function flushHeldStatusOnCrash() {
+    if (!openSinkSync()) {
+      dropped += heldStatusReports;
+      heldStatusReports = 0;
+      bufferedSink?.discard();
+      return;
+    }
+    dropped += Math.max(0, heldStatusReports - maxHeldStatusReports);
+    heldStatusReports = 0;
+    crashing = true;
+    try {
+      bufferedSink?.flush();
+    } finally {
+      crashing = false;
+    }
+    if (opened && !pumping && queue.length > 0 && io.writeSync)
+      drainQueueSync(opened.descriptor);
+  }
+
+  function flushRecordedOnCrash() {
+    if (queue.length === 0 || !io.writeSync) return;
+    if (!opened && !openSinkSync()) return;
+    if (!opened) return;
+    if (!pumping) {
+      drainQueueSync(opened.descriptor);
+      return;
+    }
+    if (inFlightOffset === 0 && queue.length > 1)
+      drainQueuedAfterInFlightSync(opened.descriptor);
+  }
+
+  function flushOnCrash() {
+    if (inputClosed || frozen) return;
+    if (!handlerRecorded && heldStatusReports > 0) {
+      flushHeldStatusOnCrash();
+      return;
+    }
+    if (handlerRecorded) flushRecordedOnCrash();
   }
 
   function facts(complete: boolean): Available {
@@ -366,7 +593,7 @@ function session(
   }
 
   terminalStatusOf(run.signal)?.observe((fields) => {
-    record("status-report", { ...fields });
+    submit("status", "status-report", { ...fields }, "info");
   });
 
   return {
@@ -386,6 +613,7 @@ function session(
       return true;
     },
     killNow() {
+      flushOnCrash();
       inputClosed = true;
       frozen = true;
       if (!pumping) closeWithoutMarker();

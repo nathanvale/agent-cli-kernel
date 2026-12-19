@@ -1,0 +1,7 @@
+{
+  "id": "0842b1d7-run-crash-partial-write-guard",
+  "patch": "tests/planted-faults/patches/0842b1d7-run-crash-partial-write-guard.patch",
+  "testFile": "tests/kernel/diagnostics/status-report-buffer.test.ts",
+  "title": "crashing while a partial asynchronous write is in flight skips synchronous writes to avoid byte interleaving",
+  "source": "0842b1d7 fix(diagnostics): flush queued records synchronously on crash during pending open or in-flight write"
+}

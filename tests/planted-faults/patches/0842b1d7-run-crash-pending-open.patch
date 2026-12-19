@@ -1,0 +1,10 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -518,7 +518,6 @@ function session(
+   function flushRecordedOnCrash() {
+     if (queue.length === 0 || !io.writeSync) return;
+-    if (!opened && !openSinkSync()) return;
+     if (!opened) return;
+     if (!pumping) {
+       drainQueueSync(opened.descriptor);

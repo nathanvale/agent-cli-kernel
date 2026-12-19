@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -555,7 +555,7 @@ function session(
+       return true;
+     },
+     killNow() {
+-      flushOnCrash();
++      bufferedSink?.discard();
+       inputClosed = true;
+       frozen = true;
+       if (!pumping) closeWithoutMarker();

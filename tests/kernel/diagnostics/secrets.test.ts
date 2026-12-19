@@ -114,6 +114,36 @@ describe("D15 secret redaction after a positive outcome", () => {
   );
 
   test(
+    "replacing a declared secret file before the first handler record still redacts the original value",
+    async () => {
+      const where = tree();
+      const original = marker("file-original");
+      const replacement = marker("file-replacement");
+      const input = join(where.root, "token.txt");
+      writeFileSync(input, `${original}\n`, { mode: 0o600 });
+      const result = await run({
+        argv: ["read", "--token-file", input, ...machine],
+        script: {
+          records: 1,
+          secretFacts: true,
+          replaceSecretFile: `${replacement}\n`,
+        },
+        tree: where,
+      });
+      expectSuccess(result);
+      const status = statusOf(result);
+      expectAvailable(status);
+      expect(get(status, "sinkFailure")).toBeNull();
+      const [log] = observe(where.dir).files;
+      if (!log) throw new Error("no log to inspect");
+      const text = readFileSync(log.path, "utf8");
+      expect(text).not.toContain(original);
+      expect(text).toContain("[REDACTED]");
+    },
+    timeout,
+  );
+
+  test(
     "D15.environment-marker: a secret environment value never reaches output or the log",
     async () => {
       const where = tree();
@@ -261,8 +291,8 @@ describe("D16 record context", () => {
       expectAvailable(status);
       expect(get(status, "countsComplete")).toBe(false);
       expect(get(status, "droppedRecords")).toBe(2_000);
-      expect(observe(where.state).exists).toBe(true);
-      for (const entry of observe(where.dir).files) expect(entry.size).toBe(0);
+      expect(get(status, "file")).toBeNull();
+      expect(observe(where.dir).files).toEqual([]);
     },
     timeout,
   );

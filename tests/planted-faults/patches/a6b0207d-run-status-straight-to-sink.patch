@@ -1,0 +1,14 @@
+diff --git a/kernel/src/addons/diagnostics/run.ts b/kernel/src/addons/diagnostics/run.ts
+--- a/kernel/src/addons/diagnostics/run.ts
++++ b/kernel/src/addons/diagnostics/run.ts
+@@ -312,10 +312,7 @@ function session(
+         maxBufferSize: maxHeldStatusReports,
+         bufferAction() {
+           if (recordingStatus) {
+-            if (handlerRecorded) return "flush";
+-            heldStatusReports += 1;
+-            return undefined;
++            return "flush";
+           }
+           arrived += 1;
+           if (!handlerRecorded) {

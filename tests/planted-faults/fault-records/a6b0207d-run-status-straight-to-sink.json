@@ -1,0 +1,7 @@
+{
+  "id": "a6b0207d-run-status-straight-to-sink",
+  "patch": "tests/planted-faults/patches/a6b0207d-run-status-straight-to-sink.patch",
+  "testFile": "tests/kernel/terminal-status/terminal-status-diagnostics.test.ts",
+  "title": "a terminal run whose handler records nothing and succeeds opens no log file and prints no Diagnostics line",
+  "source": "a6b0207d fix(diagnostics): hold terminal status reports until a handler record arrives"
+}
