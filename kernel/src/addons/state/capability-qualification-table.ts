@@ -1,5 +1,5 @@
 export const movedStateRoot =
-  "A state root moved to another machine: no machine identity is recorded (decision P, Nathan, 19 November 2026).";
+  "A state root moved to another machine: no machine identity is recorded (journal version 2 closure design, decision P).";
 
 export type LinuxFilesystem = {
   readonly name: string;
@@ -61,8 +61,8 @@ export const capabilityQualificationTable: readonly CapabilityQualificationRow[]
         "closure after a delegate start only when every recorded delegate start names a boot identity other than the current one (journal version 2 design part 2 section 5)",
       failureCases: [
         movedStateRoot,
-        "A state root shared between containers: one state root belongs to one machine (decided by Nathan, 19 November 2026).",
-        "A state root on the container's writable layer (overlay 0x794C7630; decided by Nathan, 19 November 2026), on a bind mount of a folder shared from another system, or on a network mount (journal version 2 design part 2 section 2.1): no row.",
+        "A state root shared between containers: one state root belongs to one machine (journal version 2 closure design section 2).",
+        "A state root on the container's writable layer (overlay 0x794C7630; journal version 2 closure design section 2), on a bind mount of a folder shared from another system, or on a network mount (journal version 2 design part 2 section 2.1): no row.",
         "A delegated program on the same boot: closure refuses delegate-recorded until the container machine restarts; restarting only the container keeps the boot identity.",
         "Remote work a delegated program started (CMD-14).",
       ],
