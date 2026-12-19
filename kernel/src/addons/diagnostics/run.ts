@@ -99,6 +99,7 @@ function session(
   run: RunControl,
 ): DiagnosticsAttached {
   const started = run.now();
+  const secrets = secretValues(options);
   let sequence = 0;
   let handed = 0;
   let arrived = 0;
@@ -291,7 +292,6 @@ function session(
 
   function prepareLineMaker(): boolean {
     if (makeLine) return true;
-    const secrets = secretValues(options);
     if (secrets === undefined) {
       fail("setup");
       state = "failed";

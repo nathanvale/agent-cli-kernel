@@ -79,7 +79,18 @@ function throwingFacts(): JsonValue {
   return value;
 }
 
-function attachWithTerminalStatus(state: string, io: DiagnosticsIo = nodeIo) {
+function attachWithTerminalStatus(
+  state: string,
+  io: DiagnosticsIo = nodeIo,
+  extra: {
+    readonly argv?: readonly string[];
+    readonly secrets?: {
+      readonly options?: readonly string[];
+      readonly fileOptions?: readonly string[];
+      readonly environment?: readonly string[];
+    };
+  } = {},
+) {
   const controller = new AbortController();
   let current = 100;
   openTerminalStatus({
@@ -96,7 +107,11 @@ function attachWithTerminalStatus(state: string, io: DiagnosticsIo = nodeIo) {
     write: () => Promise.resolve(true),
   });
   const attached = createDiagnostics(
-    { cli: "dxs", environment: { XDG_STATE_HOME: state } },
+    {
+      cli: "dxs",
+      environment: { XDG_STATE_HOME: state },
+      ...extra,
+    },
     io,
   ).attach({
     runId: crypto.randomUUID(),
@@ -688,5 +703,66 @@ describe("diagnostics status-report buffering", () => {
     expect(fieldOf(frozen, "sinkFailure")).toBeNull();
     expect(fieldOf(frozen, "unflushedRecords")).toBe(2);
     expect(fieldOf(frozen, "closed")).toBe(false);
+  });
+
+  test("reads declared secret files before the handler can replace them while keeping log allocation deferred", async () => {
+    const state = folder("ack-323-secret-read-early-");
+    const secretFile = join(state, "token.txt");
+    const originalSecret = `T5SYNTHMARKER-original-${crypto.randomUUID()}`;
+    const replacementSecret = `T5SYNTHMARKER-replacement-${crypto.randomUUID()}`;
+    writeFileSync(secretFile, `${originalSecret}\n`, { mode: 0o600 });
+
+    const { attached, status } = attachWithTerminalStatus(state, nodeIo, {
+      argv: ["check", "--token-file", secretFile],
+      secrets: { fileOptions: ["--token-file"] },
+    });
+    status.working(["check"]);
+    expect(logFilesUnder(state)).toEqual([]);
+
+    const capturedByHandler = readFileSync(secretFile, "utf8").trim();
+    writeFileSync(secretFile, `${replacementSecret}\n`, { mode: 0o600 });
+    attached.capability.record("handler-step", {
+      contents: capturedByHandler,
+    });
+
+    const frozen = await attached.freeze(500);
+    const files = logFilesUnder(state);
+    expect(files).toHaveLength(1);
+    const text = readFileSync(files[0] ?? "", "utf8");
+    expect(text).not.toContain(originalSecret);
+    expect(text).toContain("[REDACTED]");
+    expect(fieldOf(frozen, "status")).toBe("available");
+    expect(fieldOf(frozen, "sinkFailure")).toBeNull();
+    expect(fieldOf(frozen, "droppedRecords")).toBe(0);
+    expect(fieldOf(frozen, "closed")).toBe(true);
+  });
+
+  test("crashing while another process holds the allocation lock fails synchronous allocation with capacity and discards held status reports", async () => {
+    const state = folder("ack-323-crash-lock-held-");
+    const directory = locate({ XDG_STATE_HOME: state }, "dxs");
+    if (!directory) throw new Error("expected diagnostics directory");
+    const place = prepare(directory);
+    if (!place) throw new Error("expected prepared diagnostics directory");
+    const lock = join(place.directory, ".allocation-lock");
+    mkdirSync(lock, { mode: 0o700 });
+    writeFileSync(join(lock, "holder"), "");
+
+    const { attached, status } = attachWithTerminalStatus(state, nodeIo);
+    try {
+      status.working(["check"]);
+      status.report({ id: [], raw: [], value: "working", message: "before" });
+      attached.killNow();
+
+      expect(logFilesUnder(state)).toEqual([]);
+      const frozen = await attached.freeze(500);
+      expect(fieldOf(frozen, "status")).toBe("available");
+      expect(fieldOf(frozen, "file")).toBeNull();
+      expect(fieldOf(frozen, "sinkFailure")).toBe("capacity");
+      expect(fieldOf(frozen, "droppedRecords")).toBe(2);
+      expect(fieldOf(frozen, "unflushedRecords")).toBe(0);
+      expect(fieldOf(frozen, "closed")).toBe(false);
+    } finally {
+      rmSync(lock, { recursive: true, force: true });
+    }
   });
 });
