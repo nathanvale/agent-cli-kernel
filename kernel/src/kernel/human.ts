@@ -596,18 +596,28 @@ function successLines(
   ];
 }
 
+const repairPrefix = "Repair:";
+
+function failureText(cli: string, envelope: Envelope): string {
+  const { result } = envelope;
+  const message = oneLine(envelope.message);
+  const first = `${oneLine(cli)}: ${message} [${result.causeCode}]`;
+  if (message.includes(repairPrefix) || result.repairAction === null)
+    return `${first}\n`;
+  const repair = oneLine(result.repairAction);
+  return repair.length > 0
+    ? `${first}\n${repairPrefix} ${repair}\n`
+    : `${first}\n`;
+}
+
 function resultText(
   cli: string,
   envelope: Envelope,
   plain: ValidatedPlain | undefined,
   columns: Columns,
 ): HumanWrite {
-  const result = envelope.result;
-  if (result.outcome !== "success")
-    return {
-      stream: "stderr",
-      text: `${oneLine(cli)}: ${oneLine(envelope.message)} [${result.causeCode}]\n`,
-    };
+  if (envelope.result.outcome !== "success")
+    return { stream: "stderr", text: failureText(cli, envelope) };
   const lines = successLines(cli, envelope, plain, columns);
   return { stream: "stdout", text: `${lines.join("\n")}\n` };
 }

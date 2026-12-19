@@ -46,6 +46,12 @@ const terminalStatusReach = {
   message:
     "Code outside the kernel imports the kernel through its public index only; the menu and diagnostics add-ons also reach the terminal status registry, kernel/terminal-status.ts.",
 };
+const testingReach = {
+  regex:
+    "(?:^|/)kernel/(?!(?:index|lifecycle|recorded-host)\\.(?:ts|mts|cts)$)",
+  message:
+    "Code outside the kernel imports the kernel through its public index only; shared/testing.ts also reaches kernel/lifecycle.ts and kernel/recorded-host.ts.",
+};
 const testImports = { group: ["**/tests/**"] };
 const childProcessImports = {
   group: ["node:child_process", "child_process"],
@@ -570,6 +576,10 @@ export function kernelLint(options) {
         "repository/no-domain-output": "off",
         "repository/no-stdin-read": "off",
       },
+    }),
+    ...kernelOnly({
+      files: [`${srcDir}/shared/testing.ts`],
+      rules: hostRules({ kernelReach: testingReach }),
     }),
     {
       files: [source],

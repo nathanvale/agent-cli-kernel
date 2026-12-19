@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/recorded-host.ts b/kernel/src/kernel/recorded-host.ts
+--- a/kernel/src/kernel/recorded-host.ts
++++ b/kernel/src/kernel/recorded-host.ts
+@@ -85,7 +85,7 @@ export function createRecordedHost(
+       return Promise.resolve(true);
+     },
+     exit(code) {
+-      recordedCodes.push(code);
++      process.exit(code);
+     },
+     exitWhenDrained(code) {
+       recordedCodes.push(code);

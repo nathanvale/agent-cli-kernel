@@ -1,0 +1,61 @@
+{
+  "files": [
+    {
+      "path": "CODING_STANDARDS.md",
+      "description": "Repository coding standards: the rule table with each rule's gates and guide."
+    },
+    {
+      "path": "GLOSSARY.md",
+      "description": "Preferred domain and tool terms for naming files, folders, and symbols."
+    },
+    {
+      "path": "GLOSSARY-MAP.md",
+      "description": "Ownership map showing which glossary defines each term."
+    },
+    {
+      "path": "kernel/src/kernel/GLOSSARY.md",
+      "description": "Terms of the kernel core."
+    },
+    {
+      "path": "kernel/src/shared/GLOSSARY.md",
+      "description": "Terms shared across the kernel and its add-ons."
+    },
+    {
+      "path": "kernel/src/addons/approval/GLOSSARY.md",
+      "description": "Terms of the approval add-on.",
+      "scope": ["kernel/src/addons/approval/**", "tests/kernel/approval/**"]
+    },
+    {
+      "path": "kernel/src/addons/diagnostics/GLOSSARY.md",
+      "description": "Terms of the diagnostics add-on.",
+      "scope": [
+        "kernel/src/addons/diagnostics/**",
+        "tests/kernel/diagnostics/**"
+      ]
+    },
+    {
+      "path": "kernel/src/addons/menu/GLOSSARY.md",
+      "description": "Terms of the menu add-on.",
+      "scope": ["kernel/src/addons/menu/**", "tests/kernel/menu/**"]
+    },
+    {
+      "path": "kernel/src/addons/programs/GLOSSARY.md",
+      "description": "Terms of the programs add-on.",
+      "scope": ["kernel/src/addons/programs/**", "tests/kernel/programs/**"]
+    },
+    {
+      "path": "kernel/src/addons/state/GLOSSARY.md",
+      "description": "Terms of the state add-on.",
+      "scope": ["kernel/src/addons/state/**", "tests/kernel/state/**"]
+    },
+    {
+      "path": "skills/verify-cli/GLOSSARY.md",
+      "description": "Terms of the verify-cli skill.",
+      "scope": ["skills/verify-cli/**", "tests/kernel/verify-skill/**"]
+    },
+    {
+      "path": "docs/agents/pull-requests.md",
+      "description": "Pull request workflow and review policy."
+    }
+  ]
+}

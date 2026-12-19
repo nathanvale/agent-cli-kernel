@@ -1,0 +1,11 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1085,6 +1085,7 @@ async function runRecordedInvocation(run: Run, argv: unknown): Promise<number> {
+     const code = await deliver(run, argv, {
+       host: run.host,
+       machine: "as-asked",
+       entry: "process",
++      rawPassthrough: "offered",
+     });
+     return finishProcessRun(run, code);

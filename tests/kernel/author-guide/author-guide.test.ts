@@ -1790,7 +1790,7 @@ describe("kernel behaviour the author skill states in words", () => {
     expect(renderHuman("guide", refusal.envelope, plain)).toEqual([
       {
         stream: "stderr",
-        text: `guide: ${refusal.envelope.message} [USAGE_INVALID_INVOCATION]\n`,
+        text: `guide: ${refusal.envelope.message} [USAGE_INVALID_INVOCATION]\nRepair: Correct the invocation using this command's discovery.\n`,
       },
     ]);
     expect(calls).toHaveLength(1);
@@ -5192,7 +5192,7 @@ describe("kernel behaviour changing.md states in words", () => {
       expect(renderHuman("chk", gateResult.envelope)).toEqual([
         {
           stream: "stderr",
-          text: "chk: 1 finding. [DOMAIN_CHECK_FINDINGS]\n",
+          text: "chk: 1 finding. [DOMAIN_CHECK_FINDINGS]\nRepair: Fix each finding and run gate again.\n",
         },
       ]);
   });

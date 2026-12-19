@@ -1,0 +1,7 @@
+{
+  "id": "4546b2ac-recorded-exit-mismatch",
+  "patch": "tests/planted-faults/patches/4546b2ac-recorded-exit-mismatch.patch",
+  "testFile": "tests/kernel/testing/run-process-recorded.test.ts",
+  "title": "rejects when returned exit code and host-recorded exit code disagree",
+  "source": "4546b2ac feat(testing): add runProcessRecorded to agent-cli-kernel/testing"
+}

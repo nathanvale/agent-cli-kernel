@@ -188,10 +188,13 @@ test("a state declaration may set supersedeUnresolved for a command safe to run 
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readProcessResult } from "agent-cli-kernel/testing";
+import {
+  readProcessResult,
+  runProcessRecorded,
+} from "agent-cli-kernel/testing";
 import { moonsCli } from "../src/commands.ts";
 
-const { contract } = moonsCli(
+const { contract, setup } = moonsCli(
   join(tmpdir(), "moons-contract"),
   "/usr/bin/true",
 );
@@ -243,12 +246,12 @@ test("show without --json prints the message, then the data", () => {
   );
 });
 
-test("a refusal exits with its cause's code and writes one line to stderr", () => {
+test("a refusal exits with its cause's code and writes the message and repair lines to stderr", () => {
   const ran = invoke("show", "pluto");
   expect(ran.exitCode).toBe(3);
   expect(ran.stdout).toBe("");
   expect(ran.stderr).toBe(
-    "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\n",
+    "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\nRepair: Use a planet that the list command returns.\n",
   );
 });
 
@@ -257,6 +260,18 @@ test("list without --json prints the message, then one planet per line", () => {
   expect(ran.exitCode).toBe(0);
   expect(ran.stderr).toBe("");
   expect(ran.stdout).toBe("2 planets.\n  earth\n  mars\n");
+});
+
+test("list without --json prints the same lines through runProcessRecorded", async () => {
+  const ran = await runProcessRecorded(contract, setup)(
+    ["list", "--at-least", "1"],
+    { env: { COLUMNS: "80", NO_OSC_STATUS: "1" } },
+  );
+  expect(ran).toEqual({
+    exitCode: 0,
+    stdout: "2 planets.\n  earth\n  mars\n",
+    stderr: "",
+  });
 });
 
 test("list runs through the real entry", async () => {

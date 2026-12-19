@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/human.ts b/kernel/src/kernel/human.ts
+--- a/kernel/src/kernel/human.ts
++++ b/kernel/src/kernel/human.ts
+@@ -602,8 +602,7 @@ function failureText(cli: string, envelope: Envelope): string {
+   const { result } = envelope;
+   const message = oneLine(envelope.message);
+   const first = `${oneLine(cli)}: ${message} [${result.causeCode}]`;
+-  if (message.includes(repairPrefix) || result.repairAction === null)
+-    return `${first}\n`;
++  if (result.repairAction === null) return `${first}\n`;
+   const repair = oneLine(result.repairAction);
+   return repair.length > 0
+     ? `${first}\n${repairPrefix} ${repair}\n`

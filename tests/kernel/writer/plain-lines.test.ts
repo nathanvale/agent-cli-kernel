@@ -51,9 +51,9 @@ const findings = [
   `Next: fix every finding (${marker}).`,
 ];
 const refusalLine =
-  "pl: The check found 2 findings. [DOMAIN_PL_CHECK_REFUSED]\n";
+  "pl: The check found 2 findings. [DOMAIN_PL_CHECK_REFUSED]\nRepair: Fix every finding.\n";
 const failureLine =
-  "pl: The check could not finish. [DOMAIN_PL_CHECK_FAILED]\n";
+  "pl: The check could not finish. [DOMAIN_PL_CHECK_FAILED]\nRepair: Run the check again.\n";
 
 describe("a success prints the message line, then the renderer's lines", () => {
   test("findings print one per line on stdout with no JSON dump", async () => {
@@ -203,11 +203,12 @@ describe("only a result the handler built reaches the renderer", () => {
       stderr: "",
     });
   });
-  test("a handler-selected SCHEMA_INVALID_INPUT is a refusal and prints one line", async () => {
+  test("a handler-selected SCHEMA_INVALID_INPUT is a refusal and prints the message and repair lines", async () => {
     expect(await printed(["check", "--outcome", "schema"])).toEqual({
       code: 4,
       stdout: "",
-      stderr: "pl: The fixture input was invalid. [SCHEMA_INVALID_INPUT]\n",
+      stderr:
+        "pl: The fixture input was invalid. [SCHEMA_INVALID_INPUT]\nRepair: Correct the input.\n",
     });
   });
 });

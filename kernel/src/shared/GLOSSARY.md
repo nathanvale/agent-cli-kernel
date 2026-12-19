@@ -40,6 +40,14 @@ envelope of the contract, or the first reason it is not (`not-one-json-value`,
 `ProcessResultReading` from `agent-cli-kernel/testing` (implemented in
 `kernel/src/shared/testing.ts`).
 
+**Recorded run**:
+What `runProcessRecorded` returns for one process-path run without touching
+process globals: `{ exitCode, stdout, stderr }`, matching what
+`readProcessResult` reads. Exported as `RecordedRun` with `runProcessRecorded`
+from `agent-cli-kernel/testing` (implemented in `kernel/src/kernel/lifecycle.ts`
+and `kernel/src/kernel/recorded-host.ts`, re-exported from
+`kernel/src/shared/testing.ts`).
+
 **Linux broker hardening**:
 The single-threaded Linux startup step `hardenLinuxBrokerProcess` from
 `agent-cli-kernel/linux-broker` (implemented in

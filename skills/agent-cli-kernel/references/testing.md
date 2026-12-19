@@ -63,6 +63,47 @@ test("show refuses a planet it does not know and points at list", async () => {
 });
 ```
 
+## Recorded process path
+
+Use `runProcessRecorded(contract, setup)` from `agent-cli-kernel/testing`
+when a test needs what the CLI actually prints (plain renderer output,
+`--help`, `stderr` messages, terminal status, or `--json` text) without
+spawning a child process. `runInProcess` returns only the JSON envelope and
+never runs the plain renderer; `runProcessRecorded` runs the same process
+path as `runProcess` against a per-call fake host and resolves to
+`{ exitCode, stdout, stderr }`, which passes straight into
+`readProcessResult`:
+
+```ts
+test("list without --json prints the same lines through runProcessRecorded", async () => {
+  const ran = await runProcessRecorded(contract, setup)(
+    ["list", "--at-least", "1"],
+    { env: { COLUMNS: "80", NO_OSC_STATUS: "1" } },
+  );
+  expect(ran).toEqual({
+    exitCode: 0,
+    stdout: "2 planets.\n  earth\n  mars\n",
+    stderr: "",
+  });
+});
+```
+
+- Pass `options.env` (`COLUMNS`, `NO_OSC_STATUS`) and
+  `options.stderrIsTerminal` to control column wrapping and terminal status.
+  Each call uses a fresh fake host, so overlapping recorded runs share nothing
+  and never touch `process.stdout`, `process.stderr`, `process.exit`,
+  `process.exitCode` or process listeners.
+- Never patch `process.exit`, `process.stdout.write` or `process.stderr.write`
+  around `runProcess`. `runProcess`'s drain path sets `process.exitCode` and
+  arms a drain timer that can call `process.exit` after your test restores
+  the spy, ending the test runner early.
+- What `runProcessRecorded` cannot see:
+  - Direct `console` or `Bun.write` output bypasses the kernel recorder
+    (kernel lint already refuses direct output in command code).
+  - Raw passthrough commands are withheld, just as under `runInProcess`, so
+    no child program inherits real stdio; test those through a spawned CLI.
+  - A reader closing stdout early requires a real pipe through a spawned CLI.
+
 ## Through the real process
 
 Reach each station you declare as `required` with a test through the real
@@ -70,7 +111,7 @@ process. Start the real entry file and check what a caller sees:
 the exit code, stdout and stderr.
 
 ```ts
-const { contract } = moonsCli(
+const { contract, setup } = moonsCli(
   join(tmpdir(), "moons-contract"),
   "/usr/bin/true",
 );
@@ -111,12 +152,12 @@ test("show --json writes one envelope to stdout and exits 0", async () => {
 ```
 
 ```ts
-test("a refusal exits with its cause's code and writes one line to stderr", () => {
+test("a refusal exits with its cause's code and writes the message and repair lines to stderr", () => {
   const ran = invoke("show", "pluto");
   expect(ran.exitCode).toBe(3);
   expect(ran.stdout).toBe("");
   expect(ran.stderr).toBe(
-    "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\n",
+    "moons: No planet named pluto. [DOMAIN_MOONS_UNKNOWN_PLANET]\nRepair: Use a planet that the list command returns.\n",
   );
 });
 ```
