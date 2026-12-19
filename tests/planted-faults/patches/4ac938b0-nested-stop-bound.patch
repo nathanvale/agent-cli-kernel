@@ -1,0 +1,15 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -290,10 +290,7 @@
+   }
+ 
+   function beginWaiting(code: number, crashed: boolean): WaitingShutdown {
+-    const cancelTimer = runtime.setTimer(
+-      finishExit,
+-      runtime.stopBoundMilliseconds,
+-    );
++    const cancelTimer = () => undefined;
+     const waiting: WaitingShutdown = {
+       kind: "waiting",
+       code,

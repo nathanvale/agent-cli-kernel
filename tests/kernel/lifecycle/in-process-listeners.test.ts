@@ -9,24 +9,13 @@ import {
 import type { InProcessResult } from "../../../kernel/src/kernel/index.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { emptyInput, unchanged } from "../kernel-repair/shapes.ts";
-import { deferred } from "./recording-host.ts";
+import { deferred, listenerCounts } from "./recording-host.ts";
 
 const childBound = 4_000;
 const spawnTimeout = 15_000;
 const lateThrow = fileURLToPath(
   new URL("fixtures/late-throw-cli.ts", import.meta.url),
 );
-
-function listenerCounts() {
-  return {
-    uncaughtException: process.listenerCount("uncaughtException"),
-    unhandledRejection: process.listenerCount("unhandledRejection"),
-    SIGINT: process.listenerCount("SIGINT"),
-    SIGTERM: process.listenerCount("SIGTERM"),
-    stdoutError: process.stdout.listenerCount("error"),
-    stderrError: process.stderr.listenerCount("error"),
-  };
-}
 
 function exitCodeOf(ran: InProcessResult): number {
   if (ran.kind === "stopped") throw new Error("Expected a run that ended.");

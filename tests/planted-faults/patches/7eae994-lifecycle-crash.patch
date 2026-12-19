@@ -1,9 +1,9 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index fdbfd58..80c0f38 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -235,6 +235,7 @@ function killAll(run: Run) {
+@@ -295,6 +295,7 @@ function halted(run: Run): boolean {
  function crashRun(run: Run): void {
+   run.crashed = true;
    killAll(run);
    attemptEmergencyRecord(run);
 +  if (run.enter) run.runtime.forgetState(run.enter);

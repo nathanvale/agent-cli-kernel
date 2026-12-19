@@ -1,56 +1,21 @@
 diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
-index a57eb7f8..6cd0d37e 100644
 --- a/kernel/src/kernel/process-host.ts
 +++ b/kernel/src/kernel/process-host.ts
-@@ -221,33 +221,20 @@ const current: {
-   crash?: (error: unknown) => void;
- } = {};
- let installed = false;
--const ignoreWriteError = () => undefined;
--const onInterrupt = () => current.signal?.("SIGINT");
--const onTerminate = () => current.signal?.("SIGTERM");
--const onUncaught = (error: unknown) => current.crash?.(error);
- 
- function install() {
-   if (installed) return;
-   installed = true;
--  process.stdout.on("error", ignoreWriteError);
--  process.stderr.on("error", ignoreWriteError);
--  process.on("SIGINT", onInterrupt);
--  process.on("SIGTERM", onTerminate);
--  process.on("uncaughtException", onUncaught);
--  process.on("unhandledRejection", onUncaught);
--}
--
--function uninstall() {
--  if (!installed) return;
--  installed = false;
--  process.stdout.off("error", ignoreWriteError);
--  process.stderr.off("error", ignoreWriteError);
--  process.off("SIGINT", onInterrupt);
--  process.off("SIGTERM", onTerminate);
--  process.off("uncaughtException", onUncaught);
--  process.off("unhandledRejection", onUncaught);
--  delete current.signal;
--  delete current.crash;
-+  const ignore = () => undefined;
-+  process.stdout.on("error", ignore);
-+  process.stderr.on("error", ignore);
-+  for (const signal of [
-+    "SIGINT",
-+    "SIGTERM",
-+  ] as const satisfies readonly StopSignal[])
-+    process.on(signal, () => current.signal?.(signal));
-+  process.on("uncaughtException", (error) => current.crash?.(error));
-+  process.on("unhandledRejection", (reason) => current.crash?.(reason));
- }
- 
- export function processHost(): ProcessHost {
-@@ -277,7 +264,6 @@ export function processHost(): ProcessHost {
-       install();
-       current.crash = listener;
-     },
--    release: uninstall,
-     now: () => performance.now(),
-     terminal() {
-       return process.stdin.isTTY === true && process.stdout.isTTY === true
+@@ -471,16 +471,7 @@
+     process.on("uncaughtException", bound.onUncaught);
+     process.on("unhandledRejection", bound.onUncaught);
+   },
+-  uninstall() {
+-    const bound = activeHandlers;
+-    if (!bound) return;
+-    activeHandlers = undefined;
+-    process.stdout.off("error", ignoreWriteError);
+-    process.stderr.off("error", ignoreWriteError);
+-    process.off("SIGINT", bound.onInterrupt);
+-    process.off("SIGTERM", bound.onTerminate);
+-    process.off("uncaughtException", bound.onUncaught);
+-    process.off("unhandledRejection", bound.onUncaught);
++  uninstall() {
+   },
+   exit(code) {
+     process.exit(code);

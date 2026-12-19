@@ -1,0 +1,7 @@
+{
+  "id": "4ac938b0-nested-first-exit-ends",
+  "patch": "tests/planted-faults/patches/4ac938b0-nested-first-exit-ends.patch",
+  "testFile": "tests/kernel/lifecycle/nested-run-listeners.test.ts",
+  "title": "when SIGINT arrives while both runs are in flight, the outer run writes its stopped result before the process exits",
+  "source": "4ac938b0 fix(kernel): share process listeners across subscribed hosts with single exit"
+}

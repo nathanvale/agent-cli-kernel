@@ -1,0 +1,7 @@
+{
+  "id": "0af55444-process-host",
+  "patch": "tests/planted-faults/patches/0af55444-process-host.patch",
+  "testFile": "tests/kernel/lifecycle/nested-run-listeners.test.ts",
+  "title": "when the only subscriber acknowledges a stop and releases during delivery, the group still exits once",
+  "source": "0af55444 fix(kernel): keep shutdown acknowledgement when a subscriber releases"
+}

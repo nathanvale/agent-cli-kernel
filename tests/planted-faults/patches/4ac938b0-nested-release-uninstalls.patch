@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -359,7 +359,7 @@
+     subscriber.signal = undefined;
+     subscriber.crash = undefined;
+     subscribers.delete(subscriber);
+-    if (installed && subscribers.size === 0) {
++    if (installed) {
+       installed = false;
+       runtime.uninstall();
+     }

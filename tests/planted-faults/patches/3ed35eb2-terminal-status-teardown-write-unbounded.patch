@@ -1,8 +1,7 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
-index e69071a0..edb47cac 100644
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -1086,12 +1086,16 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
+@@ -1151,14 +1151,18 @@
      run.stopped = signal;
      run.controller.abort();
    }
@@ -11,7 +10,9 @@ index e69071a0..edb47cac 100644
 -    stopBoundMilliseconds,
 -    host.now,
 -  ).then(() => {
--    if (inFlight.crash === "none") host.exit(code);
+-    if (inFlight.crash === "none")
+-      exitAfterEvent(host, { kind: "stopped", code });
+-  });
 +  void Promise.all(runs.map((run) => run.statusTeardown))
 +    .then(() =>
 +      within(
@@ -21,7 +22,9 @@ index e69071a0..edb47cac 100644
 +      ),
 +    )
 +    .then(() => {
-+      if (inFlight.crash === "none") host.exit(code);
-   });
++      if (inFlight.crash === "none")
++        exitAfterEvent(host, { kind: "stopped", code });
++    });
  }
  
+ function inFlightOn(host: ProcessHost): InFlight {

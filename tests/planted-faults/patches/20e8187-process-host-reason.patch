@@ -1,13 +1,12 @@
 diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
-index a57eb7f8..c9858ac9 100644
 --- a/kernel/src/kernel/process-host.ts
 +++ b/kernel/src/kernel/process-host.ts
-@@ -234,7 +234,7 @@ function install() {
-   process.on("SIGINT", onInterrupt);
-   process.on("SIGTERM", onTerminate);
-   process.on("uncaughtException", onUncaught);
--  process.on("unhandledRejection", onUncaught);
-+  process.on("unhandledRejection", () => current.crash?.(undefined));
- }
- 
- function uninstall() {
+@@ -469,7 +469,7 @@
+     process.on("SIGINT", bound.onInterrupt);
+     process.on("SIGTERM", bound.onTerminate);
+     process.on("uncaughtException", bound.onUncaught);
+-    process.on("unhandledRejection", bound.onUncaught);
++    process.on("unhandledRejection", () => bound.onUncaught(undefined));
+   },
+   uninstall() {
+     const bound = activeHandlers;
