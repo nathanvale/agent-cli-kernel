@@ -89,7 +89,7 @@ function candidateRow(os: "linux" | "darwin"): CapabilityQualificationRow {
     namespace: "host",
     delegatedWriters: "boot-identity",
     failureCases: [
-      "A state root moved to another machine: no machine identity is recorded (decision P, Nathan, 19 November 2026).",
+      "A state root moved to another machine: no machine identity is recorded (journal version 2 closure design, decision P).",
     ] as const,
     evidence: {
       record: "tests/kernel/state/capability-qualification/linux-7-btrfs.json",
