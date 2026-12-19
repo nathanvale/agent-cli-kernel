@@ -93,6 +93,7 @@ export type Run = {
 export type Launch = {
   readonly argv: readonly string[];
   readonly tree: Tree;
+  readonly suite?: string;
   readonly xdg?: boolean;
   readonly home?: boolean;
   readonly bare?: boolean;
@@ -120,6 +121,7 @@ function environment(launch: Launch): Record<string, string> {
   };
   if (launch.home !== false) env.HOME = launch.tree.home;
   if (launch.xdg !== false) env.XDG_STATE_HOME = launch.tree.state;
+  if (launch.suite !== undefined) env.DXS_SUITE = launch.suite;
   if (launch.fault !== undefined) env.DXS_FAULT = launch.fault;
   return env;
 }

@@ -27,6 +27,7 @@ type Trusted = Extract<
 
 export type DiagnosticsOptions = {
   readonly cli: string;
+  readonly suite?: string;
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly argv?: readonly string[];
   readonly secrets?: SecretSources;
@@ -176,7 +177,7 @@ function session(
   }
 
   async function prepareSink() {
-    const directory = locate(options.environment, options.cli);
+    const directory = locate(options.environment, options.cli, options.suite);
     const place = directory === undefined ? undefined : prepare(directory);
     if (!place) {
       fail("setup");
