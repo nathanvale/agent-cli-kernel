@@ -114,7 +114,7 @@ describe("D15 secret redaction after a positive outcome", () => {
   );
 
   test(
-    "D15.file-replaced-before-first-record: replacing a declared secret file before the first handler record still redacts the original value",
+    "replacing a declared secret file before the first handler record still redacts the original value",
     async () => {
       const where = tree();
       const original = marker("file-original");
