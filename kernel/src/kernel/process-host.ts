@@ -263,11 +263,12 @@ export type ProcessHostRegistration = {
 };
 
 export function createProcessHostGroup(runtime: ProcessHostRuntime): {
+  readonly shuttingDown: () => boolean;
   readonly create: () => ProcessHostRegistration;
 } {
   const subscribers = new Set<HostSubscription>();
   let installed = false;
-  let dispatching = false;
+  let delivering = false;
   let shutdown: ShutdownState = { kind: "idle" };
 
   function finishExit(): void {
@@ -312,11 +313,11 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
   function dispatchToSubscribers(
     deliver: (subscriber: HostSubscription) => void,
   ): void {
-    dispatching = true;
+    delivering = true;
     try {
       for (const subscriber of [...subscribers]) deliver(subscriber);
     } finally {
-      dispatching = false;
+      delivering = false;
     }
     maybeExit();
   }
@@ -374,7 +375,7 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
         shutdown = { kind: "idle" };
         return;
       }
-      if (!dispatching) maybeExit();
+      if (!delivering) maybeExit();
     }
   }
 
@@ -423,10 +424,13 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
         ? shutdown
         : beginWaiting(isCrash ? 1 : exit.code, isCrash);
     applyExit(waiting, subscriber, exit);
-    if (!dispatching) maybeExit();
+    if (!delivering) maybeExit();
   }
 
   return {
+    shuttingDown(): boolean {
+      return shutdown.kind !== "idle";
+    },
     create(): ProcessHostRegistration {
       const subscriber: HostSubscription = {
         signal: undefined,
@@ -536,8 +540,11 @@ export function processHost(): ProcessHost {
       process.exit(code);
     },
     exitWhenDrained(code) {
+      if (defaultHostGroup.shuttingDown()) return;
       process.exitCode = code;
-      setTimeout(() => process.exit(code), drainMilliseconds).unref();
+      setTimeout(() => {
+        if (!defaultHostGroup.shuttingDown()) process.exit(code);
+      }, drainMilliseconds).unref();
     },
     requestExit: registration.requestExit,
     onSignal: registration.onSignal,

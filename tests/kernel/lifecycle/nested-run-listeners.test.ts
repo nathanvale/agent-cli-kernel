@@ -14,7 +14,7 @@ import type {
 } from "../../../kernel/src/kernel/process-types.ts";
 import { testFolder } from "../../support/test-folder.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
-import { exitWithin, launch, release } from "./harness.ts";
+import { exitWithin, launch, release, text } from "./harness.ts";
 import { stopBound, tolerance } from "./oracle.ts";
 import { killMarked, listenerCounts, markedPids } from "./recording-host.ts";
 
@@ -197,7 +197,51 @@ describe("nested in-process runs share process listeners with an outer runProces
         const observed = await exitWithin(launched);
         expect(observed.signal).toBeNull();
         expect(observed.code).toBe(130);
-        expect(observed.exitedAt - secondSentAt).toBeLessThan(stopBound);
+        expect(observed.exitedAt - secondSentAt).toBeLessThan(tolerance);
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "with a silent host subscribed, a second SIGINT exits at once without waiting for the stop bound",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["silent-host", "--json"],
+      });
+      try {
+        await launched.barrier("ready");
+        launched.signal("SIGINT");
+        await launched.barrier("outer-stopped");
+        const secondSentAt = launched.signal("SIGINT");
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(130);
+        expect(observed.exitedAt - secondSentAt).toBeLessThan(tolerance);
+      } finally {
+        await release(launched);
+      }
+    },
+    spawnTimeout,
+  );
+
+  test(
+    "when a nested crash happens while an in-process onCrash is running, the process waits for onCrash, writes no success envelope, and exits 1",
+    async () => {
+      const launched = await launch({
+        script: nestedCli,
+        argv: ["crash-nested", "--json"],
+      });
+      try {
+        const observed = await exitWithin(launched);
+        expect(observed.signal).toBeNull();
+        expect(observed.code).toBe(1);
+        expect(observed.ledger).toContain("oncrash-start");
+        expect(observed.ledger).toContain("oncrash-end");
+        expect(text(observed.stdout)).toBe("");
       } finally {
         await release(launched);
       }

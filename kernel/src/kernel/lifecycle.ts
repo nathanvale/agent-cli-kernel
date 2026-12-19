@@ -261,6 +261,7 @@ type Run = {
   phase: EmergencyFacts["phase"];
   commandIdentity: string | null;
   stopped: StopSignal | undefined;
+  crashed: boolean;
   emergencyAttempted: boolean;
   handler: EnteredHandler | undefined;
   enter: Enter | undefined;
@@ -288,7 +289,12 @@ function killAll(run: Run) {
     }
 }
 
+function halted(run: Run): boolean {
+  return run.stopped !== undefined || run.crashed;
+}
+
 function crashRun(run: Run): void {
+  run.crashed = true;
   killAll(run);
   attemptEmergencyRecord(run);
 }
@@ -736,21 +742,21 @@ async function runDeclaredCommand(
       "DOMAIN_DEADLINE_BEFORE_START",
       messages.DOMAIN_DEADLINE_BEFORE_START,
     );
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   const ready = await prepared(run, plan, identity);
   if ("delivery" in ready) return ready.delivery;
   const context = ready.context;
   const deadlineAt =
     deadline === undefined ? undefined : run.startedAt + deadline;
   const checked = await checkPhase(run, value, context, deadlineAt);
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   if (checked.kind === "deadline" || expired(run, deadlineAt))
     return beforeStart(run, identity);
   if (checked.kind === "refused") return checked.delivery;
   const attached = await attachState(run, identity, checked.attach);
   if ("delivery" in attached) return attached.delivery;
   run.enter = attached.enter;
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   if (expired(run, deadlineAt)) return beforeStart(run, identity);
   run.phase = "handler-entered";
   terminalStatusOf(run.controller.signal)?.working(plan.command.route);
@@ -910,6 +916,7 @@ function newRun(
     phase: "preparing",
     commandIdentity: null,
     stopped: undefined,
+    crashed: false,
     emergencyAttempted: false,
     handler: undefined,
     enter: undefined,
@@ -1026,7 +1033,7 @@ async function deliver(
     host: stdio.host,
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
-    stopping: () => run.stopped !== undefined,
+    stopping: () => halted(run),
     columns,
     publicRedaction,
     silent: (envelope) =>
@@ -1038,7 +1045,7 @@ async function deliver(
   terminalStatusOf(run.controller.signal)?.decide(final);
   const reporter = delivery.trusted.handlerEntered ? run.reporter : undefined;
   const report =
-    reporter && !run.stopped ? await freezeStatus(run, reporter) : undefined;
+    reporter && !halted(run) ? await freezeStatus(run, reporter) : undefined;
   run.phase = "emitting";
   const code = await writer.emit(
     delivery.candidate,
@@ -1055,7 +1062,7 @@ async function deliver(
 }
 
 function finishProcessRun(run: Run, code: number | undefined): number {
-  if (code === undefined || run.stopped) return code ?? 1;
+  if (code === undefined || halted(run)) return run.crashed ? 1 : (code ?? 1);
   run.phase = "drained";
   if (run.rawPassthrough !== undefined) {
     const status = run.rawPassthrough.exitStatus() ?? code;
@@ -1068,6 +1075,7 @@ function finishProcessRun(run: Run, code: number | undefined): number {
 
 async function runInvocation(run: Run, argv: unknown): Promise<number> {
   const inFlight = inFlightOn(run.host);
+  if (inFlight.crash !== "none") run.crashed = true;
   inFlight.runs.add(run);
   const code = await deliver(run, argv, {
     host: run.host,

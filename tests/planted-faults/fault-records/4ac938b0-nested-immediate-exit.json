@@ -1,0 +1,7 @@
+{
+  "id": "4ac938b0-nested-immediate-exit",
+  "patch": "tests/planted-faults/patches/4ac938b0-nested-immediate-exit.patch",
+  "testFile": "tests/kernel/lifecycle/nested-run-listeners.test.ts",
+  "title": "with a silent host subscribed, a second SIGINT exits at once without waiting for the stop bound",
+  "source": "4ac938b0 fix(kernel): share process listeners across subscribed hosts with single exit"
+}

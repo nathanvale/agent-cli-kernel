@@ -1,4 +1,9 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { writeFile } from "node:fs/promises";
 import {
   command,
@@ -125,6 +130,10 @@ const epipeCommand = command({
     const inner = await runInProcess(innerReadContract)(["read"]);
     if (inner.kind !== "envelope" || inner.exitCode !== 0)
       throw new Error("Expected inner run to succeed.");
+    await new Promise<void>((resolve) => {
+      process.stdout.write("x".repeat(payloadBytes), () => resolve());
+    });
+    for (let turn = 0; turn < 5; turn++) await nextImmediate();
     return context.result(
       { commandIdentity: "outer.epipe", causeCode: "DOMAIN_OUTER_REFUSED" },
       {
@@ -257,15 +266,13 @@ const crashAfterSettleCommand = command({
         );
       }, childStartBoundMilliseconds);
       const poll = setInterval(() => {
+        if (!existsSync(ledgerPath)) return;
         try {
-          const text = Bun.file(ledgerPath);
-          void text.text().then((content) => {
-            if (content.includes("child-started")) {
-              clearTimeout(bound);
-              clearInterval(poll);
-              resolve();
-            }
-          });
+          if (readFileSync(ledgerPath, "utf8").includes("child-started")) {
+            clearTimeout(bound);
+            clearInterval(poll);
+            resolve();
+          }
         } catch {
           return;
         }
@@ -345,6 +352,44 @@ const sharedOnCrashCommand = command({
   },
 });
 
+const crashNestedCommand = command({
+  identity: "outer.crash-nested",
+  route: ["crash-nested"],
+  summary:
+    "Hold a nested in-process run with async onCrash, then throw an uncaught error.",
+  input: emptyInput,
+  capabilities: {},
+  run: async (_input, context) => {
+    const entered = deferred();
+    const outerContinued = deferred();
+    const innerPromise = runInProcess(
+      innerHoldContract(() => entered.resolve(), "stop-fast"),
+      {
+        onCrash: async () => {
+          logLine("oncrash-start");
+          await outerContinued.promise;
+          for (let turn = 0; turn < 12; turn++) await nextImmediate();
+          logLine("oncrash-end");
+        },
+      },
+    )(["hold"]);
+    await entered.promise;
+    setTimeout(() => {
+      throw new Error("Planted nested crash.");
+    }, 0);
+    const innerResult = await innerPromise;
+    logLine(`outer-continues:${innerResult.kind}`);
+    outerContinued.resolve();
+    return context.result(
+      {
+        commandIdentity: "outer.crash-nested",
+        causeCode: "SUCCESS_UNCHANGED",
+      },
+      { message: "Outer finished.", data: null, effects: unchangedEffects },
+    );
+  },
+});
+
 const outerContract = contractFor({
   cli: "outer",
   commands: [
@@ -353,6 +398,7 @@ const outerContract = contractFor({
     sigintNestedCommand,
     sigintNestedSecondCommand,
     crashAfterSettleCommand,
+    crashNestedCommand,
     silentHostCommand,
     sharedOnCrashCommand,
   ],

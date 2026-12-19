@@ -1,12 +1,14 @@
 diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
 --- a/kernel/src/kernel/process-host.ts
 +++ b/kernel/src/kernel/process-host.ts
-@@ -254,7 +254,7 @@
-     },
+@@ -540,9 +540,9 @@
      exitWhenDrained(code) {
+       if (defaultHostGroup.shuttingDown()) return;
        process.exitCode = code;
--      setTimeout(() => process.exit(code), drainMilliseconds).unref();
-+      setTimeout(() => process.exit(code), drainMilliseconds);
+       setTimeout(() => {
+         if (!defaultHostGroup.shuttingDown()) process.exit(code);
+-      }, drainMilliseconds).unref();
++      }, drainMilliseconds);
      },
-     onSignal(listener) {
-       install();
+     requestExit: registration.requestExit,
+     onSignal: registration.onSignal,
