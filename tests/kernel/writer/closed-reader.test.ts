@@ -67,7 +67,7 @@ describe("closed reader", () => {
       String(overPipeBytes),
     ]);
     expect(ran.signal).toBeUndefined();
-    expect(ran.stdout.length).toBeLessThan(overPipeBytes);
+    expect(ran.stdout.length).toBe(closeAfterBytes);
     expect(ran.exit).toBe(0);
     expect(ran.stderr).toBe("");
   });
@@ -80,7 +80,7 @@ describe("closed reader", () => {
       "--json",
     ]);
     expect(ran.signal).toBeUndefined();
-    expect(ran.stdout.length).toBeLessThan(overPipeBytes);
+    expect(ran.stdout.length).toBe(closeAfterBytes);
     expect(ran.exit).toBe(0);
     expect(ran.stderr).toBe("");
   });
@@ -95,48 +95,50 @@ describe("closed reader", () => {
       "--json",
     ]);
     expect(ran.signal).toBeUndefined();
-    expect(ran.stdout.length).toBeLessThan(overPipeBytes);
+    expect(ran.stdout.length).toBe(closeAfterBytes);
     expect(ran.exit).toBe(3);
     expect(ran.stderr).toBe("");
   });
 
-  test("a success with merged stderr whose reader closes early exits 0 in plain and json modes", async () => {
-    const plain = await runCliClosedMerged([
+  test("a success with merged stderr whose reader closes early exits 0 in plain mode", async () => {
+    const ran = await runCliClosedMerged([
       "big",
       "--bytes",
       String(overPipeBytes),
     ]);
-    expect(plain.signal).toBeUndefined();
-    expect(plain.stdout.length).toBeLessThan(overPipeBytes);
-    expect(plain.exit).toBe(0);
-    expect(plain.stderr).toBe("");
-
-    const json = await runCliClosedMerged([
-      "big",
-      "--bytes",
-      String(overPipeBytes),
-      "--json",
-    ]);
-    expect(json.signal).toBeUndefined();
-    expect(json.stdout.length).toBeLessThan(overPipeBytes);
-    expect(json.exit).toBe(0);
-    expect(json.stderr).toBe("");
+    expect(ran.signal).toBeUndefined();
+    expect(ran.stdout.length).toBe(closeAfterBytes);
+    expect(ran.stdout.startsWith("Payload returned.\n")).toBe(true);
+    expect(ran.stdout).not.toContain("failed to write");
+    expect(ran.exit).toBe(0);
   });
 
-  test("a refusal with merged stderr whose reader closes early keeps its exit code in plain and json modes", async () => {
-    const plain = await runCliClosedMerged([
-      "refuse",
-      "--station",
-      "domain",
+  test("a success with merged stderr whose reader closes early exits 0 in json mode", async () => {
+    const ran = await runCliClosedMerged([
+      "big",
       "--bytes",
       String(overPipeBytes),
+      "--json",
     ]);
-    expect(plain.signal).toBeUndefined();
-    expect(plain.stdout.length).toBeLessThan(overPipeBytes);
-    expect(plain.exit).toBe(3);
-    expect(plain.stderr).toBe("");
+    expect(ran.signal).toBeUndefined();
+    expect(ran.stdout.length).toBe(closeAfterBytes);
+    expect(ran.stdout.startsWith('{"contractVersion":')).toBe(true);
+    expect(ran.stdout).not.toContain("failed to write");
+    expect(ran.exit).toBe(0);
+  });
 
-    const json = await runCliClosedMerged([
+  test("a refusal with merged stderr whose reader closes early keeps its exit code in plain mode", async () => {
+    const ran = await runCliClosedMerged(
+      ["refuse", "--station", "domain", "--bytes", String(overPipeBytes)],
+      0,
+    );
+    expect(ran.signal).toBeUndefined();
+    expect(ran.stdout).toBe("");
+    expect(ran.exit).toBe(3);
+  });
+
+  test("a refusal with merged stderr whose reader closes early keeps its exit code in json mode", async () => {
+    const ran = await runCliClosedMerged([
       "refuse",
       "--station",
       "domain",
@@ -144,10 +146,11 @@ describe("closed reader", () => {
       String(overPipeBytes),
       "--json",
     ]);
-    expect(json.signal).toBeUndefined();
-    expect(json.stdout.length).toBeLessThan(overPipeBytes);
-    expect(json.exit).toBe(3);
-    expect(json.stderr).toBe("");
+    expect(ran.signal).toBeUndefined();
+    expect(ran.stdout.length).toBe(closeAfterBytes);
+    expect(ran.stdout.startsWith('{"contractVersion":')).toBe(true);
+    expect(ran.stdout).not.toContain("failed to write");
+    expect(ran.exit).toBe(3);
   });
 
   test("pinned Bun write callback reports error.code === EPIPE when the reader closes", async () => {
@@ -155,6 +158,7 @@ describe("closed reader", () => {
       closeStdoutAfterBytes: closeAfterBytes,
     });
     expect(ran.signal).toBeUndefined();
+    expect(ran.stdout.length).toBe(closeAfterBytes);
     expect(ran.exit).toBe(0);
     expect(JSON.parse(ran.stderr.trim())).toEqual({ code: "EPIPE" });
   });
