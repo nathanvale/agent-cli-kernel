@@ -1721,6 +1721,31 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       'an earlier failure such as `"capacity"` is kept',
     );
   });
+
+  test("references/diagnostics.md and references/terminal-status.md state both crash-flush exceptions separately from the successful-flush bound", () => {
+    for (const file of [
+      "references/diagnostics.md",
+      "references/terminal-status.md",
+    ]) {
+      const normalized = readFileSync(
+        join(skillFolder, file),
+        "utf8",
+      ).replaceAll(/\s+/g, " ");
+      expect(normalized).toContain(
+        "when the log file can be opened synchronously or is already open with no partial write in flight",
+      );
+      expect(normalized).toContain(
+        "Two failure cases lose more records: if another process holds the allocation lock at crash time",
+      );
+      expect(normalized).toContain(
+        'synchronous allocation fails with `"capacity"`',
+      );
+      expect(normalized).toContain(
+        "if a partial asynchronous write is already in flight",
+      );
+      expect(normalized).toContain("avoid interleaving bytes");
+    }
+  });
 });
 
 describe("kernel behaviour the author skill states in words", () => {

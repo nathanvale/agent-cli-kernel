@@ -58,6 +58,13 @@ process crashes, the held reports are written as diagnostic records with the
 event `"status-report"` ahead of that record or the emergency record, any
 earlier reports evicted from the hold buffer are counted in
 `droppedRecords`, and later status reports write straight to the open log.
-On a catchable crash, the add-on writes every held and queued record
-synchronously ahead of the emergency record, losing at most the single record
-whose asynchronous write was already in flight.
+On a catchable crash, when the log file can be opened synchronously or is
+already open with no partial write in flight, the add-on writes every held and
+queued record synchronously ahead of the emergency record, losing at most the
+single record whose asynchronous write was already in flight. Two failure cases
+lose more records: if another process holds the allocation lock at crash time,
+synchronous allocation fails with `"capacity"`, no log file is opened, and held
+status reports are discarded (or queued records remain unflushed if a handler
+record already arrived); if a partial asynchronous write is already in flight,
+the add-on skips synchronous writes for the queued records behind it to avoid
+interleaving bytes, leaving those records unflushed.
