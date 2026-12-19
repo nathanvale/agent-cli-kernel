@@ -1,0 +1,7 @@
+{
+  "id": "cc9244d2-state-store-malformed-not-started",
+  "patch": "tests/planted-faults/patches/cc9244d2-state-store-malformed-not-started.patch",
+  "testFile": "tests/kernel/programs/program-not-started.test.ts",
+  "title": "store refuses malformed delegate-not-started events with missing or empty program or code as corrupt",
+  "source": "cc9244d2 feat(programs): return not-started ProgramResult and record unresolved case details"
+}
