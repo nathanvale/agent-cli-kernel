@@ -71,6 +71,7 @@ function fakeHostGroup() {
     timers,
     installedCount: () => installed,
     sendSignal: (signal: StopSignal) => active?.onSignal(signal),
+    sendCrash: (error: unknown) => active?.onCrash(error),
   };
 }
 
@@ -370,5 +371,80 @@ describe("nested in-process runs share process listeners with an outer runProces
   test("property: random subscribes, releases, and signals deliver every signal to every subscribed host and exit once", () => {
     const next = mulberry32(0x3310beef);
     for (let trial = 0; trial < 20; trial++) runSignalPropertyTrial(next);
+  });
+
+  test("when the only subscriber acknowledges a stop and releases during delivery, the group still exits once", () => {
+    const harness = fakeHostGroup();
+    const host = harness.group.create();
+    host.onSignal(() => {
+      host.requestExit({ kind: "stopped", code: 130 });
+      host.release();
+    });
+    harness.sendSignal("SIGINT");
+    expect(harness.exits).toEqual([130]);
+    expect(harness.timers).toEqual([]);
+    expect(harness.installedCount()).toBe(0);
+  });
+
+  test("when the only subscriber acknowledges a crash and releases during delivery, the group still exits 1", () => {
+    const harness = fakeHostGroup();
+    const host = harness.group.create();
+    host.onCrash(() => {
+      host.requestExit({ kind: "crashed" });
+      host.release();
+    });
+    harness.sendCrash(new Error("boom"));
+    expect(harness.exits).toEqual([1]);
+    expect(harness.timers).toEqual([]);
+    expect(harness.installedCount()).toBe(0);
+  });
+
+  test("a released subscriber's acknowledgement does not exit early while another subscriber is still subscribed and not ready", () => {
+    const harness = fakeHostGroup();
+    const first = harness.group.create();
+    const second = harness.group.create();
+    const secondSignals: StopSignal[] = [];
+    first.onSignal(() => {
+      first.requestExit({ kind: "stopped", code: 130 });
+      first.release();
+    });
+    second.onSignal((signal) => {
+      secondSignals.push(signal);
+    });
+    harness.sendSignal("SIGINT");
+    expect(secondSignals).toEqual(["SIGINT"]);
+    expect(harness.exits).toEqual([]);
+    expect(harness.timers).toHaveLength(1);
+    expect(harness.installedCount()).toBe(1);
+    second.requestExit({ kind: "stopped", code: 130 });
+    expect(harness.exits).toEqual([130]);
+    expect(harness.timers).toEqual([]);
+    second.release();
+    expect(harness.installedCount()).toBe(0);
+  });
+
+  test("a released subscriber's crash acknowledgement does not exit early while another subscriber is still subscribed and not ready", () => {
+    const harness = fakeHostGroup();
+    const first = harness.group.create();
+    const second = harness.group.create();
+    const secondCrashes: unknown[] = [];
+    first.onCrash(() => {
+      first.requestExit({ kind: "crashed" });
+      first.release();
+    });
+    second.onCrash((error) => {
+      secondCrashes.push(error);
+    });
+    const failure = new Error("boom");
+    harness.sendCrash(failure);
+    expect(secondCrashes).toEqual([failure]);
+    expect(harness.exits).toEqual([]);
+    expect(harness.timers).toHaveLength(1);
+    expect(harness.installedCount()).toBe(1);
+    second.requestExit({ kind: "crashed" });
+    expect(harness.exits).toEqual([1]);
+    expect(harness.timers).toEqual([]);
+    second.release();
+    expect(harness.installedCount()).toBe(0);
   });
 });

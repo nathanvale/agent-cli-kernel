@@ -369,7 +369,6 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
       runtime.uninstall();
     }
     if (shutdown.kind === "waiting") {
-      shutdown.ready.delete(subscriber);
       if (subscribers.size === 0 && shutdown.ready.size === 0) {
         shutdown.cancelTimer();
         shutdown = { kind: "idle" };
