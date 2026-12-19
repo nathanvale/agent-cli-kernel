@@ -1,0 +1,12 @@
+diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
+--- a/kernel/src/kernel/process-host.ts
++++ b/kernel/src/kernel/process-host.ts
+@@ -290,7 +290,7 @@
+ 
+   function maybeExit(): void {
+     if (shutdown.kind !== "waiting") return;
+-    if (shutdown.immediate || allSubscribedReady(shutdown)) finishExit();
++    if (allSubscribedReady(shutdown)) finishExit();
+   }
+ 
+   function beginWaiting(code: number, crashed: boolean): WaitingShutdown {

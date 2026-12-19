@@ -1,0 +1,7 @@
+{
+  "id": "4ac938b0-nested-release-uninstalls",
+  "patch": "tests/planted-faults/patches/4ac938b0-nested-release-uninstalls.patch",
+  "testFile": "tests/kernel/lifecycle/nested-run-listeners.test.ts",
+  "title": "after a nested in-process run settles",
+  "source": "4ac938b0 fix(kernel): share process listeners across subscribed hosts with single exit"
+}

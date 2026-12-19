@@ -349,3 +349,14 @@ export function note(entry: Record<string, unknown>): void {
   const target = process.env.T2_EVIDENCE;
   if (target) appendFileSync(target, `${JSON.stringify(entry)}\n`);
 }
+
+export function listenerCounts() {
+  return {
+    uncaughtException: process.listenerCount("uncaughtException"),
+    unhandledRejection: process.listenerCount("unhandledRejection"),
+    SIGINT: process.listenerCount("SIGINT"),
+    SIGTERM: process.listenerCount("SIGTERM"),
+    stdoutError: process.stdout.listenerCount("error"),
+    stderrError: process.stderr.listenerCount("error"),
+  };
+}

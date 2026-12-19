@@ -7,12 +7,17 @@ import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
-import { processHost } from "./process-host.ts";
+import {
+  processHost,
+  stopBoundMilliseconds,
+  stopCode,
+} from "./process-host.ts";
 import type {
   AttachedAddon,
   EmergencyFacts,
   InProcessResult,
   InProcessSetup,
+  ProcessExit,
   ProcessHost,
   RunAddon,
   RunControl,
@@ -64,7 +69,6 @@ import { createWriter } from "./writer.ts";
 import type { StatusReport } from "./writer.ts";
 
 const settleLimitMilliseconds = 300;
-const stopBoundMilliseconds = 450;
 const cancellationMilliseconds = 500;
 const flushMilliseconds = 500;
 
@@ -257,6 +261,7 @@ type Run = {
   phase: EmergencyFacts["phase"];
   commandIdentity: string | null;
   stopped: StopSignal | undefined;
+  crashed: boolean;
   emergencyAttempted: boolean;
   handler: EnteredHandler | undefined;
   enter: Enter | undefined;
@@ -284,7 +289,12 @@ function killAll(run: Run) {
     }
 }
 
+function halted(run: Run): boolean {
+  return run.stopped !== undefined || run.crashed;
+}
+
 function crashRun(run: Run): void {
+  run.crashed = true;
   killAll(run);
   attemptEmergencyRecord(run);
 }
@@ -397,10 +407,6 @@ function settledAfterStopRequest(run: Run): Promise<unknown> {
     settleAll(run, settleLimitMilliseconds),
     run.statusTeardown,
   ]);
-}
-
-function stopCode(signal: StopSignal): number {
-  return signal === "SIGINT" ? 130 : 143;
 }
 
 function trustedRun(
@@ -736,21 +742,21 @@ async function runDeclaredCommand(
       "DOMAIN_DEADLINE_BEFORE_START",
       messages.DOMAIN_DEADLINE_BEFORE_START,
     );
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   const ready = await prepared(run, plan, identity);
   if ("delivery" in ready) return ready.delivery;
   const context = ready.context;
   const deadlineAt =
     deadline === undefined ? undefined : run.startedAt + deadline;
   const checked = await checkPhase(run, value, context, deadlineAt);
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   if (checked.kind === "deadline" || expired(run, deadlineAt))
     return beforeStart(run, identity);
   if (checked.kind === "refused") return checked.delivery;
   const attached = await attachState(run, identity, checked.attach);
   if ("delivery" in attached) return attached.delivery;
   run.enter = attached.enter;
-  if (run.stopped) return undefined;
+  if (halted(run)) return undefined;
   if (expired(run, deadlineAt)) return beforeStart(run, identity);
   run.phase = "handler-entered";
   terminalStatusOf(run.controller.signal)?.working(plan.command.route);
@@ -910,6 +916,7 @@ function newRun(
     phase: "preparing",
     commandIdentity: null,
     stopped: undefined,
+    crashed: false,
     emergencyAttempted: false,
     handler: undefined,
     enter: undefined,
@@ -1026,7 +1033,7 @@ async function deliver(
     host: stdio.host,
     runtime: run.runtime,
     machine: output.machine === "always" || asked,
-    stopping: () => run.stopped !== undefined,
+    stopping: () => halted(run),
     columns,
     publicRedaction,
     silent: (envelope) =>
@@ -1038,7 +1045,7 @@ async function deliver(
   terminalStatusOf(run.controller.signal)?.decide(final);
   const reporter = delivery.trusted.handlerEntered ? run.reporter : undefined;
   const report =
-    reporter && !run.stopped ? await freezeStatus(run, reporter) : undefined;
+    reporter && !halted(run) ? await freezeStatus(run, reporter) : undefined;
   run.phase = "emitting";
   const code = await writer.emit(
     delivery.candidate,
@@ -1055,7 +1062,7 @@ async function deliver(
 }
 
 function finishProcessRun(run: Run, code: number | undefined): number {
-  if (code === undefined || run.stopped) return code ?? 1;
+  if (code === undefined || halted(run)) return run.crashed ? 1 : (code ?? 1);
   run.phase = "drained";
   if (run.rawPassthrough !== undefined) {
     const status = run.rawPassthrough.exitStatus() ?? code;
@@ -1068,6 +1075,7 @@ function finishProcessRun(run: Run, code: number | undefined): number {
 
 async function runInvocation(run: Run, argv: unknown): Promise<number> {
   const inFlight = inFlightOn(run.host);
+  if (inFlight.crash !== "none") run.crashed = true;
   inFlight.runs.add(run);
   const code = await deliver(run, argv, {
     host: run.host,
@@ -1107,23 +1115,46 @@ type InFlight = {
 };
 const inFlightByHost = new WeakMap<ProcessHost, InFlight>();
 
-function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
-  const code = stopCode(signal);
-  const runs = [...inFlight.runs];
-  if (inFlight.crash === "stopping") return;
+function exitAfterEvent(host: ProcessHost, exit: ProcessExit): void {
+  if (host.requestExit) {
+    host.requestExit(exit);
+    return;
+  }
+  host.exit(
+    exit.kind === "crashed" || exit.kind === "immediate-crash" ? 1 : exit.code,
+  );
+}
+
+function finishExistingStop(
+  inFlight: InFlight,
+  host: ProcessHost,
+  runs: readonly Run[],
+  code: number,
+): boolean {
+  if (inFlight.crash === "stopping" || inFlight.crash === "exited") return true;
   if (inFlight.crash === "listening") {
     for (const run of runs) killAll(run);
     inFlight.crash = "exited";
-    host.exit(1);
-    return;
+    exitAfterEvent(host, { kind: "immediate-crash" });
+    return true;
+  }
+  if (inFlight.stopped) {
+    for (const run of runs) killAll(run);
+    exitAfterEvent(host, { kind: "immediate-stop", code });
+    return true;
   }
   const allDrained =
     runs.length > 0 && runs.every((run) => run.phase === "drained");
-  if (inFlight.stopped || allDrained) {
-    for (const run of runs) killAll(run);
-    host.exit(code);
-    return;
-  }
+  if (!allDrained) return false;
+  for (const run of runs) killAll(run);
+  exitAfterEvent(host, { kind: "stopped", code });
+  return true;
+}
+
+function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
+  const code = stopCode(signal);
+  const runs = [...inFlight.runs];
+  if (finishExistingStop(inFlight, host, runs, code)) return;
   inFlight.stopped = signal;
   for (const run of runs) {
     run.statusTeardown = terminalStatusOf(run.controller.signal)?.interrupt();
@@ -1135,7 +1166,8 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
     stopBoundMilliseconds,
     host.now,
   ).then(() => {
-    if (inFlight.crash === "none") host.exit(code);
+    if (inFlight.crash === "none")
+      exitAfterEvent(host, { kind: "stopped", code });
   });
 }
 
@@ -1166,17 +1198,22 @@ function callOnCrash(listener: OnCrash, error: unknown): Promise<void> {
 
 function crashEvery(inFlight: InFlight, host: ProcessHost, error: unknown) {
   if (inFlight.crash === "stopping") return;
-  if (inFlight.crash !== "none") {
+  if (inFlight.crash === "listening") {
     for (const run of inFlight.runs) crashRun(run);
     inFlight.crash = "exited";
-    host.exit(1);
+    exitAfterEvent(host, { kind: "immediate-crash" });
+    return;
+  }
+  if (inFlight.crash === "exited") {
+    for (const run of inFlight.runs) crashRun(run);
+    exitAfterEvent(host, { kind: "crashed" });
     return;
   }
   inFlight.crash = "stopping";
   for (const run of inFlight.runs) crashRun(run);
   if (inFlight.listeners.size === 0) {
     inFlight.crash = "exited";
-    host.exit(1);
+    exitAfterEvent(host, { kind: "crashed" });
     return;
   }
   queueMicrotask(() => {
@@ -1199,7 +1236,7 @@ function listenThenExit(inFlight: InFlight, host: ProcessHost, error: unknown) {
     () => {
       if (inFlight.crash !== "listening") return;
       inFlight.crash = "exited";
-      host.exit(1);
+      exitAfterEvent(host, { kind: "crashed" });
     },
   );
 }

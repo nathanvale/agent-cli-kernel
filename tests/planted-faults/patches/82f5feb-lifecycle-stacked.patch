@@ -1,7 +1,7 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -856,11 +856,19 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
+@@ -1152,13 +1152,21 @@
      run.controller.abort();
    }
    void within(
@@ -10,7 +10,8 @@ diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
      stopBoundMilliseconds,
      host.now,
 -  ).then(() => {
--    if (inFlight.crash === "none") host.exit(code);
+-    if (inFlight.crash === "none")
+-      exitAfterEvent(host, { kind: "stopped", code });
 -  });
 +  )
 +    .then(() =>
@@ -21,7 +22,8 @@ diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
 +      ),
 +    )
 +    .then(() => {
-+      if (inFlight.crash === "none") host.exit(code);
++      if (inFlight.crash === "none")
++        exitAfterEvent(host, { kind: "stopped", code });
 +    });
  }
  

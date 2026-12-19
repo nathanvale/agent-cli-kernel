@@ -76,6 +76,7 @@
     "tests/kernel/lifecycle/in-process-listeners.test.ts": 113,
     "tests/kernel/lifecycle/in-process.test.ts": 791,
     "tests/kernel/lifecycle/lifecycle.test.ts": 14530,
+    "tests/kernel/lifecycle/nested-run-listeners.test.ts": 800,
     "tests/kernel/lifecycle/status-seam.test.ts": 11526,
     "tests/kernel/lifecycle/stop-flow.test.ts": 1244,
     "tests/kernel/lifecycle/timers.test.ts": 46,
