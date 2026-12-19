@@ -685,7 +685,7 @@ describe("the author skill's example, laid out as a repository that depends on t
           `const cli = moonsCli(${JSON.stringify(home)}, "/usr/bin/true");`,
           "const unrecorded = {",
           "  attach(run: { readonly runId: string }) {",
-          "    const plain = () => Promise.resolve({ stdout: '', stderr: '', exitCode: 0, terminationConfirmed: true, outputTruncated: false });",
+          "    const plain = () => Promise.resolve({ kind: 'ran', stdout: '', stderr: '', exitCode: 0, terminationConfirmed: true, outputTruncated: false });",
           "    return {",
           "      capability: {",
           "        inspect: plain,",

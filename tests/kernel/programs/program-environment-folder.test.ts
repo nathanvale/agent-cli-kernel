@@ -1107,18 +1107,15 @@ describe("no environment key or value leaks on success, refusal, spawn failure o
       await rm(heldVanishFolder, { recursive: true, force: true });
       expect(existsSync(heldVanishFolder)).toBe(false);
       heldVanishAdmission.release();
-      const heldVanishOutcome = await pendingVanish.then(
-        () => ({ started: true as const, error: undefined }),
-        (error: unknown) => ({ started: false as const, error }),
-      );
-      expect(heldVanishOutcome.started).toBe(false);
+      const heldVanishResult: unknown = await pendingVanish;
+      expect(heldVanishResult).toMatchObject({ kind: "not-started" });
       const heldVanishMessage =
-        heldVanishOutcome.error instanceof Error
-          ? heldVanishOutcome.error.message
-          : String(heldVanishOutcome.error);
+        typeof heldVanishResult === "object" && heldVanishResult !== null
+          ? String(Reflect.get(heldVanishResult, "message"))
+          : String(heldVanishResult);
       expect(heldVanishMessage).not.toBe(workingFolderAccessRefusal);
       expect(heldVanishMessage).not.toBe(workingFolderPathRefusal);
-      expectNoEnvironmentLeak({ error: heldVanishOutcome.error }, secrets);
+      expectNoEnvironmentLeak({ error: heldVanishResult }, secrets);
 
       const inProcessRefusal = await expectRefused(
         "inspect",

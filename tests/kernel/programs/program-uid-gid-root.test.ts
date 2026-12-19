@@ -4,7 +4,6 @@ import {
   callerProgramDisclosure,
   programsAddon,
 } from "../../../kernel/src/addons/programs/index.ts";
-import { errorCode } from "../../../kernel/src/shared/error-code.ts";
 import { requireTools } from "../lifecycle/harness.ts";
 
 const timeout = 30_000;
@@ -137,7 +136,7 @@ describe("root privilege and supplementary group drop via programsAddon", () => 
         expect(ownUid).not.toBe(0);
         const admission: Admission = { admitted: 0, release: () => undefined };
         const caller = attachForRoute("inspect", admission);
-        const outcome = await caller({
+        const outcome: unknown = await caller({
           executable: "/usr/bin/id",
           args: ["-u"],
           uid: ownUid + 1,
@@ -145,12 +144,11 @@ describe("root privilege and supplementary group drop via programsAddon", () => 
           timeoutMilliseconds: 5_000,
           outputLimitBytes: 16_384,
           shutdownMilliseconds: 500,
-        }).then(
-          () => ({ started: true as const, error: undefined }),
-          (error: unknown) => ({ started: false as const, error }),
-        );
-        expect(outcome.started).toBe(false);
-        expect(errorCode(outcome.error)).toBe("EPERM");
+        });
+        expect(outcome).toMatchObject({
+          kind: "not-started",
+          code: "EPERM",
+        });
       },
       timeout,
     );

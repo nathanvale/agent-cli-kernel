@@ -309,6 +309,7 @@ describe("a program request's stdio is checked before any program or admission",
               shell("/bin/cat; echo out; echo err >&2; exit 4", overrides),
             );
             expect(run.result).toEqual({
+              kind: "ran",
               stdout: "out\n",
               stderr: "err\n",
               exitCode: 4,
@@ -359,6 +360,7 @@ describe("a program started with inherited stdio", () => {
           shell("exit 7", { stdio: "inherit" }),
         );
         expect(run.result).toEqual({
+          kind: "ran",
           stdout: "",
           stderr: "",
           exitCode: 7,
