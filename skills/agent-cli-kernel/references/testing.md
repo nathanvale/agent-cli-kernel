@@ -41,9 +41,10 @@ const resultOf = moonsIn(newHome(), "/usr/bin/true");
   kernel stops owned programs, writes an emergency record only when
   `setup.emergencyRecord` is supplied (without one nothing is written), and
   calls `onCrash` once with the error before exiting non-zero. Once no
-  in-process run is in flight (and no outer `runProcess` run is still
-  subscribed), the kernel removes its process listeners, so a later error
-  reaches the test runner.
+  in-process run is in flight, the kernel removes its process listeners, so a
+  later error reaches the test runner. When nested inside a live `runProcess`
+  run, settling an in-process run removes only its own subscription and leaves
+  the outer run's listeners in place.
 - `envelope` is the validated envelope that `--json` would write.
   `envelope.result` holds `causeCode`, `outcome`, `exitCode`, `data`, the
   `repairAction` repair action and the `next` or `handoff` guidance.
