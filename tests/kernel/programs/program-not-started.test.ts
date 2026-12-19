@@ -1,4 +1,10 @@
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  statfsSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -7,8 +13,17 @@ import {
   programsAddon,
 } from "../../../kernel/src/addons/programs/index.ts";
 import { startFailureResult } from "../../../kernel/src/addons/programs/start-result.ts";
-import type { LinuxQualificationRow } from "../../../kernel/src/addons/state/capability-qualification-table.ts";
+import { resolveCoordination } from "../../../kernel/src/addons/state/coordination.ts";
 import { stateAddonWithTestSeams } from "../../../kernel/src/addons/state/fixture.ts";
+import type {
+  CapabilityQualificationRow,
+  FactOverrides,
+} from "../../../kernel/src/addons/state/fixture.ts";
+import {
+  appendSettlingEvent,
+  readCase,
+  storePaths,
+} from "../../../kernel/src/addons/state/store.ts";
 import type {
   CloseResult,
   TransactionResult,
@@ -31,6 +46,7 @@ import type {
 import { ownedFolders } from "../../support/fixture-files.ts";
 import { spawnBounded } from "../../support/process.ts";
 import { emptyInput } from "../kernel-repair/shapes.ts";
+import { openTestStore } from "../state/harness.ts";
 
 const folders = ownedFolders();
 const attachedNow: { readonly killNow: () => void }[] = [];
@@ -408,6 +424,59 @@ describe("property-style test of start-failure class", () => {
   });
 });
 
+function hostQualification(bootIdentity: string): {
+  readonly candidateRow: CapabilityQualificationRow;
+  readonly factOverrides: FactOverrides;
+} {
+  const hostOs: "linux" | "darwin" =
+    process.platform === "darwin" ? "darwin" : "linux";
+  const route = resolveCoordination();
+  const base = {
+    id: hostOs === "linux" ? "linux-test-row" : "darwin-test-row",
+    majorRelease: "7",
+    observedRelease: "7.0.0-test",
+    primitive: route.available ? route.route : "unavailable",
+    bootIdentitySource:
+      hostOs === "linux"
+        ? "/proc/sys/kernel/random/boot_id"
+        : "sysctl kern.bootsessionuuid",
+    processIdentity: "boot identity only",
+    namespace: "test",
+    delegatedWriters: "other boot",
+    failureCases: [
+      "A state root moved to another machine: no machine identity is recorded (journal version 2 closure design, decision P).",
+    ] as const,
+    evidence: {
+      record: "none",
+      review: { session: "none", date: "none", record: "none" },
+    },
+  };
+  if (hostOs === "darwin") {
+    return {
+      candidateRow: { ...base, os: "darwin", filesystem: { name: "apfs" } },
+      factOverrides: {
+        os: "darwin",
+        release: "7.0.0-test",
+        filesystem: { name: "apfs", type: statfsSync("/").type },
+        bootIdentity,
+      },
+    };
+  }
+  return {
+    candidateRow: {
+      ...base,
+      os: "linux",
+      filesystem: { name: "ext4", type: 0xef53 },
+    },
+    factOverrides: {
+      os: "linux",
+      release: "7.0.0-test",
+      filesystem: { name: "ext4", type: 0xef53 },
+      bootIdentity,
+    },
+  };
+}
+
 describe("recorded effect with a program that cannot start", () => {
   test("first run leaves case unknown naming program and code, second run refuses unresolved-case with close repair, and after closing a run proceeds", async () => {
     const dir = folders("ack-recorded-not-started-");
@@ -419,26 +488,6 @@ describe("recorded effect with a program that cannot start", () => {
       mode: 0o755,
     });
     chmodSync(workingTool, 0o755);
-
-    const row: LinuxQualificationRow = {
-      id: "linux-test-row",
-      os: "linux",
-      majorRelease: "7",
-      observedRelease: "7.0.0-test",
-      filesystem: { name: "ext4", type: 0xef53 },
-      primitive: "linux flock(LOCK_EX|LOCK_NB) through libc.so.6",
-      bootIdentitySource: "/proc/sys/kernel/random/boot_id",
-      processIdentity: "boot identity only",
-      namespace: "test",
-      delegatedWriters: "other boot",
-      failureCases: [
-        "A state root moved to another machine: no machine identity is recorded (journal version 2 closure design, decision P).",
-      ],
-      evidence: {
-        record: "none",
-        review: { session: "none", date: "none", record: "none" },
-      },
-    };
 
     const causes = {
       ...commonCauses,
@@ -480,6 +529,7 @@ describe("recorded effect with a program that cannot start", () => {
     function buildHarness(bootIdentity: string, toolPath: string) {
       let lastTransaction: TransactionResult<"tool.run"> | undefined;
       let lastClose: CloseResult<"case.close"> | undefined;
+      const qualification = hostQualification(bootIdentity);
       const state = stateAddonWithTestSeams(
         {
           root: stateRoot,
@@ -490,13 +540,8 @@ describe("recorded effect with a program that cannot start", () => {
         },
         {
           fixtureLabel: "not-started-test",
-          candidateRow: row,
-          factOverrides: {
-            os: "linux",
-            release: "7.0.0-test",
-            filesystem: { name: "ext4", type: 0xef53 },
-            bootIdentity,
-          },
+          candidateRow: qualification.candidateRow,
+          factOverrides: qualification.factOverrides,
         },
       );
       const pending = command({
@@ -855,9 +900,18 @@ describe("recorded effect with a program that cannot start", () => {
     expect(second.transaction?.kind).toBe("unresolved-case");
     if (second.transaction?.kind === "unresolved-case") {
       expect(second.transaction.repairAction).toContain("state.close");
+      expect(second.transaction.repairAction).toContain("delegate-recorded");
+      expect(second.transaction.repairAction).toContain("machine restarts");
       expect(second.transaction.repairAction).toContain(missingTool);
       expect(second.transaction.repairAction).toContain("ENOENT");
     }
+
+    const sameBootClose = await firstHarness.run(["close"]);
+    expect(sameBootClose.code).toBe(3);
+    expect(sameBootClose.close).toMatchObject({
+      kind: "unavailable",
+      reason: "delegate-recorded",
+    });
 
     const closeHarness = buildHarness("boot-2", workingTool);
     const closed = await closeHarness.run(["close"]);
@@ -872,5 +926,257 @@ describe("recorded effect with a program that cannot start", () => {
         transactionState: "completed",
       },
     });
+  });
+
+  test("store refuses malformed delegate-not-started events with missing or empty program or code as corrupt", async () => {
+    const cases: readonly {
+      readonly label: string;
+      readonly payload: Readonly<Record<string, unknown>>;
+      readonly expected: "valid" | "corrupt";
+    }[] = [
+      {
+        label: "valid-control",
+        payload: {
+          effect: "tool.run",
+          program: "/bin/missing",
+          code: "ENOENT",
+        },
+        expected: "valid",
+      },
+      {
+        label: "missing-program",
+        payload: { effect: "tool.run", code: "ENOENT" },
+        expected: "corrupt",
+      },
+      {
+        label: "empty-program",
+        payload: { effect: "tool.run", program: "", code: "ENOENT" },
+        expected: "corrupt",
+      },
+      {
+        label: "missing-code",
+        payload: { effect: "tool.run", program: "/bin/missing" },
+        expected: "corrupt",
+      },
+      {
+        label: "empty-code",
+        payload: { effect: "tool.run", program: "/bin/missing", code: "" },
+        expected: "corrupt",
+      },
+    ];
+
+    for (const entry of cases) {
+      const dir = folders(`ack-malformed-dns-${entry.label}-`);
+      const stateRoot = join(dir, "state");
+      const targetFile = join(dir, "target.txt");
+      const qualification = hostQualification("boot-1");
+      const state = stateAddonWithTestSeams(
+        {
+          root: stateRoot,
+          report: "fx.pending",
+          observers: { "tool.run": () => Promise.resolve("excluded") },
+        },
+        {
+          fixtureLabel: "malformed-not-started-test",
+          candidateRow: qualification.candidateRow,
+          factOverrides: qualification.factOverrides,
+        },
+      );
+      const causes = {
+        ...commonCauses,
+        DOMAIN_FX_UNCONFIRMED: {
+          outcome: "failed",
+          transactionState: "unknown",
+          failureClass: "domain",
+          exitCode: 3,
+          retryable: false,
+          guidance: "handoff",
+        },
+        DOMAIN_FX_UNRESOLVED: {
+          outcome: "refused",
+          transactionState: "unchanged",
+          failureClass: "domain",
+          exitCode: 3,
+          retryable: false,
+          guidance: "handoff",
+        },
+        DOMAIN_FX_HELD: {
+          outcome: "refused",
+          transactionState: "unchanged",
+          failureClass: "domain",
+          exitCode: 3,
+          retryable: false,
+          guidance: "handoff",
+        },
+        DOMAIN_FX_UNAVAILABLE: {
+          outcome: "failed",
+          transactionState: "unchanged",
+          failureClass: "domain",
+          exitCode: 3,
+          retryable: false,
+          guidance: "handoff",
+        },
+      } as const satisfies CauseTable;
+      const handoff = {
+        owner: "operator",
+        reason: "Inspect.",
+        inspect: [
+          { kind: "command", command: "fx.pending", args: [] },
+        ] as const,
+      } as const;
+      const pending = command({
+        identity: "fx.pending",
+        route: ["pending"],
+        summary: "List unfinished cases.",
+        input: emptyInput,
+        capabilities: {},
+        stations: [
+          station(causes, {
+            commandIdentity: "fx.pending",
+            causeCode: "SUCCESS_UNCHANGED",
+            trigger: "Listed.",
+            repairAction: null,
+            guidance: { next: { kind: "instruction", text: "Done." } },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.pending:listed",
+          }),
+        ],
+        run: (_input, context) =>
+          context.result(
+            { commandIdentity: "fx.pending", causeCode: "SUCCESS_UNCHANGED" },
+            { message: "Listed.", data: null, effects: unchangedEffects },
+          ),
+      });
+      const applyCmd = changing({
+        identity: "fx.apply",
+        route: ["apply"],
+        summary: "Leave a case open.",
+        input: emptyInput,
+        capabilities: {},
+        effectClass: "repository-local",
+        effects: ["tool.run"] as const,
+        ifNoResult: state.descriptor.ifNoResult,
+        heldLockCause: "DOMAIN_FX_HELD",
+        unresolvedCaseCause: "DOMAIN_FX_UNRESOLVED",
+        stations: [
+          station(causes, {
+            commandIdentity: "fx.apply",
+            causeCode: "SUCCESS_COMPLETED",
+            trigger: "Done.",
+            repairAction: null,
+            guidance: { next: { kind: "instruction", text: "Done." } },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.apply:done",
+          }),
+          station(causes, {
+            commandIdentity: "fx.apply",
+            causeCode: "DOMAIN_FX_UNCONFIRMED",
+            trigger: "Unconfirmed.",
+            repairAction: "Inspect.",
+            guidance: { handoff },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.apply:unconfirmed",
+          }),
+          station(causes, {
+            commandIdentity: "fx.apply",
+            causeCode: "DOMAIN_FX_UNRESOLVED",
+            trigger: "Unresolved.",
+            repairAction: "Inspect.",
+            guidance: { handoff },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.apply:unresolved",
+          }),
+          station(causes, {
+            commandIdentity: "fx.apply",
+            causeCode: "DOMAIN_FX_HELD",
+            trigger: "Held.",
+            repairAction: "Wait.",
+            guidance: { handoff },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.apply:held",
+          }),
+          station(causes, {
+            commandIdentity: "fx.apply",
+            causeCode: "DOMAIN_FX_UNAVAILABLE",
+            trigger: "Unavailable.",
+            repairAction: "Check.",
+            guidance: { handoff },
+            reachability: "required",
+            unreachableRationale: null,
+            retryDelayPolicy: { kind: "none" },
+            independentObservable: "fx.apply:unavailable",
+          }),
+        ],
+        run: async (_input, context) => {
+          const outcome = await state.transaction(
+            context.state,
+            {
+              command: "fx.apply",
+              scope: { resources: [{ resource: "target", path: targetFile }] },
+            },
+            async (transaction) => {
+              await transaction.record(
+                "tool.run",
+                () => Promise.resolve(undefined),
+                () => Promise.resolve(false),
+              );
+            },
+          );
+          if (outcome.kind !== "ran") throw new Error("Expected ran.");
+          return context.result(
+            { commandIdentity: "fx.apply", causeCode: "DOMAIN_FX_UNCONFIRMED" },
+            {
+              message: "Unconfirmed.",
+              data: null,
+              transaction: outcome.proof,
+            },
+          );
+        },
+      });
+      const contract = contractFor({
+        cli: "fx",
+        commands: [pending, applyCmd],
+        causes,
+        state: state.descriptor,
+        installedAddons: ["state"],
+      });
+      const firstRun = await runInProcess(contract, {
+        emergencyRecord: state.emergencyRecord,
+      })(["apply"]);
+      expect(firstRun.kind).toBe("envelope");
+      const listed = state.report();
+      expect(listed.ok).toBe(true);
+      if (!listed.ok) throw new Error("Expected report.");
+      const operationId = listed.unfinished[0]?.operationId;
+      if (operationId === undefined) throw new Error("Expected operationId.");
+
+      const store = openTestStore(stateRoot);
+      appendSettlingEvent(
+        store,
+        storePaths.operationFile(operationId, "events"),
+        "delegate-not-started",
+        entry.payload,
+      );
+
+      const read = readCase(store, operationId);
+      const history = await state.history(operationId);
+      if (entry.expected === "valid") {
+        expect(typeof read).toBe("object");
+        expect(history.ok).toBe(true);
+      } else {
+        expect(read).toBe("corrupt");
+        expect(history).toEqual({ ok: false, reason: "corrupt" });
+      }
+    }
   });
 });

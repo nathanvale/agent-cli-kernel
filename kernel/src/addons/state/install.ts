@@ -551,10 +551,16 @@ function unresolvedCaseRefusal(operation: Operation): Refusal {
   const operationId = operation.intent.operationId;
   const notStarted = notStartedProgramsOf(operation.events);
   const first = notStarted[0];
+  const hasDelegate = operation.events.some(
+    (event) => event.kind === "delegate-admitted",
+  );
+  const closeGuidance = hasDelegate
+    ? "Closure refuses delegate-recorded until the machine restarts; close it with the recovery command's state.close after the machine restarts."
+    : "Close it with the recovery command's state.close before retrying.";
   const repairAction =
     first === undefined
-      ? `Inspect case ${operationId} and close it with the recovery command's state.close before retrying.`
-      : `Program ${first.program} could not start (${first.code}); inspect case ${operationId} and close it with the recovery command's state.close before retrying.`;
+      ? `Inspect case ${operationId}. ${closeGuidance}`
+      : `Program ${first.program} could not start (${first.code}); inspect case ${operationId}. ${closeGuidance}`;
   return notStarted.length === 0
     ? { kind: "unresolved-case", operationId, repairAction }
     : { kind: "unresolved-case", operationId, notStarted, repairAction };
