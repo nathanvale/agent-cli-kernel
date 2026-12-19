@@ -35,7 +35,8 @@ export type WriteResult =
 export type ProcessExit =
   | { readonly kind: "stopped"; readonly code: number }
   | { readonly kind: "crashed" }
-  | { readonly kind: "immediate"; readonly code: number };
+  | { readonly kind: "immediate-stop"; readonly code: number }
+  | { readonly kind: "immediate-crash" };
 
 export type ProcessHost = {
   readonly write: (

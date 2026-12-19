@@ -246,12 +246,22 @@ const crashAfterSettleCommand = command({
       outputLimitBytes: 4096,
       shutdownMilliseconds: 2_000,
     });
-    const waitChild = new Promise<void>((resolve) => {
+    const childStartBoundMilliseconds = 5_000;
+    const waitChild = new Promise<void>((resolve, reject) => {
+      const bound = setTimeout(() => {
+        clearInterval(poll);
+        reject(
+          new Error(
+            `Child did not write child-started within ${String(childStartBoundMilliseconds)} ms.`,
+          ),
+        );
+      }, childStartBoundMilliseconds);
       const poll = setInterval(() => {
         try {
           const text = Bun.file(ledgerPath);
           void text.text().then((content) => {
             if (content.includes("child-started")) {
+              clearTimeout(bound);
               clearInterval(poll);
               resolve();
             }

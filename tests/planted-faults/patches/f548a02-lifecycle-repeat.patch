@@ -5,7 +5,7 @@ diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
    }
    if (inFlight.stopped) {
      for (const run of runs) killAll(run);
--    exitAfterEvent(host, { kind: "immediate", code });
+-    exitAfterEvent(host, { kind: "immediate-stop", code });
      return true;
    }
    const allDrained =

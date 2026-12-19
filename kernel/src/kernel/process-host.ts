@@ -11,6 +11,10 @@ import type {
 
 export const stopBoundMilliseconds = 450;
 
+export function stopCode(signal: StopSignal): number {
+  return signal === "SIGINT" ? 130 : 143;
+}
+
 const encoder = new TextEncoder();
 const maxQueuedChunks = 64;
 const maxQueuedBytes = 65_536;
@@ -305,21 +309,27 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
     return waiting;
   }
 
+  function dispatchToSubscribers(
+    deliver: (subscriber: HostSubscription) => void,
+  ): void {
+    dispatching = true;
+    try {
+      for (const subscriber of [...subscribers]) deliver(subscriber);
+    } finally {
+      dispatching = false;
+    }
+    maybeExit();
+  }
+
   function dispatchSignal(signal: StopSignal): void {
     if (shutdown.kind === "exited") return;
-    const code = signal === "SIGINT" ? 130 : 143;
+    const code = stopCode(signal);
     if (shutdown.kind === "idle") {
       beginWaiting(code, false);
     } else if (!shutdown.crashed) {
       shutdown.code = code;
     }
-    dispatching = true;
-    try {
-      for (const subscriber of [...subscribers]) subscriber.signal?.(signal);
-    } finally {
-      dispatching = false;
-    }
-    maybeExit();
+    dispatchToSubscribers((subscriber) => subscriber.signal?.(signal));
   }
 
   function dispatchCrash(error: unknown): void {
@@ -336,13 +346,7 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
         runtime.stopBoundMilliseconds,
       );
     }
-    dispatching = true;
-    try {
-      for (const subscriber of [...subscribers]) subscriber.crash?.(error);
-    } finally {
-      dispatching = false;
-    }
-    maybeExit();
+    dispatchToSubscribers((subscriber) => subscriber.crash?.(error));
   }
 
   function subscribe(subscriber: HostSubscription): void {
@@ -391,12 +395,15 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
         waiting.ready.add(subscriber);
         return;
       }
-      case "immediate": {
+      case "immediate-stop": {
         if (!waiting.crashed) waiting.code = exit.code;
-        if (exit.code === 1) {
-          waiting.crashed = true;
-          waiting.code = 1;
-        }
+        waiting.immediate = true;
+        waiting.ready.add(subscriber);
+        return;
+      }
+      case "immediate-crash": {
+        waiting.crashed = true;
+        waiting.code = 1;
         waiting.immediate = true;
         waiting.ready.add(subscriber);
         return;
@@ -410,13 +417,11 @@ export function createProcessHostGroup(runtime: ProcessHostRuntime): {
 
   function requestExit(subscriber: HostSubscription, exit: ProcessExit): void {
     if (shutdown.kind === "exited") return;
+    const isCrash = exit.kind === "crashed" || exit.kind === "immediate-crash";
     const waiting =
       shutdown.kind === "waiting"
         ? shutdown
-        : beginWaiting(
-            exit.kind === "crashed" ? 1 : exit.code,
-            exit.kind === "crashed",
-          );
+        : beginWaiting(isCrash ? 1 : exit.code, isCrash);
     applyExit(waiting, subscriber, exit);
     if (!dispatching) maybeExit();
   }

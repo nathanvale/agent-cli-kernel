@@ -8,7 +8,7 @@ diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
 -  if (inFlight.crash === "listening") {
 -    for (const run of inFlight.runs) crashRun(run);
 -    inFlight.crash = "exited";
--    exitAfterEvent(host, { kind: "immediate", code: 1 });
+-    exitAfterEvent(host, { kind: "immediate-crash" });
 -    return;
 -  }
    if (inFlight.crash === "exited") {

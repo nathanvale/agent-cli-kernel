@@ -7,7 +7,11 @@ import type { SecretInputSnapshot } from "../shared/secrets.ts";
 import type { RunProcess } from "./capabilities.ts";
 import { unavailableStatus } from "./fallback.ts";
 import type { TrustedRun } from "./fallback.ts";
-import { processHost, stopBoundMilliseconds } from "./process-host.ts";
+import {
+  processHost,
+  stopBoundMilliseconds,
+  stopCode,
+} from "./process-host.ts";
 import type {
   AttachedAddon,
   EmergencyFacts,
@@ -397,10 +401,6 @@ function settledAfterStopRequest(run: Run): Promise<unknown> {
     settleAll(run, settleLimitMilliseconds),
     run.statusTeardown,
   ]);
-}
-
-function stopCode(signal: StopSignal): number {
-  return signal === "SIGINT" ? 130 : 143;
 }
 
 function trustedRun(
@@ -1112,10 +1112,12 @@ function exitAfterEvent(host: ProcessHost, exit: ProcessExit): void {
     host.requestExit(exit);
     return;
   }
-  host.exit(exit.kind === "crashed" ? 1 : exit.code);
+  host.exit(
+    exit.kind === "crashed" || exit.kind === "immediate-crash" ? 1 : exit.code,
+  );
 }
 
-function stopAlreadyEnding(
+function finishExistingStop(
   inFlight: InFlight,
   host: ProcessHost,
   runs: readonly Run[],
@@ -1125,12 +1127,12 @@ function stopAlreadyEnding(
   if (inFlight.crash === "listening") {
     for (const run of runs) killAll(run);
     inFlight.crash = "exited";
-    exitAfterEvent(host, { kind: "immediate", code: 1 });
+    exitAfterEvent(host, { kind: "immediate-crash" });
     return true;
   }
   if (inFlight.stopped) {
     for (const run of runs) killAll(run);
-    exitAfterEvent(host, { kind: "immediate", code });
+    exitAfterEvent(host, { kind: "immediate-stop", code });
     return true;
   }
   const allDrained =
@@ -1144,7 +1146,7 @@ function stopAlreadyEnding(
 function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
   const code = stopCode(signal);
   const runs = [...inFlight.runs];
-  if (stopAlreadyEnding(inFlight, host, runs, code)) return;
+  if (finishExistingStop(inFlight, host, runs, code)) return;
   inFlight.stopped = signal;
   for (const run of runs) {
     run.statusTeardown = terminalStatusOf(run.controller.signal)?.interrupt();
@@ -1191,7 +1193,7 @@ function crashEvery(inFlight: InFlight, host: ProcessHost, error: unknown) {
   if (inFlight.crash === "listening") {
     for (const run of inFlight.runs) crashRun(run);
     inFlight.crash = "exited";
-    exitAfterEvent(host, { kind: "immediate", code: 1 });
+    exitAfterEvent(host, { kind: "immediate-crash" });
     return;
   }
   if (inFlight.crash === "exited") {

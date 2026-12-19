@@ -16,24 +16,13 @@ import { testFolder } from "../../support/test-folder.ts";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { exitWithin, launch, release } from "./harness.ts";
 import { stopBound, tolerance } from "./oracle.ts";
-import { killMarked, markedPids } from "./recording-host.ts";
+import { killMarked, listenerCounts, markedPids } from "./recording-host.ts";
 
 const nestedCli = fileURLToPath(
   new URL("fixtures/nested-run-cli.ts", import.meta.url),
 );
 const spawnTimeout = 15_000;
 const closeAfterBytes = 100;
-
-function listenerCounts() {
-  return {
-    uncaughtException: process.listenerCount("uncaughtException"),
-    unhandledRejection: process.listenerCount("unhandledRejection"),
-    SIGINT: process.listenerCount("SIGINT"),
-    SIGTERM: process.listenerCount("SIGTERM"),
-    stdoutError: process.stdout.listenerCount("error"),
-    stderrError: process.stderr.listenerCount("error"),
-  };
-}
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -241,8 +230,8 @@ describe("nested in-process runs share process listeners with an outer runProces
         });
         expect(markedPids(marker)).toEqual([]);
       } finally {
-        killMarked(marker);
         await release(launched);
+        killMarked(marker);
         await rm(tempDir, { recursive: true, force: true });
       }
     },
@@ -259,7 +248,10 @@ describe("nested in-process runs share process listeners with an outer runProces
       try {
         await launched.barrier("ready");
         const sentAt = launched.signal("SIGINT");
-        const observed = await exitWithin(launched);
+        const observed = await exitWithin(
+          launched,
+          stopBound + tolerance + 1_000,
+        );
         expect(observed.signal).toBeNull();
         expect(observed.code).toBe(130);
         expect(observed.ledger).toContain("outer-stopped");
