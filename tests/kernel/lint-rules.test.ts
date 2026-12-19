@@ -3556,3 +3556,142 @@ test(
   },
   runtimeLintBound,
 );
+
+const runInProcessJsonMessage =
+  "runInProcess always returns the envelope, so drop --json; to test plain output, use runProcessRecorded from agent-cli-kernel/testing.";
+const runInProcessJsonHit = `no-restricted-syntax: ${runInProcessJsonMessage}`;
+
+async function restrictedSyntaxHits(
+  instance: ESLint,
+  filePath: string,
+  code: string,
+): Promise<readonly string[]> {
+  const [result] = await instance.lintText(code, { filePath });
+  return (result?.messages ?? [])
+    .filter(({ ruleId }) => ruleId === "no-restricted-syntax")
+    .map(({ ruleId, message }) => `${ruleId}: ${message}`);
+}
+
+test(
+  "kernelLint refuses literal --json passed directly to runInProcess in test folders and allows other shapes and non-test folders",
+  async () => {
+    const testFile = "tests/kernel/lint-rules.test.ts";
+    const sourceFile = "kernel/src/shared/xdg-base.ts";
+    const outsideTestFile = "tests/template/check.test.ts";
+    const reportedCases = [
+      'export const run = () => runInProcess(c)(["--json"]);',
+      'export const run = () => runInProcess(c)(["status", "--json"]);',
+      'export const run = () => runInProcess(c)(["--help", "--json"]);',
+      'export const run = () => runInProcess(c, setup)(["--json", "status"]);',
+      "export const run = () => runInProcess(c)([`--json`]);",
+      'export const run = () => kernel.runInProcess(c)(["status", "--json"]);',
+      'export const run = () => kernel["runInProcess"](c)(["--json"]);',
+      'export const run = () => kernel[`runInProcess`](c)(["--json"]);',
+      'export const run = () => runInProcess(c)(["status", ...extra, "--json"]);',
+      'export const run = () => runInProcess(c)(["--json"] as const);',
+      '/* eslint-disable no-restricted-syntax */\nexport const run = () => runInProcess(c)(["--json"]);',
+    ];
+    const allowedCases = [
+      'export const run = () => runInProcess(c)(["status"]);',
+      'export const run = () => runInProcess(c)(["--help"]);',
+      "export const run = () => runInProcess(c)(argv);",
+      'export const run = () => { const invoke = runInProcess(c); return invoke(["--json"]); };',
+      'export const run = () => runProcessRecorded(c)(["--json"]);',
+      'export const run = () => other(c)(["--json"]);',
+      'export const run = () => runInProcess(["--json"]);',
+      'export const run = () => runInProcess(c)(argv, ["--json"]);',
+      'export const run = () => runInProcess(c)([["--json"]]);',
+      'export const run = () => runInProcess(c)([flag("--json")]);',
+      'export const run = () => runInProcess(c)(["--json-lines"]);',
+    ];
+
+    for (const code of reportedCases)
+      expect(await restrictedSyntaxHits(eslint, testFile, code)).toEqual([
+        runInProcessJsonHit,
+      ]);
+
+    for (const code of allowedCases)
+      expect(await restrictedSyntaxHits(eslint, testFile, code)).toEqual([]);
+
+    expect(
+      await restrictedSyntaxHits(
+        eslint,
+        sourceFile,
+        'export const run = () => runInProcess(c)(["--json"]);',
+      ),
+    ).toEqual([]);
+    expect(
+      await restrictedSyntaxHits(
+        eslint,
+        outsideTestFile,
+        'export const run = () => runInProcess(c)(["--json"]);',
+      ),
+    ).toEqual([]);
+    expect(
+      await restrictedSyntaxHits(
+        eslint,
+        testFile,
+        "export const copy = Object.assign({}, {});",
+      ),
+    ).toEqual([
+      "no-restricted-syntax: Contract values cannot use Object.assign; aliases remain a runtime/review obligation.",
+    ]);
+  },
+  runtimeLintBound,
+);
+
+test(
+  "kernelLint runInProcess --json guard holds across generated call and argv shapes",
+  async () => {
+    const testFile = "tests/kernel/lint-rules.test.ts";
+    const flaggedCallees = [
+      "runInProcess(c)",
+      "runInProcess(c, setup)",
+      "kernel.runInProcess(c)",
+      'kernel["runInProcess"](c)',
+      "kernel[`runInProcess`](c)",
+    ];
+    const safeCallees = [
+      "runProcessRecorded(c)",
+      "other(c)",
+      "kernel.runProcessRecorded(c)",
+    ];
+    const jsonArgvs = [
+      '["--json"]',
+      '["status", "--json"]',
+      '["--json", "--help"]',
+      '["--help", "show", "--json"]',
+      '[cmd, "--json"]',
+      "[`--json`]",
+    ];
+    const safeArgvs = [
+      '["status"]',
+      '["--help"]',
+      '["-h"]',
+      '["--version"]',
+      '["--discover"]',
+    ];
+
+    const flaggedCases = flaggedCallees.flatMap((callee) =>
+      jsonArgvs.map((argv) => `export const run = () => ${callee}(${argv});`),
+    );
+    const safeCases = [
+      ...flaggedCallees.flatMap((callee) =>
+        safeArgvs.map((argv) => `export const run = () => ${callee}(${argv});`),
+      ),
+      ...safeCallees.flatMap((callee) =>
+        jsonArgvs.map((argv) => `export const run = () => ${callee}(${argv});`),
+      ),
+    ];
+
+    expect(flaggedCases.length).toBeGreaterThanOrEqual(30);
+    expect(safeCases.length).toBeGreaterThanOrEqual(40);
+    for (const code of flaggedCases)
+      expect(await restrictedSyntaxHits(eslint, testFile, code)).toEqual([
+        runInProcessJsonHit,
+      ]);
+    for (const code of safeCases)
+      expect(await restrictedSyntaxHits(eslint, testFile, code)).toEqual([]);
+  },
+  runtimeLintBound,
+);

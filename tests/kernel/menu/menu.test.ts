@@ -164,10 +164,11 @@ describe("menu in-process behaviour with scriptedTerminal", () => {
     const noTerminal = await runInProcess(contract, {
       addons: { menu: menuAddon() },
     })(["menu"]);
-    const withJson = await runInProcess(contract, {
+    const runWithTerminal = runInProcess(contract, {
       addons: { menu: menuAddon() },
       terminal: scriptedTerminal(["\r"]),
-    })(["menu", "--json"]);
+    });
+    const withJson = await runWithTerminal(["menu", "--json"]);
     expect(calls).toBe(0);
     expect(noTerminal.kind).toBe("envelope");
     expect(withJson.kind).toBe("envelope");

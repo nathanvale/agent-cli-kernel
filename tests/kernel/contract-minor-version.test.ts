@@ -466,7 +466,7 @@ test(
   async () => {
     const emitter = makeValidatorContract();
     const validator = makeValidatorContract();
-    const ownRun = await runInProcess(emitter)(["read", "--json"]);
+    const ownRun = await runInProcess(emitter)(["read"]);
     expect(ownRun.kind).toBe("envelope");
     if (ownRun.kind !== "envelope") throw new Error("Expected envelope run.");
     expect(ownRun.exitCode).toBe(0);

@@ -454,9 +454,10 @@ describe("default command in-process routing and terminal fact", () => {
       commands: [menu, listCommand()],
       defaultCommand: menu,
     });
-    const result = await runInProcess(contract, {
+    const runWithTerminal = runInProcess(contract, {
       terminal: scriptedTerminal([]),
-    })(["--json"]);
+    });
+    const result = await runWithTerminal(["--json"]);
     expect(calls).toBe(0);
     expect(result.kind).toBe("envelope");
     if (result.kind !== "envelope") return;
@@ -562,18 +563,13 @@ describe("default command in-process routing and terminal fact", () => {
       installedAddons: ["diagnostics"],
     });
     const terminal = scriptedTerminal([]);
-    await runInProcess(contract, {
+    const runWithTerminal = runInProcess(contract, {
       addons: { diagnostics: probeAddon },
       terminal,
-    })([]);
-    await runInProcess(contract, {
-      addons: { diagnostics: probeAddon },
-      terminal,
-    })(["menu"]);
-    await runInProcess(contract, {
-      addons: { diagnostics: probeAddon },
-      terminal,
-    })(["menu", "--json"]);
+    });
+    await runWithTerminal([]);
+    await runWithTerminal(["menu"]);
+    await runWithTerminal(["menu", "--json"]);
     await runInProcess(contract, {
       addons: { diagnostics: probeAddon },
     })(["menu"]);
