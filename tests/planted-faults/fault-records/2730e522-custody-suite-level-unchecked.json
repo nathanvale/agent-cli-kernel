@@ -1,0 +1,7 @@
+{
+  "id": "2730e522-custody-suite-level-unchecked",
+  "patch": "tests/planted-faults/patches/2730e522-custody-suite-level-unchecked.patch",
+  "testFile": "tests/kernel/diagnostics/suite.test.ts",
+  "title": "a suite folder redirected by a symlink is refused and nothing is written there$",
+  "source": "2730e522 feat(diagnostics): let caller name the suite folder for the log"
+}

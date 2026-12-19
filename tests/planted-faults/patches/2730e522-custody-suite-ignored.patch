@@ -1,0 +1,11 @@
+diff --git a/kernel/src/addons/diagnostics/custody.ts b/kernel/src/addons/diagnostics/custody.ts
+index 11111111..22222222 100644
+--- a/kernel/src/addons/diagnostics/custody.ts
++++ b/kernel/src/addons/diagnostics/custody.ts
+@@ -52,5 +52,5 @@ export function locate(
+ ): string | undefined {
+   if (!segment.test(suite) || !segment.test(cli)) return undefined;
+   const base = xdgBaseFolder(environment, "state");
+-  return base === undefined ? undefined : join(base, suite, cli, "diagnostics");
++  return base === undefined ? undefined : join(base, defaultSuite, cli, "diagnostics");
+ }
