@@ -23,7 +23,7 @@ import { limits } from "./limits.ts";
 import type { DiagnosticsIo } from "./io.ts";
 
 const segment = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const dojo = "my-agent-dojo";
+const defaultSuite = "my-agent-dojo";
 const lockName = ".allocation-lock";
 const host = createHash("sha256").update(hostname()).digest("hex").slice(0, 16);
 const ownerPattern = /^owner-([1-9][0-9]{0,9})-([0-9a-f]{16})$/;
@@ -48,10 +48,11 @@ export type Allocation = Opened | "setup" | "capacity" | "abandoned";
 export function locate(
   environment: Readonly<Record<string, string | undefined>>,
   cli: string,
+  suite: string = defaultSuite,
 ): string | undefined {
-  if (!segment.test(cli)) return undefined;
+  if (!segment.test(suite) || !segment.test(cli)) return undefined;
   const base = xdgBaseFolder(environment, "state");
-  return base === undefined ? undefined : join(base, dojo, cli, "diagnostics");
+  return base === undefined ? undefined : join(base, suite, cli, "diagnostics");
 }
 
 function lookup(path: string): Stats | undefined {
@@ -131,12 +132,12 @@ function ownedLevel(path: string): boolean {
 export function prepare(directory: string): Place | undefined {
   try {
     const cliDirectory = dirname(directory);
-    const dojoDirectory = dirname(cliDirectory);
-    const base = prepareBase(dirname(dojoDirectory));
+    const suiteDirectory = dirname(cliDirectory);
+    const base = prepareBase(dirname(suiteDirectory));
     if (base === undefined) return undefined;
-    const dojoLevel = join(base, basename(dojoDirectory));
-    if (!ownedLevel(dojoLevel)) return undefined;
-    const cli = join(dojoLevel, basename(cliDirectory));
+    const suiteLevel = join(base, basename(suiteDirectory));
+    if (!ownedLevel(suiteLevel)) return undefined;
+    const cli = join(suiteLevel, basename(cliDirectory));
     if (!ownedLevel(cli)) return undefined;
     const target = join(cli, "diagnostics");
     if (!lookup(target)) createPrivate(target);

@@ -247,8 +247,11 @@ const contract = contractFor({
 });
 
 const argv = process.argv.slice(2);
+const suiteName = process.env.DXS_SUITE;
+const suite = suiteName !== undefined ? { suite: suiteName } : {};
 const options = {
   cli: "dxs",
+  ...suite,
   environment: process.env,
   argv,
   secrets: {
