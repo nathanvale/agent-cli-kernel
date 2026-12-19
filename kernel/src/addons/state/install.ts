@@ -136,7 +136,12 @@ export type Declaration = {
 
 export type Refusal =
   | { readonly kind: "held-lock"; readonly operationId: string }
-  | { readonly kind: "unresolved-case"; readonly operationId: string }
+  | {
+      readonly kind: "unresolved-case";
+      readonly operationId: string;
+      readonly notStarted?: readonly NotStartedProgram[];
+      readonly repairAction?: string;
+    }
   | { readonly kind: "busy" }
   | { readonly kind: "denied" }
   | { readonly kind: "approval-lost" }
@@ -222,6 +227,12 @@ export type NotNeededMark = {
   readonly reason: string;
 };
 
+export type NotStartedProgram = {
+  readonly effect: string;
+  readonly program: string;
+  readonly code: string;
+};
+
 export type HistoryJournalEvent =
   | {
       readonly kind: "effect-not-needed";
@@ -229,7 +240,16 @@ export type HistoryJournalEvent =
       readonly reason: string;
     }
   | {
-      readonly kind: Exclude<EventKind, "effect-not-needed">;
+      readonly kind: "delegate-not-started";
+      readonly effect: string;
+      readonly program: string;
+      readonly code: string;
+    }
+  | {
+      readonly kind: Exclude<
+        EventKind,
+        "effect-not-needed" | "delegate-not-started"
+      >;
       readonly effect: string | null;
     };
 
@@ -239,6 +259,7 @@ export type UnfinishedEntry = {
   readonly runId: string;
   readonly effects: readonly string[];
   readonly notNeeded: readonly NotNeededMark[];
+  readonly notStarted?: readonly NotStartedProgram[];
 };
 export type ReportResult =
   | { readonly ok: true; readonly unfinished: readonly UnfinishedEntry[] }
@@ -469,6 +490,13 @@ function historyEventOf(event: JournalEvent): HistoryJournalEvent {
       effect: event.effect,
       reason: event.reason,
     };
+  if (event.kind === "delegate-not-started")
+    return {
+      kind: event.kind,
+      effect: event.effect,
+      program: event.program,
+      code: event.code,
+    };
   return {
     kind: event.kind,
     effect: event.effect ?? null,
@@ -484,6 +512,52 @@ function notNeededMarksOf(
       marks.push({ effect: event.effect, reason: event.reason });
   }
   return marks;
+}
+
+function notStartedProgramsOf(
+  events: readonly JournalEvent[],
+): readonly NotStartedProgram[] {
+  const failed: NotStartedProgram[] = [];
+  for (const event of events) {
+    if (event.kind === "delegate-not-started")
+      failed.push({
+        effect: event.effect,
+        program: event.program,
+        code: event.code,
+      });
+  }
+  return failed;
+}
+
+function ownNonEmptyString(target: object, key: string): string | undefined {
+  if (!Object.hasOwn(target, key)) return undefined;
+  const value: unknown = Reflect.get(target, key);
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function parseNotStartedResult(
+  value: unknown,
+): { readonly program: string; readonly code: string } | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  if (ownNonEmptyString(value, "kind") !== "not-started") return undefined;
+  const program = ownNonEmptyString(value, "program");
+  const code = ownNonEmptyString(value, "code");
+  return program !== undefined && code !== undefined
+    ? { program, code }
+    : undefined;
+}
+
+function unresolvedCaseRefusal(operation: Operation): Refusal {
+  const operationId = operation.intent.operationId;
+  const notStarted = notStartedProgramsOf(operation.events);
+  const first = notStarted[0];
+  const repairAction =
+    first === undefined
+      ? `Inspect case ${operationId} and close it with the recovery command's state.close before retrying.`
+      : `Program ${first.program} could not start (${first.code}); inspect case ${operationId} and close it with the recovery command's state.close before retrying.`;
+  return notStarted.length === 0
+    ? { kind: "unresolved-case", operationId, repairAction }
+    : { kind: "unresolved-case", operationId, notStarted, repairAction };
 }
 
 function hex32(): string {
@@ -963,18 +1037,18 @@ function blocking(
   options: { readonly liveOnly: boolean; readonly except?: string },
 ): Refusal | undefined {
   const closers = liveClosers(access, operations);
-  let unresolved: string | undefined;
+  let unresolved: Operation | undefined;
   for (const operation of operations) {
     const id = operation.intent.operationId;
     if (operation.status !== "unresolved" || id === options.except) continue;
     if (!conflicts(keys, currentKeys(operation.intent.scope))) continue;
     const found = blockingOperation(access, closers, id);
     if (found !== "unresolved") return found;
-    unresolved ??= id;
+    unresolved ??= operation;
   }
   return unresolved === undefined || options.liveOnly
     ? undefined
-    : { kind: "unresolved-case", operationId: unresolved };
+    : unresolvedCaseRefusal(unresolved);
 }
 
 function rejectionConsumed(error: unknown): boolean | undefined {
@@ -2568,7 +2642,22 @@ export function install(options: StateOptions, seams: Seams) {
               error instanceof Error ? error : new Error("start failed"),
             );
           }
-          return tracked(lifetime.starts, pending);
+          const recorded = pending.then((value) => {
+            const notStarted = parseNotStartedResult(value);
+            if (notStarted !== undefined) {
+              try {
+                appendSettlingEvent(store, events, "delegate-not-started", {
+                  effect,
+                  program: notStarted.program,
+                  code: notStarted.code,
+                });
+              } catch (storageError) {
+                recordStorageFailure(recording, storageError);
+              }
+            }
+            return value;
+          });
+          return tracked(lifetime.starts, recorded);
         };
         const capability = issuer.recordedEffect(runId, effect, admitStart);
         let result: T;
@@ -3122,6 +3211,7 @@ export function install(options: StateOptions, seams: Seams) {
         .filter((operation) => operation.status === "unresolved")
         .map((operation) => {
           const notNeeded = notNeededMarksOf(operation.events);
+          const notStarted = notStartedProgramsOf(operation.events);
           const skipped = new Set(notNeeded.map((mark) => mark.effect));
           return {
             operationId: operation.intent.operationId,
@@ -3131,6 +3221,7 @@ export function install(options: StateOptions, seams: Seams) {
               (effect) => !skipped.has(effect),
             ),
             notNeeded,
+            ...(notStarted.length === 0 ? {} : { notStarted }),
           };
         }),
     };

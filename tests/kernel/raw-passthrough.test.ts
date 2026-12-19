@@ -40,6 +40,7 @@ const request = {
   shutdownMilliseconds: 1,
 } as const;
 const emptyResult = {
+  kind: "ran",
   stdout: "",
   stderr: "",
   exitCode: null,

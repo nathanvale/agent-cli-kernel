@@ -472,6 +472,7 @@ describe("a SIGTERM-ignoring group started with inherited stdio", () => {
       const result = await pending;
       const details = programDetails(result);
       expect(result).toEqual({
+        kind: "ran",
         stdout: "",
         stderr: "",
         exitCode: null,
@@ -504,6 +505,8 @@ describe("a SIGTERM-ignoring group started with inherited stdio", () => {
       run.abort.abort();
       expect(await run.attached.settle(300)).toBe(true);
       const result = await pending;
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.exitCode).toBeNull();
       expect(result.terminationConfirmed).toBe(true);
       expect(

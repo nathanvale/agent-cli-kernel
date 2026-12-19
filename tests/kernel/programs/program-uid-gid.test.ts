@@ -309,6 +309,8 @@ describe("a started program's uid and gid across all routes", () => {
         shutdownMilliseconds: 500,
       };
       const result = await attached.capability.inspect(request);
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe(`${String(own.uid)}\n`);
     },

@@ -255,20 +255,16 @@ editor:
   editor's window can appear seconds after its opener returns.
 - Start the opener through the programs add-on, inside the record:
   `context.programs.domain(recorded).start(request)`.
-- Read back from whether the launcher exited on its own without timing out
-  and stopped cleanly (`!context.signal.aborted`, `result.exitCode !== null`,
-  `result.terminationConfirmed`, and `programDetails(result)` defined with
-  `!details.timedOut`), observed by the programs add-on. A timed-out launch
-  is not a clean stop even when the opener traps the timeout's SIGTERM and
-  exits 0, and `undefined` details are not confirmed. Then pick the station
-  from `launched.exitCode`: exit 0 is `SUCCESS_COMPLETED`; any non-zero exit
-  returns `DOMAIN_MOONS_VISIT_NOT_OPENED` (`failed`, `completed`, with a
-  handoff) and leaves no unresolved case, so the next visit simply runs.
-- An unresolved case is left for `viewer.launch` only if the launcher
-  cannot be seen to stop (`terminationConfirmed` is false), is killed by a
-  signal (`result.exitCode === null`), times out (`details.timedOut` is true,
-  or `programDetails(result)` is `undefined`), or the run is stopped in
-  mid-launch (`context.signal.aborted`).
+- Read back whether the launcher started, exited without timing out and
+  stopped cleanly (`result.kind === "ran"`, `!context.signal.aborted`,
+  `result.exitCode !== null`, `result.terminationConfirmed`, and
+  `programDetails(result)` defined with `!details.timedOut`); timed-out
+  launches and `undefined` details are not confirmed. Exit 0 is
+  `SUCCESS_COMPLETED`; non-zero returns `DOMAIN_MOONS_VISIT_NOT_OPENED`
+  (`failed`, `completed`, handoff) with no unresolved case.
+- An unresolved case is left for `viewer.launch` only if the launcher cannot
+  be seen to stop, did not start, was signalled, timed out, lacked details, or
+  aborted.
 
 The record:
 
@@ -284,17 +280,38 @@ const launched = await transaction.record(
       shutdownMilliseconds: 1_000,
     }),
   (result) => {
-    const details = programDetails(result);
-    return Promise.resolve(
-      !context.signal.aborted &&
-        result.exitCode !== null &&
-        result.terminationConfirmed &&
-        details !== undefined &&
-        !details.timedOut,
-    );
+    switch (result.kind) {
+      case "not-started":
+        return Promise.resolve(false);
+      case "ran": {
+        const details = programDetails(result);
+        return Promise.resolve(
+          !context.signal.aborted &&
+            result.exitCode !== null &&
+            result.terminationConfirmed &&
+            details !== undefined &&
+            !details.timedOut,
+        );
+      }
+      default: {
+        const unhandled: never = result;
+        return unhandled;
+      }
+    }
   },
 );
-exitCode = launched.exitCode;
+switch (launched.kind) {
+  case "ran":
+    exitCode = launched.exitCode;
+    break;
+  case "not-started":
+    exitCode = null;
+    break;
+  default: {
+    const unhandled: never = launched;
+    return unhandled;
+  }
+}
 ```
 
 The executable is an absolute path. `visit` checks `opener` with

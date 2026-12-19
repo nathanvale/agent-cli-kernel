@@ -93,6 +93,7 @@
     "tests/kernel/pinned-commit.test.ts": 7201,
     "tests/kernel/programs/program-environment-folder.test.ts": 1155,
     "tests/kernel/programs/program-input.test.ts": 687,
+    "tests/kernel/programs/program-not-started.test.ts": 150,
     "tests/kernel/programs/program-stdio.test.ts": 2330,
     "tests/kernel/programs/program-uid-gid-root.test.ts": 100,
     "tests/kernel/programs/program-uid-gid.test.ts": 250,

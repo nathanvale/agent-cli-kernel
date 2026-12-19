@@ -340,25 +340,26 @@ pass `addons: { programs: programsAddon() }` (from
   `failed`, `unchanged` station with `guidance: { handoff }` (or start-up
   throws; see [stations](stations.md#start-up-throws)). `changing()` takes no
   `programStopCause`.
-- Check `exitCode`, `terminationConfirmed` and `outputTruncated` on the
-  returned `ProgramResult` before trusting a program's output.
+- Switch on `ProgramResult.kind` first with an exhaustive `switch`: handle
+  `"not-started"` (`program`, `code`, `message`) as a domain refusal with a
+  repair; on `"ran"`, check `exitCode`, `terminationConfirmed` and
+  `outputTruncated` before trusting output.
 
 ## What the kernel adds
 
 - Every CLI accepts `--json`, `--help` (`-h`), `--version`, `--discover`,
   `--discover-all` and `--discover-command <identity>`. With `--json` the
   result is one JSON envelope on stdout.
-- Without `--json`, a success prints its message to stdout, then its data
-  unless `null`, or its [plain renderer](#plain-output) lines. Other results
-  print message and `Repair: <repairAction>` on stderr unless already present.
-- With the diagnostics add-on, plain output ends with a `Diagnostics:` line
-  on stdout naming the log file or failure. A clean success (no log file, no
-  sink failure, zero dropped/unflushed/truncated/uncounted records) omits it;
-  `--json` still carries the status.
-- `--help` (`-h`) lists commands grouped and aligned in two columns without
-  repeating internal identities (`--help --json` and `--discover*` keep them).
-  `<command> --help` exits 0 with that command's discovery (same as
-  `--discover-command <identity>`).
+- Without `--json`, success prints message then data (unless `null`) or its
+  [plain renderer](#plain-output) lines. Other results print message and
+  `Repair: <repairAction>` on stderr unless already present.
+- With diagnostics, plain output ends with a `Diagnostics:` line on stdout
+  naming the log file or failure, omitted on a clean success (no log file, sink
+  failure, or dropped/unflushed/truncated/uncounted records); `--json` keeps
+  the status.
+- `--help` (`-h`) groups commands in two columns without internal identities
+  (`--help --json` and `--discover*` keep them). `<command> --help` exits 0
+  with that command's discovery (same as `--discover-command <identity>`).
 - A **Route prefix** (leading route words shared by discoverable commands
   with no declared route as a leading part) scopes help: `<prefix> --help`,
   `<prefix> -h`, `--help <prefix>`, and `-h <prefix>` exit 0 with only
@@ -372,13 +373,11 @@ pass `addons: { programs: programsAddon() }` (from
   near: `No declared command matches this invocation. Did you mean "read"?`
 - `--version` reports `{ cli, version }` (plain:
   `<cli> <version> (kernel contract 3.0.0)`, or `version not declared`).
-- `--discover-all` returns every command's input and results without the
-  prose fields `trigger`, `guidance` and `repairAction` (which
-  `--discover-command <identity>` gives).
-- Usage refusals name what was wrong (e.g. a missing argument or undeclared
-  option).
-- Exit codes come from the cause: 0 success, 1 internal, 2 usage, 3 domain,
-  4 schema, 75 transient.
+- `--discover-all` omits prose fields `trigger`, `guidance` and `repairAction`
+  (included by `--discover-command <identity>`).
+- Usage refusals name the problem (e.g. missing argument or undeclared option).
+- Exit codes follow cause: 0 success, 1 internal, 2 usage, 3 domain, 4 schema,
+  75 transient.
 
 ## Rooted files
 

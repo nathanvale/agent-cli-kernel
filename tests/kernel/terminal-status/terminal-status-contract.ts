@@ -274,6 +274,7 @@ const fakePrograms: RunAddon<ProgramsCapability> = {
     const start = () => {
       run.inheritStdio?.()?.({ kind: "exited", code: 0 });
       return Promise.resolve({
+        kind: "ran" as const,
         stdout: "",
         stderr: "",
         exitCode: 0,

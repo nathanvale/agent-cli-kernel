@@ -891,6 +891,7 @@ describe("how drive runs and keeps a step", () => {
     expect: { exitCode: 0, stdout: "out" },
   };
   const ran = {
+    kind: "ran" as const,
     stdout: "out",
     stderr: "",
     exitCode: 0,
@@ -924,7 +925,14 @@ describe("how drive runs and keeps a step", () => {
   });
 
   test("what a step observed comes from the program's result, and a result with no details did not time out", () => {
-    expect(stepRunOf(ran)).toEqual({ ...ran, timedOut: false });
+    expect(stepRunOf(ran)).toEqual({
+      stdout: ran.stdout,
+      stderr: ran.stderr,
+      exitCode: ran.exitCode,
+      terminationConfirmed: ran.terminationConfirmed,
+      outputTruncated: ran.outputTruncated,
+      timedOut: false,
+    });
   });
 
   test("a file a step expects reads as its content, or as what stood there instead", async () => {
@@ -1641,6 +1649,7 @@ describe("how the helper runs a target", () => {
       supplied: (request: ProgramRequest) => {
         seen.push(request);
         return Promise.resolve({
+          kind: "ran" as const,
           exitCode: 2,
           stdout: "out",
           stderr: "err",

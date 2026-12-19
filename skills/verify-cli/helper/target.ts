@@ -1,4 +1,8 @@
-import type { ParsedPath, ProgramsCapability } from "agent-cli-kernel";
+import type {
+  ParsedPath,
+  ProgramResult,
+  ProgramsCapability,
+} from "agent-cli-kernel";
 import { at, listOf, parsedJson } from "./json.ts";
 import { targetArgs, targetLimits } from "./place.ts";
 
@@ -7,6 +11,23 @@ export type Ran = {
   readonly stdout: string;
   readonly stderr: string;
 };
+
+export function ranFromProgramResult(result: ProgramResult): Ran {
+  switch (result.kind) {
+    case "ran":
+      return {
+        exitCode: result.exitCode,
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    case "not-started":
+      return { exitCode: null, stdout: "", stderr: result.message };
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
+}
 
 export type TargetRunner = (argv: readonly string[]) => Promise<Ran>;
 
@@ -21,7 +42,7 @@ export function targetRunner(
       args: [...targetArgs(entry, argv)],
       ...targetLimits,
     });
-    return { exitCode: ran.exitCode, stdout: ran.stdout, stderr: ran.stderr };
+    return ranFromProgramResult(ran);
   };
 }
 

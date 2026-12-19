@@ -424,17 +424,38 @@ export function moonsCli(home: string, opener: string) {
                 shutdownMilliseconds: 1_000,
               }),
             (result) => {
-              const details = programDetails(result);
-              return Promise.resolve(
-                !context.signal.aborted &&
-                  result.exitCode !== null &&
-                  result.terminationConfirmed &&
-                  details !== undefined &&
-                  !details.timedOut,
-              );
+              switch (result.kind) {
+                case "not-started":
+                  return Promise.resolve(false);
+                case "ran": {
+                  const details = programDetails(result);
+                  return Promise.resolve(
+                    !context.signal.aborted &&
+                      result.exitCode !== null &&
+                      result.terminationConfirmed &&
+                      details !== undefined &&
+                      !details.timedOut,
+                  );
+                }
+                default: {
+                  const unhandled: never = result;
+                  return unhandled;
+                }
+              }
             },
           );
-          exitCode = launched.exitCode;
+          switch (launched.kind) {
+            case "ran":
+              exitCode = launched.exitCode;
+              break;
+            case "not-started":
+              exitCode = null;
+              break;
+            default: {
+              const unhandled: never = launched;
+              return unhandled;
+            }
+          }
         },
       );
       if (outcome.kind !== "ran") {

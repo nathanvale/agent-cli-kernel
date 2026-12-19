@@ -10,6 +10,7 @@ import type {
   RunControl,
 } from "../../kernel/index.ts";
 import { errorCode } from "../../shared/error-code.ts";
+import { startFailureResult } from "./start-result.ts";
 import { afterDelay } from "./timer.ts";
 
 // Interface: CMD-14: a command that runs a caller-supplied program says so in its
@@ -40,7 +41,16 @@ const details = new WeakMap<object, ProgramDetails>();
 export function programDetails(
   result: ProgramResult,
 ): ProgramDetails | undefined {
-  return details.get(result);
+  switch (result.kind) {
+    case "ran":
+      return details.get(result);
+    case "not-started":
+      return undefined;
+    default: {
+      const unhandled: never = result;
+      return unhandled;
+    }
+  }
 }
 
 // Interface: The most input a command may supply to one program. An engineering
@@ -491,12 +501,8 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
     }
   }
 
-  async function launch(request: CheckedRequest): Promise<ProgramResult> {
-    if (run.signal.aborted)
-      throw new Error("The run is stopping; no new program starts.");
-    const reportExit = claimedStdio(request.stdio);
-    const started = performance.now();
-    const child = Bun.spawn([request.executable, ...request.args], {
+  function spawnChild(request: CheckedRequest) {
+    return Bun.spawn([request.executable, ...request.args], {
       detached: true,
       ...wiring(request.stdio),
       ...(request.environment !== undefined
@@ -508,6 +514,21 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
       ...(request.uid !== undefined ? { uid: request.uid } : {}),
       ...(request.gid !== undefined ? { gid: request.gid } : {}),
     });
+  }
+
+  async function launch(request: CheckedRequest): Promise<ProgramResult> {
+    if (run.signal.aborted)
+      throw new Error("The run is stopping; no new program starts.");
+    const reportExit = claimedStdio(request.stdio);
+    const started = performance.now();
+    let child: ReturnType<typeof spawnChild>;
+    try {
+      child = spawnChild(request);
+    } catch (error) {
+      const failed = startFailureResult(request.executable, error);
+      if (failed !== undefined) return failed;
+      throw error;
+    }
     const group = new OwnedGroup(
       child.pid,
       started,
@@ -539,6 +560,7 @@ function attachPrograms(run: RunControl): AttachedAddon<ProgramsCapability> {
     cancelDrain();
     if (groupEmpty) owned.delete(group);
     const result: ProgramResult = Object.freeze({
+      kind: "ran",
       stdout: stdout.text,
       stderr: stderr.text,
       exitCode: child.exitCode,

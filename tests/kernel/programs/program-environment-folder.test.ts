@@ -349,6 +349,8 @@ describe("a started program's exact environment and working folder in-process", 
         ...baseBounds,
       };
       const envResult = await attach().inspect(envRequest);
+      if (envResult.kind !== "ran")
+        throw new Error(`Program did not start: ${envResult.code}`);
       expect(envResult.exitCode).toBe(0);
       expect(envLines(envResult.stdout)).toEqual(["A=1", "B=", "C=x=y"]);
 
@@ -359,6 +361,8 @@ describe("a started program's exact environment and working folder in-process", 
         ...baseBounds,
       };
       const pwdResult = await attach().inspect(pwdRequest);
+      if (pwdResult.kind !== "ran")
+        throw new Error(`Program did not start: ${pwdResult.code}`);
       expect(pwdResult.exitCode).toBe(0);
       expect(pwdResult.stdout).toBe(`${realpathSync(target)}\n`);
       expect(process.cwd()).toBe(beforeCwd);

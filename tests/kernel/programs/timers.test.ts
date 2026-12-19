@@ -150,6 +150,8 @@ async function drainExpiry(value: number) {
     await advance(1);
     expect(await until(() => started.outcome() !== undefined)).toBe(true);
     const { result, detail } = await resultArrives(started);
+    if (result.kind !== "ran")
+      throw new Error(`Program did not start: ${result.code}`);
     expect(result.outputTruncated).toBe(true);
     expect(detail.stdoutTruncated).toBe(true);
     expect(result.stdout).toBe("FX-HELD-LINE\n");

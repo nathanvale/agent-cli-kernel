@@ -90,6 +90,8 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
         const result = await programs()[route](
           sh("/bin/cat", { input: new TextEncoder().encode(supplied) }),
         );
+        if (result.kind !== "ran")
+          throw new Error(`Program did not start: ${result.code}`);
         expect(result.stdout).toBe(supplied);
         expect(result.exitCode).toBe(0);
         expect(programDetails(result)?.timedOut).toBe(false);
@@ -150,6 +152,8 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
     "a program given no input reads nothing",
     async () => {
       const result = await programs().inspect(sh(countBytes));
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.stdout).toBe("0");
       expect(result.exitCode).toBe(0);
     },
@@ -162,6 +166,8 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
       const result = await programs().inspect(
         sh(countBytes, { input: new Uint8Array(limitOracle).fill(120) }),
       );
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.stdout).toBe(String(limitOracle));
       expect(result.exitCode).toBe(0);
     },
@@ -178,6 +184,8 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
           shutdownMilliseconds: 500,
         }),
       );
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(programDetails(result)?.timedOut).toBe(true);
       expect(result.terminationConfirmed).toBe(true);
     },
@@ -190,6 +198,8 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
       const result = await programs().inspect(
         sh("echo done", { input: new Uint8Array(limitOracle) }),
       );
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.stdout).toBe("done\n");
       expect(result.exitCode).toBe(0);
       expect(programDetails(result)?.timedOut).toBe(false);
@@ -203,10 +213,14 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
       const secret = "FX-INPUT-SECRET-MARKER";
       const input = new TextEncoder().encode(secret);
       const echoed = await programs().inspect(sh("/bin/cat", { input }));
+      if (echoed.kind !== "ran")
+        throw new Error(`Program did not start: ${echoed.code}`);
       expect(echoed.stdout).toBe(secret);
       const kept = await programs().inspect(
         sh("/bin/cat > /dev/null; echo done", { input }),
       );
+      if (kept.kind !== "ran")
+        throw new Error(`Program did not start: ${kept.code}`);
       expect(kept.stdout).toBe("done\n");
       expect(JSON.stringify(kept)).not.toContain(secret);
       expect(JSON.stringify(programDetails(kept))).not.toContain(secret);
@@ -224,7 +238,10 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
         }),
       );
       input.fill(120);
-      expect((await pending).stdout).toBe(String(limitOracle));
+      const done = await pending;
+      if (done.kind !== "ran")
+        throw new Error(`Program did not start: ${done.code}`);
+      expect(done.stdout).toBe(String(limitOracle));
     },
     timeout,
   );
