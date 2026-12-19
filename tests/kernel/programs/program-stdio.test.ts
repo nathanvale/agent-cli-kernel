@@ -309,6 +309,7 @@ describe("a program request's stdio is checked before any program or admission",
               shell("/bin/cat; echo out; echo err >&2; exit 4", overrides),
             );
             expect(run.result).toEqual({
+              kind: "ran",
               stdout: "out\n",
               stderr: "err\n",
               exitCode: 4,
@@ -359,6 +360,7 @@ describe("a program started with inherited stdio", () => {
           shell("exit 7", { stdio: "inherit" }),
         );
         expect(run.result).toEqual({
+          kind: "ran",
           stdout: "",
           stderr: "",
           exitCode: 7,
@@ -472,6 +474,7 @@ describe("a SIGTERM-ignoring group started with inherited stdio", () => {
       const result = await pending;
       const details = programDetails(result);
       expect(result).toEqual({
+        kind: "ran",
         stdout: "",
         stderr: "",
         exitCode: null,
@@ -504,6 +507,8 @@ describe("a SIGTERM-ignoring group started with inherited stdio", () => {
       run.abort.abort();
       expect(await run.attached.settle(300)).toBe(true);
       const result = await pending;
+      if (result.kind !== "ran")
+        throw new Error(`Program did not start: ${result.code}`);
       expect(result.exitCode).toBeNull();
       expect(result.terminationConfirmed).toBe(true);
       expect(

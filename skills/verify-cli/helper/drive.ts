@@ -305,7 +305,9 @@ export async function fileSeen(
   }
 }
 
-export function stepRunOf(ran: ProgramResult): StepRun {
+export function stepRunOf(
+  ran: Extract<ProgramResult, { readonly kind: "ran" }>,
+): StepRun {
   return {
     exitCode: ran.exitCode,
     timedOut: programDetails(ran)?.timedOut ?? false,
@@ -331,7 +333,7 @@ export type Written = { readonly row: StepRow; readonly content: string };
 export async function keptStep(
   feature: string,
   step: ScenarioStep,
-  ran: ProgramResult,
+  ran: Extract<ProgramResult, { readonly kind: "ran" }>,
   repository: RepositoryFacts,
   scratch?: string,
 ): Promise<Written> {
@@ -582,12 +584,17 @@ export function driveCommand(
                     outputLimitBytes: step.outputLimitBytes,
                     shutdownMilliseconds: targetLimits.shutdownMilliseconds,
                   });
+                  if (ran.kind === "not-started")
+                    throw new Error(
+                      `Step ${step.name} could not start ${ran.program} (${ran.code}): ${ran.message}`,
+                    );
+                  const observed = stepRunOf(ran);
                   context.diagnostics.record("drive.step", {
                     feature: scenario.feature,
                     step: step.name,
-                    exitCode: ran.exitCode,
-                    timedOut: programDetails(ran)?.timedOut ?? false,
-                    terminationConfirmed: ran.terminationConfirmed,
+                    exitCode: observed.exitCode,
+                    timedOut: observed.timedOut,
+                    terminationConfirmed: observed.terminationConfirmed,
                   });
                   const kept = await keptStep(
                     scenario.feature,

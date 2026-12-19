@@ -1,0 +1,16 @@
+diff --git a/skills/verify-cli/forensics/state-shape.ts b/skills/verify-cli/forensics/state-shape.ts
+--- a/skills/verify-cli/forensics/state-shape.ts
++++ b/skills/verify-cli/forensics/state-shape.ts
+@@ -159,12 +159,6 @@
+     textField(record.payload.reason) === null
+   )
+     return "events file contains invalid reason on effect-not-needed";
+-  if (
+-    record.kind === "delegate-not-started" &&
+-    (textField(record.payload.program) === null ||
+-      textField(record.payload.code) === null)
+-  )
+-    return "events file contains invalid program or code on delegate-not-started";
+   return undefined;
+ }
+ 

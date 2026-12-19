@@ -1,0 +1,18 @@
+diff --git a/kernel/src/addons/programs/index.ts b/kernel/src/addons/programs/index.ts
+--- a/kernel/src/addons/programs/index.ts
++++ b/kernel/src/addons/programs/index.ts
+@@ -521,14 +521,7 @@
+     const reportExit = claimedStdio(request.stdio);
+     const started = performance.now();
+-    let child: ReturnType<typeof spawnChild>;
+-    try {
+-      child = spawnChild(request);
+-    } catch (error) {
+-      const failed = startFailureResult(request.executable, error);
+-      if (failed !== undefined) return failed;
+-      throw error;
+-    }
++    const child = spawnChild(request);
+     const group = new OwnedGroup(
+       child.pid,
+       started,

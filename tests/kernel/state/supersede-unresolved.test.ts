@@ -2137,6 +2137,7 @@ supportingTest(
         capability: Object.freeze({
           inspect: () =>
             Promise.resolve({
+              kind: "ran" as const,
               stdout: "",
               stderr: "",
               exitCode: 0,

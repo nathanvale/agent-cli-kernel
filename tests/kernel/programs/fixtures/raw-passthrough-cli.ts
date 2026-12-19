@@ -113,19 +113,37 @@ function request(
 }
 
 function ledgerResult(result: ProgramResult): void {
-  const details = programDetails(result);
-  ledger(
-    `program-result ${JSON.stringify({
-      exitCode: result.exitCode,
-      stdout: result.stdout,
-      stderr: result.stderr,
-      outputTruncated: result.outputTruncated,
-      terminationConfirmed: result.terminationConfirmed,
-      signal: details?.signal ?? null,
-      timedOut: details?.timedOut ?? null,
-      attempts: details?.attempts.map((attempt) => attempt.signal) ?? [],
-    })}`,
-  );
+  switch (result.kind) {
+    case "not-started":
+      ledger(
+        `program-not-started ${JSON.stringify({
+          program: result.program,
+          code: result.code,
+          message: result.message,
+        })}`,
+      );
+      return;
+    case "ran": {
+      const details = programDetails(result);
+      ledger(
+        `program-result ${JSON.stringify({
+          exitCode: result.exitCode,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          outputTruncated: result.outputTruncated,
+          terminationConfirmed: result.terminationConfirmed,
+          signal: details?.signal ?? null,
+          timedOut: details?.timedOut ?? null,
+          attempts: details?.attempts.map((attempt) => attempt.signal) ?? [],
+        })}`,
+      );
+      return;
+    }
+    default: {
+      const unhandled: never = result;
+      throw new Error(`Unhandled result: ${String(unhandled)}`);
+    }
+  }
 }
 
 async function ledgerRefusal(start: () => Promise<ProgramResult>) {
@@ -217,6 +235,8 @@ const envelope = command({
       context.programs.inspect(request(input, "inherit")),
     );
     const buffered = await context.programs.inspect(request(input, "buffered"));
+    if (buffered.kind !== "ran")
+      throw new Error(`Program did not start: ${buffered.code}`);
     return context.result(
       { commandIdentity: "rp.envelope", causeCode: "SUCCESS_UNCHANGED" },
       {

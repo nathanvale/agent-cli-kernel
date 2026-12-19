@@ -3,6 +3,7 @@ import { plainRecord, textField } from "./io.ts";
 const validEventKinds = new Set([
   "effect-started",
   "delegate-admitted",
+  "delegate-not-started",
   "effect-confirmed",
   "effect-unconfirmed",
   "effect-not-needed",
@@ -14,6 +15,7 @@ const validEventKinds = new Set([
 const effectEventKinds = new Set([
   "effect-started",
   "delegate-admitted",
+  "delegate-not-started",
   "effect-confirmed",
   "effect-unconfirmed",
   "effect-not-needed",
@@ -148,6 +150,24 @@ export function validClosurePayload(
   );
 }
 
+function invalidEventPayloadReason(record: {
+  readonly kind: string;
+  readonly payload: Readonly<Record<string, unknown>>;
+}): string | undefined {
+  if (
+    record.kind === "effect-not-needed" &&
+    textField(record.payload.reason) === null
+  )
+    return "events file contains invalid reason on effect-not-needed";
+  if (
+    record.kind === "delegate-not-started" &&
+    (textField(record.payload.program) === null ||
+      textField(record.payload.code) === null)
+  )
+    return "events file contains invalid program or code on delegate-not-started";
+  return undefined;
+}
+
 export function invalidEventReason(
   records: readonly {
     readonly kind: string;
@@ -166,11 +186,8 @@ export function invalidEventReason(
       )
         return `events file contains undeclared or invalid effect on ${record.kind}`;
     }
-    if (
-      record.kind === "effect-not-needed" &&
-      textField(record.payload.reason) === null
-    )
-      return "events file contains invalid reason on effect-not-needed";
+    const payloadProblem = invalidEventPayloadReason(record);
+    if (payloadProblem !== undefined) return payloadProblem;
   }
   return undefined;
 }

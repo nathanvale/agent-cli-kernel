@@ -18,6 +18,7 @@ import {
   targetArgument,
 } from "./causes.ts";
 import { at, readJsonFile } from "./json.ts";
+import { ranFromProgramResult } from "./target.ts";
 import { failureText, refusalOf, unfinishedChange } from "./outcome.ts";
 import type { State } from "./outcome.ts";
 import {
@@ -129,7 +130,7 @@ export function gitAsk(
       args: [...args],
       ...gitLimits,
     });
-    return { exitCode: ran.exitCode, stdout: ran.stdout, stderr: ran.stderr };
+    return ranFromProgramResult(ran);
   };
 }
 

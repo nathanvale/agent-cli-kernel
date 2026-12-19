@@ -1,0 +1,7 @@
+{
+  "id": "a812026e-drive",
+  "patch": "tests/planted-faults/patches/a812026e-drive.patch",
+  "testFile": "tests/kernel/verify-skill/in-process.test.ts",
+  "title": "a step whose program cannot start writes no evidence or verdict and leaves the drive unconfirmed",
+  "source": "a812026e fix(verify-cli): leave drive unconfirmed when a step cannot start"
+}

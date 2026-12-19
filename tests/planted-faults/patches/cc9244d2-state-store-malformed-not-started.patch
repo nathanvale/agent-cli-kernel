@@ -1,0 +1,17 @@
+diff --git a/kernel/src/addons/state/store.ts b/kernel/src/addons/state/store.ts
+--- a/kernel/src/addons/state/store.ts
++++ b/kernel/src/addons/state/store.ts
+@@ -574,10 +574,9 @@
+     return { kind, effect, reason, payload: record.payload };
+   }
+   if (kind === "delegate-not-started") {
+-    const program = text(record.payload.program);
+-    const code = text(record.payload.code);
+-    if (effect === undefined || program === undefined || code === undefined)
+-      return undefined;
++    const program = text(record.payload.program) ?? "";
++    const code = text(record.payload.code) ?? "";
++    if (effect === undefined) return undefined;
+     return { kind, effect, program, code, payload: record.payload };
+   }
+   return effect === undefined

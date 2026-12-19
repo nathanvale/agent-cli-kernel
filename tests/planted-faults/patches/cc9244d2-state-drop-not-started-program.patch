@@ -1,0 +1,12 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -518,7 +518,7 @@
+     if (event.kind === "delegate-not-started")
+       failed.push({
+         effect: event.effect,
+-        program: event.program,
++        program: "",
+         code: event.code,
+       });
+   }

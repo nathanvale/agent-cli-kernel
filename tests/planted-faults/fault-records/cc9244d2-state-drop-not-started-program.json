@@ -1,0 +1,7 @@
+{
+  "id": "cc9244d2-state-drop-not-started-program",
+  "patch": "tests/planted-faults/patches/cc9244d2-state-drop-not-started-program.patch",
+  "testFile": "tests/kernel/programs/program-not-started.test.ts",
+  "title": "first run leaves case unknown naming program and code, second run refuses unresolved-case with close repair, and after closing a run proceeds",
+  "source": "cc9244d2 feat(programs): return not-started ProgramResult and record unresolved case details"
+}

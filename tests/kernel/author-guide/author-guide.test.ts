@@ -685,7 +685,7 @@ describe("the author skill's example, laid out as a repository that depends on t
           `const cli = moonsCli(${JSON.stringify(home)}, "/usr/bin/true");`,
           "const unrecorded = {",
           "  attach(run: { readonly runId: string }) {",
-          "    const plain = () => Promise.resolve({ stdout: '', stderr: '', exitCode: 0, terminationConfirmed: true, outputTruncated: false });",
+          "    const plain = () => Promise.resolve({ kind: 'ran', stdout: '', stderr: '', exitCode: 0, terminationConfirmed: true, outputTruncated: false });",
           "    return {",
           "      capability: {",
           "        inspect: plain,",
@@ -2502,12 +2502,22 @@ describe("kernel behaviour the author skill states in words", () => {
               `process.stdout.write("x".repeat(${String(length)}))`,
             ]),
           );
-          observations.push({
-            length,
-            exitCode: ran.exitCode,
-            terminationConfirmed: ran.terminationConfirmed,
-            outputTruncated: ran.outputTruncated,
-          });
+          switch (ran.kind) {
+            case "ran":
+              observations.push({
+                length,
+                exitCode: ran.exitCode,
+                terminationConfirmed: ran.terminationConfirmed,
+                outputTruncated: ran.outputTruncated,
+              });
+              break;
+            case "not-started":
+              throw new Error(`Unexpected not-started: ${ran.code}`);
+            default: {
+              const unhandled: never = ran;
+              throw new Error(`Unhandled result: ${String(unhandled)}`);
+            }
+          }
         }
         return context.result(
           {
@@ -2556,6 +2566,8 @@ describe("kernel behaviour the author skill states in words", () => {
         const ran = await context.programs.supplied(
           programRequest(["-e", 'process.stdout.write("ok")']),
         );
+        if (ran.kind !== "ran")
+          throw new Error(`Unexpected not-started: ${ran.code}`);
         return context.result(
           {
             commandIdentity: "guide.supplied-ok",
@@ -3510,17 +3522,27 @@ describe("kernel behaviour changing.md states in words", () => {
                       shutdownMilliseconds: 1_000,
                     }),
                   (result) => {
-                    const details = programDetails(result);
-                    return Promise.resolve(
-                      !context.signal.aborted &&
-                        result.exitCode !== null &&
-                        result.terminationConfirmed &&
-                        details !== undefined &&
-                        !details.timedOut,
-                    );
+                    switch (result.kind) {
+                      case "not-started":
+                        return Promise.resolve(false);
+                      case "ran": {
+                        const details = programDetails(result);
+                        return Promise.resolve(
+                          !context.signal.aborted &&
+                            result.exitCode !== null &&
+                            result.terminationConfirmed &&
+                            details !== undefined &&
+                            !details.timedOut,
+                        );
+                      }
+                      default: {
+                        const unhandled: never = result;
+                        return unhandled;
+                      }
+                    }
                   },
                 );
-                exitCode = launched.exitCode;
+                exitCode = launched.kind === "ran" ? launched.exitCode : null;
               },
             );
             if (outcome.kind !== "ran")

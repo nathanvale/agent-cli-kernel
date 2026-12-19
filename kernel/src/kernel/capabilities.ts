@@ -57,15 +57,23 @@ export type ProgramRequest = {
   readonly outputLimitBytes: number;
   readonly shutdownMilliseconds: number;
 };
-export type ProgramResult = {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitCode: number | null;
-  readonly terminationConfirmed: boolean;
-  // Interface: True when either captured stream was cut at its declared bound or
-  // abandoned, so the handler knows stdout or stderr is incomplete.
-  readonly outputTruncated: boolean;
-};
+export type ProgramResult =
+  | {
+      readonly kind: "ran";
+      readonly stdout: string;
+      readonly stderr: string;
+      readonly exitCode: number | null;
+      readonly terminationConfirmed: boolean;
+      // Interface: True when either captured stream was cut at its declared bound or
+      // abandoned, so the handler knows stdout or stderr is incomplete.
+      readonly outputTruncated: boolean;
+    }
+  | {
+      readonly kind: "not-started";
+      readonly program: string;
+      readonly code: string;
+      readonly message: string;
+    };
 export type ProgramHandle<Effect extends string = string> = {
   readonly effect: Effect;
   readonly start: (request: ProgramRequest) => Promise<ProgramResult>;

@@ -1,0 +1,7 @@
+{
+  "id": "cc9244d2-programs-unguarded-spawn",
+  "patch": "tests/planted-faults/patches/cc9244d2-programs-unguarded-spawn.patch",
+  "testFile": "tests/kernel/programs/program-not-started.test.ts",
+  "title": "inspect and supplied resolve kind not-started with program and code for all four start-failure shapes",
+  "source": "cc9244d2 feat(programs): return not-started ProgramResult and record unresolved case details"
+}

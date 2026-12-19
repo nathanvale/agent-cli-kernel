@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   appendFileSync,
+  existsSync,
   linkSync,
   mkdirSync,
   readFileSync,
@@ -10,16 +11,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { ProgramRequest } from "agent-cli-kernel";
+import { contractFor, runInProcess } from "agent-cli-kernel";
+import type { ParsedPath, ProgramRequest } from "agent-cli-kernel";
+import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
+import { stateAddon } from "agent-cli-kernel/addons/state";
 import type { Refusal } from "agent-cli-kernel/addons/state";
 import { readRootedFile as readRootedFilePublic } from "agent-cli-kernel/rooted-file";
 import { readRootedFile } from "../../../kernel/src/shared/rooted-file.ts";
+import { causes, cli } from "../../../skills/verify-cli/helper/causes.ts";
 import {
   helperContract,
   stateRoot,
 } from "../../../skills/verify-cli/helper/cli.ts";
 import {
   blockedEnding,
+  driveCommand,
   fileReadLimit,
   fileSeen,
   keptStep,
@@ -35,6 +42,7 @@ import {
   refusalOf,
   unfinishedChange,
 } from "../../../skills/verify-cli/helper/outcome.ts";
+import { pendingCommand } from "../../../skills/verify-cli/helper/pending.ts";
 import {
   indexText,
   readIndex,
@@ -891,6 +899,7 @@ describe("how drive runs and keeps a step", () => {
     expect: { exitCode: 0, stdout: "out" },
   };
   const ran = {
+    kind: "ran" as const,
     stdout: "out",
     stderr: "",
     exitCode: 0,
@@ -924,7 +933,14 @@ describe("how drive runs and keeps a step", () => {
   });
 
   test("what a step observed comes from the program's result, and a result with no details did not time out", () => {
-    expect(stepRunOf(ran)).toEqual({ ...ran, timedOut: false });
+    expect(stepRunOf(ran)).toEqual({
+      stdout: ran.stdout,
+      stderr: ran.stderr,
+      exitCode: ran.exitCode,
+      terminationConfirmed: ran.terminationConfirmed,
+      outputTruncated: ran.outputTruncated,
+      timedOut: false,
+    });
   });
 
   test("a file a step expects reads as its content, or as what stood there instead", async () => {
@@ -1632,6 +1648,91 @@ describe("how drive runs and keeps a step", () => {
     );
     expect(blockedEnding(undefined, where)).toBeUndefined();
   });
+
+  test(
+    "a step whose program cannot start writes no evidence or verdict and leaves the drive unconfirmed",
+    async () => {
+      const at = world();
+      const run = runFolder(at, "r-not-started");
+      const launched = await helperContract(at.env, [
+        "launch",
+        run,
+        at.example,
+      ]).inProcess();
+      if (launched.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${launched.kind}.`);
+      expect(launched.envelope.result.causeCode).toBe("SUCCESS_COMPLETED");
+
+      const scenario = scenarioFile(at, readOnlyScenario);
+      const argv = ["drive", run, scenario];
+      const missingBun = join(at.folder, "missing-bun");
+      let starts = 0;
+      const state = stateAddon({
+        root: stateRoot(argv),
+        report: "verify-cli.pending",
+      });
+      const bun = (): ParsedPath => {
+        starts += 1;
+        return contract.boundary.path(
+          starts === 1 ? process.execPath : missingBun,
+        );
+      };
+      const contract = contractFor({
+        cli,
+        commands: [driveCommand(state, bun, () => null), pendingCommand(state)],
+        causes,
+        state: state.descriptor,
+        installedAddons: ["state", "programs", "diagnostics"],
+      });
+      const driven = await runInProcess(contract, {
+        emergencyRecord: state.emergencyRecord,
+        addons: {
+          programs: programsAddon(),
+          diagnostics: diagnosticsAddon({
+            cli,
+            environment: at.env,
+            argv: [...argv],
+          }),
+        },
+      })(argv);
+      if (driven.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${driven.kind}.`);
+      expect(driven.envelope.result.causeCode).toBe(
+        "DOMAIN_VERIFY_CHANGE_UNKNOWN",
+      );
+      expect(driven.envelope.result.causeCode).not.toBe(
+        "DOMAIN_VERIFY_EXPECTATION_UNMET",
+      );
+      expect(driven.envelope.result.transactionState).toBe("unknown");
+      expect(driven.envelope.message).toContain(missingBun);
+      expect(driven.envelope.message).toContain("ENOENT");
+      expect(driven.envelope.message).toContain("1 of 2 steps");
+
+      const place = verificationRun(run);
+      expect(
+        existsSync(
+          join(place.evidence, "read-only-command", "show-known-planet.json"),
+        ),
+      ).toBe(true);
+      expect(
+        existsSync(
+          join(place.evidence, "read-only-command", "show-unknown-planet.json"),
+        ),
+      ).toBe(false);
+      const index = readIndex(place);
+      if (index.kind !== "read")
+        throw new Error(`Expected a readable index, got ${index.kind}.`);
+      expect(index.steps.map((row) => row.step)).toEqual(["show-known-planet"]);
+
+      const again = await helperContract(at.env, argv).inProcess();
+      if (again.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${again.kind}.`);
+      expect(again.envelope.result.causeCode).toBe(
+        "DOMAIN_VERIFY_RUN_UNRESOLVED",
+      );
+    },
+    watchdog(2),
+  );
 });
 
 describe("how the helper runs a target", () => {
@@ -1641,6 +1742,7 @@ describe("how the helper runs a target", () => {
       supplied: (request: ProgramRequest) => {
         seen.push(request);
         return Promise.resolve({
+          kind: "ran" as const,
           exitCode: 2,
           stdout: "out",
           stderr: "err",

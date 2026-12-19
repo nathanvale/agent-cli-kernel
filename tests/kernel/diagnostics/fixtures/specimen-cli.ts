@@ -239,12 +239,13 @@ const spawn = command({
       outputLimitBytes: 4096,
       shutdownMilliseconds: 200,
     });
-    context.diagnostics.record("program", { exitCode: result.exitCode });
+    const exitCode = result.kind === "ran" ? result.exitCode : null;
+    context.diagnostics.record("program", { exitCode });
     return context.result(
       { commandIdentity: "dxs.spawn", causeCode: "SUCCESS_UNCHANGED" },
       {
         message: "Ran the specimen program.",
-        data: { exitCode: result.exitCode },
+        data: { exitCode },
         effects: empty,
       },
     );

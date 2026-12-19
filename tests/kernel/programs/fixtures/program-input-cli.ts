@@ -25,6 +25,8 @@ const feed = command({
       input: new TextEncoder().encode("from-command\n"),
       ...bounds,
     });
+    if (result.kind !== "ran")
+      throw new Error(`Program did not start: ${result.code}`);
     return context.result(
       { commandIdentity: "pi.feed", causeCode: "SUCCESS_UNCHANGED" },
       {
@@ -48,6 +50,8 @@ const drain = command({
       args: ["-c", '/bin/cat | /usr/bin/wc -c | /usr/bin/tr -d " \\n"'],
       ...bounds,
     });
+    if (result.kind !== "ran")
+      throw new Error(`Program did not start: ${result.code}`);
     return context.result(
       { commandIdentity: "pi.drain", causeCode: "SUCCESS_UNCHANGED" },
       {
