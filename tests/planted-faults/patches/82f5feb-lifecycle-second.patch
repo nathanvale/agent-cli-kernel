@@ -1,18 +1,19 @@
 diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
 --- a/kernel/src/kernel/lifecycle.ts
 +++ b/kernel/src/kernel/lifecycle.ts
-@@ -847,7 +847,13 @@ function stopEvery(inFlight: InFlight, host: ProcessHost, signal: StopSignal) {
-     runs.length > 0 && runs.every((run) => run.phase === "drained");
-   if (inFlight.stopped || allDrained) {
+@@ -1130,7 +1130,14 @@
+   }
+   if (inFlight.stopped) {
      for (const run of runs) killAll(run);
--    host.exit(code);
+-    exitAfterEvent(host, { kind: "immediate", code });
 +    void within(
 +      Promise.all(runs.map(settledAfterStopRequest)),
 +      stopBoundMilliseconds,
 +      host.now,
 +    ).then(() => {
-+      if (inFlight.crash === "none") host.exit(code);
++      if (inFlight.crash === "none")
++        exitAfterEvent(host, { kind: "stopped", code });
 +    });
-     return;
+     return true;
    }
-   inFlight.stopped = signal;
+   const allDrained =

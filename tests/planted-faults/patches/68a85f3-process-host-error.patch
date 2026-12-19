@@ -1,13 +1,12 @@
 diff --git a/kernel/src/kernel/process-host.ts b/kernel/src/kernel/process-host.ts
-index a57eb7f8..20dc507d 100644
 --- a/kernel/src/kernel/process-host.ts
 +++ b/kernel/src/kernel/process-host.ts
-@@ -233,7 +233,7 @@ function install() {
-   process.stderr.on("error", ignoreWriteError);
-   process.on("SIGINT", onInterrupt);
-   process.on("SIGTERM", onTerminate);
--  process.on("uncaughtException", onUncaught);
-+  process.on("uncaughtException", () => current.crash?.(undefined));
-   process.on("unhandledRejection", onUncaught);
- }
- 
+@@ -468,7 +468,7 @@
+     process.stderr.on("error", ignoreWriteError);
+     process.on("SIGINT", bound.onInterrupt);
+     process.on("SIGTERM", bound.onTerminate);
+-    process.on("uncaughtException", bound.onUncaught);
++    process.on("uncaughtException", () => bound.onUncaught(undefined));
+     process.on("unhandledRejection", bound.onUncaught);
+   },
+   uninstall() {
