@@ -598,6 +598,35 @@ function alreadyExistsFailure(
   };
 }
 
+function modeMismatchFailure(
+  path: string,
+  actualMode: number,
+  expectedMode: number,
+  temporaryRemoved: boolean,
+): RootedWriteFailure {
+  const suffix = temporaryRemoved
+    ? ""
+    : " Temporary file could not be confirmed removed.";
+  return {
+    kind: "failed",
+    path,
+    step: "chmod",
+    code: "MODE_MISMATCH",
+    message: `${path} temporary file mode ${formatOctalMode(actualMode)} did not match expected mode ${formatOctalMode(expectedMode)}.${suffix}`,
+  };
+}
+
+function reapplyAndVerifyMode(
+  fd: number,
+  targetMode: number,
+  fchmod: (fd: number, mode: number) => void,
+): number | undefined {
+  // Platform: write by a non-root owner clears S_ISUID and S_ISGID on Linux (verified) and Darwin.
+  fchmod(fd, targetMode);
+  const actualMode = fstatSync(fd).mode & permissionBitMask;
+  return actualMode === targetMode ? undefined : actualMode;
+}
+
 function removeTemporary(
   target: WriteTarget,
   tempStatus?: OpenedStats,
@@ -999,6 +1028,25 @@ function writeAndRename(
     writeAll(fd, bytes, length, originalPath, ops.write);
     step = "file-sync";
     ops.sync(fd);
+    if (targetMode !== undefined) {
+      step = "chmod";
+      const mismatchMode = reapplyAndVerifyMode(fd, targetMode, ops.fchmod);
+      if (mismatchMode !== undefined) {
+        const removed = cleanupTemporary(
+          fd,
+          state,
+          ops.close,
+          target,
+          tempStatus,
+        );
+        return modeMismatchFailure(
+          originalPath,
+          mismatchMode,
+          targetMode,
+          removed,
+        );
+      }
+    }
     step = undefined;
     seam?.beforeRename?.(tempPath);
     const rechecked = recheckWriteState(tempStatus, target);

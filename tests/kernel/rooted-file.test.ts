@@ -2050,6 +2050,7 @@ describe("writeRootedFile options", () => {
       "fchmod:600",
       "write",
       "file-sync",
+      "fchmod:600",
       "beforeRename",
     ]);
     expect(observedTempMode).toBe(0o600);
@@ -2473,5 +2474,190 @@ describe("writeRootedFile options", () => {
       "created-body",
     );
     expect(readdirSync(root).sort()).toEqual(["created.txt", "explicit.txt"]);
+  });
+
+  test("preserves setuid and setgid modes with explicit mode and mode keep on the real filesystem", () => {
+    const base = folder("rooted-write-special-bits-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const suid = publicWriteRootedFile(root, "suid.txt", encode("suid-body"), {
+      mode: 0o4755,
+    });
+    expect(suid.kind).toBe("written");
+    if (suid.kind === "written") {
+      expect(suid.facts.mode & 0o7777).toBe(0o4755);
+    }
+    expect(statSync(join(root, "suid.txt")).mode & 0o7777).toBe(0o4755);
+    expect(readFileSync(join(root, "suid.txt"), "utf8")).toBe("suid-body");
+
+    const keptSuid = publicWriteRootedFile(
+      root,
+      "suid.txt",
+      encode("suid-kept"),
+      { mode: "keep" },
+    );
+    expect(keptSuid.kind).toBe("written");
+    if (keptSuid.kind === "written") {
+      expect(keptSuid.facts.mode & 0o7777).toBe(0o4755);
+    }
+    expect(statSync(join(root, "suid.txt")).mode & 0o7777).toBe(0o4755);
+    expect(readFileSync(join(root, "suid.txt"), "utf8")).toBe("suid-kept");
+
+    const rootGid = statSync(root).gid;
+    const ownerGroups = new Set<number>();
+    const gid = process.getgid?.();
+    if (gid !== undefined) ownerGroups.add(gid);
+    const egid = process.getegid?.();
+    if (egid !== undefined) ownerGroups.add(egid);
+    for (const group of process.getgroups?.() ?? []) ownerGroups.add(group);
+    if (ownerGroups.has(rootGid)) {
+      const sgid = publicWriteRootedFile(
+        root,
+        "sgid.txt",
+        encode("sgid-body"),
+        { mode: 0o2755 },
+      );
+      expect(sgid.kind).toBe("written");
+      if (sgid.kind === "written") {
+        expect(sgid.facts.mode & 0o7777).toBe(0o2755);
+      }
+      expect(statSync(join(root, "sgid.txt")).mode & 0o7777).toBe(0o2755);
+      expect(readFileSync(join(root, "sgid.txt"), "utf8")).toBe("sgid-body");
+    } else {
+      const skipReason = `owner is not in root directory group ${String(rootGid)}`;
+      expect(skipReason.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("returns failed with step chmod and leaves target untouched when descriptor mode does not match after re-fchmod", () => {
+    const base = folder("rooted-write-mode-mismatch-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const target = join(root, "target.txt");
+    writeFileSync(target, "untouched");
+    chmodSync(target, 0o644);
+
+    let fchmodCalls = 0;
+    const result = writeRootedFile(
+      root,
+      "target.txt",
+      encode("replacement"),
+      { mode: 0o600 },
+      {
+        fchmod: (fd, mode) => {
+          fchmodCalls += 1;
+          fchmodSync(fd, fchmodCalls === 1 ? mode : 0o644);
+        },
+      },
+    );
+    expect(fchmodCalls).toBe(2);
+    expect(result).toEqual({
+      kind: "failed",
+      path: "target.txt",
+      step: "chmod",
+      code: "MODE_MISMATCH",
+      message:
+        "target.txt temporary file mode 0644 did not match expected mode 0600.",
+    });
+    expect(readFileSync(target, "utf8")).toBe("untouched");
+    expect(statSync(target).mode & 0o7777).toBe(0o644);
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+  });
+
+  test("returns unconfirmed with step unlink-temp when the parent folder changes between link and temporary file removal", () => {
+    const base = folder("rooted-write-unlink-parent-swap-");
+    const root = join(base, "root");
+    const sub = join(root, "sub");
+    const moved = join(base, "moved");
+    mkdirSync(sub, { recursive: true });
+
+    let unlinkCalled = false;
+    const result = writeRootedFile(
+      root,
+      "sub/note.txt",
+      encode("linked-body"),
+      { createOnly: true },
+      {
+        link: (from, to) => {
+          linkSync(from, to);
+          renameSync(sub, moved);
+          symlinkSync(moved, sub);
+        },
+        unlink: (path) => {
+          unlinkCalled = true;
+          unlinkSync(path);
+        },
+      },
+    );
+    expect(unlinkCalled).toBe(false);
+    expect(result).toEqual({
+      kind: "unconfirmed",
+      path: "sub/note.txt",
+      step: "unlink-temp",
+      message:
+        "sub/note.txt was linked, but its parent folder changed before removing the temporary file.",
+    });
+    expect(readFileSync(join(moved, "note.txt"), "utf8")).toBe("linked-body");
+  });
+
+  test("returns unconfirmed with step unlink-temp when the temporary file changes between link and removal", () => {
+    const base = folder("rooted-write-unlink-temp-swap-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    let unlinkCalled = false;
+    let swappedTemp = "";
+    const result = writeRootedFile(
+      root,
+      "note.txt",
+      encode("linked-body"),
+      { createOnly: true },
+      {
+        link: (from, to) => {
+          linkSync(from, to);
+          swappedTemp = from;
+          renameSync(from, join(base, "original-temp"));
+          writeFileSync(from, "forged");
+        },
+        unlink: (path) => {
+          unlinkCalled = true;
+          unlinkSync(path);
+        },
+      },
+    );
+    expect(unlinkCalled).toBe(false);
+    expect(result).toEqual({
+      kind: "unconfirmed",
+      path: "note.txt",
+      step: "unlink-temp",
+      message:
+        "note.txt was linked, but its temporary file changed before removal.",
+    });
+    expect(readFileSync(join(root, "note.txt"), "utf8")).toBe("linked-body");
+    expect(readFileSync(swappedTemp, "utf8")).toBe("forged");
+  });
+
+  test("returns unconfirmed with step read-back when read-back throws a coded OS error", () => {
+    const base = folder("rooted-write-readback-coded-error-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    if (process.getuid?.() !== 0) {
+      const writeOnly = publicWriteRootedFile(
+        root,
+        "write-only.txt",
+        encode("hidden"),
+        { mode: 0o200 },
+      );
+      expect(writeOnly).toEqual({
+        kind: "unconfirmed",
+        path: "write-only.txt",
+        step: "read-back",
+        message: "write-only.txt was published, but read-back failed (EACCES).",
+      });
+      expect(statSync(join(root, "write-only.txt")).mode & 0o7777).toBe(0o200);
+      chmodSync(join(root, "write-only.txt"), 0o600);
+    }
   });
 });
