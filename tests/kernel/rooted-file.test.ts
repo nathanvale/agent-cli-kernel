@@ -2237,6 +2237,23 @@ describe("writeRootedFile options", () => {
       message:
         "kept.txt was published, but read-back mode 0600 did not match expected mode 0640.",
     });
+
+    if (process.getuid?.() !== 0) {
+      const writeOnly = publicWriteRootedFile(
+        root,
+        "write-only.txt",
+        encode("hidden"),
+        { mode: 0o200 },
+      );
+      expect(writeOnly).toEqual({
+        kind: "unconfirmed",
+        path: "write-only.txt",
+        step: "read-back",
+        message: "write-only.txt was published, but read-back failed (EACCES).",
+      });
+      expect(statSync(join(root, "write-only.txt")).mode & 0o7777).toBe(0o200);
+      chmodSync(join(root, "write-only.txt"), 0o600);
+    }
   });
 
   test("refuses createOnly over an existing file and leaves its bytes, mode, and folder untouched", () => {

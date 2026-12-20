@@ -1096,7 +1096,20 @@ export function writeRootedFile(
   seam?.afterRename?.();
   const synced = syncParentFolder(target, seam?.syncFolder ?? fsyncSync);
   if (synced.kind !== "ok") return synced;
-  const readBack = readRootedFile(root, path, length);
+  let readBack: RootedFileResult;
+  try {
+    readBack = readRootedFile(root, path, length);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== undefined)
+      return {
+        kind: "unconfirmed",
+        path,
+        step: "read-back",
+        message: `${path} was published, but read-back failed (${code}).`,
+      };
+    throw error;
+  }
   if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))
     return {
       kind: "unconfirmed",
