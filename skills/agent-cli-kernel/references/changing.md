@@ -202,8 +202,8 @@ The transaction's proof covers only what you record with `transaction.record`.
 Writing before it, or to a resource outside the declared scope, is not in the
 proof, and the state add-on gives no atomic replacement or rollback. For one
 file, call `writeRootedFile` inside the record (see
-[rooted files](rooted-file.md); `written`, `missing`/`refused`/`failed`
-unchanged, `unconfirmed` published).
+[rooted files](rooted-file.md); mode, including setuid and setgid, is synced
+before publication).
 
 Approval is opt-in. A CLI lists `"approval"` beside `"state"` in
 `installedAddons`, and its setup's `addons.approval` is a run add-on whose

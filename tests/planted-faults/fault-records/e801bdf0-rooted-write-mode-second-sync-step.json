@@ -1,0 +1,7 @@
+{
+  "id": "e801bdf0-rooted-write-mode-second-sync-step",
+  "patch": "tests/planted-faults/patches/e801bdf0-rooted-write-mode-second-sync-step.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns failed with step file-sync, closes the descriptor once, removes the temporary file, and leaves target untouched when the second sync fails$",
+  "source": "e801bdf0 fix(rooted-file): sync descriptor again after re-applying mode"
+}

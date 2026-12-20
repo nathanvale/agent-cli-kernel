@@ -638,6 +638,31 @@ function verifyModeBeforePublish(
   );
 }
 
+function applyAndSyncModeBeforePublish(
+  fd: number,
+  state: DescriptorState,
+  target: WriteTarget,
+  tempStatus: OpenedStats,
+  targetMode: number | undefined,
+  ops: Pick<WriteOps, "fchmod" | "sync" | "close">,
+  setStep: (step: Exclude<RootedWriteErrorStep, "open">) => void,
+): { readonly kind: "ok" } | RootedWriteFailure {
+  if (targetMode === undefined) return { kind: "ok" };
+  setStep("chmod");
+  const verifiedMode = verifyModeBeforePublish(
+    fd,
+    state,
+    target,
+    tempStatus,
+    targetMode,
+    ops,
+  );
+  if (verifiedMode.kind !== "ok") return verifiedMode;
+  setStep("file-sync");
+  ops.sync(fd);
+  return { kind: "ok" };
+}
+
 function removeTemporary(
   target: WriteTarget,
   tempStatus?: OpenedStats,
@@ -1039,14 +1064,16 @@ function writeAndRename(
     writeAll(fd, bytes, length, originalPath, ops.write);
     step = "file-sync";
     ops.sync(fd);
-    step = "chmod";
-    const verifiedMode = verifyModeBeforePublish(
+    const verifiedMode = applyAndSyncModeBeforePublish(
       fd,
       state,
       target,
       tempStatus,
       targetMode,
       ops,
+      (nextStep) => {
+        step = nextStep;
+      },
     );
     if (verifiedMode.kind !== "ok") return verifiedMode;
     step = undefined;

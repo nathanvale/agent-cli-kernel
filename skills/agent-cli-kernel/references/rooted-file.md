@@ -48,6 +48,10 @@ throws `RangeError` (for an invalid `mode`) or `TypeError` (for a non-object
   - `"keep"` copies the existing target's permission bits from the pre-write
     `lstat` and verifies them on read-back; when no target exists it falls
     back to the default mode (`0o666 & ~umask`).
+  - When an explicit mode or `"keep"` (with an existing target) applies,
+    `writeRootedFile` re-applies `fchmod` after the file `fsync`, checks the
+    descriptor's mode, and runs a second `fsync` so the mode, including setuid
+    and setgid, is synced before publication.
 - `createOnly`: when `true`, publishes atomically with `link` followed by
   `unlink` of the temporary file rather than `rename`. If the target already
   exists at publish time (including under a race), `writeRootedFile` removes

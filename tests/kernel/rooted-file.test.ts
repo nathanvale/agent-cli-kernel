@@ -2051,6 +2051,7 @@ describe("writeRootedFile options", () => {
       "write",
       "file-sync",
       "fchmod:600",
+      "file-sync",
       "beforeRename",
     ]);
     expect(observedTempMode).toBe(0o600);
@@ -2658,6 +2659,339 @@ describe("writeRootedFile options", () => {
       });
       expect(statSync(join(root, "write-only.txt")).mode & 0o7777).toBe(0o200);
       chmodSync(join(root, "write-only.txt"), 0o600);
+    }
+  });
+
+  test("syncs the temporary file descriptor after re-applying fchmod and before publication on both rename and createOnly paths", () => {
+    const base = folder("rooted-write-mode-sync-order-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const renameEvents: string[] = [];
+    const renamed = writeRootedFile(
+      root,
+      "rename-mode.txt",
+      encode("rename-body"),
+      { mode: 0o4755 },
+      {
+        fchmod: (fd, mode) => {
+          renameEvents.push(`fchmod:${mode.toString(8)}`);
+          fchmodSync(fd, mode);
+        },
+        write: (fd, bytes, offset, length) => {
+          renameEvents.push("write");
+          return writeSync(fd, bytes, offset, length);
+        },
+        sync: (fd) => {
+          renameEvents.push("file-sync");
+          fsyncSync(fd);
+        },
+        beforeRename: () => {
+          renameEvents.push("beforeRename");
+        },
+        rename: (from, to) => {
+          renameEvents.push("rename");
+          renameSync(from, to);
+        },
+      },
+    );
+    expect(renamed.kind).toBe("written");
+    expect(renameEvents).toEqual([
+      "fchmod:4755",
+      "write",
+      "file-sync",
+      "fchmod:4755",
+      "file-sync",
+      "beforeRename",
+      "rename",
+    ]);
+    expect(readFileSync(join(root, "rename-mode.txt"), "utf8")).toBe(
+      "rename-body",
+    );
+    expect(statSync(join(root, "rename-mode.txt")).mode & 0o7777).toBe(0o4755);
+
+    const createEvents: string[] = [];
+    const created = writeRootedFile(
+      root,
+      "create-mode.txt",
+      encode("create-body"),
+      { mode: 0o4755, createOnly: true },
+      {
+        fchmod: (fd, mode) => {
+          createEvents.push(`fchmod:${mode.toString(8)}`);
+          fchmodSync(fd, mode);
+        },
+        write: (fd, bytes, offset, length) => {
+          createEvents.push("write");
+          return writeSync(fd, bytes, offset, length);
+        },
+        sync: (fd) => {
+          createEvents.push("file-sync");
+          fsyncSync(fd);
+        },
+        beforeRename: () => {
+          createEvents.push("beforeRename");
+        },
+        link: (from, to) => {
+          createEvents.push("link");
+          linkSync(from, to);
+        },
+      },
+    );
+    expect(created.kind).toBe("written");
+    expect(createEvents).toEqual([
+      "fchmod:4755",
+      "write",
+      "file-sync",
+      "fchmod:4755",
+      "file-sync",
+      "beforeRename",
+      "link",
+    ]);
+    expect(readFileSync(join(root, "create-mode.txt"), "utf8")).toBe(
+      "create-body",
+    );
+    expect(statSync(join(root, "create-mode.txt")).mode & 0o7777).toBe(0o4755);
+    expect(readdirSync(root).filter((name) => name.includes(".tmp-"))).toEqual(
+      [],
+    );
+  });
+
+  test("returns failed with step file-sync, closes the descriptor once, removes the temporary file, and leaves target untouched when the second sync fails", () => {
+    const base = folder("rooted-write-second-sync-fail-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const target = join(root, "target.txt");
+    writeFileSync(target, "untouched");
+    chmodSync(target, 0o644);
+
+    let renameSyncCalls = 0;
+    let renameCloseCalls = 0;
+    let renameCalled = false;
+    const renameFailed = writeRootedFile(
+      root,
+      "target.txt",
+      encode("replacement"),
+      { mode: 0o600 },
+      {
+        sync: (fd) => {
+          renameSyncCalls += 1;
+          if (renameSyncCalls === 2) throw codedError("EIO", "second sync EIO");
+          fsyncSync(fd);
+        },
+        close: (fd) => {
+          renameCloseCalls += 1;
+          closeSync(fd);
+        },
+        rename: (from, to) => {
+          renameCalled = true;
+          renameSync(from, to);
+        },
+      },
+    );
+    expect(renameSyncCalls).toBe(2);
+    expect(renameCloseCalls).toBe(1);
+    expect(renameCalled).toBe(false);
+    expect(renameFailed).toEqual({
+      kind: "failed",
+      path: "target.txt",
+      step: "file-sync",
+      code: "EIO",
+      message: "target.txt could not sync temporary file (EIO).",
+    });
+    expect(readFileSync(target, "utf8")).toBe("untouched");
+    expect(statSync(target).mode & 0o7777).toBe(0o644);
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+
+    let createSyncCalls = 0;
+    let createCloseCalls = 0;
+    let linkCalled = false;
+    const createFailed = writeRootedFile(
+      root,
+      "created.txt",
+      encode("new-body"),
+      { mode: 0o600, createOnly: true },
+      {
+        sync: (fd) => {
+          createSyncCalls += 1;
+          if (createSyncCalls === 2) throw codedError("EIO", "second sync EIO");
+          fsyncSync(fd);
+        },
+        close: (fd) => {
+          createCloseCalls += 1;
+          closeSync(fd);
+        },
+        link: (from, to) => {
+          linkCalled = true;
+          linkSync(from, to);
+        },
+      },
+    );
+    expect(createSyncCalls).toBe(2);
+    expect(createCloseCalls).toBe(1);
+    expect(linkCalled).toBe(false);
+    expect(createFailed).toEqual({
+      kind: "failed",
+      path: "created.txt",
+      step: "file-sync",
+      code: "EIO",
+      message: "created.txt could not sync temporary file (EIO).",
+    });
+    expect(existsSync(join(root, "created.txt"))).toBe(false);
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+  });
+
+  test("does not run the extra sync on a three-argument call", () => {
+    const base = folder("rooted-write-three-arg-no-extra-sync-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const threeArg = publicWriteRootedFile(
+      root,
+      "public-plain.txt",
+      encode("plain"),
+    );
+    expect(threeArg.kind).toBe("written");
+
+    const events: string[] = [];
+    const result = writeRootedFile(
+      root,
+      "plain.txt",
+      encode("plain-body"),
+      undefined,
+      {
+        fchmod: (fd, mode) => {
+          events.push("fchmod");
+          fchmodSync(fd, mode);
+        },
+        write: (fd, bytes, offset, length) => {
+          events.push("write");
+          return writeSync(fd, bytes, offset, length);
+        },
+        sync: (fd) => {
+          events.push("file-sync");
+          fsyncSync(fd);
+        },
+        beforeRename: () => {
+          events.push("beforeRename");
+        },
+        rename: (from, to) => {
+          events.push("rename");
+          renameSync(from, to);
+        },
+      },
+    );
+    expect(result.kind).toBe("written");
+    expect(events).toEqual(["write", "file-sync", "beforeRename", "rename"]);
+  });
+
+  test("runs the second sync for every mode and publication combination in the mode-sync class", () => {
+    const base = folder("rooted-write-mode-sync-class-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+
+    const modeCases: readonly {
+      readonly label: string;
+      readonly mode: number | "keep" | undefined;
+      readonly existingMode?: number;
+      readonly expectsModeSync: boolean;
+    }[] = [
+      { label: "default", mode: undefined, expectsModeSync: false },
+      { label: "keep-absent", mode: "keep", expectsModeSync: false },
+      {
+        label: "keep-existing",
+        mode: "keep",
+        existingMode: 0o640,
+        expectsModeSync: true,
+      },
+      { label: "0600", mode: 0o600, expectsModeSync: true },
+      { label: "0644", mode: 0o644, expectsModeSync: true },
+      { label: "0755", mode: 0o755, expectsModeSync: true },
+      { label: "4755", mode: 0o4755, expectsModeSync: true },
+    ];
+
+    const buildOptions = (
+      mode: number | "keep" | undefined,
+      createOnly: boolean,
+    ) => {
+      if (mode === undefined)
+        return createOnly ? { createOnly: true } : undefined;
+      return createOnly ? { mode, createOnly: true } : { mode };
+    };
+
+    const runCase = (
+      row: (typeof modeCases)[number],
+      createOnly: boolean,
+    ): void => {
+      const name = `${row.label}-${createOnly ? "create" : "rename"}.txt`;
+      const existingMode = row.existingMode;
+      if (existingMode !== undefined) {
+        const target = join(root, name);
+        writeFileSync(target, "before");
+        chmodSync(target, existingMode);
+      }
+      const events: string[] = [];
+      const result = writeRootedFile(
+        root,
+        name,
+        encode("body"),
+        buildOptions(row.mode, createOnly),
+        {
+          fchmod: (fd, mode) => {
+            events.push("fchmod");
+            fchmodSync(fd, mode);
+          },
+          write: (fd, bytes, offset, length) => {
+            events.push("write");
+            return writeSync(fd, bytes, offset, length);
+          },
+          sync: (fd) => {
+            events.push("file-sync");
+            fsyncSync(fd);
+          },
+          beforeRename: () => {
+            events.push("beforeRename");
+          },
+          rename: (from, to) => {
+            events.push("rename");
+            renameSync(from, to);
+          },
+          link: (from, to) => {
+            events.push("link");
+            linkSync(from, to);
+          },
+        },
+      );
+      const publishStep = createOnly ? "link" : "rename";
+      expect(events).toEqual(
+        row.expectsModeSync
+          ? [
+              "fchmod",
+              "write",
+              "file-sync",
+              "fchmod",
+              "file-sync",
+              "beforeRename",
+              publishStep,
+            ]
+          : ["write", "file-sync", "beforeRename", publishStep],
+      );
+      if (createOnly && existingMode !== undefined) {
+        expect(result).toEqual({
+          kind: "failed",
+          path: name,
+          step: "already-exists",
+          code: "EEXIST",
+          message: `${name} already exists (EEXIST).`,
+        });
+        return;
+      }
+      expect(result.kind).toBe("written");
+    };
+
+    for (const row of modeCases) {
+      runCase(row, false);
+      runCase(row, true);
     }
   });
 });
