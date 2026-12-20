@@ -65,24 +65,6 @@ export type RootedFileResult =
   | { readonly kind: "missing" }
   | RootedRefusal;
 
-type RootedWriteFailureStep = "open" | "write" | "file-sync" | "rename";
-
-type RootedWriteFailure = {
-  readonly kind: "failed";
-  readonly path: string;
-  readonly step: RootedWriteFailureStep;
-  readonly code: string;
-  readonly message: string;
-};
-
-type FolderSyncUnconfirmed = {
-  readonly kind: "unconfirmed";
-  readonly path: string;
-  readonly step: "folder-sync";
-  readonly code?: string;
-  readonly message: string;
-};
-
 export type RootedWriteResult =
   | {
       readonly kind: "written";
@@ -115,6 +97,18 @@ export type RootedWriteResult =
       readonly step: "read-back";
       readonly message: string;
     };
+
+type RootedWriteFailure = Extract<
+  RootedWriteResult,
+  { readonly kind: "failed" }
+>;
+
+type RootedWriteFailureStep = RootedWriteFailure["step"];
+
+type FolderSyncUnconfirmed = Extract<
+  RootedWriteResult,
+  { readonly kind: "unconfirmed"; readonly step: "folder-sync" }
+>;
 
 type OpenedStats = {
   readonly dev: number;
@@ -539,22 +533,17 @@ type WriteTarget = {
   readonly originalPath: string;
 };
 
-type WriteSeam = {
-  readonly beforeCreate?: (tempPath: string) => void;
-  readonly open?: (path: string, flags: number) => number;
-  readonly write?: (
-    fd: number,
-    bytes: Uint8Array,
-    offset: number,
-    length: number,
-  ) => number;
-  readonly sync?: (fd: number) => void;
-  readonly close?: (fd: number) => void;
-  readonly beforeRename?: (tempPath: string) => void;
-  readonly rename?: (from: string, to: string) => void;
-  readonly afterRename?: () => void;
-  readonly syncFolder?: (fd: number) => void;
-};
+function folderSyncFailure(path: string, code: string): FolderSyncUnconfirmed {
+  return {
+    kind: "unconfirmed",
+    path,
+    step: "folder-sync",
+    code,
+    message: `${path} was renamed, but syncing its parent folder failed (${code}).`,
+  };
+}
+
+type WriteSeam = Parameters<typeof writeRootedFile>[3];
 
 type DescriptorState = {
   closed: boolean;
@@ -702,14 +691,7 @@ function syncParentFolder(
     );
   } catch (error) {
     const code = errorCode(error);
-    if (code !== undefined)
-      return {
-        kind: "unconfirmed",
-        path: target.originalPath,
-        step: "folder-sync",
-        code,
-        message: `${target.originalPath} was renamed, but syncing its parent folder failed (${code}).`,
-      };
+    if (code !== undefined) return folderSyncFailure(target.originalPath, code);
     throw error;
   }
   try {
@@ -729,14 +711,7 @@ function syncParentFolder(
     return { kind: "ok" };
   } catch (error) {
     const code = errorCode(error);
-    if (code !== undefined)
-      return {
-        kind: "unconfirmed",
-        path: target.originalPath,
-        step: "folder-sync",
-        code,
-        message: `${target.originalPath} was renamed, but syncing its parent folder failed (${code}).`,
-      };
+    if (code !== undefined) return folderSyncFailure(target.originalPath, code);
     throw error;
   } finally {
     closeSync(folderFd);
@@ -759,7 +734,7 @@ function writeAndRename(
   const opened = openCheckedTemporary(target, open, close);
   if (opened.kind !== "ok") return opened;
   const { fd, state, tempStatus } = opened;
-  let step: "write" | "file-sync" | "rename" | undefined;
+  let step: Exclude<RootedWriteFailureStep, "open"> | undefined;
   try {
     step = "write";
     writeAll(fd, bytes, length, originalPath, write);

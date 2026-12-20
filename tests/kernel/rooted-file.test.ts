@@ -31,6 +31,11 @@ const folder = ownedFolders();
 const limitBytes = 1024;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const encode = (value: string) => new TextEncoder().encode(value);
+function codedError(code: string, message: string): Error {
+  const error: Error & { code?: string } = new Error(message);
+  error.code = code;
+  return error;
+}
 
 describe("readRootedFile", () => {
   test("refuses every link and escape class member with its full Repair message", () => {
@@ -1605,12 +1610,6 @@ describe("writeRootedFile", () => {
     mkdirSync(root, { recursive: true });
     const target = join(root, "target.txt");
 
-    const codedError = (code: string, message: string): Error => {
-      const error: Error & { code?: string } = new Error(message);
-      error.code = code;
-      return error;
-    };
-
     const cases = [
       { step: "open", code: "EACCES", action: "open" },
       { step: "open", code: "EEXIST", action: "open" },
@@ -1693,12 +1692,6 @@ describe("writeRootedFile", () => {
     const root = join(base, "root");
     const sub = join(root, "sub");
     mkdirSync(sub, { recursive: true });
-
-    const codedError = (code: string, message: string): Error => {
-      const error: Error & { code?: string } = new Error(message);
-      error.code = code;
-      return error;
-    };
 
     for (const code of ["EIO", "EROFS"] as const) {
       const syncFail = writeRootedFile(root, "target.txt", encode("written"), {
