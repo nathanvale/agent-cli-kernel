@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-create-only-link",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-create-only-link.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options (refuses createOnly over an existing file and leaves its bytes, mode, and folder untouched|never replaces a racing creator's file when createOnly races between write and link)$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

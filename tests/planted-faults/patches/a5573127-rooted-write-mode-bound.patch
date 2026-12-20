@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -483,7 +483,7 @@ function parseModeOption(rawMode: unknown): number | "keep" | undefined {
+     typeof rawMode === "number" &&
+     Number.isSafeInteger(rawMode) &&
+     rawMode >= 0 &&
+-    rawMode <= permissionBitMask
++    rawMode <= 0o177777
+   )
+     return rawMode;
+   const described =

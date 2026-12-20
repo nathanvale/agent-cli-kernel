@@ -1,0 +1,11 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -626,7 +626,6 @@ function verifyModeBeforePublish(
+ ): { readonly kind: "ok" } | RootedWriteFailure {
+   if (targetMode === undefined) return { kind: "ok" };
+   // Platform: write by a non-root owner clears S_ISUID and S_ISGID on Linux (verified) and Darwin.
+-  ops.fchmod(fd, targetMode);
+   const actualMode = fstatSync(fd).mode & permissionBitMask;
+   if (actualMode === targetMode) return { kind: "ok" };
+   const removed = cleanupTemporary(fd, state, ops.close, target, tempStatus);

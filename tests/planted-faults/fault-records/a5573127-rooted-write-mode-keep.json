@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-mode-keep",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-mode-keep.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options preserves an existing target's mode with mode keep and falls back to the default mode when no target exists$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

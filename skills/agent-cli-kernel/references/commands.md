@@ -365,36 +365,14 @@ pass `addons: { programs: programsAddon() }` (from
 
 ## Rooted files
 
-Use `readRootedFile(root, path, limitBytes)` from
-`agent-cli-kernel/rooted-file` instead of `node:fs` when reading a single
-file inside a folder root from an externally derived or user-given path
-(checked in review, not `kernelLint`).
-
-- `readRootedFile` returns a `RootedFileResult`:
-  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array`; `facts`
-    holds `dev`, `ino`, `uid`, `gid`, `mode`, `size` and `mtimeMs`. Decode
-    with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
-    when invalid UTF-8 must be refused.
-  - `{ kind: "missing" }`: the root, a parent folder or the file is absent.
-  - `{ kind: "refused", path, reason, message }`: `reason` is
-    `"parent-step"`, `"outside-root"`, `"symbolic-link"`, `"linked-folder"`,
-    `"hard-link"`, `"not-regular"` or `"over-limit"`; `message` ends with a
-    `Repair:` line.
-- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, checks
-  for post-open swaps, and throws `RangeError` if `limitBytes` is not a
-  non-negative safe integer.
-- Walking a folder: resolve the root with `realpath`, `readdir`, `lstat`
-  every entry, recurse only into real folders (`isDirectory()` and not
-  `isSymbolicLink()`), refuse symlinks, FIFOs, sockets and devices, and read
-  regular files with `readRootedFile`.
-- `writeRootedFile(root, path, bytes)` writes one file durably inside a root
-  (file and parent folder synced, read-back verified), refusing what
-  `readRootedFile` refuses; the kernel has no rooted delete. It returns a
-  `RootedWriteResult`: `written` (`facts`), `missing` (absent root or parent),
-  `refused` (`reason`, nothing written), `failed` (`step` in `"open"`,
-  `"write"`, `"file-sync"`, `"rename"` and `code`; target unchanged, temporary
-  file removed), or `unconfirmed` (`step` `"folder-sync"` with optional `code`,
-  or `"read-back"`; rename ran without confirmed durability or read-back).
+Use `readRootedFile(root, path, limitBytes)` and
+`writeRootedFile(root, path, bytes, options?)` from
+`agent-cli-kernel/rooted-file` instead of `node:fs` when reading or durably
+writing a single file inside a folder root from an externally derived or
+user-given path. `writeRootedFile` accepts optional `mode` (permission bits or
+`"keep"`, default `0o666 & ~umask`) and `createOnly: true` (atomic create,
+returning `failed` with `step: "already-exists"` on `EEXIST`). See
+[rooted files](rooted-file.md) for all options, defaults, and result variants.
 
 ## What the kernel's lint refuses
 

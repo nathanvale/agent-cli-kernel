@@ -1,0 +1,16 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -1066,11 +1066,7 @@ export function writeRootedFile(
+   const existing = inspectExistingTarget(targetPath, realRoot, path);
+   if (existing.kind === "refused") return existing;
+   const targetMode =
+-    parsed.mode === "keep"
+-      ? existing.kind === "regular"
+-        ? existing.mode
+-        : undefined
+-      : parsed.mode;
++    parsed.mode === "keep" ? undefined : parsed.mode;
+   const tempPath = join(
+     parentPath,
+     `.${basename(targetPath)}.tmp-${String(process.pid)}-${crypto.randomUUID()}`,
