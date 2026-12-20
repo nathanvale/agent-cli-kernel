@@ -1,0 +1,19 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -1006,13 +1006,8 @@ function writeAndRename(
+       cleanupTemporary(fd, state, ops.close, target, tempStatus);
+       return rechecked;
+     }
+-    if (createOnly) {
+-      step = "link";
+-      ops.link(tempPath, targetPath);
+-    } else {
+-      step = "rename";
+-      ops.rename(tempPath, targetPath);
+-    }
++    step = "rename";
++    ops.rename(tempPath, targetPath);
+   } catch (error) {
+     const removed = cleanupTemporary(fd, state, ops.close, target, tempStatus);
+     return classifyWriteError(originalPath, step, removed, error);
