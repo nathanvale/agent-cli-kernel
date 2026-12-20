@@ -59,3 +59,5 @@ to one commit. This skill ships inside that package, at
 - Hardening a privilege-separated Linux broker process or serving and calling
   a `SO_PEERCRED`-authenticated Unix socket (`agent-cli-kernel/linux-broker`):
   read [linux broker](references/linux-broker.md).
+- Reading or durably writing a file inside a folder root
+  (`agent-cli-kernel/rooted-file`): read [rooted files](references/rooted-file.md).
