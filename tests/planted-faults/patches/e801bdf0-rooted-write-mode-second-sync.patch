@@ -1,0 +1,10 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -659,6 +659,5 @@ function applyAndSyncModeBeforePublish(
+   );
+   if (verifiedMode.kind !== "ok") return verifiedMode;
+   setStep("file-sync");
+-  ops.sync(fd);
+   return { kind: "ok" };
+ }
