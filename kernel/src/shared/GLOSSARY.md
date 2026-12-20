@@ -21,10 +21,13 @@ read, `{ kind: "missing" }` when the path does not exist, or a
 
 **Rooted write**:
 A durable write of one file inside a folder root through an exclusive temporary
-file, optional descriptor `fchmod` before writing bytes, file `fsync`, rename
-(or atomic `link` then temporary `unlink` when `createOnly` is true), parent
-folder `fsync` (with `O_NOFOLLOW` and identity check) and read-back comparison
-(bytes and expected mode), refusing parent steps, links and escapes. Provided by
+file, optional descriptor `fchmod` before writing bytes, file `fsync`, re-applied
+`fchmod`, descriptor mode check and second `fsync` when an explicit mode or
+`"keep"` applies (so the mode, including setuid and setgid, is synced before
+publication), rename (or atomic `link` then temporary `unlink` when `createOnly`
+is true), parent folder `fsync` (with `O_NOFOLLOW` and identity check) and
+read-back comparison (bytes and expected mode), refusing parent steps, links and
+escapes. Provided by
 `writeRootedFile(root, path, bytes, options?)` from `agent-cli-kernel/rooted-file`
 with `RootedWriteOptions` (`mode`: permission bits `0o0000` to `0o7777` or
 `"keep"`, falling back to the default mode `0o666 & ~umask` when absent;
