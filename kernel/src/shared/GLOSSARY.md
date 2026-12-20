@@ -20,13 +20,18 @@ read, `{ kind: "missing" }` when the path does not exist, or a
 `RootedRefusal`. Exported from `agent-cli-kernel/rooted-file`.
 
 **Rooted write**:
-Writing one file inside a folder root through an exclusive temporary file and a
-rename, refusing parent steps, links and escapes, and comparing the written
-bytes. Provided by `writeRootedFile` from `agent-cli-kernel/rooted-file`
-(returning `RootedWriteResult`). It rechecks the parent folder, temporary file
-and target after opening the temporary file and immediately before `renameSync`;
-the remaining window inside `renameSync` itself cannot be closed because Node
-exposes no `renameat`.
+A durable write of one file inside a folder root through an exclusive temporary
+file, file `fsync`, rename, parent folder `fsync` (with `O_NOFOLLOW` and
+identity check) and read-back comparison, refusing parent steps, links and
+escapes. Provided by `writeRootedFile` from `agent-cli-kernel/rooted-file`,
+returning `RootedWriteResult`: `written` (facts), `missing` (absent root or
+parent), `refused` (policy refusal with `reason`), `failed` (open, write,
+`file-sync` or `rename` error with `step` and `code`, target unchanged and
+temporary file removed), or `unconfirmed` (`folder-sync` or `read-back`
+failure with `step`, target changed). It rechecks the parent folder, temporary
+file and target after opening the temporary file and immediately before
+`renameSync`; the remaining window inside `renameSync` itself cannot be closed
+because Node exposes no `renameat`.
 
 **XDG base folder**:
 A user-scoped base folder for config, data, state, cache or runtime files,

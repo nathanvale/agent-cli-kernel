@@ -65,6 +65,24 @@ export type RootedFileResult =
   | { readonly kind: "missing" }
   | RootedRefusal;
 
+type RootedWriteFailureStep = "open" | "write" | "file-sync" | "rename";
+
+type RootedWriteFailure = {
+  readonly kind: "failed";
+  readonly path: string;
+  readonly step: RootedWriteFailureStep;
+  readonly code: string;
+  readonly message: string;
+};
+
+type FolderSyncUnconfirmed = {
+  readonly kind: "unconfirmed";
+  readonly path: string;
+  readonly step: "folder-sync";
+  readonly code?: string;
+  readonly message: string;
+};
+
 export type RootedWriteResult =
   | {
       readonly kind: "written";
@@ -78,8 +96,23 @@ export type RootedWriteResult =
       readonly reason: Exclude<RootedRefusal["reason"], "over-limit">;
     }
   | {
+      readonly kind: "failed";
+      readonly path: string;
+      readonly step: "open" | "write" | "file-sync" | "rename";
+      readonly code: string;
+      readonly message: string;
+    }
+  | {
       readonly kind: "unconfirmed";
       readonly path: string;
+      readonly step: "folder-sync";
+      readonly code?: string;
+      readonly message: string;
+    }
+  | {
+      readonly kind: "unconfirmed";
+      readonly path: string;
+      readonly step: "read-back";
       readonly message: string;
     };
 
@@ -431,7 +464,36 @@ function checkExistingTarget(
   return undefined;
 }
 
-function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
+function writeFailure(
+  path: string,
+  step: RootedWriteFailureStep,
+  code: string,
+  temporaryRemoved = true,
+): RootedWriteFailure {
+  const action =
+    step === "open"
+      ? "open"
+      : step === "write"
+        ? "write"
+        : step === "file-sync"
+          ? "sync"
+          : "rename";
+  const suffix = temporaryRemoved
+    ? ""
+    : " Temporary file could not be confirmed removed.";
+  return {
+    kind: "failed",
+    path,
+    step,
+    code,
+    message: `${path} could not ${action} temporary file (${code}).${suffix}`,
+  };
+}
+
+function removeTemporary(
+  target: WriteTarget,
+  tempStatus?: OpenedStats,
+): boolean {
   try {
     const parent = recheckParent(
       target.parentSegments,
@@ -440,18 +502,19 @@ function removeTemporary(target: WriteTarget, tempStatus?: OpenedStats): void {
       target.originalPath,
       target.parentIdentity,
     );
-    if (parent.kind !== "ok") return;
+    if (parent.kind !== "ok") return false;
     const entry = lstatOptional(target.tempPath);
-    if (entry === undefined || entry.isSymbolicLink() || !entry.isFile())
-      return;
+    if (entry === undefined) return true;
+    if (entry.isSymbolicLink() || !entry.isFile()) return false;
     if (
       tempStatus !== undefined &&
       (entry.dev !== tempStatus.dev || entry.ino !== tempStatus.ino)
     )
-      return;
+      return false;
     unlinkSync(target.tempPath);
+    return lstatOptional(target.tempPath) === undefined;
   } catch {
-    return;
+    return false;
   }
 }
 
@@ -478,6 +541,7 @@ type WriteTarget = {
 
 type WriteSeam = {
   readonly beforeCreate?: (tempPath: string) => void;
+  readonly open?: (path: string, flags: number) => number;
   readonly write?: (
     fd: number,
     bytes: Uint8Array,
@@ -487,7 +551,9 @@ type WriteSeam = {
   readonly sync?: (fd: number) => void;
   readonly close?: (fd: number) => void;
   readonly beforeRename?: (tempPath: string) => void;
+  readonly rename?: (from: string, to: string) => void;
   readonly afterRename?: () => void;
+  readonly syncFolder?: (fd: number) => void;
 };
 
 type DescriptorState = {
@@ -510,13 +576,14 @@ function cleanupTemporary(
   close: (fd: number) => void,
   target: WriteTarget,
   tempStatus?: OpenedStats,
-): void {
-  removeTemporary(target, tempStatus);
+): boolean {
+  const removed = removeTemporary(target, tempStatus);
   try {
     closeOnce(fd, state, close);
   } catch {
-    return;
+    return removed;
   }
+  return removed;
 }
 
 function recheckWriteState(
@@ -574,6 +641,7 @@ function writeAll(
 
 function openCheckedTemporary(
   target: WriteTarget,
+  open: (path: string, flags: number) => number,
   close: (fd: number) => void,
 ):
   | {
@@ -582,14 +650,23 @@ function openCheckedTemporary(
       readonly state: DescriptorState;
       readonly tempStatus: OpenedStats;
     }
-  | RootedWriteRefusal {
-  const fd = openSync(
-    target.tempPath,
-    constants.O_CREAT |
-      constants.O_EXCL |
-      constants.O_WRONLY |
-      constants.O_NOFOLLOW,
-  );
+  | RootedWriteRefusal
+  | RootedWriteFailure {
+  let fd: number;
+  try {
+    fd = open(
+      target.tempPath,
+      constants.O_CREAT |
+        constants.O_EXCL |
+        constants.O_WRONLY |
+        constants.O_NOFOLLOW,
+    );
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== undefined)
+      return writeFailure(target.originalPath, "open", code);
+    throw error;
+  }
   const state: DescriptorState = { closed: false };
   let tempStatus: OpenedStats | undefined;
   try {
@@ -601,8 +678,68 @@ function openCheckedTemporary(
     }
     return { kind: "ok", fd, state, tempStatus };
   } catch (error) {
-    cleanupTemporary(fd, state, close, target, tempStatus);
+    const removed = cleanupTemporary(fd, state, close, target, tempStatus);
+    const code = errorCode(error);
+    if (code !== undefined)
+      return writeFailure(target.originalPath, "open", code, removed);
     throw error;
+  }
+}
+
+function syncParentFolder(
+  target: WriteTarget,
+  syncFolder: (fd: number) => void,
+): { readonly kind: "ok" } | FolderSyncUnconfirmed {
+  const directoryFlag = constants.O_DIRECTORY ?? 0;
+  let folderFd: number;
+  try {
+    folderFd = openSync(
+      target.parentPath,
+      constants.O_RDONLY |
+        constants.O_NOFOLLOW |
+        constants.O_NONBLOCK |
+        directoryFlag,
+    );
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== undefined)
+      return {
+        kind: "unconfirmed",
+        path: target.originalPath,
+        step: "folder-sync",
+        code,
+        message: `${target.originalPath} was renamed, but syncing its parent folder failed (${code}).`,
+      };
+    throw error;
+  }
+  try {
+    const stats = fstatSync(folderFd);
+    if (
+      !stats.isDirectory() ||
+      stats.dev !== target.parentIdentity.dev ||
+      stats.ino !== target.parentIdentity.ino
+    )
+      return {
+        kind: "unconfirmed",
+        path: target.originalPath,
+        step: "folder-sync",
+        message: `${target.originalPath} was renamed, but its parent folder changed before folder sync.`,
+      };
+    syncFolder(folderFd);
+    return { kind: "ok" };
+  } catch (error) {
+    const code = errorCode(error);
+    if (code !== undefined)
+      return {
+        kind: "unconfirmed",
+        path: target.originalPath,
+        step: "folder-sync",
+        code,
+        message: `${target.originalPath} was renamed, but syncing its parent folder failed (${code}).`,
+      };
+    throw error;
+  } finally {
+    closeSync(folderFd);
   }
 }
 
@@ -611,27 +748,37 @@ function writeAndRename(
   bytes: Uint8Array,
   length: number,
   seam?: WriteSeam,
-): { readonly kind: "ok" } | RootedWriteRefusal {
+): { readonly kind: "ok" } | RootedWriteRefusal | RootedWriteFailure {
   const { tempPath, targetPath, originalPath } = target;
+  const open = seam?.open ?? openSync;
   const write = seam?.write ?? writeSync;
   const sync = seam?.sync ?? fsyncSync;
   const close = seam?.close ?? closeSync;
+  const rename = seam?.rename ?? renameSync;
   seam?.beforeCreate?.(tempPath);
-  const opened = openCheckedTemporary(target, close);
+  const opened = openCheckedTemporary(target, open, close);
   if (opened.kind !== "ok") return opened;
   const { fd, state, tempStatus } = opened;
+  let step: "write" | "file-sync" | "rename" | undefined;
   try {
+    step = "write";
     writeAll(fd, bytes, length, originalPath, write);
+    step = "file-sync";
     sync(fd);
+    step = undefined;
     seam?.beforeRename?.(tempPath);
     const rechecked = recheckWriteState(tempStatus, target);
     if (rechecked.kind !== "ok") {
       cleanupTemporary(fd, state, close, target, tempStatus);
       return rechecked;
     }
-    renameSync(tempPath, targetPath);
+    step = "rename";
+    rename(tempPath, targetPath);
   } catch (error) {
-    cleanupTemporary(fd, state, close, target, tempStatus);
+    const removed = cleanupTemporary(fd, state, close, target, tempStatus);
+    const code = errorCode(error);
+    if (step !== undefined && code !== undefined)
+      return writeFailure(originalPath, step, code, removed);
     throw error;
   }
   closeOnce(fd, state, close);
@@ -644,6 +791,7 @@ export function writeRootedFile(
   bytes: Uint8Array,
   seam?: {
     readonly beforeCreate?: (tempPath: string) => void;
+    readonly open?: (path: string, flags: number) => number;
     readonly write?: (
       fd: number,
       bytes: Uint8Array,
@@ -653,7 +801,9 @@ export function writeRootedFile(
     readonly sync?: (fd: number) => void;
     readonly close?: (fd: number) => void;
     readonly beforeRename?: (tempPath: string) => void;
+    readonly rename?: (from: string, to: string) => void;
     readonly afterRename?: () => void;
+    readonly syncFolder?: (fd: number) => void;
   },
 ): RootedWriteResult {
   const length = verifiedByteLength(bytes);
@@ -667,27 +817,26 @@ export function writeRootedFile(
     parentPath,
     `.${basename(targetPath)}.tmp-${String(process.pid)}-${crypto.randomUUID()}`,
   );
-  const renamed = writeAndRename(
-    {
-      realRoot,
-      parentSegments,
-      parentPath,
-      parentIdentity: { dev: parentEntry.dev, ino: parentEntry.ino },
-      targetPath,
-      tempPath,
-      originalPath: path,
-    },
-    bytes,
-    length,
-    seam,
-  );
+  const target: WriteTarget = {
+    realRoot,
+    parentSegments,
+    parentPath,
+    parentIdentity: { dev: parentEntry.dev, ino: parentEntry.ino },
+    targetPath,
+    tempPath,
+    originalPath: path,
+  };
+  const renamed = writeAndRename(target, bytes, length, seam);
   if (renamed.kind !== "ok") return renamed;
   seam?.afterRename?.();
+  const synced = syncParentFolder(target, seam?.syncFolder ?? fsyncSync);
+  if (synced.kind !== "ok") return synced;
   const readBack = readRootedFile(root, path, length);
   if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))
     return {
       kind: "unconfirmed",
       path,
+      step: "read-back",
       message: `${path} was renamed, but read-back did not match the written bytes.`,
     };
   return { kind: "written", facts: readBack.facts };

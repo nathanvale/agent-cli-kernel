@@ -5416,7 +5416,7 @@ describe("kernel behaviour changing.md states in words", () => {
       commands.split("## Rooted files")[1]?.split("\n## ")[0] ?? ""
     ).replace(/\s+/g, " ");
     expect(rootedFilesSection).toContain(
-      "`writeRootedFile(root, path, bytes)` writes one file inside a root, refusing what `readRootedFile` refuses; the kernel has no rooted delete.",
+      '`writeRootedFile(root, path, bytes)` writes one file durably inside a root (file and parent folder synced, read-back verified), refusing what `readRootedFile` refuses; the kernel has no rooted delete. It returns a `RootedWriteResult`: `written` (`facts`), `missing` (absent root or parent), `refused` (`reason`, nothing written), `failed` (`step` in `"open"`, `"write"`, `"file-sync"`, `"rename"` and `code`; target unchanged, temporary file removed), or `unconfirmed` (`step` `"folder-sync"` with optional `code`, or `"read-back"`; rename ran without confirmed durability or read-back).',
     );
 
     const outer = ownedFolder("kernel-author-guide-rooted-write-");
@@ -5461,7 +5461,7 @@ describe("kernel behaviour changing.md states in words", () => {
       changing.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
     ).replace(/\s+/g, " ");
     expect(transactionSection).toContain(
-      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record.",
+      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record (durable: file and folder synced; `written`, `missing`/`refused`/`failed` unchanged, `unconfirmed` renamed).",
     );
     expect(transactionSection).toContain(
       'Approval is opt-in. A CLI lists `"approval"` beside `"state"` in `installedAddons`, and its setup\'s `addons.approval` is a run add-on whose `attach(run)` calls `approval({ operation: run.commandIdentity, runId: run.runId, store })`, because `approval(...)` builds one run\'s `{ runtime, capability }` and is not an add-on itself; a command that needs it declares `capabilities: { approval: true }` and an `approval: (input) => ApprovalRequest` callback, and passes `runtime(state.descriptor)` and its request into `state.transaction`, so the grant is used once under the coordination lock; `attach(run)` keeps `runtime(state.descriptor)` for the handler, because `context.approval` exposes only `check`.',
