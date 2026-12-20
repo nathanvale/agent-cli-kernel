@@ -616,15 +616,26 @@ function modeMismatchFailure(
   };
 }
 
-function reapplyAndVerifyMode(
+function verifyModeBeforePublish(
   fd: number,
-  targetMode: number,
-  fchmod: (fd: number, mode: number) => void,
-): number | undefined {
+  state: DescriptorState,
+  target: WriteTarget,
+  tempStatus: OpenedStats,
+  targetMode: number | undefined,
+  ops: Pick<WriteOps, "fchmod" | "close">,
+): { readonly kind: "ok" } | RootedWriteFailure {
+  if (targetMode === undefined) return { kind: "ok" };
   // Platform: write by a non-root owner clears S_ISUID and S_ISGID on Linux (verified) and Darwin.
-  fchmod(fd, targetMode);
+  ops.fchmod(fd, targetMode);
   const actualMode = fstatSync(fd).mode & permissionBitMask;
-  return actualMode === targetMode ? undefined : actualMode;
+  if (actualMode === targetMode) return { kind: "ok" };
+  const removed = cleanupTemporary(fd, state, ops.close, target, tempStatus);
+  return modeMismatchFailure(
+    target.originalPath,
+    actualMode,
+    targetMode,
+    removed,
+  );
 }
 
 function removeTemporary(
@@ -1028,25 +1039,16 @@ function writeAndRename(
     writeAll(fd, bytes, length, originalPath, ops.write);
     step = "file-sync";
     ops.sync(fd);
-    if (targetMode !== undefined) {
-      step = "chmod";
-      const mismatchMode = reapplyAndVerifyMode(fd, targetMode, ops.fchmod);
-      if (mismatchMode !== undefined) {
-        const removed = cleanupTemporary(
-          fd,
-          state,
-          ops.close,
-          target,
-          tempStatus,
-        );
-        return modeMismatchFailure(
-          originalPath,
-          mismatchMode,
-          targetMode,
-          removed,
-        );
-      }
-    }
+    step = "chmod";
+    const verifiedMode = verifyModeBeforePublish(
+      fd,
+      state,
+      target,
+      tempStatus,
+      targetMode,
+      ops,
+    );
+    if (verifiedMode.kind !== "ok") return verifiedMode;
     step = undefined;
     seam?.beforeRename?.(tempPath);
     const rechecked = recheckWriteState(tempStatus, target);
