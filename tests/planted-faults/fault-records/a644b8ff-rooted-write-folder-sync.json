@@ -1,0 +1,7 @@
+{
+  "id": "a644b8ff-rooted-write-folder-sync",
+  "patch": "tests/planted-faults/patches/a644b8ff-rooted-write-folder-sync.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile syncs the parent folder after renaming the temporary file$",
+  "source": "a644b8ff feat(rooted-file): add durable folder fsync and typed step outcomes"
+}
