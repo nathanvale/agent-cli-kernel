@@ -326,8 +326,10 @@ type PublicParameters = Parameters<typeof readRootedFile>;
 export const publicArity: PublicParameters["length"] extends 3 ? true : never =
   true;
 type PublicWriteParameters = Parameters<typeof writeRootedFile>;
-export const publicWriteArity: PublicWriteParameters["length"] extends 4
-  ? true
+export const publicWriteArity: PublicWriteParameters["length"] extends 3 | 4
+  ? 4 extends PublicWriteParameters["length"]
+    ? true
+    : never
   : never = true;
 export function inspectRooted(
   root: string,
