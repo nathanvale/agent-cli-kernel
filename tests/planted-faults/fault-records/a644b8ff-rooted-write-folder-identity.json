@@ -1,0 +1,7 @@
+{
+  "id": "a644b8ff-rooted-write-folder-identity",
+  "patch": "tests/planted-faults/patches/a644b8ff-rooted-write-folder-identity.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile returns unconfirmed with step folder-sync when folder sync fails or the parent folder is swapped after rename$",
+  "source": "a644b8ff feat(rooted-file): add durable folder fsync and typed step outcomes"
+}

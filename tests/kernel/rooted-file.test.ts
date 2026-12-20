@@ -31,6 +31,11 @@ const folder = ownedFolders();
 const limitBytes = 1024;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const encode = (value: string) => new TextEncoder().encode(value);
+function codedError(code: string, message: string): Error {
+  const error: Error & { code?: string } = new Error(message);
+  error.code = code;
+  return error;
+}
 
 describe("readRootedFile", () => {
   test("refuses every link and escape class member with its full Repair message", () => {
@@ -795,14 +800,24 @@ describe("writeRootedFile", () => {
     writeFileSync(join(root, "target.txt"), "original");
     let collidedPath = "";
 
-    expect(() =>
-      writeRootedFile(root, "target.txt", encode("replacement"), {
+    const collided = writeRootedFile(
+      root,
+      "target.txt",
+      encode("replacement"),
+      {
         beforeCreate: (tempPath) => {
           collidedPath = tempPath;
           writeFileSync(tempPath, "pre-existing");
         },
-      }),
-    ).toThrow(/EEXIST|File exists/);
+      },
+    );
+    expect(collided).toEqual({
+      kind: "failed",
+      path: "target.txt",
+      step: "open",
+      code: "EEXIST",
+      message: "target.txt could not open temporary file (EEXIST).",
+    });
 
     expect(readFileSync(collidedPath, "utf8")).toBe("pre-existing");
     expect(readFileSync(join(root, "target.txt"), "utf8")).toBe("original");
@@ -828,7 +843,7 @@ describe("writeRootedFile", () => {
     expect(events).toEqual(["sync", "beforeRename"]);
   });
 
-  test("throws on a read-only parent folder and cleans up the temporary file when interrupted before rename", () => {
+  test("returns failed on a read-only parent folder and cleans up the temporary file when interrupted before rename", () => {
     const base = folder("rooted-write-cleanup-");
     const root = join(base, "root");
     mkdirSync(root, { recursive: true });
@@ -854,9 +869,13 @@ describe("writeRootedFile", () => {
     if (process.getuid?.() !== 0) {
       chmodSync(root, 0o555);
       try {
-        expect(() =>
-          writeRootedFile(root, "target.txt", encode("blocked")),
-        ).toThrow(/EACCES|Permission denied/);
+        expect(writeRootedFile(root, "target.txt", encode("blocked"))).toEqual({
+          kind: "failed",
+          path: "target.txt",
+          step: "open",
+          code: "EACCES",
+          message: "target.txt could not open temporary file (EACCES).",
+        });
         expect(readFileSync(target, "utf8")).toBe("original");
       } finally {
         chmodSync(root, 0o755);
@@ -879,6 +898,7 @@ describe("writeRootedFile", () => {
     expect(different).toEqual({
       kind: "unconfirmed",
       path: "changed.txt",
+      step: "read-back",
       message:
         "changed.txt was renamed, but read-back did not match the written bytes.",
     });
@@ -891,6 +911,7 @@ describe("writeRootedFile", () => {
     expect(vanished).toEqual({
       kind: "unconfirmed",
       path: "vanished.txt",
+      step: "read-back",
       message:
         "vanished.txt was renamed, but read-back did not match the written bytes.",
     });
@@ -904,6 +925,7 @@ describe("writeRootedFile", () => {
     expect(swappedToLink).toEqual({
       kind: "unconfirmed",
       path: "swapped.txt",
+      step: "read-back",
       message:
         "swapped.txt was renamed, but read-back did not match the written bytes.",
     });
@@ -1553,5 +1575,265 @@ describe("writeRootedFile", () => {
     expect(existsSync(join(cleanupOutside, "sub", "cleanup.txt"))).toBe(false);
     expect(existsSync(join(cleanupOutside, "sub", createdTemp))).toBe(true);
     restoreFrom(cleanupOutside);
+  });
+
+  test("syncs the parent folder after renaming the temporary file", () => {
+    const base = folder("rooted-write-folder-sync-order-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const events: string[] = [];
+
+    const result = writeRootedFile(root, "target.txt", encode("durable"), {
+      sync: (fd) => {
+        events.push("file-sync");
+        fsyncSync(fd);
+      },
+      rename: (from, to) => {
+        events.push("rename");
+        renameSync(from, to);
+      },
+      syncFolder: (fd) => {
+        events.push("folder-sync");
+        fsyncSync(fd);
+      },
+    });
+
+    expect(result.kind).toBe("written");
+    expect(events).toEqual(["file-sync", "rename", "folder-sync"]);
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+    expect(readFileSync(join(root, "target.txt"), "utf8")).toBe("durable");
+  });
+
+  test("returns failed with step and code across pre-rename and rename error classes, leaving the target unchanged and no temporary file", () => {
+    const base = folder("rooted-write-step-failures-");
+    const root = join(base, "root");
+    mkdirSync(root, { recursive: true });
+    const target = join(root, "target.txt");
+
+    const cases = [
+      { step: "open", code: "EACCES", action: "open" },
+      { step: "open", code: "EEXIST", action: "open" },
+      { step: "open", code: "ENOSPC", action: "open" },
+      { step: "write", code: "ENOSPC", action: "write" },
+      { step: "write", code: "EIO", action: "write" },
+      { step: "write", code: "EDQUOT", action: "write" },
+      { step: "file-sync", code: "EIO", action: "sync" },
+      { step: "file-sync", code: "ENOSPC", action: "sync" },
+      { step: "file-sync", code: "EROFS", action: "sync" },
+      { step: "rename", code: "EXDEV", action: "rename" },
+      { step: "rename", code: "EACCES", action: "rename" },
+      { step: "rename", code: "EIO", action: "rename" },
+    ] as const;
+
+    for (const row of cases) {
+      writeFileSync(target, "original");
+      const err = codedError(row.code, `${row.step} failed with ${row.code}`);
+      const seam =
+        row.step === "open"
+          ? {
+              open: () => {
+                throw err;
+              },
+            }
+          : row.step === "write"
+            ? {
+                write: () => {
+                  throw err;
+                },
+              }
+            : row.step === "file-sync"
+              ? {
+                  sync: () => {
+                    throw err;
+                  },
+                }
+              : {
+                  rename: () => {
+                    throw err;
+                  },
+                };
+
+      const result = writeRootedFile(root, "target.txt", encode("new"), seam);
+      expect(result).toEqual({
+        kind: "failed",
+        path: "target.txt",
+        step: row.step,
+        code: row.code,
+        message: `target.txt could not ${row.action} temporary file (${row.code}).`,
+      });
+      expect(readdirSync(root)).toEqual(["target.txt"]);
+      expect(readFileSync(target, "utf8")).toBe("original");
+    }
+
+    writeFileSync(target, "original");
+    expect(() =>
+      writeRootedFile(root, "target.txt", encode("new"), {
+        open: () => {
+          throw new Error("uncoded open bug");
+        },
+      }),
+    ).toThrow("uncoded open bug");
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+    expect(readFileSync(target, "utf8")).toBe("original");
+
+    expect(() =>
+      writeRootedFile(root, "target.txt", encode("new"), {
+        rename: () => {
+          throw new Error("uncoded rename bug");
+        },
+      }),
+    ).toThrow("uncoded rename bug");
+    expect(readdirSync(root)).toEqual(["target.txt"]);
+    expect(readFileSync(target, "utf8")).toBe("original");
+  });
+
+  test("returns unconfirmed with step folder-sync when folder sync fails or the parent folder is swapped after rename", () => {
+    const base = folder("rooted-write-folder-sync-fail-");
+    const root = join(base, "root");
+    const sub = join(root, "sub");
+    mkdirSync(sub, { recursive: true });
+
+    for (const code of ["EIO", "EROFS"] as const) {
+      const syncFail = writeRootedFile(root, "target.txt", encode("written"), {
+        syncFolder: () => {
+          throw codedError(code, `folder sync ${code}`);
+        },
+      });
+      expect(syncFail).toEqual({
+        kind: "unconfirmed",
+        path: "target.txt",
+        step: "folder-sync",
+        code,
+        message: `target.txt was renamed, but syncing its parent folder failed (${code}).`,
+      });
+      expect(readFileSync(join(root, "target.txt"), "utf8")).toBe("written");
+      expect(readdirSync(root).sort()).toEqual(["sub", "target.txt"]);
+    }
+
+    let syncedSwappedDir = false;
+    const movedDir = join(base, "moved-dir");
+    const swappedDir = writeRootedFile(root, "sub/note.txt", encode("body"), {
+      afterRename: () => {
+        renameSync(sub, movedDir);
+        mkdirSync(sub, { recursive: true });
+        writeFileSync(join(sub, "note.txt"), "body");
+      },
+      syncFolder: (fd) => {
+        syncedSwappedDir = true;
+        fsyncSync(fd);
+      },
+    });
+    expect(swappedDir).toEqual({
+      kind: "unconfirmed",
+      path: "sub/note.txt",
+      step: "folder-sync",
+      message:
+        "sub/note.txt was renamed, but its parent folder changed before folder sync.",
+    });
+    expect(syncedSwappedDir).toBe(false);
+
+    const subLink = join(root, "sub-link");
+    const movedLink = join(base, "moved-link");
+    mkdirSync(subLink, { recursive: true });
+    let syncedSwappedLink = false;
+    const swappedLink = writeRootedFile(
+      root,
+      "sub-link/note.txt",
+      encode("body"),
+      {
+        afterRename: () => {
+          renameSync(subLink, movedLink);
+          symlinkSync(movedLink, subLink);
+        },
+        syncFolder: (fd) => {
+          syncedSwappedLink = true;
+          fsyncSync(fd);
+        },
+      },
+    );
+    expect(swappedLink.kind).toBe("unconfirmed");
+    if (
+      swappedLink.kind === "unconfirmed" &&
+      swappedLink.step === "folder-sync"
+    ) {
+      expect(swappedLink.path).toBe("sub-link/note.txt");
+      expect(swappedLink.code).toMatch(/^(ELOOP|EMLINK|ENOTDIR)$/);
+      expect(swappedLink.message).toBe(
+        `sub-link/note.txt was renamed, but syncing its parent folder failed (${String(swappedLink.code)}).`,
+      );
+    } else {
+      throw new Error("Expected folder-sync unconfirmed result.");
+    }
+    expect(syncedSwappedLink).toBe(false);
+
+    const subRemoved = join(root, "sub-removed");
+    mkdirSync(subRemoved, { recursive: true });
+    let syncedRemoved = false;
+    const removedDir = writeRootedFile(
+      root,
+      "sub-removed/note.txt",
+      encode("body"),
+      {
+        afterRename: () => {
+          rmSync(subRemoved, { recursive: true });
+        },
+        syncFolder: (fd) => {
+          syncedRemoved = true;
+          fsyncSync(fd);
+        },
+      },
+    );
+    expect(removedDir).toEqual({
+      kind: "unconfirmed",
+      path: "sub-removed/note.txt",
+      step: "folder-sync",
+      code: "ENOENT",
+      message:
+        "sub-removed/note.txt was renamed, but syncing its parent folder failed (ENOENT).",
+    });
+    expect(syncedRemoved).toBe(false);
+
+    expect(() =>
+      writeRootedFile(root, "uncoded.txt", encode("body"), {
+        syncFolder: () => {
+          throw new Error("uncoded folder sync bug");
+        },
+      }),
+    ).toThrow("uncoded folder sync bug");
+  });
+
+  test("writes durably on the real filesystem with no seam, leaves no temporary file, and reads back", () => {
+    const base = folder("rooted-write-real-fs-");
+    const root = join(base, "root");
+    const nested = join(root, "nested");
+    mkdirSync(nested, { recursive: true });
+
+    const first = publicWriteRootedFile(
+      root,
+      "nested/durable.txt",
+      encode("first-durable"),
+    );
+    expect(first.kind).toBe("written");
+    expect(readdirSync(nested)).toEqual(["durable.txt"]);
+    const readFirst = readRootedFile(root, "nested/durable.txt", limitBytes);
+    expect(readFirst.kind).toBe("read");
+    if (first.kind === "written" && readFirst.kind === "read") {
+      expect(text(readFirst.bytes)).toBe("first-durable");
+      expect(first.facts).toEqual(readFirst.facts);
+    }
+
+    const second = publicWriteRootedFile(
+      root,
+      "nested/durable.txt",
+      encode("second-durable"),
+    );
+    expect(second.kind).toBe("written");
+    expect(readdirSync(nested)).toEqual(["durable.txt"]);
+    const readSecond = readRootedFile(root, "nested/durable.txt", limitBytes);
+    expect(readSecond.kind).toBe("read");
+    if (second.kind === "written" && readSecond.kind === "read") {
+      expect(text(readSecond.bytes)).toBe("second-durable");
+      expect(second.facts).toEqual(readSecond.facts);
+    }
   });
 });

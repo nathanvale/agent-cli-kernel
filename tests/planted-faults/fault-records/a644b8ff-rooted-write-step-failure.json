@@ -1,0 +1,7 @@
+{
+  "id": "a644b8ff-rooted-write-step-failure",
+  "patch": "tests/planted-faults/patches/a644b8ff-rooted-write-step-failure.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile returns failed with step and code across pre-rename and rename error classes, leaving the target unchanged and no temporary file$",
+  "source": "a644b8ff feat(rooted-file): add durable folder fsync and typed step outcomes"
+}

@@ -1,12 +1,13 @@
 diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
 --- a/kernel/src/shared/rooted-file.ts
 +++ b/kernel/src/shared/rooted-file.ts
-@@ -689,7 +689,7 @@ function writeAndRename(
-     }
-     renameSync(tempPath, targetPath);
+@@ -775,7 +775,8 @@ function writeAndRename(
+     step = "rename";
+     rename(tempPath, targetPath);
    } catch (error) {
--    cleanupTemporary(fd, state, close, target, tempStatus);
+-    const removed = cleanupTemporary(fd, state, close, target, tempStatus);
++    const removed = true;
 +    closeOnce(fd, state, close);
-     throw error;
-   }
-   closeOnce(fd, state, close);
+     const code = errorCode(error);
+     if (step !== undefined && code !== undefined)
+       return writeFailure(originalPath, step, code, removed);

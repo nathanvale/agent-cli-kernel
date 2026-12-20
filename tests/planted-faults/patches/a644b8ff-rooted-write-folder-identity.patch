@@ -1,0 +1,21 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -714,17 +714,6 @@ function syncParentFolder(
+   }
+   try {
+     const stats = fstatSync(folderFd);
+-    if (
+-      !stats.isDirectory() ||
+-      stats.dev !== target.parentIdentity.dev ||
+-      stats.ino !== target.parentIdentity.ino
+-    )
+-      return {
+-        kind: "unconfirmed",
+-        path: target.originalPath,
+-        step: "folder-sync",
+-        message: `${target.originalPath} was renamed, but its parent folder changed before folder sync.`,
+-      };
+     syncFolder(folderFd);
+     return { kind: "ok" };
+   } catch (error) {
