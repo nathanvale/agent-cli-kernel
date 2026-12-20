@@ -1,0 +1,20 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -499,13 +499,10 @@ function parseWriteOptions(
+   options: RootedWriteOptions | undefined,
+ ): ParsedWriteOptions {
+   if (options === undefined) return { mode: undefined, createOnly: false };
+-  if (typeof options !== "object" || options === null)
+-    throw new TypeError("Rooted write options must be an object.");
++  if (typeof options !== "object" || options === null)
++    return { mode: undefined, createOnly: false };
+   const mode = parseModeOption(ownProperty(options, "mode"));
+   const rawCreateOnly = ownProperty(options, "createOnly");
+-  if (rawCreateOnly !== undefined && typeof rawCreateOnly !== "boolean")
+-    throw new TypeError("Rooted write createOnly option must be a boolean.");
+-  return { mode, createOnly: rawCreateOnly ?? false };
++  return { mode, createOnly: Boolean(rawCreateOnly) };
+ }
+ 
+ function formatOctalMode(mode: number): string {

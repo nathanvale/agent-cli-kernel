@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-unlink-temp-parent",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-unlink-temp-parent.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns unconfirmed with step unlink-temp when the parent folder changes between link and temporary file removal$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

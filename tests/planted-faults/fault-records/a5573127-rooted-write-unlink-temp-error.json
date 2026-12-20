@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-unlink-temp-error",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-unlink-temp-error.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns failed with step link on EPERM and ENOTSUP without falling back to rename, and unconfirmed with step unlink-temp when unlink fails after link$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

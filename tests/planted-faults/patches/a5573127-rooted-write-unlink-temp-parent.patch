@@ -1,0 +1,24 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -851,20 +851,6 @@ function unlinkTempAfterLink(
+   tempStatus: OpenedStats,
+   unlink: (path: string) => void,
+ ): { readonly kind: "ok" } | UnlinkTempUnconfirmed {
+-  const parent = recheckParent(
+-    target.parentSegments,
+-    target.parentPath,
+-    target.realRoot,
+-    target.originalPath,
+-    target.parentIdentity,
+-  );
+-  if (parent.kind !== "ok")
+-    return {
+-      kind: "unconfirmed",
+-      path: target.originalPath,
+-      step: "unlink-temp",
+-      message: `${target.originalPath} was linked, but its parent folder changed before removing the temporary file.`,
+-    };
+   const entry = lstatOptional(target.tempPath);
+   if (entry === undefined) return { kind: "ok" };
+   if (
