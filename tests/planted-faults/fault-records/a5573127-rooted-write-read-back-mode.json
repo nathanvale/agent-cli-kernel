@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-read-back-mode",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-read-back-mode.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns unconfirmed with step read-back when the published file's mode does not match the expected mode$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

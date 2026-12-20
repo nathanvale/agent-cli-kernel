@@ -1,17 +1,24 @@
 diff --git a/kernel/src/shared/rooted-file-entry.ts b/kernel/src/shared/rooted-file-entry.ts
 --- a/kernel/src/shared/rooted-file-entry.ts
 +++ b/kernel/src/shared/rooted-file-entry.ts
-@@ -1,26 +1,8 @@
+@@ -1,34 +1,9 @@
 -import {
 -  readRootedFile as readRootedFileWithSeam,
 -  type RootedFacts,
 -  type RootedFileResult,
 -  type RootedRefusal,
+-  type RootedWriteOptions,
 -  type RootedWriteResult,
 -  writeRootedFile as writeRootedFileWithSeam,
 -} from "./rooted-file.ts";
 -
--export type { RootedFacts, RootedFileResult, RootedRefusal, RootedWriteResult };
+-export type {
+-  RootedFacts,
+-  RootedFileResult,
+-  RootedRefusal,
+-  RootedWriteOptions,
+-  RootedWriteResult,
+-};
 -
 -export function readRootedFile(
 -  root: string,
@@ -25,14 +32,16 @@ diff --git a/kernel/src/shared/rooted-file-entry.ts b/kernel/src/shared/rooted-f
 -  root: string,
 -  path: string,
 -  bytes: Uint8Array,
+-  options?: RootedWriteOptions,
 -): RootedWriteResult {
--  return writeRootedFileWithSeam(root, path, bytes);
+-  return writeRootedFileWithSeam(root, path, bytes, options);
 -}
 +export {
 +  readRootedFile,
 +  type RootedFacts,
 +  type RootedFileResult,
 +  type RootedRefusal,
++  type RootedWriteOptions,
 +  type RootedWriteResult,
 +  writeRootedFile,
 +} from "./rooted-file.ts";

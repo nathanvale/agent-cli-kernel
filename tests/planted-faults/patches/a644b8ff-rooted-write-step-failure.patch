@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -966,8 +966,6 @@ function classifyWriteError(
+   const code = errorCode(error);
+   if (step === "link" && code === "EEXIST")
+     return alreadyExistsFailure(originalPath, removed);
+-  if (step !== undefined && code !== undefined)
+-    return writeFailure(originalPath, step, code, removed);
+   throw error;
+ }
+ 

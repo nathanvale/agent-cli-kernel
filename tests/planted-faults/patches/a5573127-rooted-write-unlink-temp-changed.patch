@@ -1,0 +1,22 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -867,18 +867,6 @@ function unlinkTempAfterLink(
+     };
+   const entry = lstatOptional(target.tempPath);
+   if (entry === undefined) return { kind: "ok" };
+-  if (
+-    entry.isSymbolicLink() ||
+-    !entry.isFile() ||
+-    entry.dev !== tempStatus.dev ||
+-    entry.ino !== tempStatus.ino
+-  )
+-    return {
+-      kind: "unconfirmed",
+-      path: target.originalPath,
+-      step: "unlink-temp",
+-      message: `${target.originalPath} was linked, but its temporary file changed before removal.`,
+-    };
+   try {
+     unlink(target.tempPath);
+     return { kind: "ok" };

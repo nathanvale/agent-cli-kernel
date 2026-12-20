@@ -1,0 +1,7 @@
+{
+  "id": "2d65c961-rooted-write-reapply-fchmod",
+  "patch": "tests/planted-faults/patches/2d65c961-rooted-write-reapply-fchmod.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options preserves setuid and setgid modes with explicit mode and mode keep on the real filesystem$",
+  "source": "2d65c961 fix(rooted-file): re-apply fchmod after fsync and verify descriptor mode before publish"
+}

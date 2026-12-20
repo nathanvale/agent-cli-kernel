@@ -1,0 +1,7 @@
+{
+  "id": "e801bdf0-rooted-write-mode-second-sync",
+  "patch": "tests/planted-faults/patches/e801bdf0-rooted-write-mode-second-sync.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options syncs the temporary file descriptor after re-applying fchmod and before publication on both rename and createOnly paths$",
+  "source": "e801bdf0 fix(rooted-file): sync descriptor again after re-applying mode"
+}

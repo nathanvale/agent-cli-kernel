@@ -1,0 +1,7 @@
+{
+  "id": "2d65c961-rooted-write-prepublish-mode-check",
+  "patch": "tests/planted-faults/patches/2d65c961-rooted-write-prepublish-mode-check.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns failed with step chmod and leaves target untouched when descriptor mode does not match after re-fchmod$",
+  "source": "2d65c961 fix(rooted-file): re-apply fchmod after fsync and verify descriptor mode before publish"
+}

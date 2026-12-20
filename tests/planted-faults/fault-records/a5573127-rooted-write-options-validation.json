@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-options-validation",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-options-validation.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options accepts valid permission bit modes and rejects invalid modes or options before writing$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "aba362a6-rooted-write-read-back-coded-error",
+  "patch": "tests/planted-faults/patches/aba362a6-rooted-write-read-back-coded-error.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options returns unconfirmed with step read-back when read-back throws a coded OS error$",
+  "source": "aba362a6 fix(rooted-file): return unconfirmed on coded read-back OS errors"
+}

@@ -201,7 +201,9 @@ or the kernel refuses the result:
 The transaction's proof covers only what you record with `transaction.record`.
 Writing before it, or to a resource outside the declared scope, is not in the
 proof, and the state add-on gives no atomic replacement or rollback. For one
-file, call `writeRootedFile` inside the record.
+file, call `writeRootedFile` inside the record (see
+[rooted files](rooted-file.md); mode, including setuid and setgid, is synced
+before publication).
 
 Approval is opt-in. A CLI lists `"approval"` beside `"state"` in
 `installedAddons`, and its setup's `addons.approval` is a run add-on whose
@@ -451,14 +453,12 @@ intent and events readable.
 
 ## Choosing the scope
 
-A scope is what one unresolved case blocks and what the coordination lock holds
-while `work` runs.
+A scope is what the coordination lock holds and what an unresolved case blocks.
 
-- Scope each command to its destination, not the whole tool (`visit` scopes to
-  the planet, so an interrupted visit to venus still lets earth run).
-- Keep every written resource inside the scope (`visit` writes
-  `visits/<planet>.txt`). A shared record belongs to every scope and widens the
-  lock to the whole tool.
+- Scope each command to its destination (`visit` scopes to the planet, so an
+  interrupted venus visit lets earth run).
+- Keep written resources inside the scope (`visit` writes
+  `visits/<planet>.txt`); a shared record widens the lock to the whole tool.
 
 ## Testing
 

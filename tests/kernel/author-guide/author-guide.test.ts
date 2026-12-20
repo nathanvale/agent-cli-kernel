@@ -1113,6 +1113,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "references/lint.md",
       "references/linux-broker.md",
       "references/menu.md",
+      "references/rooted-file.md",
       "references/source-layout.md",
       "references/stations.md",
       "references/terminal-status.md",
@@ -5416,7 +5417,23 @@ describe("kernel behaviour changing.md states in words", () => {
       commands.split("## Rooted files")[1]?.split("\n## ")[0] ?? ""
     ).replace(/\s+/g, " ");
     expect(rootedFilesSection).toContain(
-      "`writeRootedFile(root, path, bytes)` writes one file inside a root, refusing what `readRootedFile` refuses; the kernel has no rooted delete.",
+      "See [rooted files](rooted-file.md) for all options, defaults, and result variants.",
+    );
+    const rootedDoc = readFileSync(
+      join(skillFolder, "references/rooted-file.md"),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(rootedDoc).toContain(
+      "`writeRootedFile(root, path, bytes, options?)` writes one file durably inside a root (exclusive temporary file, file `fsync`, atomic publication, parent folder `fsync`, and read-back verification), refusing what `readRootedFile` refuses.",
+    );
+    expect(rootedDoc).toContain(
+      'When an explicit mode or `"keep"` (with an existing target) applies, `writeRootedFile` re-applies `fchmod` after the file `fsync`, checks the descriptor\'s mode, and runs a second `fsync` so the mode, including setuid and setgid, is synced before publication.',
+    );
+    expect(rootedDoc).toContain(
+      '`step: "already-exists"` and `code: "EEXIST"`',
+    );
+    expect(rootedDoc).toContain(
+      '`step` is `"unlink-temp"` (temporary file could not be removed after `link`), `"folder-sync"` (parent folder could not be synced), or `"read-back"` (bytes or expected mode did not match).',
     );
 
     const outer = ownedFolder("kernel-author-guide-rooted-write-");
@@ -5435,6 +5452,27 @@ describe("kernel behaviour changing.md states in words", () => {
     expect(written).toMatchObject({ kind: "written", facts: { size: 7 } });
     const readBack = readRootedFile(root, "ok.txt", 16);
     expect(readBack).toMatchObject({ kind: "read", bytes: payload });
+
+    const privateFile = writeRootedFile(root, "private.txt", payload, {
+      mode: 0o600,
+    });
+    expect(privateFile.kind).toBe("written");
+    if (privateFile.kind === "written")
+      expect(privateFile.facts.mode & 0o7777).toBe(0o600);
+    const keptFile = writeRootedFile(root, "private.txt", payload, {
+      mode: "keep",
+    });
+    expect(keptFile.kind).toBe("written");
+    if (keptFile.kind === "written")
+      expect(keptFile.facts.mode & 0o7777).toBe(0o600);
+    const existsRefusal = writeRootedFile(root, "private.txt", payload, {
+      createOnly: true,
+    });
+    expect(existsRefusal).toMatchObject({
+      kind: "failed",
+      step: "already-exists",
+      code: "EEXIST",
+    });
 
     const refusals = [
       ["../outside.txt", "parent-step"],
@@ -5461,7 +5499,7 @@ describe("kernel behaviour changing.md states in words", () => {
       changing.split("## The transaction")[1]?.split("\n## ")[0] ?? ""
     ).replace(/\s+/g, " ");
     expect(transactionSection).toContain(
-      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record.",
+      "The transaction's proof covers only what you record with `transaction.record`. Writing before it, or to a resource outside the declared scope, is not in the proof, and the state add-on gives no atomic replacement or rollback. For one file, call `writeRootedFile` inside the record (see [rooted files](rooted-file.md); mode, including setuid and setgid, is synced before publication).",
     );
     expect(transactionSection).toContain(
       'Approval is opt-in. A CLI lists `"approval"` beside `"state"` in `installedAddons`, and its setup\'s `addons.approval` is a run add-on whose `attach(run)` calls `approval({ operation: run.commandIdentity, runId: run.runId, store })`, because `approval(...)` builds one run\'s `{ runtime, capability }` and is not an add-on itself; a command that needs it declares `capabilities: { approval: true }` and an `approval: (input) => ApprovalRequest` callback, and passes `runtime(state.descriptor)` and its request into `state.transaction`, so the grant is used once under the coordination lock; `attach(run)` keeps `runtime(state.descriptor)` for the handler, because `context.approval` exposes only `check`.',

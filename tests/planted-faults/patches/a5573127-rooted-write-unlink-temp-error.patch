@@ -1,0 +1,19 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -883,16 +883,6 @@ function unlinkTempAfterLink(
+     unlink(target.tempPath);
+     return { kind: "ok" };
+   } catch (error) {
+-    const code = errorCode(error);
+-    if (code !== undefined)
+-      return {
+-        kind: "unconfirmed",
+-        path: target.originalPath,
+-        step: "unlink-temp",
+-        code,
+-        message: `${target.originalPath} was linked, but removing its temporary file failed (${code}).`,
+-      };
+     throw error;
+   }
+ }

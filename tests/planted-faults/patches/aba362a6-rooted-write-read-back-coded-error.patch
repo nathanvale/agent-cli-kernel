@@ -1,0 +1,25 @@
+diff --git a/kernel/src/shared/rooted-file.ts b/kernel/src/shared/rooted-file.ts
+--- a/kernel/src/shared/rooted-file.ts
++++ b/kernel/src/shared/rooted-file.ts
+@@ -1147,20 +1147,7 @@ export function writeRootedFile(
+   seam?.afterRename?.();
+   const synced = syncParentFolder(target, seam?.syncFolder ?? fsyncSync);
+   if (synced.kind !== "ok") return synced;
+-  let readBack: RootedFileResult;
+-  try {
+-    readBack = readRootedFile(root, path, length);
+-  } catch (error) {
+-    const code = errorCode(error);
+-    if (code !== undefined)
+-      return {
+-        kind: "unconfirmed",
+-        path,
+-        step: "read-back",
+-        message: `${path} was published, but read-back failed (${code}).`,
+-      };
+-    throw error;
+-  }
++  const readBack = readRootedFile(root, path, length);
+   if (readBack.kind !== "read" || !bytesEqual(readBack.bytes, bytes, length))
+     return {
+       kind: "unconfirmed",

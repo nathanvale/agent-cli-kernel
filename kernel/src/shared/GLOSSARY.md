@@ -20,13 +20,26 @@ read, `{ kind: "missing" }` when the path does not exist, or a
 `RootedRefusal`. Exported from `agent-cli-kernel/rooted-file`.
 
 **Rooted write**:
-Writing one file inside a folder root through an exclusive temporary file and a
-rename, refusing parent steps, links and escapes, and comparing the written
-bytes. Provided by `writeRootedFile` from `agent-cli-kernel/rooted-file`
-(returning `RootedWriteResult`). It rechecks the parent folder, temporary file
-and target after opening the temporary file and immediately before `renameSync`;
-the remaining window inside `renameSync` itself cannot be closed because Node
-exposes no `renameat`.
+A durable write of one file inside a folder root through an exclusive temporary
+file, optional descriptor `fchmod` before writing bytes, file `fsync`, re-applied
+`fchmod`, descriptor mode check and second `fsync` when an explicit mode or
+`"keep"` applies (so the mode, including setuid and setgid, is synced before
+publication), rename (or atomic `link` then temporary `unlink` when `createOnly`
+is true), parent folder `fsync` (with `O_NOFOLLOW` and identity check) and
+read-back comparison (bytes and expected mode), refusing parent steps, links and
+escapes. Provided by
+`writeRootedFile(root, path, bytes, options?)` from `agent-cli-kernel/rooted-file`
+with `RootedWriteOptions` (`mode`: permission bits `0o0000` to `0o7777` or
+`"keep"`, falling back to the default mode `0o666 & ~umask` when absent;
+`createOnly`: refuse atomically when the target already exists). Returns
+`RootedWriteResult`: `written` (facts), `missing` (absent root or parent),
+`refused` (policy refusal with `reason`), `failed` (`open`, `chmod`, `write`,
+`file-sync`, `rename`, `link`, or `already-exists` with `step` and `code`,
+target unchanged and temporary file removed), or `unconfirmed` (`unlink-temp`,
+`folder-sync` or `read-back` failure with `step`, target changed). It rechecks
+the parent folder, temporary file and target after opening the temporary file
+and immediately before publication; the remaining window inside `renameSync`
+itself cannot be closed because Node exposes no `renameat`.
 
 **XDG base folder**:
 A user-scoped base folder for config, data, state, cache or runtime files,

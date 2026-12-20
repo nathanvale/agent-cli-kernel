@@ -208,21 +208,7 @@ Without `--json`, a person reads plain output. A success prints its
 `message`, then its `data` as indented JSON unless `data` is `null`. To
 print readable lines instead, give the command a plain renderer: a `plain`
 function that receives the validated envelope, less its `diagnostics`
-field, and returns an array of strings. The example's `list` prints one
-planet per line:
-
-```ts
-plain: (envelope) => {
-  const data = envelope.result.data;
-  const planets =
-    typeof data === "object" && data !== null
-      ? Object.entries(data).find(([key]) => key === "planets")?.[1]
-      : undefined;
-  return Array.isArray(planets)
-    ? planets.map((planet) => `  ${typeof planet === "string" ? planet : ""}`)
-    : [];
-},
-```
+field, and returns an array of strings (as `list` does above).
 
 - The kernel calls `plain` only for a success your handler returned,
   including the implicit `SUCCESS_UNCHANGED` of a command that declares no
@@ -254,11 +240,9 @@ plain: (envelope) => {
 
 ## Register and run
 
-Declare each command in its own `const`, then list them. A command with no
-`stations` that is written inline in the `commands` array does not compile.
-`src/commands.ts` builds the contract in a function, `moonsCli(home, opener)`,
-because `visit` needs a folder and a program from outside the process. The
-function builds the contract:
+Declare each command in its own `const` before listing it (an inline command
+with no `stations` does not compile). `src/commands.ts` builds the contract in
+`moonsCli(home, opener)` because `visit` takes a folder and opener:
 
 ```ts
 const contract = contractFor({
@@ -381,30 +365,14 @@ pass `addons: { programs: programsAddon() }` (from
 
 ## Rooted files
 
-Use `readRootedFile(root, path, limitBytes)` from
-`agent-cli-kernel/rooted-file` instead of `node:fs` when reading a single
-file inside a folder root from an externally derived or user-given path
-(checked in review, not `kernelLint`).
-
-- `readRootedFile` returns a `RootedFileResult`:
-  - `{ kind: "read", bytes, facts }`: `bytes` is a `Uint8Array`; `facts`
-    holds `dev`, `ino`, `uid`, `gid`, `mode`, `size` and `mtimeMs`. Decode
-    with `new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)`
-    when invalid UTF-8 must be refused.
-  - `{ kind: "missing" }`: the root, a parent folder or the file is absent.
-  - `{ kind: "refused", path, reason, message }`: `reason` is
-    `"parent-step"`, `"outside-root"`, `"symbolic-link"`, `"linked-folder"`,
-    `"hard-link"`, `"not-regular"` or `"over-limit"`; `message` ends with a
-    `Repair:` line.
-- `readRootedFile` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, checks
-  for post-open swaps, and throws `RangeError` if `limitBytes` is not a
-  non-negative safe integer.
-- Walking a folder: resolve the root with `realpath`, `readdir`, `lstat`
-  every entry, recurse only into real folders (`isDirectory()` and not
-  `isSymbolicLink()`), refuse symlinks, FIFOs, sockets and devices, and read
-  regular files with `readRootedFile`.
-- `writeRootedFile(root, path, bytes)` writes one file inside a root,
-  refusing what `readRootedFile` refuses; the kernel has no rooted delete.
+Use `readRootedFile(root, path, limitBytes)` and
+`writeRootedFile(root, path, bytes, options?)` from
+`agent-cli-kernel/rooted-file` instead of `node:fs` when reading or durably
+writing a single file inside a folder root from an externally derived or
+user-given path. `writeRootedFile` accepts optional `mode` (permission bits or
+`"keep"`, default `0o666 & ~umask`) and `createOnly: true` (atomic create,
+returning `failed` with `step: "already-exists"` on `EEXIST`). See
+[rooted files](rooted-file.md) for all options, defaults, and result variants.
 
 ## What the kernel's lint refuses
 

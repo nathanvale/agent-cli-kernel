@@ -1,0 +1,7 @@
+{
+  "id": "a5573127-rooted-write-fchmod-before-write",
+  "patch": "tests/planted-faults/patches/a5573127-rooted-write-fchmod-before-write.patch",
+  "testFile": "tests/kernel/rooted-file.test.ts",
+  "title": "^writeRootedFile options applies explicit mode via fchmod before writing bytes, independent of umask, and before publication$",
+  "source": "a5573127 feat(rooted-file): add mode and createOnly options to writeRootedFile"
+}

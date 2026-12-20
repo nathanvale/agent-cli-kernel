@@ -271,6 +271,7 @@ Reflect.apply(writeRootedFile, undefined, [
   root,
   "written.txt",
   new TextEncoder().encode("written"),
+  undefined,
   {
     afterRename: () => {
       writeSeamCalled = true;
@@ -316,6 +317,7 @@ const rootedFileTypes = `import {
   type RootedFacts,
   type RootedFileResult,
   type RootedRefusal,
+  type RootedWriteOptions,
   type RootedWriteResult,
   writeRootedFile,
 } from "agent-cli-kernel/rooted-file";
@@ -324,8 +326,10 @@ type PublicParameters = Parameters<typeof readRootedFile>;
 export const publicArity: PublicParameters["length"] extends 3 ? true : never =
   true;
 type PublicWriteParameters = Parameters<typeof writeRootedFile>;
-export const publicWriteArity: PublicWriteParameters["length"] extends 3
-  ? true
+export const publicWriteArity: PublicWriteParameters["length"] extends 3 | 4
+  ? 4 extends PublicWriteParameters["length"]
+    ? true
+    : never
   : never = true;
 export function inspectRooted(
   root: string,
@@ -335,8 +339,11 @@ export function inspectRooted(
   if (result.kind === "refused") return result;
   return null;
 }
-export function writeRooted(root: string): RootedWriteResult {
-  return writeRootedFile(root, "plain.txt", new Uint8Array(0));
+export function writeRooted(
+  root: string,
+  options?: RootedWriteOptions,
+): RootedWriteResult {
+  return writeRootedFile(root, "plain.txt", new Uint8Array(0), options);
 }
 `;
 
@@ -651,7 +658,7 @@ test(
     expect(observed).toEqual({
       arity: 3,
       seamCalled: false,
-      writeArity: 3,
+      writeArity: 4,
       writeSeamCalled: false,
       written: { kind: "written", size: 7 },
       realRoot,
