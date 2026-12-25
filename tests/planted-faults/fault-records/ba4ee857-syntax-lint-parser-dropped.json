@@ -1,0 +1,7 @@
+{
+  "id": "ba4ee857-syntax-lint-parser-dropped",
+  "patch": "tests/planted-faults/patches/ba4ee857-syntax-lint-parser-dropped.patch",
+  "testFile": "tests/template/lint/syntax-lint.test.ts",
+  "title": "the syntax linter refuses a rule that reads getTypeAtLocation",
+  "source": "ba4ee857 perf(lint): test syntax-only lint rules without type information"
+}
