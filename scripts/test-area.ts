@@ -3,6 +3,21 @@ import { join } from "node:path";
 import { doctor } from "./doctor.ts";
 import { readRepository, type TestArea } from "./repository.ts";
 
+const testAreaWorkers = 3;
+
+// Platform: under --parallel, bun test acts on --bail only between files, so a
+// run that bails keeps one worker and stops at the failing test.
+const optionsThatSetWorkers = ["--parallel", "--bail"];
+
+function workerOptions(options: readonly string[]): string[] {
+  const chosen = options.some((option) =>
+    optionsThatSetWorkers.some(
+      (name) => option === name || option.startsWith(`${name}=`),
+    ),
+  );
+  return chosen ? [] : [`--parallel=${testAreaWorkers}`];
+}
+
 function isTest(name: string): boolean {
   return name.endsWith(".test.ts");
 }
@@ -118,10 +133,10 @@ export async function testArea(
     return 2;
   }
   if (!(await doctor(root))) return 1;
-  const run = Bun.spawn([process.execPath, "test", ...paths, ...options], {
-    cwd: root,
-    stdio: ["inherit", "inherit", "inherit"],
-  });
+  const run = Bun.spawn(
+    [process.execPath, "test", ...workerOptions(options), ...paths, ...options],
+    { cwd: root, stdio: ["inherit", "inherit", "inherit"] },
+  );
   return await run.exited;
 }
 
