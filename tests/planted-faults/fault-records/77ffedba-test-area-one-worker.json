@@ -1,0 +1,7 @@
+{
+  "id": "77ffedba-test-area-one-worker",
+  "patch": "tests/planted-faults/patches/77ffedba-test-area-one-worker.patch",
+  "testFile": "tests/template/test-area/test-area.test.ts",
+  "title": "with no option, bun test receives the right worker flags",
+  "source": "77ffedba perf(test-area): run an area's test files in three workers"
+}

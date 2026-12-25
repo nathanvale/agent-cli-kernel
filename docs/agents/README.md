@@ -15,8 +15,24 @@
 ## Checks
 
 Run focused tests with `bun run test:area <area>`. Run it without an area
-to list the choices. Run the full suite and timing-sensitive cases on
-a hosted check or on the test host named in the brief.
+to list the choices. It runs an area of more than three test files in three
+workers, and a smaller one in one process. Your own `--parallel=<count>`
+replaces that count. With `--bail` it keeps one worker, so the run still stops
+at the failing test. With workers, a test file that ends its own process fails
+the run with exit code 1, whatever code it gave. An area of up to three files,
+or a run with `--bail`, has no such guard: a test that calls `process.exit(0)`
+there ends the run early and it still passes.
+
+With workers it also passes `--no-isolate`, so an error thrown after its own
+test has ended still fails the run while its worker has another file to run.
+In the last file a process runs, such a late error is lost: one file in a small
+area, up to three with workers. Your own `--isolate` or `--no-isolate` replaces
+the flag. Your own `--parallel` drops it, and Bun then isolates each file and
+hides every late error: add `--no-isolate` to see them. `--bail` drops it too,
+but its one worker doesn't isolate files.
+
+Run the full suite and timing-sensitive cases on a hosted check or on the
+test host named in the brief.
 
 For a new or changed refusal or bound, use the
 [test proof guide](../standards/test-proof.md#refusals-and-bounds).
