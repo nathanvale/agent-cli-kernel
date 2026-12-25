@@ -21,11 +21,23 @@ import {
 const { emptyRepository, folder, namesRepository, outsideRepository } =
   namesCheckFixture();
 
-async function whileGitHangs<T>(run: () => T | Promise<T>): Promise<T> {
+async function whileFirstGitCallHangs<T>(
+  seconds: number,
+  run: () => T | Promise<T>,
+): Promise<T> {
   const bin = folder();
-  writeFileSync(join(bin, "git"), "#!/bin/sh\nexec sleep 15\n", {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+if [ -e "$0.hung" ]; then
+  echo "git was called again after it hung" >&2
+  exit 1
+fi
+: > "$0.hung"
+exec sleep ${seconds}
+`,
+    { mode: 0o755 },
+  );
   const chosen = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${chosen ?? ""}`;
   try {
@@ -152,7 +164,7 @@ test(
   async () => {
     const root = namesRepository();
     const command = "git diff --cached --name-only --diff-filter=ACR -z";
-    const { value, milliseconds } = await whileGitHangs(() =>
+    const { value, milliseconds } = await whileFirstGitCallHangs(12, () =>
       timed(() => check(root, ["--staged"])),
     );
     expect(milliseconds).toBeGreaterThanOrEqual(10_000 - 100);
@@ -169,7 +181,7 @@ test(
   "in process: the fixture's git stops a call that never answers at its bound",
   async () => {
     const root = namesRepository();
-    const { value, milliseconds } = await whileGitHangs(() =>
+    const { value, milliseconds } = await whileFirstGitCallHangs(6, () =>
       timed(() => thrownBy(() => git(root, "status"))),
     );
     expect(milliseconds).toBeGreaterThanOrEqual(4_000 - 100);
