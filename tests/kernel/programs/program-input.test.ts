@@ -18,6 +18,7 @@ import {
   killMarked,
   markedPids,
   shell,
+  turns,
   until,
 } from "../lifecycle/recording-host.ts";
 
@@ -70,15 +71,27 @@ function markedSleep(): { readonly marker: string; readonly script: string } {
   };
 }
 
-async function refused(route: Route, request: unknown): Promise<unknown> {
+async function refused(
+  route: Route,
+  marker: string,
+  request: unknown,
+): Promise<unknown> {
   const capability = programs();
   const started: unknown = Reflect.apply(capability[route], capability, [
     request,
   ]);
-  return Promise.resolve(started).then(
-    () => "started",
-    (error: unknown) => (error instanceof Error ? error.message : error),
-  );
+  let settled = false;
+  const answer = Promise.resolve(started)
+    .then(
+      () => "started",
+      (error: unknown) => (error instanceof Error ? error.message : error),
+    )
+    .finally(() => {
+      settled = true;
+    });
+  await turns(1);
+  await until(() => settled || markedPids(marker).length > 0);
+  return settled ? answer : "started";
 }
 
 describe("a started program's input (accepted decision, Nathan, 19 November 2026; CMD-14)", () => {
@@ -106,6 +119,7 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
         expect(
           await refused(
             route,
+            marker,
             sh(script, { input: new Uint8Array(limitOracle + 1) }),
           ),
         ).toBe(overLimitOracle);
@@ -122,7 +136,7 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
         `${route}: an input that is ${name} is refused and starts no program`,
         async () => {
           const { marker, script } = markedSleep();
-          expect(await refused(route, { ...sh(script), input })).toBe(
+          expect(await refused(route, marker, { ...sh(script), input })).toBe(
             notBytesOracle,
           );
           expect(markedPids(marker)).toEqual([]);
@@ -255,7 +269,7 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
         "byteLength",
         { value: 0 },
       );
-      expect(await refused("inspect", sh(script, { input }))).toBe(
+      expect(await refused("inspect", marker, sh(script, { input }))).toBe(
         overLimitOracle,
       );
       expect(markedPids(marker)).toEqual([]);
@@ -268,7 +282,7 @@ describe("a started program's input (accepted decision, Nathan, 19 November 2026
     async () => {
       const { marker, script } = markedSleep();
       const input: unknown = Object.create(Uint8Array.prototype);
-      expect(await refused("inspect", { ...sh(script), input })).toBe(
+      expect(await refused("inspect", marker, { ...sh(script), input })).toBe(
         notBytesOracle,
       );
       expect(markedPids(marker)).toEqual([]);
@@ -336,13 +350,14 @@ describe("a started program's input on the domain route", () => {
     async () => {
       const admission: Admission = { admitted: 0, release: () => undefined };
       const { marker, script } = markedSleep();
-      const outcome = await domainRoute(admission)(
+      const outcome = domainRoute(admission)(
         sh(script, { input: new Uint8Array(limitOracle + 1) }),
       ).then(
         () => "started",
         (error: unknown) => (error instanceof Error ? error.message : error),
       );
-      expect(outcome).toBe(overLimitOracle);
+      expect(admission.admitted).toBe(0);
+      expect(await outcome).toBe(overLimitOracle);
       expect(admission.admitted).toBe(0);
       expect(markedPids(marker)).toEqual([]);
     },
