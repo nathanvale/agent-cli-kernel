@@ -1,0 +1,7 @@
+{
+  "id": "a5eef6c0-staged-batch-failure-ignored",
+  "patch": "tests/planted-faults/patches/a5eef6c0-staged-batch-failure-ignored.patch",
+  "testFile": "tests/template/names-check/staged-texts.test.ts",
+  "title": "a batch read that git fails names the command and git's reason",
+  "source": "a5eef6c0 fix(names-check): say when a staged batch read hit its time limit"
+}

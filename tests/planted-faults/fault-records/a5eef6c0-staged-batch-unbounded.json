@@ -1,0 +1,7 @@
+{
+  "id": "a5eef6c0-staged-batch-unbounded",
+  "patch": "tests/planted-faults/patches/a5eef6c0-staged-batch-unbounded.patch",
+  "testFile": "tests/template/names-check/staged-texts.test.ts",
+  "title": "a batch read that git never answers stops at its bound, and names the command, the cause and the repair",
+  "source": "a5eef6c0 fix(names-check): say when a staged batch read hit its time limit"
+}
