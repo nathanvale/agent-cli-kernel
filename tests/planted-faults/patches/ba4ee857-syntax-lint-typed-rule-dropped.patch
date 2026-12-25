@@ -1,0 +1,11 @@
+diff --git a/tests/support/syntax-lint.ts b/tests/support/syntax-lint.ts
+index 0ce80b1c..8a6ddf4f 100644
+--- a/tests/support/syntax-lint.ts
++++ b/tests/support/syntax-lint.ts
+@@ -55,5 +55,5 @@ export function linterForRule(
+   typed: ESLint,
+   syntax: ESLint,
+ ): (ruleId: string) => ESLint {
+-  return (ruleId) => (typeAwareRules.has(ruleId) ? typed : syntax);
++  return (ruleId) => (typeAwareRules.has(ruleId) ? syntax : syntax);
+ }

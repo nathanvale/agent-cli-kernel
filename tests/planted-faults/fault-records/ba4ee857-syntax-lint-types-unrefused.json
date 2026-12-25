@@ -1,0 +1,7 @@
+{
+  "id": "ba4ee857-syntax-lint-types-unrefused",
+  "patch": "tests/planted-faults/patches/ba4ee857-syntax-lint-types-unrefused.patch",
+  "testFile": "tests/template/lint/syntax-lint.test.ts",
+  "title": "the syntax linter refuses a rule that reads types, and names the repair",
+  "source": "ba4ee857 perf(lint): test syntax-only lint rules without type information"
+}
