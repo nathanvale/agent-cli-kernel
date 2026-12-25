@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index 4ce13184..05e18573 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -27,7 +27,7 @@ function workerOptions(options: readonly string[]): string[] {
+   const workers = `--parallel=${testAreaWorkers}`;
+   return givesAny(options, optionsThatSetIsolation)
+     ? [workers]
+-    : [workers, "--no-isolate"];
++    : [workers];
+ }
+ 
+ function isTest(name: string): boolean {
