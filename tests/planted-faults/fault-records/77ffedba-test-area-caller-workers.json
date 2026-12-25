@@ -1,0 +1,7 @@
+{
+  "id": "77ffedba-test-area-caller-workers",
+  "patch": "tests/planted-faults/patches/77ffedba-test-area-caller-workers.patch",
+  "testFile": "tests/template/test-area/test-area.test.ts",
+  "title": "with a caller's worker count, bun test receives the right worker flag",
+  "source": "77ffedba perf(test-area): run an area's test files in three workers"
+}

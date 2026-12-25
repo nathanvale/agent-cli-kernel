@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index 5089589f..82bd4663 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -7,7 +7,7 @@ const testAreaWorkers = 3;
+ 
+ // Platform: under --parallel, bun test acts on --bail only between files, so a
+ // run that bails keeps one worker and stops at the failing test.
+-const optionsThatSetWorkers = ["--parallel", "--bail"];
++const optionsThatSetWorkers = ["--bail"];
+ 
+ function workerOptions(options: readonly string[]): string[] {
+   const chosen = options.some((option) =>

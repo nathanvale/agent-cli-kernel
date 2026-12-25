@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index 5089589f..f969d8f0 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -15,7 +15,7 @@ function workerOptions(options: readonly string[]): string[] {
+       (name) => option === name || option.startsWith(`${name}=`),
+     ),
+   );
+-  return chosen ? [] : [`--parallel=${testAreaWorkers}`];
++  return chosen ? [] : [];
+ }
+ 
+ function isTest(name: string): boolean {
