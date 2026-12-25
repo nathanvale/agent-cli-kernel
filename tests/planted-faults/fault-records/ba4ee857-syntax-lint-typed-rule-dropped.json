@@ -1,0 +1,7 @@
+{
+  "id": "ba4ee857-syntax-lint-typed-rule-dropped",
+  "patch": "tests/planted-faults/patches/ba4ee857-syntax-lint-typed-rule-dropped.patch",
+  "testFile": "tests/template/lint/syntax-lint.test.ts",
+  "title": "a rule that reads types gets the typed linter, and any other rule the syntax linter",
+  "source": "ba4ee857 perf(lint): test syntax-only lint rules without type information"
+}
