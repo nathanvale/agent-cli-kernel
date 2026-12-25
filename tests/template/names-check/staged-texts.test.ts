@@ -33,9 +33,17 @@ test("a batch read of staged files returns each staged text, whatever its path h
 
 test("a batch read that git never answers stops at its bound, and names the command, the cause and the repair", async () => {
   const root = emptyRepository();
-  const message = await withGitProgram(folder(), "exec sleep 2", () =>
-    thrownBy(() => readStaged(root, ["src/a.ts"], 300)),
+  const { message, milliseconds } = await withGitProgram(
+    folder(),
+    "exec sleep 4",
+    () => {
+      const started = performance.now();
+      const message = thrownBy(() => readStaged(root, ["src/a.ts"], 300));
+      return { message, milliseconds: performance.now() - started };
+    },
   );
+  expect(milliseconds).toBeGreaterThanOrEqual(300 - 100);
+  expect(milliseconds).toBeLessThan(300 + 1_500);
   expect(message).toBe(
     `names check: git cat-file --batch did not exit within 300 ms while it read the staged files. Repair: find what holds git in ${root} (a stale index.lock, a hung hook or a stalled disk), then run the check again.`,
   );
