@@ -17,9 +17,10 @@
 Run focused tests with `bun run test:area <area>`. Run it without an area
 to list the choices. It runs an area's test files in three workers. Your own
 `--parallel=<count>` replaces that count. With `--bail` it keeps one worker,
-so the run still stops at the failing test. Run the full suite and
-timing-sensitive cases on a hosted check or on the test host named in the
-brief.
+so the run still stops at the failing test. With workers, a test file that
+ends its own process fails the run with exit code 1, whatever code it gave.
+Run the full suite and timing-sensitive cases on a hosted check or on the
+test host named in the brief.
 
 For a new or changed refusal or bound, use the
 [test proof guide](../standards/test-proof.md#refusals-and-bounds).
