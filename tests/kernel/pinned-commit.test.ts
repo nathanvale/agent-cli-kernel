@@ -90,6 +90,20 @@ async function run(
   return spawnBounded(argv, { cwd, env: environment, boundMilliseconds });
 }
 
+function borrowObjects(source: string, destination: string): void {
+  const objects = gitOutput(
+    source,
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-path",
+    "objects",
+  ).trim();
+  writeFileSync(
+    join(destination, ".git/objects/info/alternates"),
+    `${objects}\n`,
+  );
+}
+
 function workingTreeCommit(source: string, destination: string): string {
   const paths = gitOutput(source, "ls-files", "-z")
     .split("\0")
@@ -111,6 +125,7 @@ function workingTreeCommit(source: string, destination: string): string {
     copied.push(path);
   }
   gitOutput(destination, "init", "--quiet", "--initial-branch=main");
+  borrowObjects(source, destination);
   writeFileSync(join(destination, ".pathspec"), copied.join("\0"));
   gitStaging(
     destination,

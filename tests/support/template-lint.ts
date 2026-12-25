@@ -1,13 +1,20 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { ESLint } from "eslint";
+import { linterForRule, syntaxLinter } from "./syntax-lint.ts";
 
 export const root = resolve(import.meta.dir, "../..");
 export const templateSourceFile = "src/toolchain-resolution.ts";
 const eslint = new ESLint({ cwd: root });
+export const syntax = syntaxLinter(root);
+const linterFor = linterForRule(eslint, syntax);
 
-export async function messages(filePath: string, code: string) {
-  const [result] = await eslint.lintText(code, { filePath });
+export async function messages(
+  filePath: string,
+  code: string,
+  linter = eslint,
+) {
+  const [result] = await linter.lintText(code, { filePath });
   return (result?.messages ?? []).map(({ ruleId, line, message }) => ({
     ruleId,
     line,
@@ -31,7 +38,7 @@ export async function ruleHits(ruleId: string, filePath: string, code: string) {
     throw new Error(`${filePath} is not a tracked file.`);
   if (!(await ruleOn(ruleId, filePath)))
     throw new Error(`${ruleId} is off for ${filePath}.`);
-  return (await messages(filePath, code))
+  return (await messages(filePath, code, linterFor(ruleId)))
     .filter((message) => message.ruleId === ruleId)
     .map(({ line, message }) => ({ line, message }));
 }
