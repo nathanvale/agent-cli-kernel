@@ -1,0 +1,19 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -181,5 +181,6 @@
+   const index = indexFile(root);
+-  const outcomes = await Promise.all(
+-    checks.map((check) =>
+-      outcomeOf(check, () => {
++  const outcomes: Outcome[] = [];
++  for (const check of checks)
++    outcomes.push(
++      await outcomeOf(check, () => {
+         const child = startChild(check.argv, {
+@@ -192,4 +193,3 @@
+       }),
+-    ),
+-  );
++    );
+   await stopper.settled();

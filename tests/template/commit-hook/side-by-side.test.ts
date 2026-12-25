@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -277,21 +278,27 @@ test(
   processWatchdog(7),
 );
 
-test(
-  "SS.f a missing tool is refused before any check runs",
-  async () => {
+test.each([
+  ["node_modules/.bin/biome", "node_modules/.bin/biome"],
+  ["node_modules/.bin/eslint", "node_modules/.bin/eslint"],
+  ["node_modules/.bin/tsc", "node_modules/.bin/tsc"],
+  ["node_modules/.bin/fallow", "node_modules/.bin/fallow"],
+  ["tiktoken", "node_modules/tiktoken"],
+])(
+  "SS.f a missing %s is refused before any check runs",
+  async (named, path) => {
     const started = 'echo started >> "$LEDGER"';
     const fixture = await treeWithStubTools({
       biome: started,
       eslint: started,
       tsc: started,
+      fallow: started,
     });
-    chmodSync(join(fixture.tree, "node_modules/.bin/fallow"), 0o644);
+    unlinkSync(join(fixture.tree, path));
     expect(await commit(fixture)).toEqual({
       exit: 1,
       stdout: "",
-      stderr:
-        "pre-commit: node_modules/.bin/fallow is missing. Repair: run bun install --frozen-lockfile, then commit again.\n",
+      stderr: `pre-commit: ${named} is missing. Repair: run bun install --frozen-lockfile, then commit again.\n`,
     });
     expect(readFileSync(fixture.ledger, "utf8")).toBe("");
   },

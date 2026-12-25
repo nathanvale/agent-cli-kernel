@@ -1,0 +1,7 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -194,3 +194,2 @@
+   );
+-  await stopper.settled();
+   const stoppedBy = stopper.stoppedBy();

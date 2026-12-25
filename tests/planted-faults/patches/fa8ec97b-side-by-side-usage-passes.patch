@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -248,3 +248,3 @@
+     );
+-    process.exitCode = 2;
++    process.exitCode = 0;
+   } else {

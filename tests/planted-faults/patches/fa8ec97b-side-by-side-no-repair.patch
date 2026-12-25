@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -111,3 +111,3 @@
+       passed: false,
+-      output: output.includes("Repair:")
++      output: output !== ""
+         ? output
