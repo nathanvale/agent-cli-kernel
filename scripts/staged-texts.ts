@@ -1,8 +1,11 @@
+const stagedReadMilliseconds = 10_000;
+
 function git(
   root: string,
   subject: string,
   args: readonly string[],
   stdin?: Uint8Array,
+  milliseconds: number = stagedReadMilliseconds,
 ): Buffer {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
@@ -10,10 +13,14 @@ function git(
     stdin: stdin ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
-    timeout: 10_000,
+    timeout: milliseconds,
     killSignal: "SIGKILL",
   });
-  if (result.exitedDueToTimeout || result.exitCode !== 0)
+  if (result.exitedDueToTimeout)
+    throw new Error(
+      `names check: git ${args.join(" ")} did not exit within ${milliseconds} ms while it read ${subject}. Repair: find what holds git in ${root} (a stale index.lock, a hung hook or a stalled disk), then run the check again.`,
+    );
+  if (result.exitCode !== 0)
     throw new Error(
       `names check: git ${args.join(" ")} could not read ${subject}. Repair: resolve git's failure and run the check again. ${result.stderr.toString().trim()}`,
     );
@@ -32,6 +39,7 @@ function blobsNamed(
   root: string,
   subject: string,
   names: readonly string[],
+  milliseconds?: number,
 ): (Blob | undefined)[] {
   if (names.length === 0) return [];
   const output = git(
@@ -39,6 +47,7 @@ function blobsNamed(
     subject,
     ["cat-file", "--batch"],
     new TextEncoder().encode(`${names.join("\n")}\n`),
+    milliseconds,
   );
   let offset = 0;
   return names.map((name) => {
@@ -61,12 +70,14 @@ export function stagedTextsAt(
   root: string,
   paths: readonly string[],
   stagedText: (path: string) => string,
+  milliseconds?: number,
 ): Map<string, string> {
   const batched = paths.filter((path) => !path.includes("\n"));
   const blobs = blobsNamed(
     root,
     "the staged files",
     batched.map((path) => `:${path}`),
+    milliseconds,
   );
   const found = new Map(batched.map((path, at) => [path, blobs[at]?.text]));
   return new Map(

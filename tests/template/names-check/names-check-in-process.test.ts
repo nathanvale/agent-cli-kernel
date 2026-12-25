@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import {
   recordedHitsFile,
   stagedNewPaths,
@@ -16,6 +15,7 @@ import {
   namesCheckFixture,
   put,
   thrownBy,
+  withGitProgram,
 } from "./names-check-fixture.ts";
 
 const { emptyRepository, folder, namesRepository, outsideRepository } =
@@ -25,27 +25,16 @@ async function whileFirstGitCallHangs<T>(
   seconds: number,
   run: () => T | Promise<T>,
 ): Promise<T> {
-  const bin = folder();
-  writeFileSync(
-    join(bin, "git"),
-    `#!/bin/sh
-if [ -e "$0.hung" ]; then
+  return withGitProgram(
+    folder(),
+    `if [ -e "$0.hung" ]; then
   echo "git was called again after it hung" >&2
   exit 1
 fi
 : > "$0.hung"
-exec sleep ${seconds}
-`,
-    { mode: 0o755 },
+exec sleep ${seconds}`,
+    run,
   );
-  const chosen = process.env.PATH;
-  process.env.PATH = `${bin}${delimiter}${chosen ?? ""}`;
-  try {
-    return await run();
-  } finally {
-    if (chosen === undefined) delete process.env.PATH;
-    else process.env.PATH = chosen;
-  }
 }
 
 async function timed<T>(
