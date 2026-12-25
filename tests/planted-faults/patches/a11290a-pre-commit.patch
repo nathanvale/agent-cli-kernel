@@ -3,6 +3,6 @@ diff --git a/.githooks/pre-commit b/.githooks/pre-commit
 +++ b/.githooks/pre-commit
 @@ -61,3 +61,3 @@
  file-size)
--  bun --no-install scripts/check-file-size.ts --staged
+-  bun --no-install --no-env-file scripts/check-file-size.ts --staged
 +  :
    ;;

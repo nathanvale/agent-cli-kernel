@@ -53,13 +53,13 @@ source_edits=$(staged '*.ts' '*.mts' '*.cts' '*.mjs' | tr -d '\0')
 
 case $check in
 names)
-  bun scripts/check-names.ts --staged || {
+  bun --no-env-file scripts/check-names.ts --staged || {
     echo "pre-commit: the names check failed on the staged names (above). Repair: rename each name it lists as its line says, using git mv so the old name leaves the commit too, and commit again. Done when bun run check:names --staged passes." >&2
     exit 1
   }
   ;;
 file-size)
-  bun --no-install scripts/check-file-size.ts --staged
+  bun --no-install --no-env-file scripts/check-file-size.ts --staged
   ;;
 format)
   if [ -n "$(staged | tr -d '\0')" ]; then

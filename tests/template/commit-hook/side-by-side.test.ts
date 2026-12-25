@@ -26,7 +26,6 @@ import {
   type SignalAt,
   spawnBounded,
 } from "../../support/process.ts";
-import { signalIfPresent } from "../../support/signal.ts";
 import {
   emptyFolder,
   fixtureRepository,
@@ -35,6 +34,7 @@ import {
   runFixtureGit,
   runInFixture,
 } from "../names-check/fixture-tree.ts";
+import { recordPid, stopRecorded } from "./side-by-side-fixture.ts";
 
 afterEach(removeFixtureTrees);
 
@@ -93,7 +93,12 @@ function commit({ tree, env }: Fixture) {
 function runCommitHook({ tree, env }: Fixture, signalAt?: SignalAt) {
   return spawnBounded(["sh", ".githooks/pre-commit"], {
     cwd: tree,
-    env: { ...inherited(), ...gitEnv, ...env },
+    env: {
+      ...inherited(),
+      SIDE_BY_SIDE_PROBE: undefined,
+      ...gitEnv,
+      ...env,
+    },
     signalAt,
   });
 }
@@ -122,16 +127,6 @@ async function runInProcess(tree: string, checks: readonly HookCheck[]) {
 
 function commits({ tree }: Fixture): string {
   return git(tree, "rev-list", "--count", "HEAD");
-}
-
-function stopRecorded({ ledger }: Fixture): { pids: number; alive: number[] } {
-  const pids = [...readFileSync(ledger, "utf8").matchAll(/^pid (\d+)$/gm)].map(
-    ([, pid]) => Number(pid),
-  );
-  return {
-    pids: pids.length,
-    alive: pids.filter((pid) => signalIfPresent(pid, "SIGKILL")),
-  };
 }
 
 const refusals = {
@@ -220,7 +215,7 @@ test.each([
     const stub = (tool: Tool, before = "") =>
       `${before}
 sleep 300 &
-echo "pid $!" >> "$LEDGER"
+${recordPid("$!")}
 echo "ready ${tool}" >> "$LEDGER"
 wait`;
     const fixture = await treeWithStubTools({
@@ -237,7 +232,7 @@ await_line "ready eslint"
 await_line "ready tsc"
 git worktree add --quiet --detach "$TMPDIR/left" HEAD || exit 9
 (trap '' TERM; while :; do mkdir -p "$TMPDIR/late/folder"; done) > /dev/null 2>&1 &
-echo "pid $!" >> "$LEDGER"`,
+${recordPid("$!")}`,
       ),
     });
     let left: ReturnType<typeof stopRecorded> | undefined;
@@ -267,7 +262,7 @@ test(
     const fixture = await treeWithStubTools({
       eslint: `trap '' TERM
 sleep 300 &
-echo "pid $!" >> "$LEDGER"
+${recordPid("$!")}
 echo "ready eslint" >> "$LEDGER"
 wait`,
     });
@@ -362,7 +357,7 @@ test(
     const fixture = withStubGit(
       await treeWithStubTools({ eslint: 'echo started >> "$LEDGER"' }),
       "rev-parse --git-path index",
-      `echo "pid $$" >> "$LEDGER"; exec sleep 300`,
+      `${recordPid("$$")}; exec sleep 300`,
     );
     let left: ReturnType<typeof stopRecorded> | undefined;
     const refused = await runCommitHook(fixture).finally(() => {
@@ -381,14 +376,24 @@ test(
   processWatchdog(7),
 );
 
-test(
-  "SS.m a check does not see values from the checkout's .env file",
-  async () => {
-    const fixture = await treeWithStubTools({
-      eslint: 'echo "eslint sees ${SIDE_BY_SIDE_PROBE-nothing}"',
-    });
+test.each([
+  ["runner", "rev-parse --git-path index"],
+  ["names check", "show :GLOSSARY.md"],
+  [
+    "file-size check",
+    "rev-parse --verify :scripts/file-size-recorded-hits.json",
+  ],
+])(
+  "SS.m the %s does not load the checkout's .env file",
+  async (_process, gitCall) => {
+    const fixture = withStubGit(
+      await treeWithStubTools({}),
+      gitCall,
+      'echo "sees ${SIDE_BY_SIDE_PROBE-nothing}" >> "$LEDGER"',
+    );
     write(fixture.tree, ".env", "SIDE_BY_SIDE_PROBE=dotenv\n");
-    expect((await commit(fixture)).stderr).toEndWith("eslint sees nothing\n");
+    expect((await runCommitHook(fixture)).exit).toBe(0);
+    expect(readFileSync(fixture.ledger, "utf8")).toBe("sees nothing\n");
   },
   processWatchdog(7),
 );
