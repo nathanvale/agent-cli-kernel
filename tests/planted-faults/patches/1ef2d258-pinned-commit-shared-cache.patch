@@ -1,0 +1,12 @@
+diff --git a/tests/kernel/pinned-commit.test.ts b/tests/kernel/pinned-commit.test.ts
+index d6bd2ae8..6cff157c 100644
+--- a/tests/kernel/pinned-commit.test.ts
++++ b/tests/kernel/pinned-commit.test.ts
+@@ -593,7 +593,6 @@ beforeAll(async () => {
+   await installConsumer(record(manifest.dependencies));
+   await installConsumer(
+     { "agent-cli-kernel": `git+file://${world.kernel}#${world.commit}` },
+-    { BUN_INSTALL_CACHE_DIR: world.cache },
+   );
+   world.bundle = await run(
+     [
