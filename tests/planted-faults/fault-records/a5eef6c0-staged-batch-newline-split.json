@@ -1,0 +1,7 @@
+{
+  "id": "a5eef6c0-staged-batch-newline-split",
+  "patch": "tests/planted-faults/patches/a5eef6c0-staged-batch-newline-split.patch",
+  "testFile": "tests/template/names-check/staged-texts.test.ts",
+  "title": "a batch read of staged files returns each staged text, whatever its path holds",
+  "source": "a5eef6c0 fix(names-check): say when a staged batch read hit its time limit"
+}

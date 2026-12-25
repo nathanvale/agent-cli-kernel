@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { matchesSurface, type PublicSurface } from "./surface-match.ts";
-import { stagedTexts } from "./staged-texts.ts";
+import { stagedTexts, stagedTextsAt } from "./staged-texts.ts";
 import {
   readRecordedHits,
   readRepositoryGlossary,
@@ -71,7 +71,11 @@ export function surfaceTexts(root: string, staged: boolean) {
     ? (path: string) => indexed.has(path)
     : (path: string) =>
         existsSync(join(root, path)) && statSync(join(root, path)).isFile();
-  return { surface, texts, exists, textOf };
+  const textsOf = (paths: readonly string[]) =>
+    staged
+      ? stagedTextsAt(root, paths, textOf)
+      : new Map(paths.map((path) => [path, textOf(path)]));
+  return { surface, texts, exists, textsOf };
 }
 
 export async function publicNameProblems(
@@ -85,16 +89,11 @@ export async function publicNameProblems(
     !paths.some((path) => /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/.test(path))
   )
     return [];
-  const {
-    surface,
-    texts,
-    exists,
-    textOf: surfaceText,
-  } = surfaceTexts(root, staged);
+  const { surface, texts, exists, textsOf } = surfaceTexts(root, staged);
   if (texts.size === 0 && !stale) return [];
   const { publicDeclarations, declarationProblems, followReexports } =
     await import("./public-declarations.ts");
-  followReexports(root, texts, surface, exists, surfaceText);
+  followReexports(root, texts, surface, exists, textsOf);
   const declarations = publicDeclarations(root, texts, surface).filter(
     (declaration) => paths === undefined || paths.includes(declaration.path),
   );

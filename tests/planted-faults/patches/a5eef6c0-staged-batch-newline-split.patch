@@ -1,0 +1,13 @@
+diff --git a/scripts/staged-texts.ts b/scripts/staged-texts.ts
+index ed4a8afa..dc44039f 100644
+--- a/scripts/staged-texts.ts
++++ b/scripts/staged-texts.ts
+@@ -72,7 +72,7 @@ export function stagedTextsAt(
+   stagedText: (path: string) => string,
+   milliseconds?: number,
+ ): Map<string, string> {
+-  const batched = paths.filter((path) => !path.includes("\n"));
++  const batched = paths.filter((path) => path !== "");
+   const blobs = blobsNamed(
+     root,
+     "the staged files",

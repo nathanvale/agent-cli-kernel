@@ -1,0 +1,12 @@
+diff --git a/scripts/staged-texts.ts b/scripts/staged-texts.ts
+index ed4a8afa..c5c7401e 100644
+--- a/scripts/staged-texts.ts
++++ b/scripts/staged-texts.ts
+@@ -13,7 +13,6 @@ function git(
+     stdin: stdin ?? "ignore",
+     stdout: "pipe",
+     stderr: "pipe",
+-    timeout: milliseconds,
+     killSignal: "SIGKILL",
+   });
+   if (result.exitedDueToTimeout)
