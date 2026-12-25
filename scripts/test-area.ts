@@ -22,7 +22,11 @@ function givesAny(
   );
 }
 
-function workerOptions(options: readonly string[]): string[] {
+// Platform: bun test loses an error thrown after the last file a worker runs has
+// ended. With no more files than workers, that can be any file, so a small area
+// runs in one process. A larger area can still lose one from up to three files.
+function workerOptions(options: readonly string[], files: number): string[] {
+  if (files <= testAreaWorkers) return [];
   if (givesAny(options, optionsThatSetWorkers)) return [];
   const workers = `--parallel=${testAreaWorkers}`;
   return givesAny(options, optionsThatSetIsolation)
@@ -34,11 +38,18 @@ function isTest(name: string): boolean {
   return name.endsWith(".test.ts");
 }
 
-function holdsTests(directory: string): boolean {
-  return (
-    existsSync(directory) &&
-    readdirSync(directory, { recursive: true, encoding: "utf8" }).some(isTest)
-  );
+function testCount(directory: string): number {
+  if (!existsSync(directory)) return 0;
+  return readdirSync(directory, {
+    recursive: true,
+    withFileTypes: true,
+  }).filter((entry) => entry.isFile() && isTest(entry.name)).length;
+}
+
+function fileCount(root: string, paths: readonly string[]): number {
+  return paths
+    .map((path) => (isTest(path) ? 1 : testCount(join(root, path))))
+    .reduce((total, count) => total + count, 0);
 }
 
 function entries(directory: string): Dirent[] {
@@ -57,7 +68,7 @@ function testFiles(root: string, directory: string): string[] {
 
 function pathsOf(root: string, { holds, folder }: TestArea): string[] {
   if (holds === "files") return testFiles(root, folder);
-  return holdsTests(join(root, folder)) ? [`./${folder}`] : [];
+  return testCount(join(root, folder)) > 0 ? [`./${folder}`] : [];
 }
 
 type Candidate = {
@@ -70,7 +81,7 @@ function subfolderAreas(root: string, { folder }: TestArea): Candidate[] {
   return entries(join(root, folder))
     .filter(
       (entry) =>
-        entry.isDirectory() && holdsTests(join(root, folder, entry.name)),
+        entry.isDirectory() && testCount(join(root, folder, entry.name)) > 0,
     )
     .map((entry) => {
       const subfolder = `${folder}/${entry.name}`;
@@ -146,7 +157,13 @@ export async function testArea(
   }
   if (!(await doctor(root))) return 1;
   const run = Bun.spawn(
-    [process.execPath, "test", ...workerOptions(options), ...paths, ...options],
+    [
+      process.execPath,
+      "test",
+      ...workerOptions(options, fileCount(root, paths)),
+      ...paths,
+      ...options,
+    ],
     { cwd: root, stdio: ["inherit", "inherit", "inherit"] },
   );
   return await run.exited;

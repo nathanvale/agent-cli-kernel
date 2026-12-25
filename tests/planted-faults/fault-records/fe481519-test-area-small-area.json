@@ -1,0 +1,7 @@
+{
+  "id": "fe481519-test-area-small-area",
+  "patch": "tests/planted-faults/patches/fe481519-test-area-small-area.patch",
+  "testFile": "tests/template/test-area/test-area.test.ts",
+  "title": "gets workers only above three files",
+  "source": "fe481519 fix(test-area): fail an area when an error lands after its test ended"
+}
