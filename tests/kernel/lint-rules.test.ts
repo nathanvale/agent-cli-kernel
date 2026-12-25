@@ -1432,7 +1432,11 @@ for (const item of [
   test(`no-comments refuses ${item.name} in kernel files with the template directive message`, async () => {
     expect(
       (
-        await messages("kernel/src/kernel/routing.ts", item.code, syntax)
+        await messages(
+          "kernel/src/kernel/routing.ts",
+          item.code,
+          linterFor("repository/no-comments"),
+        )
       ).filter(({ ruleId }) => ruleId === "repository/no-comments"),
     ).toEqual([
       {
@@ -2598,9 +2602,13 @@ for (const [group, cases] of [
 ] as const)
   for (const [filePath, code, expected] of cases)
     test(`state-no-fs-import ${group} ${expected.length > 0 ? "refuses" : "admits"} ${JSON.stringify(code)} in ${filePath}`, async () => {
-      const found = (await messages(filePath, code, syntax)).filter(
-        ({ ruleId }) => ruleId === "repository/state-no-fs-import",
-      );
+      const found = (
+        await messages(
+          filePath,
+          code,
+          linterFor("repository/state-no-fs-import"),
+        )
+      ).filter(({ ruleId }) => ruleId === "repository/state-no-fs-import");
       expect(found.map(({ line, message }) => [line, message])).toEqual(
         expected.map(([line, message]) => [line, message]),
       );
@@ -2782,9 +2790,13 @@ const pathsUseRootedFileCases = [
 
 for (const [filePath, code, expected] of pathsUseRootedFileCases)
   test(`paths-use-rooted-file ${expected.length > 0 ? "refuses" : "admits"} ${JSON.stringify(code)} in ${filePath}`, async () => {
-    const found = (await messages(filePath, code, syntax)).filter(
-      ({ ruleId }) => ruleId === "repository/paths-use-rooted-file",
-    );
+    const found = (
+      await messages(
+        filePath,
+        code,
+        linterFor("repository/paths-use-rooted-file"),
+      )
+    ).filter(({ ruleId }) => ruleId === "repository/paths-use-rooted-file");
     expect(found.map(({ line, message }) => [line, message])).toEqual(
       expected.map(([line, message]) => [line, message]),
     );

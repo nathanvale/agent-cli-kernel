@@ -1,43 +1,62 @@
 import { expect, test } from "bun:test";
 import { ESLint } from "eslint";
-import kernelRepositoryRules from "../../../config/kernel-repository-rules.mjs";
 import {
   linterForRule,
   syntaxLinter,
-  syntaxParser,
   typeAwareRepositoryRules,
+  typeReaders,
 } from "../../support/syntax-lint.ts";
 import { root } from "../../support/template-lint.ts";
 
-const inOperator =
-  'export const has = (value: object) => "toString" in value;\n';
+const refusal =
+  "A lint rule read type information from the syntax linter, which has none. Repair: add the rule to typeAwareRepositoryRules in tests/support/syntax-lint.ts, so linterForRule gives its tests the typed linter, and pass linterForRule's choice in any test that names the syntax linter itself.";
 
-test("the syntax linter refuses a rule that reads types, and names the repair", async () => {
-  const linter = new ESLint({
-    cwd: root,
-    overrideConfigFile: true,
-    overrideConfig: [
+async function refusalFrom(linter: ESLint): Promise<string> {
+  try {
+    await linter.lintText(
+      'export const has = (value: object) => "toString" in value;\n',
+      { filePath: "scripts/doctor.ts" },
+    );
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return "the syntax linter did not refuse";
+}
+
+test("the syntax linter refuses a repository rule that reads types, and names the repair", async () => {
+  const linter = syntaxLinter(root, [
+    { files: ["**/*.ts"], rules: { "repository/no-in-operator": "error" } },
+  ]);
+  expect(await refusalFrom(linter)).toContain(refusal);
+});
+
+for (const reader of typeReaders)
+  test(`the syntax linter refuses a rule that reads ${reader}`, async () => {
+    const linter = syntaxLinter(root, [
       {
         files: ["**/*.ts"],
-        languageOptions: {
-          parser: syntaxParser,
-          parserOptions: { tsconfigRootDir: root },
+        plugins: {
+          probe: {
+            rules: {
+              reads: {
+                create({ sourceCode }) {
+                  const services: unknown = Reflect.get(
+                    sourceCode,
+                    "parserServices",
+                  );
+                  if (typeof services === "object" && services !== null)
+                    Reflect.get(services, reader);
+                  return {};
+                },
+              },
+            },
+          },
         },
-        plugins: { repository: kernelRepositoryRules },
-        rules: { "repository/no-in-operator": "error" },
+        rules: { "probe/reads": "error" },
       },
-    ],
+    ]);
+    expect(await refusalFrom(linter)).toContain(refusal);
   });
-  let refusal = "";
-  try {
-    await linter.lintText(inOperator, { filePath: "scripts/doctor.ts" });
-  } catch (error) {
-    refusal = error instanceof Error ? error.message : String(error);
-  }
-  expect(refusal).toContain(
-    "A lint rule read type information from the syntax linter, which has none. Repair: add the rule to typeAwareRepositoryRules in tests/support/syntax-lint.ts, so its tests use the typed linter.",
-  );
-});
 
 test("a rule that reads types gets the typed linter, and any other rule the syntax linter", () => {
   const typed = new ESLint({ cwd: root });

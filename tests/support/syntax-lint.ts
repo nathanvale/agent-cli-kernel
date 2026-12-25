@@ -1,4 +1,4 @@
-import { ESLint } from "eslint";
+import { ESLint, type Linter } from "eslint";
 import tseslint from "typescript-eslint";
 
 export const typeAwareRepositoryRules = [
@@ -12,28 +12,41 @@ const typeAwareRules: ReadonlySet<string> = new Set([
 ]);
 
 const typesRefused =
-  "A lint rule read type information from the syntax linter, which has none. Repair: add the rule to typeAwareRepositoryRules in tests/support/syntax-lint.ts, so its tests use the typed linter.";
+  "A lint rule read type information from the syntax linter, which has none. Repair: add the rule to typeAwareRepositoryRules in tests/support/syntax-lint.ts, so linterForRule gives its tests the typed linter, and pass linterForRule's choice in any test that names the syntax linter itself.";
+
+export const typeReaders = [
+  "program",
+  "getContextualType",
+  "getResolvedSignature",
+  "getSymbolAtLocation",
+  "getTypeAtLocation",
+  "getTypeFromTypeNode",
+  "getTypeOfSymbolAtLocation",
+] as const;
 
 const parseSyntax: (code: string, options: unknown) => object =
   tseslint.parser.parseForESLint.bind(tseslint.parser);
 
-export const syntaxParser = {
+const syntaxParser = {
   meta: { name: "syntax-lint-parser", version: "1.0.0" },
   parseForESLint(code: string, options: unknown) {
     const parsed = parseSyntax(code, options);
-    const services: unknown = Reflect.get(parsed, "services");
-    return {
-      ...parsed,
-      services: Object.defineProperty(Object.assign({}, services), "program", {
+    const given: unknown = Reflect.get(parsed, "services");
+    const services: object = Object.assign({}, given);
+    for (const reader of typeReaders)
+      Object.defineProperty(services, reader, {
         get: () => {
           throw new Error(typesRefused);
         },
-      }),
-    };
+      });
+    return { ...parsed, services };
   },
 };
 
-export function syntaxLinter(cwd: string): ESLint {
+export function syntaxLinter(
+  cwd: string,
+  added: readonly Linter.Config[] = [],
+): ESLint {
   return new ESLint({
     cwd,
     overrideConfig: [
@@ -47,6 +60,7 @@ export function syntaxLinter(cwd: string): ESLint {
           [...typeAwareRules].map((rule) => [rule, "off"] as const),
         ),
       },
+      ...added,
     ],
   });
 }
