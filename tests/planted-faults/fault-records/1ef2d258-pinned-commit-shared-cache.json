@@ -1,0 +1,7 @@
+{
+  "id": "1ef2d258-pinned-commit-shared-cache",
+  "patch": "tests/planted-faults/patches/1ef2d258-pinned-commit-shared-cache.patch",
+  "testFile": "tests/kernel/pinned-commit.test.ts",
+  "title": "^the install keeps the pinned commit and its clone in this run's own cache, and no registry package$",
+  "source": "1ef2d258 test(kernel): keep the pinned commit out of the shared Bun cache"
+}
