@@ -1,0 +1,7 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -38,3 +38,2 @@
+     detached: true,
+-    timeout: gitMilliseconds,
+     killSignal: "SIGKILL",
