@@ -28,3 +28,5 @@ which and why (`scripts/carried-verdict.ts`). Any doubt judges every commit.
 For a red `fault-replay` check, open the red
 `fault-replay-shard` job and run `bun run fault-replay <id>` for the
 fault it names.
+Re-run only a pull request's newest Hosted check run: re-running an older one
+cancels the newest.
