@@ -4,6 +4,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   rmSync,
@@ -27,7 +28,8 @@ const installBound = 120_000;
 const buildBound = 60_000;
 const stagingBound = 60_000;
 const copyBound = 2 * stagingBound + 60_000;
-const setupBound = installBound + 2 * buildBound + copyBound;
+const setupBound = 2 * installBound + 2 * buildBound + copyBound;
+const cleanupBound = 60_000;
 const runBound = 30_000;
 const lintBound = 120_000;
 const lintTestBound = lintBound + 30_000;
@@ -73,10 +75,11 @@ const world: {
   base: string;
   kernel: string;
   consumer: string;
+  cache: string;
   commit: string;
   bundle?: Ran;
   binary?: Ran;
-} = { base: "", kernel: "", consumer: "", commit: "" };
+} = { base: "", kernel: "", consumer: "", cache: "", commit: "" };
 const environment = { ...inherited(), ...gitEnv };
 
 async function run(
@@ -492,13 +495,10 @@ function writeConsumerLint(consumer: string): void {
   }
 }
 
-beforeAll(async () => {
-  ownCheckout(repository);
-  world.base = testFolder("pinned-commit-");
-  world.kernel = join(world.base, "kernel");
-  world.consumer = join(world.base, "consumer");
-  world.commit = workingTreeCommit(repository, world.kernel);
-  mkdirSync(join(world.consumer, "src"), { recursive: true });
+async function installConsumer(
+  dependencies: Readonly<Record<string, unknown>>,
+  cache: Readonly<Record<string, string>> = {},
+): Promise<void> {
   const dev = [
     "@eslint/js",
     "@types/bun",
@@ -513,9 +513,7 @@ beforeAll(async () => {
         name: "pinned-commit-consumer",
         private: true,
         type: "module",
-        dependencies: {
-          "agent-cli-kernel": `git+file://${world.kernel}#${world.commit}`,
-        },
+        dependencies,
         devDependencies: Object.fromEntries(
           dev.map((name) => [name, text(devDependencies[name])]),
         ),
@@ -524,6 +522,25 @@ beforeAll(async () => {
       2,
     )}\n`,
   );
+  const installed = await spawnBounded([process.execPath, "install"], {
+    cwd: world.consumer,
+    env: { ...environment, ...cache },
+    boundMilliseconds: installBound,
+  });
+  if (installed.exit !== 0)
+    throw new Error(
+      `bun install failed:\n${installed.stdout}${installed.stderr}`,
+    );
+}
+
+beforeAll(async () => {
+  ownCheckout(repository);
+  world.base = testFolder("pinned-commit-");
+  world.kernel = join(world.base, "kernel");
+  world.consumer = join(world.base, "consumer");
+  world.cache = join(world.base, "cache");
+  world.commit = workingTreeCommit(repository, world.kernel);
+  mkdirSync(join(world.consumer, "src"), { recursive: true });
   writeFileSync(
     join(world.consumer, "bunfig.toml"),
     '[install]\nauto = "disable"\n',
@@ -573,15 +590,11 @@ beforeAll(async () => {
     })}\n`,
   );
   writeConsumerLint(world.consumer);
-  const installed = await run(
-    [process.execPath, "install"],
-    world.consumer,
-    installBound,
+  await installConsumer(record(manifest.dependencies));
+  await installConsumer(
+    { "agent-cli-kernel": `git+file://${world.kernel}#${world.commit}` },
+    { BUN_INSTALL_CACHE_DIR: world.cache },
   );
-  if (installed.exit !== 0)
-    throw new Error(
-      `bun install failed:\n${installed.stdout}${installed.stderr}`,
-    );
   world.bundle = await run(
     [
       process.execPath,
@@ -613,6 +626,16 @@ beforeAll(async () => {
 
 afterAll(() => {
   if (world.base !== "") rmSync(world.base, { recursive: true, force: true });
+}, cleanupBound);
+
+test("the install keeps the pinned commit and its clone in this run's own cache, and no registry package", () => {
+  const kept = readdirSync(world.cache).filter(
+    (name) => !name.endsWith(".npm"),
+  );
+  expect(kept.filter((name) => !/^[0-9a-f]{16}\.git$/.test(name))).toEqual([
+    `@G@${world.commit}`,
+  ]);
+  expect(kept).toHaveLength(2);
 });
 
 test("the kernel repository's manifest names agent-cli-kernel, is a module with no version or prepare, and exports the kernel, five add-ons, rooted-file, terminal-status, xdg-base, testing, lint, lint rules, the declaration and itself", () => {
