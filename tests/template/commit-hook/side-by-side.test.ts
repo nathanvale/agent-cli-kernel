@@ -378,7 +378,7 @@ test(
 
 test.each([
   ["runner", "rev-parse --git-path index"],
-  ["names check", "show :GLOSSARY.md"],
+  ["names check", "ls-files --stage -z -- GLOSSARY-MAP.md"],
   [
     "file-size check",
     "rev-parse --verify :scripts/file-size-recorded-hits.json",
