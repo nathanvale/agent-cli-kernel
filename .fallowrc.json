@@ -120,6 +120,7 @@
     "scripts/check-commits.ts",
     "scripts/check-names.ts",
     "scripts/planted-faults.ts",
+    "scripts/side-by-side.ts",
     "scripts/test-area.ts",
     "kernel/src/kernel/index.ts",
     "kernel/src/addons/programs/index.ts",
