@@ -278,6 +278,18 @@ test(
   processWatchdog(7),
 );
 
+test(
+  "SS.m a check does not see values from the checkout's .env file",
+  async () => {
+    const fixture = await treeWithStubTools({
+      eslint: 'echo "eslint sees ${SIDE_BY_SIDE_PROBE-nothing}"',
+    });
+    write(fixture.tree, ".env", "SIDE_BY_SIDE_PROBE=dotenv\n");
+    expect((await commit(fixture)).stderr).toEndWith("eslint sees nothing\n");
+  },
+  processWatchdog(7),
+);
+
 test.each([
   ["node_modules/.bin/biome", "node_modules/.bin/biome"],
   ["node_modules/.bin/eslint", "node_modules/.bin/eslint"],

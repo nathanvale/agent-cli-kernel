@@ -14,7 +14,7 @@ if [ "$#" -eq 0 ]; then
     echo "pre-commit: tiktoken is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2
     exit 1
   fi
-  exec bun --no-install scripts/side-by-side.ts "$0" names file-size format lint types fallow
+  exec bun --no-install --no-env-file scripts/side-by-side.ts "$0" names file-size format lint types fallow
 fi
 
 check=$1
