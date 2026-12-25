@@ -1,8 +1,8 @@
 diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
 --- a/scripts/side-by-side.ts
 +++ b/scripts/side-by-side.ts
-@@ -198,3 +198,3 @@
-     return {
--      code: 128 + constants.signals[stoppedBy],
-+      code: 0 * constants.signals[stoppedBy],
-       output: `pre-commit: stopped by ${stoppedBy}, so nothing was committed. Repair: commit again.\n`,
+@@ -207,3 +207,3 @@
+   return {
+-    code: 128 + constants.signals[stoppedBy],
++    code: 0 * constants.signals[stoppedBy],
+     output: `pre-commit: stopped by ${stoppedBy}, so nothing was committed. Repair: commit again.\n`,

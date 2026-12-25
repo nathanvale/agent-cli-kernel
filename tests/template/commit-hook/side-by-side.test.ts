@@ -9,13 +9,18 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import {
   type HookCheck,
   runSideBySide,
 } from "../../../scripts/side-by-side.ts";
 import { write } from "../../support/fixture-files.ts";
-import { git, gitEnv, worktrees } from "../../support/git-fixture.ts";
+import {
+  git,
+  gitEnv,
+  inherited,
+  worktrees,
+} from "../../support/git-fixture.ts";
 import {
   processWatchdog,
   type SignalAt,
@@ -88,9 +93,31 @@ function commit({ tree, env }: Fixture) {
 function runCommitHook({ tree, env }: Fixture, signalAt?: SignalAt) {
   return spawnBounded(["sh", ".githooks/pre-commit"], {
     cwd: tree,
-    env: { ...process.env, ...gitEnv, ...env },
+    env: { ...inherited(), ...gitEnv, ...env },
     signalAt,
   });
+}
+
+function withStubGit(fixture: Fixture, call: string, action: string): Fixture {
+  const folder = emptyFolder();
+  const stub = join(folder, "git");
+  writeFileSync(
+    stub,
+    `#!/bin/sh\nPATH=\${PATH#*:}\ncase "$*" in "${call}") ${action} ;; esac\nexec git "$@"\n`,
+  );
+  chmodSync(stub, 0o755);
+  const PATH = `${folder}${delimiter}${process.env.PATH ?? ""}`;
+  return { ...fixture, env: { ...fixture.env, PATH } };
+}
+
+async function runInProcess(tree: string, checks: readonly HookCheck[]) {
+  const previous = process.env;
+  process.env = { ...inherited(), ...gitEnv };
+  try {
+    return await runSideBySide(tree, checks);
+  } finally {
+    process.env = previous;
+  }
 }
 
 function commits({ tree }: Fixture): string {
@@ -263,9 +290,10 @@ test(
   "SS.e the checks neither need nor change the index the commit uses",
   async () => {
     const fixture = await treeWithStubTools({
-      eslint: 'echo "eslint read $(git diff --cached --name-only)"',
+      eslint:
+        'await_line "fallow wrote"; echo "eslint read $(git diff --cached --name-only)"',
       fallow:
-        'git write-tree > /dev/null && git update-index --force-remove src/value.ts && echo "fallow wrote"',
+        'git write-tree > /dev/null && git update-index --force-remove src/value.ts && echo "fallow wrote" | tee -a "$LEDGER"',
     });
     const index = join(fixture.tree, ".git/index");
     const before = readFileSync(index);
@@ -274,6 +302,81 @@ test(
     expect(run.exit).toBe(0);
     expect(run.stderr).toEndWith("eslint read src/value.ts\nfallow wrote\n");
     expect(readFileSync(index).equals(before)).toBe(true);
+  },
+  processWatchdog(7),
+);
+
+test.each([
+  ["-a", ["-a"], "src/other.ts\nsrc/value.ts"],
+  ["-- path", ["--", "src/value.ts"], "src/value.ts"],
+])(
+  "SS.o git commit %s is checked on exactly what it commits",
+  async (_form, args, paths) => {
+    const fixture = await treeWithStubTools({
+      eslint:
+        'git diff --cached --name-only; git show :src/value.ts; echo "Repair: stub"; exit 1',
+    });
+    const { tree, env } = fixture;
+    await runFixtureGit(tree, "commit", "--quiet", "--no-verify", "-m", "one");
+    write(tree, "src/value.ts", "export const value = 2;\n");
+    write(tree, "src/other.ts", "export const other = 1;\n");
+    await runFixtureGit(tree, "add", "--", "src/other.ts");
+    const refused = await runInFixture(
+      ["git", "commit", "--quiet", "-m", "two", ...args],
+      tree,
+      env,
+    );
+    expect(refused).toEqual({
+      exit: 1,
+      stdout: "",
+      stderr: `${paths}\nexport const value = 2;\nRepair: stub\n${refusals.eslint}`,
+    });
+  },
+  processWatchdog(9),
+);
+
+test.each([
+  ["SIGTERM", 143],
+  ["SIGQUIT", 131],
+] as const)(
+  "SS.n %s while the hook clears up still refuses the commit",
+  async (signal, exit) => {
+    const fixture = withStubGit(
+      await treeWithStubTools({}),
+      "worktree list --porcelain",
+      `kill -${signal.slice(3)} "$PPID"`,
+    );
+    expect(await runCommitHook(fixture)).toEqual({
+      exit,
+      stdout: "",
+      stderr: `pre-commit: stopped by ${signal}, so nothing was committed. Repair: commit again.\n`,
+    });
+    expect(readdirSync(fixture.temporary)).toEqual([]);
+  },
+  processWatchdog(7),
+);
+
+test(
+  "SS.p a git call that never ends is stopped at its limit and refused",
+  async () => {
+    const fixture = withStubGit(
+      await treeWithStubTools({ eslint: 'echo started >> "$LEDGER"' }),
+      "rev-parse --git-path index",
+      `echo "pid $$" >> "$LEDGER"; exec sleep 300`,
+    );
+    let left: ReturnType<typeof stopRecorded> | undefined;
+    const refused = await runCommitHook(fixture).finally(() => {
+      left = stopRecorded(fixture);
+    });
+    expect(left).toEqual({ pids: 1, alive: [] });
+    expect(refused).toEqual({
+      exit: 1,
+      stdout: "",
+      stderr:
+        "pre-commit: could not prepare the checks: git rev-parse --git-path index did not finish within 10 s. Repair: resolve the Git or filesystem error, or set TMPDIR to a folder you can write to, then commit again. Done when git commit reaches the checks.\n",
+    });
+    expect(readFileSync(fixture.ledger, "utf8")).not.toContain("started");
+    expect(readdirSync(fixture.temporary)).toEqual([]);
   },
   processWatchdog(7),
 );
@@ -367,49 +470,58 @@ test(
 test("SS.h any mix of passing and failing checks reports exactly its failures, in the order given", async () => {
   const tree = await fixtureRepository();
   const endings = [
-    { ending: "exit 0", said: undefined },
-    { ending: "echo Repair: own; exit 3", said: "Repair: own\n" },
-    { ending: "exit 4", said: "exited 4" },
-    { ending: "kill -KILL $$", said: "was stopped by SIGKILL" },
+    { ending: "exit 0", own: "", ended: undefined },
+    { ending: "echo Repair: own; exit 3", own: "Repair: own\n", ended: "" },
+    { ending: "exit 4", own: "", ended: "exited 4" },
+    { ending: "kill -KILL $$", own: "", ended: "was stopped by SIGKILL" },
+    {
+      ending: "echo Repair: own; kill -KILL $$",
+      own: "Repair: own\n",
+      ended: "was stopped by SIGKILL",
+    },
   ] as const;
-  for (let mix = 0; mix < endings.length ** 3; mix += 1) {
-    const picked = [0, 1, 2].flatMap((place) => {
-      const chosen =
-        endings[Math.floor(mix / endings.length ** place) % endings.length];
-      return chosen === undefined ? [] : [{ ...chosen, name: `c${place}` }];
-    });
-    const checks: HookCheck[] = picked.map(({ name, ending }) => ({
-      name,
-      argv: ["sh", "-c", `echo ${name}; ${ending}`],
-    }));
-    const failed = picked.filter(({ said }) => said !== undefined);
-    const expected = failed.map(({ name, ending, said }) =>
-      said === "Repair: own\n"
-        ? `${name}\n${said}`
-        : `${name}\npre-commit: the ${name} check ${said ?? ""} and named no repair. Repair: run sh -c echo ${name}; ${ending} to see why, then commit again. Done when it exits 0.\n`,
-    );
-    expect(await runSideBySide(tree, checks)).toEqual({
-      code: failed.length === 0 ? 0 : 1,
-      output: failed.length === 0 ? "c0\nc1\nc2\n" : expected.join(""),
-    });
-  }
-}, 60_000);
+  for (const first of endings)
+    for (const second of endings)
+      for (const third of endings) {
+        const picked = [first, second, third].map((chosen, place) => ({
+          ...chosen,
+          name: `c${place}`,
+        }));
+        const checks: HookCheck[] = picked.map(({ name, ending }) => ({
+          name,
+          argv: ["sh", "-c", `echo ${name}; ${ending}`],
+        }));
+        const failed = picked.filter(({ ended }) => ended !== undefined);
+        const expected = failed.map(
+          ({ name, ending, own, ended }) =>
+            `${name}\n${own}${ended === "" ? "" : `pre-commit: the ${name} check ${ended}. Repair: run sh -c echo ${name}; ${ending} to see why, then commit again. Done when it exits 0.\n`}`,
+        );
+        expect(await runInProcess(tree, checks)).toEqual({
+          code: failed.length === 0 ? 0 : 1,
+          output: failed.length === 0 ? "c0\nc1\nc2\n" : expected.join(""),
+        });
+      }
+}, 120_000);
 
-test("SS.i a check that cannot start fails the commit and the other checks still report", async () => {
-  const tree = await fixtureRepository();
-  const missing = join(tree, "missing-program");
-  const { code, output } = await runSideBySide(tree, [
-    { name: "absent", argv: [missing] },
-    { name: "other", argv: ["sh", "-c", "echo Repair: other; exit 1"] },
-  ]);
-  expect(code).toBe(1);
-  expect(output).toStartWith(
-    "pre-commit: the absent check could not start: ENOENT",
-  );
-  expect(output).toEndWith(
-    `. Repair: run ${missing} to see why, then commit again. Done when it exits 0.\nRepair: other\n`,
-  );
-});
+test(
+  "SS.i a check that cannot start fails the commit and the other checks still report",
+  async () => {
+    const tree = await fixtureRepository();
+    const missing = join(tree, "missing-program");
+    const { code, output } = await runInProcess(tree, [
+      { name: "absent", argv: [missing] },
+      { name: "other", argv: ["sh", "-c", "echo Repair: other; exit 1"] },
+    ]);
+    expect(code).toBe(1);
+    expect(output).toStartWith(
+      "pre-commit: the absent check could not start: ENOENT",
+    );
+    expect(output).toEndWith(
+      `. Repair: run ${missing} to see why, then commit again. Done when it exits 0.\nRepair: other\n`,
+    );
+  },
+  processWatchdog(5),
+);
 
 test(
   "SS.k the hook and its runner refuse a call that names no known check",

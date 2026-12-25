@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { type Child, startChild } from "./process-runner.ts";
 import { errorCode, isAbsentError } from "./read-file.ts";
 
-const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+const signals = ["SIGHUP", "SIGINT", "SIGQUIT", "SIGTERM"] as const;
 type StopSignal = (typeof signals)[number];
 const graceMilliseconds = 5_000;
 const pollMilliseconds = 20;
@@ -109,9 +109,10 @@ async function outcomeOf(
         : `was stopped by ${run.signalCode}`;
     return {
       passed: false,
-      output: output.includes("Repair:")
-        ? output
-        : `${output}pre-commit: the ${name} check ${ending} and named no repair. ${again}`,
+      output:
+        run.signalCode === null && output.includes("Repair:")
+          ? output
+          : `${output}pre-commit: the ${name} check ${ending}. ${again}`,
     };
   } catch (error) {
     return {
@@ -193,18 +194,19 @@ async function runChecks(
     ),
   );
   await stopper.settled();
-  const stoppedBy = stopper.stoppedBy();
-  if (stoppedBy !== undefined)
-    return {
-      code: 128 + constants.signals[stoppedBy],
-      output: `pre-commit: stopped by ${stoppedBy}, so nothing was committed. Repair: commit again.\n`,
-    };
   const failed = outcomes.filter(({ passed }) => !passed);
   return {
     code: failed.length === 0 ? 0 : 1,
     output: (failed.length === 0 ? outcomes : failed)
       .map(({ output }) => output)
       .join(""),
+  };
+}
+
+function stopRefusal(stoppedBy: StopSignal): HookResult {
+  return {
+    code: 128 + constants.signals[stoppedBy],
+    output: `pre-commit: stopped by ${stoppedBy}, so nothing was committed. Repair: commit again.\n`,
   };
 }
 
@@ -226,13 +228,17 @@ export async function runSideBySide(
   const stopper = listenForStop();
   try {
     const scratch = preparedScratch();
-    const { code, output } = await runChecks(
-      root,
-      scratch,
-      checks,
-      stopper,
-    ).catch(unprepared);
-    return { code, output: output + leftBehind(root, scratch) };
+    const result = await runChecks(root, scratch, checks, stopper).catch(
+      unprepared,
+    );
+    const left = leftBehind(root, scratch);
+    // Platform: a signal that arrives while the clean-up blocks the event loop
+    // reaches its listener only on a later turn.
+    await setImmediate();
+    const stoppedBy = stopper.stoppedBy();
+    const { code, output } =
+      stoppedBy === undefined ? result : stopRefusal(stoppedBy);
+    return { code, output: output + left };
   } catch (error) {
     return unprepared(error);
   } finally {
