@@ -2,11 +2,13 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { ESLint } from "eslint";
+import { syntaxLinter } from "../../support/syntax-lint.ts";
 import { caseTest } from "./harness.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const source = resolve(root, "kernel/src");
 const eslint = new ESLint({ cwd: root });
+const syntax = syntaxLinter(root);
 let probeRoot = "";
 let probes = "";
 beforeAll(async () => {
@@ -29,8 +31,9 @@ const wording: Record<Rule, string> = {
 async function messages(
   text: string,
   filePath: string,
+  linter = eslint,
 ): Promise<readonly { ruleId: string | null; message: string }[]> {
-  const [result] = await eslint.lintText(text, { filePath });
+  const [result] = await linter.lintText(text, { filePath });
   return result?.messages ?? [];
 }
 
@@ -39,7 +42,7 @@ async function banned(
   rule: Rule = "state",
   filePath = `${probes}/host.ts`,
 ): Promise<boolean> {
-  return (await messages(text, filePath)).some(
+  return (await messages(text, filePath, syntax)).some(
     (message) =>
       (message.ruleId === "no-restricted-imports" ||
         message.ruleId === "no-restricted-syntax") &&
@@ -201,7 +204,7 @@ test("linux-broker lint exemptions stay confined to linux-broker-ffi.ts and linu
     text: string,
     filePath: string,
   ): Promise<boolean> =>
-    (await messages(text, filePath)).some(
+    (await messages(text, filePath, syntax)).some(
       (message) => message.ruleId === "repository/no-process-reach",
     );
 

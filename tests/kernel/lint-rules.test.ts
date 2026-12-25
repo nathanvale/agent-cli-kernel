@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { loadFallowTargets } from "../../config/comment-directives.mjs";
+import { linterForRule, syntaxLinter } from "../support/syntax-lint.ts";
 import { testFolder } from "../support/test-folder.ts";
 import {
   commentRefusalCases,
@@ -22,9 +23,11 @@ import {
 
 const root = resolve(import.meta.dir, "../..");
 const eslint = new ESLint({ cwd: root });
+const syntax = syntaxLinter(root);
+const linterFor = linterForRule(eslint, syntax);
 
-async function messages(filePath: string, code: string) {
-  const [result] = await eslint.lintText(code, { filePath });
+async function messages(filePath: string, code: string, linter = eslint) {
+  const [result] = await linter.lintText(code, { filePath });
   return (result?.messages ?? []).map(({ ruleId, line, message }) => ({
     ruleId,
     line,
@@ -33,8 +36,9 @@ async function messages(filePath: string, code: string) {
 }
 
 async function hits(rule: string, filePath: string, code: string) {
-  return (await messages(filePath, code))
-    .filter((message) => message.ruleId === `repository/${rule}`)
+  const ruleId = `repository/${rule}`;
+  return (await messages(filePath, code, linterFor(ruleId)))
+    .filter((message) => message.ruleId === ruleId)
     .map(({ line, message }) => ({ line, message }));
 }
 
@@ -1427,9 +1431,9 @@ for (const item of [
 ])
   test(`no-comments refuses ${item.name} in kernel files with the template directive message`, async () => {
     expect(
-      (await messages("kernel/src/kernel/routing.ts", item.code)).filter(
-        ({ ruleId }) => ruleId === "repository/no-comments",
-      ),
+      (
+        await messages("kernel/src/kernel/routing.ts", item.code, syntax)
+      ).filter(({ ruleId }) => ruleId === "repository/no-comments"),
     ).toEqual([
       {
         ruleId: "repository/no-comments",
@@ -2016,7 +2020,7 @@ const honestRuntime = [
 ];
 
 async function runtimeHits(filePath: string, code: string) {
-  const [result] = await eslint.lintText(code, { filePath });
+  const [result] = await syntax.lintText(code, { filePath });
   return (result?.messages ?? [])
     .filter(({ ruleId }) => runtimeGates.has(String(ruleId)))
     .map(({ ruleId, message }) => `${ruleId}: ${message}`);
@@ -2594,7 +2598,7 @@ for (const [group, cases] of [
 ] as const)
   for (const [filePath, code, expected] of cases)
     test(`state-no-fs-import ${group} ${expected.length > 0 ? "refuses" : "admits"} ${JSON.stringify(code)} in ${filePath}`, async () => {
-      const found = (await messages(filePath, code)).filter(
+      const found = (await messages(filePath, code, syntax)).filter(
         ({ ruleId }) => ruleId === "repository/state-no-fs-import",
       );
       expect(found.map(({ line, message }) => [line, message])).toEqual(
@@ -2778,7 +2782,7 @@ const pathsUseRootedFileCases = [
 
 for (const [filePath, code, expected] of pathsUseRootedFileCases)
   test(`paths-use-rooted-file ${expected.length > 0 ? "refuses" : "admits"} ${JSON.stringify(code)} in ${filePath}`, async () => {
-    const found = (await messages(filePath, code)).filter(
+    const found = (await messages(filePath, code, syntax)).filter(
       ({ ruleId }) => ruleId === "repository/paths-use-rooted-file",
     );
     expect(found.map(({ line, message }) => [line, message])).toEqual(
