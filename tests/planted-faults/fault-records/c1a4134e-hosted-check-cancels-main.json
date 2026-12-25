@@ -1,7 +1,0 @@
-{
-  "id": "c1a4134e-hosted-check-cancels-main",
-  "patch": "tests/planted-faults/patches/c1a4134e-hosted-check-cancels-main.patch",
-  "testFile": "tests/template/repository/hosted-check-concurrency.test.ts",
-  "title": "Hosted check never cancels a run for a push to main",
-  "source": "c1a4134e ci(hosted-check): cancel a pull request run that a newer push replaced"
-}
