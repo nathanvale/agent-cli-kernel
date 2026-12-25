@@ -237,6 +237,7 @@
     "tests/template/process-runner/spawn-bounded-folders.test.ts": 1304,
     "tests/template/process-runner/spawn-bounded.test.ts": 942,
     "tests/template/read-file/read-file.test.ts": 25,
+    "tests/template/repository/hosted-check-concurrency.test.ts": 30,
     "tests/template/repository/repository.test.ts": 9,
     "tests/template/repository/workflow-job-time-limit.test.ts": 23,
     "tests/template/standards/commit-links.test.ts": 5,
