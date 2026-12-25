@@ -34,7 +34,7 @@ ${body}});
     .join("");
   return `import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 ${cases}`;
 }
 
@@ -411,6 +411,50 @@ describe("testArea", () => {
     expect(result.exitCode).toBe(3);
   });
 
+  test.each([0, 3])(
+    "a test that ends its process with %i in an area of several files returns 1",
+    async (code) => {
+      const root = rootWith({
+        "tests/exit.test.ts": probe("exit", `  process.exit(${code});\n`),
+      });
+      const result = await captured(() => testArea(root, ["template"]));
+
+      expect(result.exitCode).toBe(1);
+    },
+  );
+
+  test.each([
+    [
+      "a failing expect nobody awaits",
+      "  void Bun.sleep(30).then(() => expect(1).toBe(2));\n",
+    ],
+    [
+      "a timer that throws",
+      '  setTimeout(() => { throw new Error("late"); }, 30);\n',
+    ],
+  ])(
+    "%s after its own test has ended fails an area of several files",
+    async (_case, body) => {
+      const root = rootWith({
+        "repository.json": description([
+          ...declared,
+          { name: "late", folder: "tests/late", holds: "files" },
+        ]),
+        "tests/late/a.test.ts": probe("a", body),
+        ...Object.fromEntries(
+          ["b", "c", "d", "e"].map((name) => [
+            `tests/late/${name}.test.ts`,
+            probe(name, "  return Bun.sleep(150);\n"),
+          ]),
+        ),
+      });
+      const result = await captured(() => testArea(root, ["late"]));
+
+      expect(ran(root)).toEqual(["a", "b", "c", "d", "e"]);
+      expect(result.exitCode).toBe(1);
+    },
+  );
+
   test("a failing test in one file returns 1, and every other file still runs", async () => {
     const root = rootWith({
       "tests/failing.test.ts": probe("failing", "  throw new Error();\n"),
@@ -422,10 +466,18 @@ describe("testArea", () => {
   });
 
   test.each([
-    ["no option", [], ["--parallel=3"]],
-    ["a name pattern", ["-t", "case"], ["--parallel=3"]],
-    ["a timeout", ["--timeout", "9000"], ["--parallel=3"]],
-    ["a parallel delay", ["--parallel-delay=0"], ["--parallel=3"]],
+    ["no option", [], ["--parallel=3", "--no-isolate"]],
+    ["a name pattern", ["-t", "case"], ["--parallel=3", "--no-isolate"]],
+    ["a timeout", ["--timeout", "9000"], ["--parallel=3", "--no-isolate"]],
+    [
+      "a parallel delay",
+      ["--parallel-delay=0"],
+      ["--parallel=3", "--no-isolate"],
+    ],
+    ["a caller's --isolate", ["--isolate"], ["--parallel=3"]],
+    ["a caller's --no-isolate", ["--no-isolate"], ["--parallel=3"]],
+    ["--isolate and a worker count", ["--isolate", "--parallel=2"], []],
+    ["--no-isolate and a bare --bail", ["--no-isolate", "--bail"], []],
     ["a caller's worker count", ["--parallel=2"], []],
     ["a caller's bare --parallel", ["--parallel"], []],
     ["a bare --bail", ["--bail"], []],
@@ -433,7 +485,7 @@ describe("testArea", () => {
     ["--bail and a worker count", ["--bail", "--parallel=2"], []],
     ["a worker count after an option", ["-t", "case", "--parallel=2"], []],
   ])(
-    "with %s, bun test receives the right worker flag",
+    "with %s, bun test receives the right worker flags",
     async (_case, options, workers) => {
       const root = rootWith({ "tests/recorder.test.ts": runRecorder });
       const result = await captured(() =>

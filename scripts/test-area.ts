@@ -9,13 +9,25 @@ const testAreaWorkers = 3;
 // run that bails keeps one worker and stops at the failing test.
 const optionsThatSetWorkers = ["--parallel", "--bail"];
 
-function workerOptions(options: readonly string[]): string[] {
-  const chosen = options.some((option) =>
-    optionsThatSetWorkers.some(
-      (name) => option === name || option.startsWith(`${name}=`),
-    ),
+// Platform: --parallel turns on --isolate, and an isolated bun test file drops
+// an error thrown after its own test has ended.
+const optionsThatSetIsolation = ["--isolate", "--no-isolate"];
+
+function givesAny(
+  options: readonly string[],
+  names: readonly string[],
+): boolean {
+  return options.some((option) =>
+    names.some((name) => option === name || option.startsWith(`${name}=`)),
   );
-  return chosen ? [] : [`--parallel=${testAreaWorkers}`];
+}
+
+function workerOptions(options: readonly string[]): string[] {
+  if (givesAny(options, optionsThatSetWorkers)) return [];
+  const workers = `--parallel=${testAreaWorkers}`;
+  return givesAny(options, optionsThatSetIsolation)
+    ? [workers]
+    : [workers, "--no-isolate"];
 }
 
 function isTest(name: string): boolean {

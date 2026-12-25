@@ -1,5 +1,5 @@
 diff --git a/scripts/test-area.ts b/scripts/test-area.ts
-index 5089589f..82bd4663 100644
+index 4ce13184..d7a2b9a6 100644
 --- a/scripts/test-area.ts
 +++ b/scripts/test-area.ts
 @@ -7,7 +7,7 @@ const testAreaWorkers = 3;
@@ -9,5 +9,5 @@ index 5089589f..82bd4663 100644
 -const optionsThatSetWorkers = ["--parallel", "--bail"];
 +const optionsThatSetWorkers = ["--bail"];
  
- function workerOptions(options: readonly string[]): string[] {
-   const chosen = options.some((option) =>
+ // Platform: --parallel turns on --isolate, and an isolated bun test file drops
+ // an error thrown after its own test has ended.

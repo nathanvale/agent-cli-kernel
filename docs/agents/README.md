@@ -19,6 +19,13 @@ to list the choices. It runs an area's test files in three workers. Your own
 `--parallel=<count>` replaces that count. With `--bail` it keeps one worker,
 so the run still stops at the failing test. With workers, a test file that
 ends its own process fails the run with exit code 1, whatever code it gave.
+
+It also passes `--no-isolate`, so an error thrown after its own test has ended
+still fails the run while other files are running. After the last file ends, or
+in an area with one file, such a late error is lost. Your own `--isolate` or
+`--no-isolate` replaces the flag. Your own `--parallel` drops it, and Bun then
+isolates each file and hides every late error: add `--no-isolate` to see them.
+
 Run the full suite and timing-sensitive cases on a hosted check or on the
 test host named in the brief.
 
