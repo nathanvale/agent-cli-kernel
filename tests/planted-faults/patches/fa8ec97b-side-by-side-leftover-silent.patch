@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -90,3 +90,3 @@
+   } catch (error) {
+-    return `pre-commit: could not remove ${scratch}: ${reasonOf(error)}. Repair: delete that folder, then run git worktree prune.\n`;
++    return reasonOf(error).slice(0, 0);
+   }

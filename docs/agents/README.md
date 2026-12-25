@@ -18,6 +18,10 @@ Run focused tests with `bun run test:area <area>`. Run it without an area
 to list the choices. Run the full suite and timing-sensitive cases on
 a hosted check or on the test host named in the brief.
 
+The commit hook runs its checks side by side and prints every failing one. To
+run one alone on the staged files, name it:
+`sh .githooks/pre-commit <names|file-size|format|lint|types|fallow>`.
+
 For a new or changed refusal or bound, use the
 [test proof guide](../standards/test-proof.md#refusals-and-bounds).
 

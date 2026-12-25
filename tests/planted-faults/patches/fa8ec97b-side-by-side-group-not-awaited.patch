@@ -1,0 +1,7 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -195,3 +195,2 @@
+   );
+-  await stopper.settled();
+   const failed = outcomes.filter(({ passed }) => !passed);

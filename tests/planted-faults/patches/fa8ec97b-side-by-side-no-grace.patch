@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -16,3 +16,3 @@
+ type StopSignal = (typeof signals)[number];
+-const graceMilliseconds = 5_000;
++const graceMilliseconds = 0;
+ const pollMilliseconds = 20;

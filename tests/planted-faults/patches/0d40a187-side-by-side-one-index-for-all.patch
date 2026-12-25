@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -187,3 +187,3 @@
+           cwd: root,
+-          env: checkEnvironment(join(scratch, check.name), index),
++          env: checkEnvironment(join(scratch, "all"), index),
+           graceMilliseconds: 0,

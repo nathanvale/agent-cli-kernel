@@ -55,6 +55,8 @@ const fileSizeRecordedHits = JSON.stringify({
 const sources = [
   "scripts/check-names.ts",
   "scripts/check-file-size.ts",
+  "scripts/side-by-side.ts",
+  "scripts/process-runner.ts",
   "scripts/read-file.ts",
   "scripts/glossary.ts",
   "scripts/glossary-additions.ts",

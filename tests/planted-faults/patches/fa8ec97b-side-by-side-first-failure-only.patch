@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -204,3 +204,3 @@
+     code: failed.length === 0 ? 0 : 1,
+-    output: (failed.length === 0 ? outcomes : failed)
++    output: (failed.length === 0 ? outcomes : failed.slice(0, 1))
+       .map(({ output }) => output)
