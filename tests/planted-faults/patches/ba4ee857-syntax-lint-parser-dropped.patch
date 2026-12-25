@@ -1,0 +1,12 @@
+diff --git a/tests/support/syntax-lint.ts b/tests/support/syntax-lint.ts
+index 1cc82b4e..96c775f9 100644
+--- a/tests/support/syntax-lint.ts
++++ b/tests/support/syntax-lint.ts
+@@ -53,7 +53,6 @@ export function syntaxLinter(
+       {
+         files: ["**/*.{ts,mts,cts}"],
+         languageOptions: {
+-          parser: syntaxParser,
+           parserOptions: { projectService: false },
+         },
+         rules: Object.fromEntries(

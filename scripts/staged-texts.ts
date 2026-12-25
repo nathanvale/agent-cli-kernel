@@ -1,24 +1,96 @@
+const stagedReadMilliseconds = 10_000;
+
+function git(
+  root: string,
+  subject: string,
+  args: readonly string[],
+  stdin?: Uint8Array,
+  milliseconds: number = stagedReadMilliseconds,
+): Buffer {
+  const result = Bun.spawnSync(["git", ...args], {
+    cwd: root,
+    env: process.env,
+    stdin: stdin ?? "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: milliseconds,
+    killSignal: "SIGKILL",
+  });
+  if (result.exitedDueToTimeout)
+    throw new Error(
+      `names check: git ${args.join(" ")} did not exit within ${milliseconds} ms while it read ${subject}. Repair: find what holds git in ${root} (a stale index.lock, a hung hook or a stalled disk), then run the check again.`,
+    );
+  if (result.exitCode !== 0)
+    throw new Error(
+      `names check: git ${args.join(" ")} could not read ${subject}. Repair: resolve git's failure and run the check again. ${result.stderr.toString().trim()}`,
+    );
+  return result.stdout;
+}
+
+type Blob = { readonly object: string; readonly text: string };
+
+function incompleteBlob(): Error {
+  return new Error(
+    "names check: git returned an incomplete staged blob. Repair: restore the git objects and run the check again.",
+  );
+}
+
+function blobsNamed(
+  root: string,
+  subject: string,
+  names: readonly string[],
+  milliseconds?: number,
+): (Blob | undefined)[] {
+  if (names.length === 0) return [];
+  const output = git(
+    root,
+    subject,
+    ["cat-file", "--batch"],
+    new TextEncoder().encode(`${names.join("\n")}\n`),
+    milliseconds,
+  );
+  let offset = 0;
+  return names.map((name) => {
+    const end = output.indexOf(10, offset);
+    if (end < offset) throw incompleteBlob();
+    const header = output.subarray(offset, end).toString();
+    offset = end + 1;
+    if (header === `${name} missing`) return undefined;
+    const match = /^([0-9a-f]+) blob (\d+)$/.exec(header);
+    const size = Number(match?.[2]);
+    if (!Number.isSafeInteger(size) || offset + size >= output.length)
+      throw incompleteBlob();
+    const text = output.subarray(offset, offset + size).toString();
+    offset += size + 1;
+    return { object: match?.[1] ?? "", text };
+  });
+}
+
+export function stagedTextsAt(
+  root: string,
+  paths: readonly string[],
+  stagedText: (path: string) => string,
+  milliseconds?: number,
+): Map<string, string> {
+  const batched = paths.filter((path) => !path.includes("\n"));
+  const blobs = blobsNamed(
+    root,
+    "the staged files",
+    batched.map((path) => `:${path}`),
+    milliseconds,
+  );
+  const found = new Map(batched.map((path, at) => [path, blobs[at]?.text]));
+  return new Map(
+    paths.map((path) => [path, found.get(path) ?? stagedText(path)]),
+  );
+}
+
 export function stagedTexts(
   root: string,
   include: (path: string) => boolean,
 ): Map<string, string> {
-  function git(args: readonly string[], stdin?: Uint8Array): Buffer {
-    const result = Bun.spawnSync(["git", ...args], {
-      cwd: root,
-      env: process.env,
-      stdin: stdin ?? "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-      killSignal: "SIGKILL",
-    });
-    if (result.exitedDueToTimeout || result.exitCode !== 0)
-      throw new Error(
-        `names check: git ${args.join(" ")} could not read the staged public surface. Repair: resolve git's failure and run the check again. ${result.stderr.toString().trim()}`,
-      );
-    return result.stdout;
-  }
-  const entries = git(["ls-files", "--stage", "-z"])
+  const subject = "the staged public surface";
+  const entries = git(root, subject, ["ls-files", "--stage", "-z"])
     .toString()
     .split("\0")
     .filter(
@@ -32,32 +104,16 @@ export function stagedTexts(
         );
       return { object: match[2] ?? "", path: match[3] ?? "" };
     });
-  const texts = new Map<string, string>();
-  if (entries.length === 0) return texts;
-  const output = git(
-    ["cat-file", "--batch"],
-    new TextEncoder().encode(
-      `${entries.map(({ object }) => object).join("\n")}\n`,
-    ),
+  const blobs = blobsNamed(
+    root,
+    subject,
+    entries.map(({ object }) => object),
   );
-  let offset = 0;
-  for (const { object, path } of entries) {
-    const end = output.indexOf(10, offset);
-    const header = output.subarray(offset, end).toString();
-    const match = /^([0-9a-f]+) blob (\d+)$/.exec(header);
-    const size = Number(match?.[2]);
-    if (
-      match?.[1] !== object ||
-      !Number.isSafeInteger(size) ||
-      end < offset ||
-      end + size + 1 >= output.length
-    )
-      throw new Error(
-        "names check: git returned an incomplete staged blob. Repair: restore the git objects and run the check again.",
-      );
-    offset = end + 1;
-    texts.set(path, output.subarray(offset, offset + size).toString());
-    offset += size + 1;
-  }
-  return texts;
+  return new Map(
+    entries.map(({ object, path }, at) => {
+      const blob = blobs[at];
+      if (blob?.object !== object) throw incompleteBlob();
+      return [path, blob.text];
+    }),
+  );
 }

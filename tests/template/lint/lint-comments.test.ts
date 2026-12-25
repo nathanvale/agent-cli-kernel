@@ -25,6 +25,7 @@ import {
   hits,
   messages,
   root,
+  syntax,
   templateSourceFile,
 } from "../../support/template-lint.ts";
 
@@ -252,7 +253,7 @@ test(
   async () => {
     for (const filePath of inlineDirectivePaths) {
       for (const [code, expectedMessage] of inlineDirectiveMembers) {
-        const found = (await messages(filePath, code)).filter(
+        const found = (await messages(filePath, code, syntax)).filter(
           ({ ruleId }) => ruleId === null,
         );
         expect(found).toEqual([
@@ -319,7 +320,7 @@ async function lintMessages(linter: ESLint, filePath: string, code: string) {
 }
 
 async function noCommentsHits(filePath: string, code: string) {
-  return (await messages(filePath, code)).filter(
+  return (await messages(filePath, code, syntax)).filter(
     ({ ruleId }) => ruleId === "repository/no-comments",
   );
 }

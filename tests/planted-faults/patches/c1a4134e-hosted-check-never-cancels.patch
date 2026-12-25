@@ -1,0 +1,13 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index ce8a0747..1939a6b7 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -12,7 +12,7 @@ permissions:
+ # merge can use. Every push to main keeps its own run.
+ concurrency:
+   group: hosted-check-${{ github.event.pull_request.number || github.run_id }}
+-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++  cancel-in-progress: false
+ 
+ jobs:
+   check:

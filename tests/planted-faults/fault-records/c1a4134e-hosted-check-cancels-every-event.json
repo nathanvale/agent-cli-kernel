@@ -1,0 +1,7 @@
+{
+  "id": "c1a4134e-hosted-check-cancels-every-event",
+  "patch": "tests/planted-faults/patches/c1a4134e-hosted-check-cancels-every-event.patch",
+  "testFile": "tests/template/repository/hosted-check-concurrency.test.ts",
+  "title": "a newer Hosted check run cancels the older one in its group for a pull request only",
+  "source": "c1a4134e ci(hosted-check): cancel a pull request run that a newer push replaced"
+}

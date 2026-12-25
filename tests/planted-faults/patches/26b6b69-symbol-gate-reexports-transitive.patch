@@ -1,12 +1,12 @@
 diff --git a/scripts/public-declarations.ts b/scripts/public-declarations.ts
-index e92fc59..b8626bc 100644
 --- a/scripts/public-declarations.ts
 +++ b/scripts/public-declarations.ts
-@@ -333,7 +333,6 @@ export function followReexports(
-       if (followed.has(target)) continue;
-       followed.add(target);
-       if (!texts.has(target)) texts.set(target, textOf(target));
--      queue.push(target);
-     }
+@@ -346,7 +346,7 @@ export function followReexports(
+     const unread = [...targets].filter((target) => !texts.has(target));
+     for (const [path, text] of textsOf(unread)) texts.set(path, text);
+     for (const target of targets) followed.add(target);
+-    level = [...targets];
++    level = [];
+   }
  }
  
