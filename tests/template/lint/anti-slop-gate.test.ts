@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { messages } from "../../support/template-lint.ts";
+import { messages, syntax } from "../../support/template-lint.ts";
 
 const filePath = "scripts/doctor.ts";
 
@@ -63,7 +63,7 @@ const gateRules = new Set<string | null>([
 ]);
 
 async function gateHits(code: string) {
-  return (await messages(filePath, code))
+  return (await messages(filePath, code, syntax))
     .filter(({ ruleId }) => gateRules.has(ruleId))
     .map(({ ruleId }) => ruleId);
 }

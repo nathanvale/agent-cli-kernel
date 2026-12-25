@@ -6,6 +6,7 @@ import {
   mappedGlossaryFiles,
 } from "./glossary-map.ts";
 import { readOptionalUtf8 } from "./read-file.ts";
+import { stagedTextsAt } from "./staged-texts.ts";
 
 export const recordedHitsFile = "tests/template/names-check/recorded-hits.json";
 export const recordedUnusedTermsFile =
@@ -107,13 +108,12 @@ function glossaryFilesFor(
 }
 
 function readMappedGlossary(
-  textOf: (path: string) => string,
+  textsOf: (paths: readonly string[]) => ReadonlyMap<string, string>,
   optionalTextOf: (path: string) => string | undefined,
 ): Glossary {
-  const loaded = glossaryFilesFor(optionalTextOf).map((path) => ({
-    path,
-    text: textOf(path),
-  }));
+  const loaded = [...textsOf(glossaryFilesFor(optionalTextOf))].map(
+    ([path, text]) => ({ path, text }),
+  );
   const duplicates = duplicateTermProblems(loaded);
   if (duplicates.length > 0) throw new Error(duplicates.join("\n"));
   const glossaries = loaded.map(({ path, text }) => readGlossary(text, path));
@@ -125,19 +125,23 @@ function readMappedGlossary(
 
 export function readRepositoryGlossary(root: string): Glossary {
   const optional = (path: string) => readOptionalUtf8(join(root, path));
-  return readMappedGlossary((path) => {
+  const mapped = (path: string) => {
     const text = optional(path);
     if (text === undefined)
       throw new Error(
         `${mapFile} points to ${path}, which does not exist. Repair: correct the link, or remove its row.`,
       );
     return text;
-  }, optional);
+  };
+  return readMappedGlossary(
+    (paths) => new Map(paths.map((path) => [path, mapped(path)])),
+    optional,
+  );
 }
 
 export function readStagedGlossary(root: string): Glossary {
   return readMappedGlossary(
-    (path) => stagedText(root, path),
+    (paths) => stagedTextsAt(root, paths, (path) => stagedText(root, path)),
     (path) => optionalStagedText(root, path),
   );
 }

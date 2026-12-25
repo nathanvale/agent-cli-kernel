@@ -1,0 +1,13 @@
+diff --git a/scripts/staged-texts.ts b/scripts/staged-texts.ts
+index ed4a8afa..71426e31 100644
+--- a/scripts/staged-texts.ts
++++ b/scripts/staged-texts.ts
+@@ -20,7 +20,7 @@ function git(
+     throw new Error(
+       `names check: git ${args.join(" ")} did not exit within ${milliseconds} ms while it read ${subject}. Repair: find what holds git in ${root} (a stale index.lock, a hung hook or a stalled disk), then run the check again.`,
+     );
+-  if (result.exitCode !== 0)
++  if (result.exitCode === null)
+     throw new Error(
+       `names check: git ${args.join(" ")} could not read ${subject}. Repair: resolve git's failure and run the check again. ${result.stderr.toString().trim()}`,
+     );

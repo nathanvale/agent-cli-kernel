@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import {
   recordedHitsFile,
   stagedNewPaths,
@@ -16,24 +15,26 @@ import {
   namesCheckFixture,
   put,
   thrownBy,
+  withGitProgram,
 } from "./names-check-fixture.ts";
 
 const { emptyRepository, folder, namesRepository, outsideRepository } =
   namesCheckFixture();
 
-async function whileGitHangs<T>(run: () => T | Promise<T>): Promise<T> {
-  const bin = folder();
-  writeFileSync(join(bin, "git"), "#!/bin/sh\nexec sleep 15\n", {
-    mode: 0o755,
-  });
-  const chosen = process.env.PATH;
-  process.env.PATH = `${bin}${delimiter}${chosen ?? ""}`;
-  try {
-    return await run();
-  } finally {
-    if (chosen === undefined) delete process.env.PATH;
-    else process.env.PATH = chosen;
-  }
+async function whileFirstGitCallHangs<T>(
+  seconds: number,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  return withGitProgram(
+    folder(),
+    `if [ -e "$0.hung" ]; then
+  echo "git was called again after it hung" >&2
+  exit 1
+fi
+: > "$0.hung"
+exec sleep ${seconds}`,
+    run,
+  );
 }
 
 async function timed<T>(
@@ -152,7 +153,7 @@ test(
   async () => {
     const root = namesRepository();
     const command = "git diff --cached --name-only --diff-filter=ACR -z";
-    const { value, milliseconds } = await whileGitHangs(() =>
+    const { value, milliseconds } = await whileFirstGitCallHangs(12, () =>
       timed(() => check(root, ["--staged"])),
     );
     expect(milliseconds).toBeGreaterThanOrEqual(10_000 - 100);
@@ -169,7 +170,7 @@ test(
   "in process: the fixture's git stops a call that never answers at its bound",
   async () => {
     const root = namesRepository();
-    const { value, milliseconds } = await whileGitHangs(() =>
+    const { value, milliseconds } = await whileFirstGitCallHangs(6, () =>
       timed(() => thrownBy(() => git(root, "status"))),
     );
     expect(milliseconds).toBeGreaterThanOrEqual(4_000 - 100);

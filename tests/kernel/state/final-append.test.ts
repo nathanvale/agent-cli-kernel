@@ -112,20 +112,24 @@ supportingTest(
   async () => {
     const observed: Record<string, unknown> = {};
     const wanted: Record<string, unknown> = {};
-    for (const route of routesWithFinalAppend)
-      for (const step of ["write", "flush"] as const) {
-        const label = `${route.name} ${step}`;
-        const fault: SettlingAppendFault = `${route.kind}-${step}-fails`;
-        const world = makeWorld({ qualification: "fixture", childBound });
-        try {
-          observed[label] = answer(
-            await route.run(world, settlingAppendFault(fault)),
-          );
-        } finally {
-          world.dispose();
-        }
-        wanted[label] = answerAfterFailedAppend(route);
-      }
+    for (const route of routesWithFinalAppend) {
+      const runs = await Promise.allSettled(
+        (["write", "flush"] as const).map(async (step) => {
+          const label = `${route.name} ${step}`;
+          const fault: SettlingAppendFault = `${route.kind}-${step}-fails`;
+          const world = makeWorld({ qualification: "fixture", childBound });
+          try {
+            observed[label] = answer(
+              await route.run(world, settlingAppendFault(fault)),
+            );
+          } finally {
+            world.dispose();
+          }
+          wanted[label] = answerAfterFailedAppend(route);
+        }),
+      );
+      for (const run of runs) if (run.status === "rejected") throw run.reason;
+    }
     expect(observed).toEqual(wanted);
   },
   checkBound,

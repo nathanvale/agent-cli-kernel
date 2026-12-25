@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import {
   type Environment,
   type NamesCheckResult,
@@ -71,6 +71,22 @@ export function thrownBy(run: () => unknown): string {
     return error instanceof Error ? error.message : String(error);
   }
   throw new Error("expected the call to throw");
+}
+
+export async function withGitProgram<T>(
+  bin: string,
+  script: string,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  writeFileSync(join(bin, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  const chosen = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${chosen ?? ""}`;
+  try {
+    return await run();
+  } finally {
+    if (chosen === undefined) delete process.env.PATH;
+    else process.env.PATH = chosen;
+  }
 }
 
 const unusedTerm = {
