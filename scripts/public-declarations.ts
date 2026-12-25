@@ -329,24 +329,25 @@ export function followReexports(
   texts: Map<string, string>,
   surface: PublicSurface,
   exists: (path: string) => boolean,
-  textOf: (path: string) => string,
+  textsOf: (paths: readonly string[]) => ReadonlyMap<string, string>,
 ) {
-  const queue = [...texts.keys()].filter((path) =>
+  let level = [...texts.keys()].filter((path) =>
     matchesSurface(path, surface.exports),
   );
-  const followed = new Set(queue);
-  for (const path of queue)
-    for (const target of reexportedPaths(
-      root,
-      path,
-      texts.get(path) ?? "",
-      exists,
-    )) {
-      if (followed.has(target)) continue;
-      followed.add(target);
-      if (!texts.has(target)) texts.set(target, textOf(target));
-      queue.push(target);
-    }
+  const followed = new Set(level);
+  while (level.length > 0) {
+    const targets = new Set(
+      level
+        .flatMap((path) =>
+          reexportedPaths(root, path, texts.get(path) ?? "", exists),
+        )
+        .filter((target) => !followed.has(target)),
+    );
+    const unread = [...targets].filter((target) => !texts.has(target));
+    for (const [path, text] of textsOf(unread)) texts.set(path, text);
+    for (const target of targets) followed.add(target);
+    level = [...targets];
+  }
 }
 
 function compare(one: string, other: string): number {
