@@ -1,0 +1,7 @@
+{
+  "id": "c1a4134e-hosted-check-one-group",
+  "patch": "tests/planted-faults/patches/c1a4134e-hosted-check-one-group.patch",
+  "testFile": "tests/template/repository/hosted-check-concurrency.test.ts",
+  "title": "Hosted check runs of one pull request share a group no other pull request has",
+  "source": "c1a4134e ci(hosted-check): cancel a pull request run that a newer push replaced"
+}
