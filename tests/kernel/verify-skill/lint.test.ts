@@ -10,11 +10,23 @@ import {
   skill,
 } from "./harness.ts";
 
+const kernelImportRule = "kernel-free/no-kernel-import";
 const eslint = new ESLint({ cwd: repository });
+const untypedKernelImportLint = new ESLint({
+  cwd: repository,
+  overrideConfig: {
+    languageOptions: { parserOptions: { projectService: false } },
+  },
+  ruleFilter: ({ ruleId }) => ruleId === kernelImportRule,
+});
 
-async function ruleIds(filePath: string, extra: string): Promise<string[]> {
+async function ruleIds(
+  filePath: string,
+  extra: string,
+  linter: ESLint = eslint,
+): Promise<string[]> {
   const source = `${readFileSync(filePath, "utf8")}\n${extra}\n`;
-  const [result] = await eslint.lintText(source, { filePath });
+  const [result] = await linter.lintText(source, { filePath });
   return (result?.messages ?? []).map((message) => String(message.ruleId));
 }
 
@@ -49,18 +61,26 @@ describe("the lint on the skill folder", () => {
     ["an export of everything", 'export * from "agent-cli-kernel";'],
   ] as const) {
     test(`the kernel-free check may not import the kernel: ${shape}`, async () => {
-      expect(await ruleIds(checkEntry, line)).toContain(
-        "kernel-free/no-kernel-import",
-      );
+      expect(
+        await ruleIds(checkEntry, line, untypedKernelImportLint),
+      ).toContain(kernelImportRule);
     }, 60_000);
 
     test(`the forensic command may not import the kernel: ${shape}`, async () => {
-      expect(await ruleIds(join(skill, "forensics.ts"), line)).toContain(
-        "kernel-free/no-kernel-import",
-      );
-      expect(await ruleIds(join(skill, "forensics", "run.ts"), line)).toContain(
-        "kernel-free/no-kernel-import",
-      );
+      expect(
+        await ruleIds(
+          join(skill, "forensics.ts"),
+          line,
+          untypedKernelImportLint,
+        ),
+      ).toContain(kernelImportRule);
+      expect(
+        await ruleIds(
+          join(skill, "forensics", "run.ts"),
+          line,
+          untypedKernelImportLint,
+        ),
+      ).toContain(kernelImportRule);
     }, 60_000);
   }
 
