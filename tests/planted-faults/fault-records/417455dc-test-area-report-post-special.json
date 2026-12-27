@@ -1,0 +1,7 @@
+{
+  "id": "417455dc-test-area-report-post-special",
+  "patch": "tests/planted-faults/patches/417455dc-test-area-report-post-special.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "a report path replaced with a symbolic link or directory during a run is refused as not a regular file",
+  "source": "417455dc fix(test-area): refuse a zero exit that never reached the end of the run"
+}

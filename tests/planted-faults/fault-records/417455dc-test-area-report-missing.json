@@ -1,0 +1,7 @@
+{
+  "id": "417455dc-test-area-report-missing",
+  "patch": "tests/planted-faults/patches/417455dc-test-area-report-missing.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "an area of one file that calls process\\.exit\\(0\\) before a failing test is refused through bun run test:area and leaves no temp folder",
+  "source": "417455dc fix(test-area): refuse a zero exit that never reached the end of the run"
+}

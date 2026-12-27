@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index a7ccd53d..c7589600 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -233,7 +233,7 @@ function prepareCallerReport(
+   const target = resolve(root, path);
+   const kind = reportEntryKind(target);
+   if (kind === "regular file" || kind === "symbolic link") rmSync(target);
+-  else if (kind !== undefined) return reportRefusals.special(target, kind);
++  else if (kind !== undefined) return undefined;
+   return undefined;
+ }
+ 

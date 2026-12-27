@@ -1,0 +1,14 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index a5c9111e..5c3188ab 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -323,7 +323,8 @@ function testAreaReportRefusal(path: string): string | undefined {
+     return countedRefusal(path, readFileSync(path, "utf8"));
+   } catch (error) {
+     const reason = error instanceof Error ? error.message : String(error);
+-    return reportRefusals.unreadable(path, reason);
++    void reason;
++    return undefined;
+   }
+ }
+ 

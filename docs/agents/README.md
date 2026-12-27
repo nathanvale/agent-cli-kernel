@@ -15,8 +15,9 @@
 ## Checks
 
 Run focused tests with `bun run test:area <area>`. Run it without an area
-to list the choices. Run the full suite and timing-sensitive cases on
-a hosted check or on the test host named in the brief.
+to list the choices. It refuses a run that stopped before its end. Run the
+full suite and timing-sensitive cases on a hosted check or on the test host
+named in the brief.
 
 The commit hook runs its checks side by side and prints every failing one. To
 run one alone on the staged files, name it:
