@@ -1,0 +1,7 @@
+{
+  "id": "417455dc-test-area-report-failures",
+  "patch": "tests/planted-faults/patches/417455dc-test-area-report-failures.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "a caller's JUnit report decides the run when bun test exits 0: a complete report passes, and a 0-test or failing report is refused alone",
+  "source": "417455dc fix(test-area): refuse a zero exit that never reached the end of the run"
+}
