@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ownedFolders, write } from "../../support/fixture-files.ts";
 import { processWatchdog, spawnBounded } from "../../support/process.ts";
@@ -108,10 +108,13 @@ function repoTestScript(): string {
 
 function copyIntoFixture(root: string, relativePath: string): void {
   const source = join(repoRoot, relativePath);
-  if (!existsSync(source)) return;
   const target = join(root, relativePath);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(source, target);
+}
+
+function exitCodeRefusal(code: string): string {
+  return `Late failure guard: a test left process.exitCode set to ${code}. Repair: avoid setting process.exitCode in tests; fail with an assertion or throw instead.`;
 }
 
 function runOutput(run: {
@@ -202,8 +205,7 @@ test(
     });
     const output = runOutput(run);
     expect(run.exit, output).not.toBe(0);
-    expect(output).toContain("process.exitCode set to 1");
-    expect(output).toContain("Repair:");
+    expect(output).toContain(exitCodeRefusal("1"));
   },
   processWatchdog(1),
 );
@@ -223,8 +225,7 @@ test(
     const output = runOutput(run);
     expect(run.exit, output).not.toBe(0);
     for (const [, expected] of cases)
-      expect(output).toContain(`process.exitCode set to ${expected}`);
-    expect(output).toContain("Repair:");
+      expect(output).toContain(exitCodeRefusal(expected));
   },
   processWatchdog(1),
 );
