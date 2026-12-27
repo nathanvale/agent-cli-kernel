@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-not-passed",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-not-passed.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "the newest real replay replays when it was cancelled",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}

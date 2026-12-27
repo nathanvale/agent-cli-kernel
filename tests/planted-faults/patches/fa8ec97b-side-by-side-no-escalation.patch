@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -151,3 +151,3 @@
+     escalation = globalThis.setTimeout(() => {
+-      for (const child of children) child.stop();
++      for (const child of children) signalGroup(child, 0);
+     }, graceMilliseconds);

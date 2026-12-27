@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -149,3 +149,3 @@
+     stoppedBy = signal;
+-    for (const child of children) signalGroup(child, "SIGTERM");
++    for (const child of children) signalGroup(child, 0);
+     escalation = globalThis.setTimeout(() => {

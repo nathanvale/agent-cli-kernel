@@ -1,0 +1,8 @@
+{
+  "id": "e61b5742-bunfig",
+  "patch": "tests/planted-faults/patches/e61b5742-bunfig.patch",
+  "testFile": "tests/template/test-area/late-failure-guard.test.ts",
+  "title": "^the test run fails when timer throws 300 ms after the file's only test while another file is running$",
+  "source": "e61b5742 fix(test-area): guard against late test failures and non-zero process.exitCode",
+  "keepLateFailureGuard": true
+}

@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-event-schedule",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-event-schedule.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "pass then a hand-started failure on the same commit, newest last, replays",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}

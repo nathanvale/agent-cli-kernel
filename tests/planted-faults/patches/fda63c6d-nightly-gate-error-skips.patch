@@ -2,9 +2,9 @@ diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-night
 index 99642551..7663cd40 100644
 --- a/.github/workflows/linux-nightly.yml
 +++ b/.github/workflows/linux-nightly.yml
-@@ -57,7 +57,7 @@ jobs:
-             --limit 1 \
-             --json databaseId,headSha,url); then
+@@ -55,7 +55,7 @@ jobs:
+             --limit 20 \
+             --json databaseId,createdAt,startedAt,conclusion,event,url); then
              echo "Replaying: gh run list failed; replaying on doubt."
 -            echo "replay=true" >> "$GITHUB_OUTPUT"
 +            echo "replay=false" >> "$GITHUB_OUTPUT"

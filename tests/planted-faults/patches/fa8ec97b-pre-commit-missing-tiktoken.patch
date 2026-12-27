@@ -1,0 +1,8 @@
+diff --git a/.githooks/pre-commit b/.githooks/pre-commit
+--- a/.githooks/pre-commit
++++ b/.githooks/pre-commit
+@@ -12,3 +12,3 @@
+   done
+-  if [ ! -f node_modules/tiktoken/package.json ]; then
++  if [ ! -d node_modules ]; then
+     echo "pre-commit: tiktoken is missing. Repair: run bun install --frozen-lockfile, then commit again." >&2

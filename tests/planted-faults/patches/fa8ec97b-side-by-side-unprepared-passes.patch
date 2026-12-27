@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -216,3 +216,3 @@
+   return {
+-    code: 1,
++    code: 0,
+     output: `pre-commit: could not prepare the checks: ${reasonOf(error)}. Repair: resolve the Git or filesystem error, or set TMPDIR to a folder you can write to, then commit again. Done when git commit reaches the checks.\n`,

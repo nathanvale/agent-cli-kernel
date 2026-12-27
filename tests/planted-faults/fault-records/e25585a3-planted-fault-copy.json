@@ -1,0 +1,7 @@
+{
+  "id": "e25585a3-planted-fault-copy",
+  "patch": "tests/planted-faults/patches/e25585a3-planted-fault-copy.patch",
+  "testFile": "tests/template/fault-replay/planted-fault-late-failure-guard.test.ts",
+  "title": "^fault replay late failure guard control fault replay turns the late failure guard off for a normal fault and deletes its lease file afterwards$",
+  "source": "e25585a3 fix(fault-replay): turn off late failure guard via run-owned lease"
+}

@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -112,3 +112,3 @@
+       output:
+-        run.signalCode === null && output.includes("Repair:")
++        output.includes("Repair:")
+           ? output

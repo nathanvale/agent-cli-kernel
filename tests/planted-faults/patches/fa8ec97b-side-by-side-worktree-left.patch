@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -75,3 +75,3 @@
+   for (const line of git(root, ["worktree", "list", "--porcelain"]).split("\n"))
+-    if (line.startsWith(`worktree ${scratch}/`))
++    if (line === `worktree ${scratch}`)
+       git(root, [

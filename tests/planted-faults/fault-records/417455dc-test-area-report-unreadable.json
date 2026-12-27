@@ -1,0 +1,7 @@
+{
+  "id": "417455dc-test-area-report-unreadable",
+  "patch": "tests/planted-faults/patches/417455dc-test-area-report-unreadable.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "an unreadable JUnit report written during a run is refused as unreadable",
+  "source": "417455dc fix(test-area): refuse a zero exit that never reached the end of the run"
+}

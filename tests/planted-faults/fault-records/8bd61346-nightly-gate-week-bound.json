@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-week-bound",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-week-bound.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "the deciding pass replays when 7 days old or older and skips when younger",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}

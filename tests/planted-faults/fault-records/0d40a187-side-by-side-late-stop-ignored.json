@@ -1,0 +1,7 @@
+{
+  "id": "0d40a187-side-by-side-late-stop-ignored",
+  "patch": "tests/planted-faults/patches/0d40a187-side-by-side-late-stop-ignored.patch",
+  "testFile": "tests/template/commit-hook/side-by-side.test.ts",
+  "title": "^SS[.]n ",
+  "source": "0d40a187 fix(hooks): refuse the commit when a stop arrives during the clean-up"
+}

@@ -1,0 +1,8 @@
+diff --git a/.githooks/pre-commit b/.githooks/pre-commit
+--- a/.githooks/pre-commit
++++ b/.githooks/pre-commit
+@@ -95,3 +95,3 @@
+   echo "pre-commit: there is no $check check. Repair: name one of names, file-size, format, lint, types or fallow." >&2
+-  exit 2
++  exit 0
+   ;;

@@ -8,6 +8,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import {
+  createReplayGuardLease,
+  lateFailureGuardOffVariable,
+} from "./late-failure-guard-replay.ts";
 import { place, sourceIn } from "./planted-fault-patch.ts";
 import {
   faultedVerdict,
@@ -21,6 +25,7 @@ export type Step = (
   cwd: string,
   argv: readonly string[],
   limitMilliseconds: number,
+  extraEnv?: Readonly<Record<string, string | undefined>>,
 ) => Promise<{ passed: boolean; output: string }>;
 
 export type Copy = {
@@ -201,6 +206,7 @@ export async function replayInCopy(
     readonly patch: string;
     readonly testFile: string;
     readonly title: string;
+    readonly keepLateFailureGuard?: true;
   },
   patch: string,
   limitMilliseconds: number,
@@ -210,8 +216,22 @@ export async function replayInCopy(
   if (placement.kind === "refused")
     return { kind: "STALE", output: placement.cause };
   const testArgs = ["test", `./${fault.testFile}`, "-t", fault.title];
+  const lease =
+    fault.keepLateFailureGuard === true
+      ? undefined
+      : createReplayGuardLease(copy.folder);
+  const testEnv: Readonly<Record<string, string | undefined>> =
+    lease === undefined
+      ? { [lateFailureGuardOffVariable]: undefined }
+      : lease.env;
   const bunInTree = (argv: readonly string[]) =>
-    runStep(fault.id, copy.dir, [process.execPath, ...argv], limitMilliseconds);
+    runStep(
+      fault.id,
+      copy.dir,
+      [process.execPath, ...argv],
+      limitMilliseconds,
+      testEnv,
+    );
   const reportPath = join(copy.folder, "junit.xml");
   rmSync(reportPath, { force: true });
   try {
@@ -233,6 +253,7 @@ export async function replayInCopy(
       fault.title,
     );
   } finally {
+    lease?.release();
     rmSync(reportPath, { force: true });
     await resetCopy(copy.dir, fault.id, limitMilliseconds, runStep);
   }

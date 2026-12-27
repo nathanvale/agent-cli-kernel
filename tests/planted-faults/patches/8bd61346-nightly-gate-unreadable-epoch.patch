@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -98,7 +98,7 @@ jobs:
+ 
+           if ! now_epoch=$(date -u +%s) || ! printf '%s' "$now_epoch" | grep -Eq '^[0-9]+$'; then
+             echo "Replaying: could not read current UTC epoch; replaying on doubt."
+-            echo "replay=true" >> "$GITHUB_OUTPUT"
++            echo "replay=false" >> "$GITHUB_OUTPUT"
+             exit 0
+           fi
+ 

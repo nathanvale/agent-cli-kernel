@@ -1,0 +1,7 @@
+{
+  "id": "653dd773-test-area",
+  "patch": "tests/planted-faults/patches/653dd773-test-area.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "SIGTERM stops a running test:area child, removes its run folder, and exits 143",
+  "source": "653dd773 fix(test-area): clean up run folder and stop child on signal"
+}

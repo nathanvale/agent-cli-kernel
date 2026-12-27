@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { basename, join } from "node:path";
 import {
@@ -16,9 +16,14 @@ import {
   type Source,
 } from "./planted-fault-patch.ts";
 import {
-  recordFiles,
+  type Fault,
+  parseFault,
+  patchFolder,
+  patchTouchesLateFailureGuard,
+  readRecords,
+  recordEntries,
+  recordFile,
   recordsPath,
-  type RecordEntry,
 } from "./planted-fault-folders.ts";
 import { formatSelection, selectFaults } from "./fault-replay-selector.ts";
 import {
@@ -42,21 +47,13 @@ export {
   type MergeTimingsResult,
   type RejectedTiming,
 } from "./planted-fault-timings-merge.ts";
-export { recordsPath, type Verdict };
-
-const patchFolder = "tests/planted-faults/patches";
-const recordExtension = ".json";
-
-export function recordFile(id: string): string {
-  return `${recordsPath}/${id}${recordExtension}`;
-}
-
-export type Fault = {
-  id: string;
-  patch: string;
-  testFile: string;
-  title: string;
-  source: string;
+export {
+  type Fault,
+  readRecords,
+  recordEntries,
+  recordFile,
+  recordsPath,
+  type Verdict,
 };
 
 const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
@@ -110,51 +107,6 @@ function gitOrThrow(
   return result.stdout;
 }
 
-const repairFor: { readonly [name in keyof Fault]: string } = {
-  id: "name it <fix short sha>-<source file name>.",
-  patch: `name the planted fault's patch under ${patchFolder}.`,
-  testFile: "name a test file relative to the repository root.",
-  title:
-    "name the bun test -t pattern that selects the test that kills the planted fault.",
-  source: "name it <fix short sha> <fix subject>.",
-};
-
-function parseFault(entry: unknown, where: string, root: string): Fault {
-  const own = new Map<string, unknown>(
-    typeof entry === "object" && entry !== null ? Object.entries(entry) : [],
-  );
-  const field = (name: keyof Fault): string => {
-    const value = own.get(name);
-    if (typeof value !== "string" || value === "")
-      throw new Error(
-        `${where} needs a non-empty string ${name}. Repair: ${repairFor[name]}`,
-      );
-    return value;
-  };
-  const fault = {
-    id: field("id"),
-    patch: field("patch"),
-    testFile: field("testFile"),
-    title: field("title"),
-    source: field("source"),
-  };
-  if (!existsSync(join(root, fault.testFile)))
-    throw new Error(
-      `${where} names testFile ${fault.testFile}, which does not exist. Repair: ${repairFor.testFile}`,
-    );
-  return fault;
-}
-
-export function recordEntries(root: string): RecordEntry[] {
-  return recordFiles(root, recordsPath);
-}
-
-export function readRecords(root: string): Fault[] {
-  return recordEntries(root).map(({ file, entry }) =>
-    parseFault(entry, file, root),
-  );
-}
-
 export function stepLimitMilliseconds(
   env: Readonly<Record<string, string | undefined>>,
 ): number {
@@ -183,13 +135,14 @@ async function step(
   cwd: string,
   argv: readonly string[],
   limitMilliseconds: number,
+  extraEnv?: Readonly<Record<string, string | undefined>>,
 ) {
   haltIfStopped(id);
   const { exitCode, signalCode, timedOut, output } = await runWithOwnTools(
     argv,
     cwd,
     active,
-    { limitMilliseconds },
+    { limitMilliseconds, extraEnv },
   );
   haltIfStopped(id);
   if (timedOut) throw new StepTimedOut(argv.join(" "));
@@ -516,6 +469,9 @@ export function add(root: string, argv: readonly string[]): number {
       testFile,
       title,
       source: `${short} ${subject}`,
+      ...(patchTouchesLateFailureGuard(reverse)
+        ? { keepLateFailureGuard: true }
+        : {}),
     },
     "planted-fault:add",
     root,

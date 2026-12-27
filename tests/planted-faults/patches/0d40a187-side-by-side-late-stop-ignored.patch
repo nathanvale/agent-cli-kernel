@@ -1,0 +1,7 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -236,3 +236,2 @@
+     // reaches its listener only on a later turn.
+-    await setImmediate();
+     const stoppedBy = stopper.stoppedBy();

@@ -1,0 +1,7 @@
+{
+  "id": "fa8ec97b-side-by-side-no-repair",
+  "patch": "tests/planted-faults/patches/fa8ec97b-side-by-side-no-repair.patch",
+  "testFile": "tests/template/commit-hook/side-by-side.test.ts",
+  "title": "^SS[.]h ",
+  "source": "fa8ec97b perf(hooks): run the commit hook's checks side by side"
+}

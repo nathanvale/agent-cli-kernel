@@ -1,0 +1,8 @@
+diff --git a/scripts/side-by-side.ts b/scripts/side-by-side.ts
+--- a/scripts/side-by-side.ts
++++ b/scripts/side-by-side.ts
+@@ -14,3 +14,3 @@
+ 
+-const signals = ["SIGHUP", "SIGINT", "SIGQUIT", "SIGTERM"] as const;
++const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+ type StopSignal = (typeof signals)[number];

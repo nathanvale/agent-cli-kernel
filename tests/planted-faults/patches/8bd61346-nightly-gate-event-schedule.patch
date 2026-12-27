@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -51,6 +51,7 @@ jobs:
+             --repo "$GH_REPO" \
+             --workflow linux-nightly.yml \
+             --branch main \
++            --event schedule \
+             --commit "$HEAD_SHA" \
+             --status completed \
+             --limit 20 \

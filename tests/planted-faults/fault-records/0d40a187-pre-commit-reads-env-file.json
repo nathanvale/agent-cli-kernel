@@ -1,0 +1,7 @@
+{
+  "id": "0d40a187-pre-commit-reads-env-file",
+  "patch": "tests/planted-faults/patches/0d40a187-pre-commit-reads-env-file.patch",
+  "testFile": "tests/template/commit-hook/side-by-side.test.ts",
+  "title": "^SS[.]m ",
+  "source": "0d40a187 fix(hooks): refuse the commit when a stop arrives during the clean-up"
+}

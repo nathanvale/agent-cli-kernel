@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-oldest-first",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-oldest-first.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "when gh returns runs oldest first, the newest real replay still decides",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}

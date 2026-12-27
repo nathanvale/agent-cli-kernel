@@ -1,0 +1,8 @@
+{
+  "id": "e61b5742-late-failure-guard-exit-code",
+  "patch": "tests/planted-faults/patches/e61b5742-late-failure-guard-exit-code.patch",
+  "testFile": "tests/template/test-area/late-failure-guard.test.ts",
+  "title": "^the test run fails when a test sets process\\.exitCode = 1, naming the code and a repair$",
+  "source": "e61b5742 fix(test-area): guard against late test failures and non-zero process.exitCode",
+  "keepLateFailureGuard": true
+}

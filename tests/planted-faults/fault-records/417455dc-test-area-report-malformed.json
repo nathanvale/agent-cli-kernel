@@ -1,0 +1,7 @@
+{
+  "id": "417455dc-test-area-report-malformed",
+  "patch": "tests/planted-faults/patches/417455dc-test-area-report-malformed.patch",
+  "testFile": "tests/template/test-area/test-area-report.test.ts",
+  "title": "a malformed --reporter-outfile or a directory at the report path is refused before bun test starts",
+  "source": "417455dc fix(test-area): refuse a zero exit that never reached the end of the run"
+}

@@ -1,0 +1,8 @@
+diff --git a/.githooks/pre-commit b/.githooks/pre-commit
+--- a/.githooks/pre-commit
++++ b/.githooks/pre-commit
+@@ -6,3 +6,3 @@
+ if [ "$#" -eq 0 ]; then
+-  for tool in biome eslint tsc fallow; do
++  for tool in biome eslint tsc; do
+     if [ ! -x "$bin/$tool" ]; then
