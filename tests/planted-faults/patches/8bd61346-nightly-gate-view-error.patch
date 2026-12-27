@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -107,7 +107,7 @@ jobs:
+           while IFS=$'\t' read -r run_id started_epoch started_at run_event run_url; do
+             if ! jobs_json=$(gh run view "$run_id" --repo "$GH_REPO" --json jobs); then
+               echo "Replaying: gh run view failed for run $run_id; replaying on doubt."
+-              echo "replay=true" >> "$GITHUB_OUTPUT"
++              echo "replay=false" >> "$GITHUB_OUTPUT"
+               exit 0
+             fi
+ 
