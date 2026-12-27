@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index a7ccd53d..107c79f3 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -246,7 +246,7 @@ function reportAttributes(text: string): string | undefined {
+ // Platform: Bun JUnit reports open with one <testsuites> root; this repository carries no XML parser, so this reads only that root.
+ function countedRefusal(path: string, text: string): string | undefined {
+   const attributes = reportAttributes(text);
+-  if (attributes === undefined) return reportRefusals.unparseable(path);
++  if (attributes === undefined) return undefined;
+   const tests = reportCount(attributes, "tests");
+   const failures = reportCount(attributes, "failures");
+   if (!Number.isSafeInteger(tests) || !Number.isSafeInteger(failures))

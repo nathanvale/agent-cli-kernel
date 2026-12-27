@@ -1,8 +1,8 @@
 diff --git a/scripts/test-area.ts b/scripts/test-area.ts
-index fc1d2354..4f1479ce 100644
+index a7ccd53d..396899e3 100644
 --- a/scripts/test-area.ts
 +++ b/scripts/test-area.ts
-@@ -241,7 +241,7 @@ function countedRefusal(path: string, text: string): string | undefined {
+@@ -258,7 +258,7 @@ function countedRefusal(path: string, text: string): string | undefined {
  
  function testAreaReportRefusal(path: string): string | undefined {
    const kind = reportEntryKind(path);

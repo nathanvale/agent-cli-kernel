@@ -1,5 +1,5 @@
 diff --git a/scripts/test-area.ts b/scripts/test-area.ts
-index fc1d2354..90088064 100644
+index a7ccd53d..90088064 100644
 --- a/scripts/test-area.ts
 +++ b/scripts/test-area.ts
 @@ -1,15 +1,5 @@
@@ -20,7 +20,7 @@ index fc1d2354..90088064 100644
  import { doctor } from "./doctor.ts";
  import { readRepository, type TestArea } from "./repository.ts";
  
-@@ -128,126 +118,11 @@ export async function testArea(
+@@ -128,144 +118,11 @@ export async function testArea(
      return 2;
    }
    if (!(await doctor(root))) return 1;
@@ -73,6 +73,8 @@ index fc1d2354..90088064 100644
 -    `bun test exited 0 but wrote no JUnit report at ${path}, so either the test run stopped before its end and later tests never ran (a test or the code under test called process.exit), or the run held no test (an empty test file or --shard). Repair: replace each process.exit call the tests reach with process.exitCode, or inject the exit so a test can replace it (run each test file alone with bun test; the one that prints no summary holds the call), or add a test; then run the tests again.`,
 -  unparseable: (path: string) =>
 -    `bun test exited 0 but its JUnit report at ${path} is not a complete <testsuites> report with tests and failures counts, so the test run cannot show that it reached its end. Repair: make sure no test or code under test writes to that path or calls process.exit, then run the tests again.`,
+-  unreadable: (path: string, reason: string) =>
+-    `bun test exited 0 but its JUnit report at ${path} could not be read (${reason}), so the test run cannot show that it reached its end. Repair: make sure the report path is readable and no test or code under test alters it, then run the tests again.`,
 -  special: (path: string, kind: string) =>
 -    `The JUnit report path ${path} holds a ${kind}, not a regular file, so the test run left it untouched and cannot read a report there. Repair: give --reporter-outfile a path that is free or holds a regular file, make sure no test or code under test creates anything at that path, then run the tests again.`,
 -  malformed: () =>
@@ -84,8 +86,16 @@ index fc1d2354..90088064 100644
 -};
 -
 -const reportPattern =
--  /^(?:<\?xml\b[^>]*\?>\s*)?<testsuites\b([^>]*)>[\s\S]*<\/testsuites>$/;
+-  /^(?:<\?xml\b[^>]*\?>\s*)?<testsuites\b([^>]*)>([\s\S]*)<\/testsuites>$/;
 -const outfilePattern = /^--reporter-outfile(?:=([\s\S]*))?$/;
+-
+-type ReportEntryKind =
+-  | "regular file"
+-  | "symbolic link"
+-  | "directory"
+-  | "FIFO"
+-  | "socket"
+-  | "device";
 -
 -function reportCount(attributes: string, name: string): number {
 -  return Number(new RegExp(`\\s${name}="(\\d+)"`).exec(attributes)?.[1]);
@@ -99,7 +109,7 @@ index fc1d2354..90088064 100644
 -  return inline ?? (next.startsWith("-") ? "" : next);
 -}
 -
--function reportEntryKind(path: string): string | undefined {
+-function reportEntryKind(path: string): ReportEntryKind | undefined {
 -  const stats = lstatSync(path, { throwIfNoEntry: false });
 -  if (stats === undefined) return undefined;
 -  if (stats.isFile()) return "regular file";
@@ -123,9 +133,16 @@ index fc1d2354..90088064 100644
 -  return undefined;
 -}
 -
+-function reportAttributes(text: string): string | undefined {
+-  const match = reportPattern.exec(text.trim());
+-  if (match === null || match[2]?.includes("</testsuites>")) return undefined;
+-  return match[1];
+-}
+-
 -// Platform: Bun JUnit reports open with one <testsuites> root; this repository carries no XML parser, so this reads only that root.
 -function countedRefusal(path: string, text: string): string | undefined {
--  const attributes = reportPattern.exec(text.trim())?.[1] ?? "";
+-  const attributes = reportAttributes(text);
+-  if (attributes === undefined) return reportRefusals.unparseable(path);
 -  const tests = reportCount(attributes, "tests");
 -  const failures = reportCount(attributes, "failures");
 -  if (!Number.isSafeInteger(tests) || !Number.isSafeInteger(failures))
@@ -141,8 +158,9 @@ index fc1d2354..90088064 100644
 -  if (kind !== "regular file") return reportRefusals.special(path, kind);
 -  try {
 -    return countedRefusal(path, readFileSync(path, "utf8"));
--  } catch {
--    return reportRefusals.unparseable(path);
+-  } catch (error) {
+-    const reason = error instanceof Error ? error.message : String(error);
+-    return reportRefusals.unreadable(path, reason);
 -  }
 +  const run = Bun.spawn([process.execPath, "test", ...paths, ...options], {
 +    cwd: root,
