@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index a5c9111e..58a3fba0 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -318,7 +318,7 @@ function countedRefusal(path: string, text: string): string | undefined {
+ function testAreaReportRefusal(path: string): string | undefined {
+   const kind = reportEntryKind(path);
+   if (kind === undefined) return reportRefusals.missing(path);
+-  if (kind !== "regular file") return reportRefusals.special(path, kind);
++  if (kind !== "regular file") return undefined;
+   try {
+     return countedRefusal(path, readFileSync(path, "utf8"));
+   } catch (error) {
