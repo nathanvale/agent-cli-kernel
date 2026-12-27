@@ -239,6 +239,17 @@ describe("the nightly gate in Linux nightly", () => {
           invalidFields,
         ],
         [
+          JSON.stringify([
+            {
+              databaseId: 606,
+              createdAt: recentIso,
+              conclusion: "success",
+              event: "schedule",
+            },
+          ]),
+          invalidFields,
+        ],
+        [
           JSON.stringify([{ ...validEntry, databaseId: 604, conclusion: "" }]),
           invalidFields,
         ],
@@ -258,7 +269,7 @@ describe("the nightly gate in Linux nightly", () => {
         );
       }
     },
-    processWatchdog(9),
+    processWatchdog(10),
   );
 
   test(
