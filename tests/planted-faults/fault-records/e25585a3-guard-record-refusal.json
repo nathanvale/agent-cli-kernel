@@ -1,0 +1,7 @@
+{
+  "id": "e25585a3-guard-record-refusal",
+  "patch": "tests/planted-faults/patches/e25585a3-guard-record-refusal.patch",
+  "testFile": "tests/template/fault-replay/planted-fault-late-failure-guard.test.ts",
+  "title": "^readRecords keepLateFailureGuard validation refuses a fault record touching tests/support/late-failure-guard\\.ts without keepLateFailureGuard: true$",
+  "source": "e25585a3 fix(fault-replay): turn off late failure guard via run-owned lease"
+}
