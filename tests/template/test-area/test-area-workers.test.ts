@@ -180,9 +180,7 @@ function parseWorkerLedger(root: string): {
   readonly byPid: Map<string, string[]>;
 } {
   const path = join(root, "worker-order.log");
-  const lines = existsSync(path)
-    ? readFileSync(path, "utf8").split("\n").filter(Boolean)
-    : [];
+  const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
   const files: string[] = [];
   const byPid = new Map<string, string[]>();
   for (const line of lines) {
@@ -222,14 +220,14 @@ describe("test:area workers with R004 and late failure guard", () => {
     ],
     [
       "an area of three files or fewer (single process)",
-      2,
+      3,
       "a failing expect nobody awaited",
       unawaitedExpectFile("schedules unawaited failing expect"),
       "Expected: 2",
     ],
     [
       "an area of three files or fewer (single process)",
-      2,
+      3,
       "a throwing timer",
       throwingTimerFile("schedules throwing timer", "late single timer error"),
       "late single timer error",
@@ -237,11 +235,10 @@ describe("test:area workers with R004 and late failure guard", () => {
   ] as const)(
     "%s fails when %s lands after its test ended",
     async (_sizeLabel, fileCount, _kind, lateFile, expectedMessage) => {
-      const files: Record<string, string> = {
-        "tests/late/a-late.test.ts": lateFile,
-      };
-      for (let index = 2; index <= fileCount; index += 1)
+      const files: Record<string, string> = {};
+      for (let index = 1; index < fileCount; index += 1)
         files[`tests/late/file-${String(index)}.test.ts`] = passingTest;
+      files["tests/late/z-late.test.ts"] = lateFile;
       const root = guardedArea("late", files);
       const run = await runAreaEntry(root, ["late"], { env: guardEnv });
       const output = runOutput(run);
@@ -282,7 +279,7 @@ describe("test:area workers with R004 and late failure guard", () => {
 
   test.each([
     ["more than three files", 4, "worker crashed: exit code 0"],
-    ["three files or fewer", 2, "wrote no JUnit report"],
+    ["three files or fewer", 3, "wrote no JUnit report"],
   ] as const)(
     "process.exit(0) in a test fails an area of %s",
     async (_label, fileCount, expectedMessage) => {
@@ -322,7 +319,7 @@ describe("test:area workers with R004 and late failure guard", () => {
         { env: guardEnv },
       );
       const output = runOutput(run);
-      const xml = existsSync(report) ? readFileSync(report, "utf8") : "";
+      const xml = readFileSync(report, "utf8");
 
       expect(run.exit, output).toBe(0);
       expect(xml, output).toContain(

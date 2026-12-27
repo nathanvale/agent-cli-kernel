@@ -75,7 +75,7 @@ describe("test:area end-of-run proof", () => {
   );
 
   test(
-    "an area of four files where one calls process.exit(0) and another fails fails the run through bun run test:area",
+    "an area of four files where one calls process.exit(0) and another fails exits 1 through bun run test:area",
     async () => {
       const root = singleArea("four", {
         "tests/four/exit-helper.ts": exitHelper,

@@ -142,6 +142,11 @@ function bunTestArguments(root: string) {
   };
 }
 
+function expectReportOptions(reportOptions: readonly string[]): void {
+  expect(reportOptions[0]).toBe("--reporter=junit");
+  expect(reportOptions[1]).toMatch(/^--reporter-outfile=.*\/junit\.xml$/);
+}
+
 function packageManifest(pin: string): string {
   return JSON.stringify({ packageManager: `bun@${pin}` });
 }
@@ -500,10 +505,7 @@ describe("testArea", () => {
       expect(ran(root)).toEqual(names);
       const seen = bunTestArguments(root);
       expect(seen.options).toEqual(workers);
-      expect(seen.reportOptions[0]).toBe("--reporter=junit");
-      expect(seen.reportOptions[1]).toMatch(
-        /^--reporter-outfile=.*\/junit\.xml$/,
-      );
+      expectReportOptions(seen.reportOptions);
     },
   );
 
@@ -544,10 +546,7 @@ describe("testArea", () => {
         ],
         options: [...workers, ...options],
       });
-      expect(seen.reportOptions[0]).toBe("--reporter=junit");
-      expect(seen.reportOptions[1]).toMatch(
-        /^--reporter-outfile=.*\/junit\.xml$/,
-      );
+      expectReportOptions(seen.reportOptions);
     },
   );
 });
