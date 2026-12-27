@@ -317,6 +317,10 @@ export function createPlantedFaultFixture() {
         join(repository, "scripts/planted-fault-copy.ts"),
         "utf8",
       ),
+      "scripts/late-failure-guard-replay.ts": readFileSync(
+        join(repository, "scripts/late-failure-guard-replay.ts"),
+        "utf8",
+      ),
       "scripts/planted-fault-verdict.ts": readFileSync(
         join(repository, "scripts/planted-fault-verdict.ts"),
         "utf8",

@@ -202,6 +202,7 @@
     "tests/template/fault-replay/fault-timings-workflow.test.ts": 0.5,
     "tests/template/fault-replay/linux-nightly-workflow.test.ts": 90,
     "tests/template/fault-replay/planted-fault-changes-in-process.test.ts": 5083,
+    "tests/template/fault-replay/planted-fault-late-failure-guard.test.ts": 15000,
     "tests/template/fault-replay/planted-fault-process.test.ts": 28066,
     "tests/template/fault-replay/planted-fault-records-in-process.test.ts": 762,
     "tests/template/fault-replay/planted-fault-replay-all-in-process.test.ts": 709,

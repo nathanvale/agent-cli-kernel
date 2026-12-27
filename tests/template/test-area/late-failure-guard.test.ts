@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { lateFailureGuardOffVariable } from "../../../scripts/late-failure-guard-replay.ts";
 import { ownedFolders, write } from "../../support/fixture-files.ts";
 import { processWatchdog, spawnBounded } from "../../support/process.ts";
 
 const repoRoot = resolve(import.meta.dir, "../../..");
 const preloadRelativePath = "tests/support/late-failure-guard.ts";
+const replayControlRelativePath = "scripts/late-failure-guard-replay.ts";
 const folder = ownedFolders();
 
 const agentOutputQuietKeys = new Set([
@@ -276,7 +278,8 @@ function runOutput(run: {
 function fixtureEnv(): Record<string, string | undefined> {
   return Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !agentOutputQuietKeys.has(key),
+      ([key]) =>
+        !agentOutputQuietKeys.has(key) && key !== lateFailureGuardOffVariable,
     ),
   );
 }
@@ -341,6 +344,7 @@ async function runFixture(
   );
   copyIntoFixture(root, "bunfig.toml");
   copyIntoFixture(root, preloadRelativePath);
+  copyIntoFixture(root, replayControlRelativePath);
   write(root, "tests/barrier.ts", barrierModule);
   for (const [path, content] of Object.entries(files))
     write(root, path, content);
