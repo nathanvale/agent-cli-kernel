@@ -75,7 +75,7 @@ describe("test:area end-of-run proof", () => {
   );
 
   test(
-    "an area of four files where one calls process.exit(0) and another fails is refused through bun run test:area",
+    "an area of four files where one calls process.exit(0) and another fails fails the run through bun run test:area",
     async () => {
       const root = singleArea("four", {
         "tests/four/exit-helper.ts": exitHelper,
@@ -84,7 +84,34 @@ describe("test:area end-of-run proof", () => {
         "tests/four/c-pass.test.ts": passingTest,
         "tests/four/d-fail.test.ts": laterFailure,
       });
-      expect(earlyExitOutcome(await runAreaEntry(root, ["four"]))).toEqual({
+      const run = await runAreaEntry(root, ["four"]);
+      expect({
+        exit: run.exit,
+        crashed: `${run.stdout}\n${run.stderr}`.includes(
+          "worker crashed: exit code 0",
+        ),
+        leftovers: run.leftovers,
+      }).toEqual({
+        exit: 1,
+        crashed: true,
+        leftovers: [],
+      });
+    },
+    processWatchdog(1),
+  );
+
+  test(
+    "an area of four empty files that exits 0 without writing a JUnit report is refused through bun run test:area",
+    async () => {
+      const root = singleArea("four-empty", {
+        "tests/four-empty/a.test.ts": "export {};\n",
+        "tests/four-empty/b.test.ts": "export {};\n",
+        "tests/four-empty/c.test.ts": "export {};\n",
+        "tests/four-empty/d.test.ts": "export {};\n",
+      });
+      expect(
+        earlyExitOutcome(await runAreaEntry(root, ["four-empty"])),
+      ).toEqual({
         exit: 1,
         refusal: true,
         leftovers: [],

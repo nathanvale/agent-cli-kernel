@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -9,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { testArea } from "../../../scripts/test-area.ts";
+import { writeToolchain } from "../../support/doctor-fixture.ts";
 import { testFolder } from "../../support/test-folder.ts";
 
 const folders: string[] = [];
@@ -37,23 +37,6 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 ${cases}`;
 }
-
-const toolchain: Record<string, string> = {
-  "node_modules/typescript-eslint/package.json":
-    '{"name":"typescript-eslint","main":"index.js"}',
-  "node_modules/typescript-eslint/index.js": "module.exports = {};",
-  "node_modules/typescript/package.json":
-    '{"name":"typescript","version":"6.0.2","main":"index.js"}',
-  "node_modules/typescript/index.js": 'module.exports = { version: "6.0.2" };',
-  "node_modules/@typescript/native/package.json": '{"version":"7.1.0-beta"}',
-  "node_modules/fallow-type-aware/package.json":
-    '{"name":"fallow-type-aware","version":"3.43.2"}',
-  "node_modules/fallow-type-aware/node_modules/typescript/package.json":
-    '{"version":"7.0.2"}',
-  "node_modules/.bin/tsc": "#!/bin/sh\necho 'Version 7.1.0-beta'\n",
-  "node_modules/.bin/fallow":
-    '#!/bin/sh\necho \'{"status":"pass","checks":[]}\'\n',
-};
 
 function description(testAreas: object[]): string {
   return JSON.stringify({
@@ -92,8 +75,8 @@ function rootWith(
 ): string {
   const root = testFolder("test-area-");
   folders.push(root);
+  writeToolchain(root);
   const written = {
-    ...toolchain,
     ...(pin === null ? {} : { "package.json": packageManifest(pin) }),
     ...files,
     ...extra,
@@ -102,8 +85,6 @@ function rootWith(
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
-  for (const binary of ["tsc", "fallow"])
-    chmodSync(join(root, "node_modules/.bin", binary), 0o755);
   return root;
 }
 
@@ -153,9 +134,11 @@ function bunTestArguments(root: string) {
     " test ",
   );
   const all = given.split(" ");
+  const options = all.filter((argument) => !argument.startsWith("./"));
   return {
     paths: all.filter((argument) => argument.startsWith("./")).sort(),
-    options: all.filter((argument) => !argument.startsWith("./")),
+    options: options.slice(0, -2),
+    reportOptions: options.slice(-2),
   };
 }
 
@@ -515,7 +498,12 @@ describe("testArea", () => {
 
       expect(result.exitCode).toBe(0);
       expect(ran(root)).toEqual(names);
-      expect(bunTestArguments(root).options).toEqual(workers);
+      const seen = bunTestArguments(root);
+      expect(seen.options).toEqual(workers);
+      expect(seen.reportOptions[0]).toBe("--reporter=junit");
+      expect(seen.reportOptions[1]).toMatch(
+        /^--reporter-outfile=.*\/junit\.xml$/,
+      );
     },
   );
 
@@ -546,7 +534,8 @@ describe("testArea", () => {
       );
 
       expect(result.exitCode).toBe(0);
-      expect(bunTestArguments(root)).toEqual({
+      const seen = bunTestArguments(root);
+      expect({ paths: seen.paths, options: seen.options }).toEqual({
         paths: [
           "./tests/first.test.ts",
           "./tests/recorder.test.ts",
@@ -555,6 +544,10 @@ describe("testArea", () => {
         ],
         options: [...workers, ...options],
       });
+      expect(seen.reportOptions[0]).toBe("--reporter=junit");
+      expect(seen.reportOptions[1]).toMatch(
+        /^--reporter-outfile=.*\/junit\.xml$/,
+      );
     },
   );
 });

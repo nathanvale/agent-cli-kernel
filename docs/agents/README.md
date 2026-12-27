@@ -24,8 +24,10 @@ code it gave.
 
 With workers it also passes `--no-isolate`, so an error thrown after its own
 test has ended still fails the run while its worker has another file to run.
-The late failure guard waits 1 s after the last file each process runs, so an
-error there fails the run too if it lands within that second. Your own
+The preloaded late failure guard waits 1 s after every file under workers, and
+once at the end of a single-process run, so a late error in any file (including
+the last file a worker runs) fails the run if it lands within that second; an
+error landing more than 1 s after a file's last hook stays uncovered. Your own
 `--isolate` or `--no-isolate` replaces the flag. Your own `--parallel` drops
 it, and Bun then isolates each file. `--bail` drops it too, but its one worker
 doesn't isolate files.
