@@ -180,9 +180,23 @@ export async function runWithOwnTools(
   tracker: { stop?: () => void },
   {
     limitMilliseconds,
-  }: { readonly limitMilliseconds?: number | undefined } = {},
+    extraEnv,
+  }: {
+    readonly limitMilliseconds?: number | undefined;
+    readonly extraEnv?:
+      | Readonly<Record<string, string | undefined>>
+      | undefined;
+  } = {},
 ) {
-  const child = startChild(argv, { cwd, limitMilliseconds });
+  const env =
+    extraEnv === undefined
+      ? ownTools
+      : Object.fromEntries(
+          Object.entries({ ...ownTools, ...extraEnv }).filter(
+            ([, value]) => value !== undefined,
+          ),
+        );
+  const child = startChild(argv, { cwd, env, limitMilliseconds });
   tracker.stop = child.stop;
   try {
     const { stdout, stderr, exitCode, signalCode, timedOut } =

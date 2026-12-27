@@ -1,2 +1,5 @@
 [install]
 auto = "disable"
+
+[test]
+preload = ["./tests/support/late-failure-guard.ts"]

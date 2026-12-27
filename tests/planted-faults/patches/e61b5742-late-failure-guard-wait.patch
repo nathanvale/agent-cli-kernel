@@ -1,0 +1,11 @@
+diff --git a/tests/support/late-failure-guard.ts b/tests/support/late-failure-guard.ts
+--- a/tests/support/late-failure-guard.ts
++++ b/tests/support/late-failure-guard.ts
+@@ -1,6 +1,6 @@
+ import { afterAll } from "bun:test";
+ 
+-const lateFailureWaitMilliseconds = 1_000;
++const lateFailureWaitMilliseconds = 0;
+ const realSetTimeout = globalThis.setTimeout;
+ 
+ async function guardLateFailures(): Promise<void> {

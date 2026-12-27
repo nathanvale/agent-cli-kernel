@@ -111,7 +111,8 @@
         "tests/kernel/fixtures/core-limit.ts",
         "tests/kernel/state/fixtures/probe-folder-ledger.ts",
         "tests/kernel/kernel-repair/swarm-cli.ts",
-        "tests/kernel/locks/fixtures.ts"
+        "tests/kernel/locks/fixtures.ts",
+        "tests/support/late-failure-guard.ts"
       ]
     }
   ],

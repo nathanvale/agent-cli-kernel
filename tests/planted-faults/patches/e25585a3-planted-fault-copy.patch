@@ -1,0 +1,15 @@
+diff --git a/scripts/planted-fault-copy.ts b/scripts/planted-fault-copy.ts
+--- a/scripts/planted-fault-copy.ts
++++ b/scripts/planted-fault-copy.ts
+@@ -216,10 +216,7 @@ export async function replayInCopy(
+   if (placement.kind === "refused")
+     return { kind: "STALE", output: placement.cause };
+   const testArgs = ["test", `./${fault.testFile}`, "-t", fault.title];
+-  const lease =
+-    fault.keepLateFailureGuard === true
+-      ? undefined
+-      : createReplayGuardLease(copy.folder);
++  const lease = undefined;
+   const testEnv: Readonly<Record<string, string | undefined>> =
+     lease === undefined
+       ? { [lateFailureGuardOffVariable]: undefined }

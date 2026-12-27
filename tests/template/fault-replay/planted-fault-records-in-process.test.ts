@@ -185,7 +185,7 @@ describe("readRecords", () => {
     ],
     ["source", "name it <fix short sha> <fix subject>."],
   ])("refuses a record with no %s and gives its repair", (field, repair) => {
-    const record: Record<string, string> = { ...sample };
+    const record: Record<string, unknown> = { ...sample };
     delete record[field];
     const root = recordsIn({ [sampleFile]: text(record) }, [
       "tests/limit.test.ts",

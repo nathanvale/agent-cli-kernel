@@ -1,0 +1,11 @@
+diff --git a/scripts/planted-fault-folders.ts b/scripts/planted-fault-folders.ts
+--- a/scripts/planted-fault-folders.ts
++++ b/scripts/planted-fault-folders.ts
+@@ -151,7 +151,6 @@ export function parseFault(entry: unknown, where: string, root: string): Fault {
+   if (!existsSync(join(root, fault.testFile)))
+     throw new Error(
+       `${where} names testFile ${fault.testFile}, which does not exist. Repair: ${repairFor.testFile}`,
+     );
+-  assertGuardFlagOnPatch(root, where, fault);
+   return fault;
+ }
