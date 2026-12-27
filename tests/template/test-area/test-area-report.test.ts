@@ -17,7 +17,6 @@ import { processWatchdog, spawnBounded } from "../../support/process.ts";
 
 const repoRoot = resolve(import.meta.dir, "../../..");
 const folder = ownedFolders();
-const runBound = 20_000;
 
 const entryFiles = [
   "scripts/test-area.ts",
@@ -126,7 +125,6 @@ async function runAreaEntry(
     {
       cwd: root,
       env: { ...process.env, TMPDIR: temp, ...extraEnv },
-      boundMilliseconds: runBound,
     },
   );
   const leftovers = readdirSync(temp).filter((name) =>
@@ -164,17 +162,16 @@ function bunReport(tests: string, failures: string): string {
 `;
 }
 
-const forging = `import { test } from "bun:test";
+function forgedTest(reportPath: string, textPath: string): string {
+  return `import { test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 
 test("writes the report, then exits early", () => {
-  writeFileSync(
-    process.env.FORGED_REPORT ?? "",
-    readFileSync(process.env.FORGED_TEXT ?? "", "utf8"),
-  );
+  writeFileSync(${JSON.stringify(reportPath)}, readFileSync(${JSON.stringify(textPath)}, "utf8"));
   process.exit(0);
 });
 `;
+}
 
 function singleArea(
   name: string,
@@ -192,13 +189,13 @@ async function forgedRun(text: string) {
   const textFile = join(reports, "forged.txt");
   writeFileSync(textFile, text);
   const root = singleArea("forged", {
-    "tests/forged/forged.test.ts": forging,
+    "tests/forged/forged.test.ts": forgedTest(report, textFile),
   });
-  const run = await runAreaEntry(
-    root,
-    ["forged", "--reporter=junit", `--reporter-outfile=${report}`],
-    { FORGED_REPORT: report, FORGED_TEXT: textFile },
-  );
+  const run = await capturedArea(root, [
+    "forged",
+    "--reporter=junit",
+    `--reporter-outfile=${report}`,
+  ]);
   return { report, run, written: readFileSync(report, "utf8") === text };
 }
 
@@ -393,15 +390,15 @@ describe("test:area end-of-run proof", () => {
       );
       expect([
         {
-          exit: complete.run.exit,
+          exit: complete.run.exitCode,
           refusal: complete.run.stderr.includes("JUnit report"),
         },
         {
-          exit: noTests.run.exit,
+          exit: noTests.run.exitCode,
           refusal: noTests.run.stderr.includes(emptyReport(noTests.report)),
         },
         {
-          exit: failed.run.exit,
+          exit: failed.run.exitCode,
           refusal: failed.run.stderr.includes(failedReport(failed.report, 1)),
         },
       ]).toEqual([
@@ -440,6 +437,10 @@ describe("test:area end-of-run proof", () => {
           ),
         ],
         ["no testsuites root", whole.replaceAll("testsuites", "testsuite")],
+        [
+          "two testsuites roots",
+          `${whole}${bunReport("1", "1").replace(/^<\?xml[^>]*\?>\s*/, "")}`,
+        ],
       ];
       const results = [];
       for (const [variant, text] of broken)
@@ -448,7 +449,7 @@ describe("test:area end-of-run proof", () => {
         results.map(({ variant, run, written, report }) => ({
           variant,
           written,
-          exit: run.exit,
+          exit: run.exitCode,
           refusal: run.stderr.includes(unparseableReport(report)),
         })),
       ).toEqual(
@@ -460,7 +461,7 @@ describe("test:area end-of-run proof", () => {
         })),
       );
     },
-    processWatchdog(9),
+    processWatchdog(10),
   );
 
   test(

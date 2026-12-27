@@ -177,6 +177,8 @@ const reportRefusals = {
     `bun test exited 0 but wrote no JUnit report at ${path}, so either the test run stopped before its end and later tests never ran (a test or the code under test called process.exit), or the run held no test (an empty test file or --shard). Repair: replace each process.exit call the tests reach with process.exitCode, or inject the exit so a test can replace it (run each test file alone with bun test; the one that prints no summary holds the call), or add a test; then run the tests again.`,
   unparseable: (path: string) =>
     `bun test exited 0 but its JUnit report at ${path} is not a complete <testsuites> report with tests and failures counts, so the test run cannot show that it reached its end. Repair: make sure no test or code under test writes to that path or calls process.exit, then run the tests again.`,
+  unreadable: (path: string, reason: string) =>
+    `bun test exited 0 but its JUnit report at ${path} could not be read (${reason}), so the test run cannot show that it reached its end. Repair: make sure the report path is readable and no test or code under test alters it, then run the tests again.`,
   special: (path: string, kind: string) =>
     `The JUnit report path ${path} holds a ${kind}, not a regular file, so the test run left it untouched and cannot read a report there. Repair: give --reporter-outfile a path that is free or holds a regular file, make sure no test or code under test creates anything at that path, then run the tests again.`,
   malformed: () =>
@@ -188,8 +190,16 @@ const reportRefusals = {
 };
 
 const reportPattern =
-  /^(?:<\?xml\b[^>]*\?>\s*)?<testsuites\b([^>]*)>[\s\S]*<\/testsuites>$/;
+  /^(?:<\?xml\b[^>]*\?>\s*)?<testsuites\b([^>]*)>([\s\S]*)<\/testsuites>$/;
 const outfilePattern = /^--reporter-outfile(?:=([\s\S]*))?$/;
+
+type ReportEntryKind =
+  | "regular file"
+  | "symbolic link"
+  | "directory"
+  | "FIFO"
+  | "socket"
+  | "device";
 
 function reportCount(attributes: string, name: string): number {
   return Number(new RegExp(`\\s${name}="(\\d+)"`).exec(attributes)?.[1]);
@@ -203,7 +213,7 @@ function outfileOf(args: readonly string[]): string | undefined {
   return inline ?? (next.startsWith("-") ? "" : next);
 }
 
-function reportEntryKind(path: string): string | undefined {
+function reportEntryKind(path: string): ReportEntryKind | undefined {
   const stats = lstatSync(path, { throwIfNoEntry: false });
   if (stats === undefined) return undefined;
   if (stats.isFile()) return "regular file";
@@ -229,7 +239,11 @@ function prepareCallerReport(
 
 // Platform: Bun JUnit reports open with one <testsuites> root; this repository carries no XML parser, so this reads only that root.
 function countedRefusal(path: string, text: string): string | undefined {
-  const attributes = reportPattern.exec(text.trim())?.[1] ?? "";
+  const match = reportPattern.exec(text.trim());
+  const attributes = match?.[1] ?? "";
+  const body = match?.[2] ?? "";
+  if (match === null || body.includes("</testsuites>"))
+    return reportRefusals.unparseable(path);
   const tests = reportCount(attributes, "tests");
   const failures = reportCount(attributes, "failures");
   if (!Number.isSafeInteger(tests) || !Number.isSafeInteger(failures))
@@ -245,8 +259,9 @@ function testAreaReportRefusal(path: string): string | undefined {
   if (kind !== "regular file") return reportRefusals.special(path, kind);
   try {
     return countedRefusal(path, readFileSync(path, "utf8"));
-  } catch {
-    return reportRefusals.unparseable(path);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return reportRefusals.unreadable(path, reason);
   }
 }
 
