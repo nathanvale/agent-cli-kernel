@@ -54,7 +54,7 @@ jobs:
             --commit "$HEAD_SHA" \
             --status completed \
             --limit 20 \
-            --json databaseId,createdAt,conclusion,event,url); then
+            --json databaseId,createdAt,startedAt,conclusion,event,url); then
             echo "Replaying: gh run list failed; replaying on doubt."
             echo "replay=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -73,10 +73,11 @@ jobs:
           fi
 
           if ! sorted_runs=$(printf '%s' "$runs" | jq -er '
-            def epoch: (.createdAt | fromdateiso8601);
+            def epoch: (.startedAt | fromdateiso8601);
             if all(.[]; type == "object"
               and (.databaseId | type == "number" and . == floor and . > 0)
               and (.createdAt | type == "string" and (try (fromdateiso8601 | type == "number") catch false))
+              and (.startedAt | type == "string" and (try (fromdateiso8601 | type == "number") catch false))
               and (.conclusion | type == "string" and length > 0)
               and (.event | type == "string" and length > 0)
               and (if has("url") and .url != null then (.url | type == "string") else true end)
@@ -84,7 +85,7 @@ jobs:
               sort_by([epoch, .databaseId])
               | reverse
               | .[]
-              | [(.databaseId | tostring), (epoch | tostring), .createdAt, .event, (.url // "")]
+              | [(.databaseId | tostring), (epoch | tostring), .startedAt, .event, (.url // "")]
               | @tsv
             else
               error("invalid run entry")
@@ -103,7 +104,7 @@ jobs:
 
           max_age_seconds=604800
 
-          while IFS=$'\t' read -r run_id created_epoch created_at run_event run_url; do
+          while IFS=$'\t' read -r run_id started_epoch started_at run_event run_url; do
             if ! jobs_json=$(gh run view "$run_id" --repo "$GH_REPO" --json jobs); then
               echo "Replaying: gh run view failed for run $run_id; replaying on doubt."
               echo "replay=true" >> "$GITHUB_OUTPUT"
@@ -137,19 +138,19 @@ jobs:
             fi
 
             if [ "$verdict" = "passed" ]; then
-              age=$((now_epoch - created_epoch))
+              age=$((now_epoch - started_epoch))
               if [ "$age" -lt "$max_age_seconds" ]; then
-                echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($created_at)${run_url:+ ($run_url)}."
+                echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($started_at)${run_url:+ ($run_url)}."
                 echo "replay=false" >> "$GITHUB_OUTPUT"
               else
-                echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($created_at), which is at least 7 days old."
+                echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($started_at), which is at least 7 days old."
                 echo "replay=true" >> "$GITHUB_OUTPUT"
               fi
               exit 0
             fi
 
             if [ "$verdict" = "not-passed" ]; then
-              echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($created_at), which did not pass."
+              echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($started_at), which did not pass."
               echo "replay=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi

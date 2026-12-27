@@ -1,18 +1,18 @@
 diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
 --- a/.github/workflows/linux-nightly.yml
 +++ b/.github/workflows/linux-nightly.yml
-@@ -138,13 +138,8 @@ jobs:
+@@ -139,13 +139,8 @@ jobs:
  
              if [ "$verdict" = "passed" ]; then
-               age=$((now_epoch - created_epoch))
+               age=$((now_epoch - started_epoch))
 -              if [ "$age" -lt "$max_age_seconds" ]; then
--                echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($created_at)${run_url:+ ($run_url)}."
+-                echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($started_at)${run_url:+ ($run_url)}."
 -                echo "replay=false" >> "$GITHUB_OUTPUT"
 -              else
--                echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($created_at), which is at least 7 days old."
+-                echo "Replaying: latest real replay for $HEAD_SHA was $run_event run $run_id ($started_at), which is at least 7 days old."
 -                echo "replay=true" >> "$GITHUB_OUTPUT"
 -              fi
-+              echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($created_at)${run_url:+ ($run_url)}."
++              echo "Skipping replay: main at $HEAD_SHA passed in $run_event run $run_id ($started_at)${run_url:+ ($run_url)}."
 +              echo "replay=false" >> "$GITHUB_OUTPUT"
                exit 0
              fi
