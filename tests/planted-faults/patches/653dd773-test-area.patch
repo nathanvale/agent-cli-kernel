@@ -1,5 +1,5 @@
 diff --git a/scripts/test-area.ts b/scripts/test-area.ts
-index a5c9111e..a7ccd53d 100644
+index 96a6103e..3733f846 100644
 --- a/scripts/test-area.ts
 +++ b/scripts/test-area.ts
 @@ -8,7 +8,7 @@ import {
@@ -11,7 +11,7 @@ index a5c9111e..a7ccd53d 100644
  import { join, resolve } from "node:path";
  import { doctor } from "./doctor.ts";
  import { readRepository, type TestArea } from "./repository.ts";
-@@ -100,75 +100,6 @@ function areas(root: string): {
+@@ -138,75 +138,6 @@ function areas(root: string): {
    };
  }
  
@@ -87,7 +87,7 @@ index a5c9111e..a7ccd53d 100644
  export async function testArea(
    root: string,
    args: readonly string[],
-@@ -211,19 +142,29 @@ export async function testArea(
+@@ -249,20 +180,30 @@ export async function testArea(
    } else {
      reportPath = resolve(root, callerReport);
    }
@@ -96,6 +96,7 @@ index a5c9111e..a7ccd53d 100644
 -    [
 -      process.execPath,
 -      "test",
+-      ...workerOptions(options, fileCount(root, paths)),
 -      ...paths,
 -      ...options,
 -      "--reporter=junit",
@@ -111,6 +112,7 @@ index a5c9111e..a7ccd53d 100644
 +      [
 +        process.execPath,
 +        "test",
++        ...workerOptions(options, fileCount(root, paths)),
 +        ...paths,
 +        ...options,
 +        "--reporter=junit",
