@@ -220,9 +220,14 @@ async function runGate(options: GateRunOptions): Promise<GateRunResult> {
   };
 }
 
-function expectReplay(result: GateRunResult, expected: "true" | "false"): void {
+function expectReplay(
+  result: GateRunResult,
+  expected: "true" | "false",
+  reason?: string,
+): void {
   expect(result.exit).toBe(0);
   expect(result.replay).toBe(expected);
+  if (reason !== undefined) expect(result.stdout).toContain(reason);
 }
 
 const runScheduled = (
@@ -329,6 +334,12 @@ describe("the nightly gate in Linux nightly", () => {
       expectReplay(
         await runScheduled(sha, [makeRun(301, 3_600, { jobs: skipJobs })]),
         "true",
+        "ran fault-replay-all",
+      );
+      expectReplay(
+        await runScheduled(sha, [makeRun(304, 3_600, { jobs: shards([]) })]),
+        "true",
+        "ran fault-replay-all",
       );
       expectReplay(
         await runScheduled(sha, [
@@ -336,21 +347,26 @@ describe("the nightly gate in Linux nightly", () => {
           makeRun(302, 86_400, { conclusion: "failure", jobs: failJobs }),
         ]),
         "true",
+        "did not pass",
       );
     },
-    processWatchdog(2),
+    processWatchdog(3),
   );
 
   test(
     "the deciding pass replays when 7 days old or older and skips when younger",
     async () => {
       const sha = hexSha(5);
-      for (const [id, age, expected] of [
-        [401, weekSeconds, "true"],
-        [402, weekSeconds + 60, "true"],
-        [403, weekSeconds - 1, "false"],
+      for (const [id, age, expected, reason] of [
+        [401, weekSeconds, "true", "at least 7 days old"],
+        [402, weekSeconds + 60, "true", "at least 7 days old"],
+        [403, weekSeconds - 1, "false", "Skipping replay"],
       ] as const) {
-        expectReplay(await runScheduled(sha, [makeRun(id, age)]), expected);
+        expectReplay(
+          await runScheduled(sha, [makeRun(id, age)]),
+          expected,
+          reason,
+        );
       }
     },
     processWatchdog(3),
@@ -375,7 +391,11 @@ describe("the nightly gate in Linux nightly", () => {
   test(
     "a scheduled run with no earlier completed run replays",
     async () => {
-      expectReplay(await runScheduled(hexSha(7), []), "true");
+      expectReplay(
+        await runScheduled(hexSha(7), []),
+        "true",
+        "no completed runs",
+      );
     },
     processWatchdog(1),
   );
@@ -391,6 +411,7 @@ describe("the nightly gate in Linux nightly", () => {
           listExit: 1,
         }),
         "true",
+        "gh run list failed",
       );
     },
     processWatchdog(1),
@@ -429,6 +450,7 @@ describe("the nightly gate in Linux nightly", () => {
             listRawStdout: payload,
           }),
           "true",
+          "gh run list returned",
         );
       }
     },
@@ -445,6 +467,7 @@ describe("the nightly gate in Linux nightly", () => {
           }),
         ]),
         "true",
+        "gh run view failed",
       );
     },
     processWatchdog(1),
@@ -466,6 +489,7 @@ describe("the nightly gate in Linux nightly", () => {
             makeRun(702, 3_600, { jobs: { kind: "raw", stdout: payload } }),
           ]),
           "true",
+          "jobs payload for run",
         );
       }
     },
@@ -523,14 +547,14 @@ describe("the nightly gate in Linux nightly", () => {
           headSha: sha,
           runs: [recentPass],
         });
-        expectReplay(result, "true");
+        expectReplay(result, "true", "not schedule");
         expect(result.ghCalls).toEqual([]);
       }
 
       const emptyHead = await runScheduled("", [
         makeRun(951, 600, { headSha: "" }),
       ]);
-      expectReplay(emptyHead, "true");
+      expectReplay(emptyHead, "true", "HEAD_SHA is empty");
       expect(emptyHead.ghCalls).toEqual([]);
     },
     processWatchdog(5),
