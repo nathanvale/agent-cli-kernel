@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -82,7 +82,6 @@ jobs:
+               and (if has("url") and .url != null then (.url | type == "string") else true end)
+             ) then
+               sort_by([epoch, .databaseId])
+-              | reverse
+               | .[]
+               | [(.databaseId | tostring), (epoch | tostring), .createdAt, .event, (.url // "")]
+               | @tsv

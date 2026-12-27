@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-skipped-as-pass",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-skipped-as-pass.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "a skipped night never counts as a pass when no newer real pass exists",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}
