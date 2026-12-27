@@ -237,13 +237,16 @@ function prepareCallerReport(
   return undefined;
 }
 
+function reportAttributes(text: string): string | undefined {
+  const match = reportPattern.exec(text.trim());
+  if (match === null || match[2]?.includes("</testsuites>")) return undefined;
+  return match[1];
+}
+
 // Platform: Bun JUnit reports open with one <testsuites> root; this repository carries no XML parser, so this reads only that root.
 function countedRefusal(path: string, text: string): string | undefined {
-  const match = reportPattern.exec(text.trim());
-  const attributes = match?.[1] ?? "";
-  const body = match?.[2] ?? "";
-  if (match === null || body.includes("</testsuites>"))
-    return reportRefusals.unparseable(path);
+  const attributes = reportAttributes(text);
+  if (attributes === undefined) return reportRefusals.unparseable(path);
   const tests = reportCount(attributes, "tests");
   const failures = reportCount(attributes, "failures");
   if (!Number.isSafeInteger(tests) || !Number.isSafeInteger(failures))
