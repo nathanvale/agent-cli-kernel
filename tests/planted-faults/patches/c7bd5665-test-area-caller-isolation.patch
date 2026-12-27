@@ -1,0 +1,13 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index 00000000..11111111 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -21,7 +21,7 @@ const optionsThatSetWorkers = ["--parallel", "--bail"];
+ 
+ // Platform: --parallel turns on --isolate, and an isolated bun test file drops
+ // an error thrown after its own test has ended.
+-const optionsThatSetIsolation = ["--isolate", "--no-isolate"];
++const optionsThatSetIsolation = ["--no-isolate"];
+ 
+ function givesAny(
+   options: readonly string[],

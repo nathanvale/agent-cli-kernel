@@ -1,0 +1,7 @@
+{
+  "id": "c7bd5665-test-area-caller-isolation",
+  "patch": "tests/planted-faults/patches/c7bd5665-test-area-caller-isolation.patch",
+  "testFile": "tests/template/test-area/test-area.test.ts",
+  "title": "with a caller's --isolate, bun test receives the right worker flags",
+  "source": "c7bd5665 test(test-area): prove workers keep R004 and late failure guard"
+}
