@@ -1,213 +1,43 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
-  copyFileSync,
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { testArea } from "../../../scripts/test-area.ts";
-import { writeToolchain } from "../../support/doctor-fixture.ts";
-import { ownedFolders, write } from "../../support/fixture-files.ts";
-import { processWatchdog, spawnBounded } from "../../support/process.ts";
+import { join } from "node:path";
+import { processWatchdog } from "../../support/process.ts";
+import {
+  blockingTest,
+  bunReport,
+  capturedArea,
+  createTestAreaReportFixture,
+  emptyReport,
+  exitHelper,
+  failedReport,
+  laterFailure,
+  malformedOutfile,
+  missingReport,
+  oneFileExit,
+  passingTest,
+  processAlive,
+  specialReport,
+  unparseableReport,
+  unreadableReportEnd,
+  unreadableReportStart,
+} from "./test-area-report-fixture.ts";
 
-const repoRoot = resolve(import.meta.dir, "../../..");
-const folder = ownedFolders();
-
-const entryFiles = [
-  "scripts/test-area.ts",
-  "scripts/doctor.ts",
-  "scripts/repository.ts",
-  "scripts/process-runner.ts",
-  "src/toolchain-resolution.ts",
-] as const;
-
-const exitHelper = `export function finishEarly(): void {
-  process.exit(0);
-}
-`;
-
-const oneFileExit = `import { expect, test } from "bun:test";
-import { finishEarly } from "./exit-helper.ts";
-
-test("calls helper that exits early", () => {
-  finishEarly();
-});
-
-test("fails after the early exit", () => {
-  expect(1).toBe(2);
-});
-`;
-
-const laterFailure = `import { expect, test } from "bun:test";
-
-test("fails in a later file", () => {
-  expect(1).toBe(2);
-});
-`;
-
-const passingTest = `import { expect, test } from "bun:test";
-
-test("passes", () => {
-  expect(1).toBe(1);
-});
-`;
-
-const missingReport = (path: string) =>
-  `bun test exited 0 but wrote no JUnit report at ${path}, so either the test run stopped before its end and later tests never ran (a test or the code under test called process.exit), or the run held no test (an empty test file or --shard). Repair: replace each process.exit call the tests reach with process.exitCode, or inject the exit so a test can replace it (run each test file alone with bun test; the one that prints no summary holds the call), or add a test; then run the tests again.`;
-
-const unparseableReport = (path: string) =>
-  `bun test exited 0 but its JUnit report at ${path} is not a complete <testsuites> report with tests and failures counts, so the test run cannot show that it reached its end. Repair: make sure no test or code under test writes to that path or calls process.exit, then run the tests again.`;
-
-const specialReport = (path: string, kind: string) =>
-  `The JUnit report path ${path} holds a ${kind}, not a regular file, so the test run left it untouched and cannot read a report there. Repair: give --reporter-outfile a path that is free or holds a regular file, make sure no test or code under test creates anything at that path, then run the tests again.`;
-
-const malformedOutfile =
-  "--reporter-outfile gives bun test no report path (its value is empty, missing or another option), so the test run cannot check a report. Repair: give the path in the same argument, as --reporter-outfile=<path>, then run the tests again.";
-
-const emptyReport = (path: string) =>
-  `bun test exited 0 but its JUnit report at ${path} counts 0 tests, so the test run proved nothing. Repair: give the run at least one test, then run the tests again.`;
-
-const failedReport = (path: string, failures: number) =>
-  `bun test exited 0 but its JUnit report at ${path} counts ${failures} failure(s), so the exit code hid failed tests. Repair: find what set the exit code to 0 after a failure (process.exit(0) or process.exitCode = 0 in a test, a hook or the code under test), remove it, then run the tests again.`;
-
-const runFolderReport = / at \/\S*\/test-area-[^/\s]+\/junit\.xml,/;
-
-function withRunFolderReport(text: string): string {
-  return text.replace(runFolderReport, " at <run folder>/junit.xml,");
-}
-
-function areaRepository(
-  testAreas: readonly object[],
-  extraFiles: Readonly<Record<string, string>>,
-): string {
-  const root = folder("test-area-report-");
-  writeToolchain(root);
-  write(
-    root,
-    "package.json",
-    JSON.stringify({
-      packageManager: `bun@${Bun.version}`,
-      scripts: { "test:area": "bun run scripts/test-area.ts" },
-    }),
-  );
-  write(
-    root,
-    "repository.json",
-    JSON.stringify({
-      web: "https://github.com/owner/fixture",
-      checkCommitsSince: "0123456789abcdef0123456789abcdef01234567",
-      testAreas,
-    }),
-  );
-  for (const relative of entryFiles) {
-    const target = join(root, relative);
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(join(repoRoot, relative), target);
-  }
-  for (const [path, content] of Object.entries(extraFiles))
-    write(root, path, content);
-  return root;
-}
-
-async function runAreaEntry(
-  root: string,
-  args: readonly string[],
-  extraEnv: Readonly<Record<string, string>> = {},
-) {
-  const temp = folder("test-area-tmp-");
-  const run = await spawnBounded(
-    [process.execPath, "run", "test:area", ...args],
-    {
-      cwd: root,
-      env: { ...process.env, TMPDIR: temp, ...extraEnv },
-    },
-  );
-  const leftovers = readdirSync(temp).filter((name) =>
-    name.startsWith("test-area-"),
-  );
-  return { ...run, leftovers };
-}
-
-async function capturedArea(
-  root: string,
-  args: readonly string[],
-): Promise<{ readonly exitCode: number; readonly stderr: string }> {
-  const err: string[] = [];
-  const stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
-  const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
-    err.push(String(chunk));
-    return true;
-  });
-  try {
-    const exitCode = await testArea(root, args);
-    return { exitCode, stderr: withRunFolderReport(err.join("")) };
-  } finally {
-    stdout.mockRestore();
-    stderr.mockRestore();
-  }
-}
-
-function bunReport(tests: string, failures: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="bun test" tests="${tests}" assertions="1" failures="${failures}" skipped="0" time="0.01">
-  <testsuite name="tests/area/forged.test.ts" file="tests/area/forged.test.ts" tests="${tests}" assertions="1" failures="${failures}" skipped="0" time="0.01">
-    <testcase name="passes" classname="" time="0.001" file="tests/area/forged.test.ts" line="2" assertions="1" />
-  </testsuite>
-</testsuites>
-`;
-}
-
-function forgedTest(reportPath: string, textPath: string): string {
-  return `import { test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
-
-test("writes the report, then exits early", () => {
-  writeFileSync(${JSON.stringify(reportPath)}, readFileSync(${JSON.stringify(textPath)}, "utf8"));
-  process.exit(0);
-});
-`;
-}
-
-function singleArea(
-  name: string,
-  extraFiles: Readonly<Record<string, string>>,
-): string {
-  return areaRepository(
-    [{ name, folder: `tests/${name}`, holds: "folder" }],
-    extraFiles,
-  );
-}
-
-async function forgedRun(text: string) {
-  const reports = folder("test-area-forged-");
-  const report = join(reports, "junit.xml");
-  const textFile = join(reports, "forged.txt");
-  writeFileSync(textFile, text);
-  const root = singleArea("forged", {
-    "tests/forged/forged.test.ts": forgedTest(report, textFile),
-  });
-  const run = await capturedArea(root, [
-    "forged",
-    "--reporter=junit",
-    `--reporter-outfile=${report}`,
-  ]);
-  return { report, run, written: readFileSync(report, "utf8") === text };
-}
-
-function earlyExitOutcome(run: Awaited<ReturnType<typeof runAreaEntry>>) {
-  return {
-    exit: run.exit,
-    refusal: withRunFolderReport(run.stderr).includes(
-      missingReport("<run folder>/junit.xml"),
-    ),
-    leftovers: run.leftovers,
-  };
-}
+const {
+  folder,
+  areaRepository,
+  singleArea,
+  runAreaEntry,
+  forgedRun,
+  earlyExitOutcome,
+} = createTestAreaReportFixture();
 
 describe("test:area end-of-run proof", () => {
   test(
@@ -578,5 +408,138 @@ test("marks that bun test ran", () => { writeFileSync(${JSON.stringify(ranMark)}
       });
     },
     processWatchdog(3),
+  );
+
+  for (const [signal, exit] of [
+    ["SIGHUP", 129],
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const)
+    test(
+      `${signal} stops a running test:area child, removes its run folder, and exits ${exit}`,
+      async () => {
+        const markers = folder("test-area-signal-");
+        const ledger = join(markers, "ledger");
+        const pidFile = join(markers, "pid");
+        const root = singleArea("slow", {
+          "tests/slow/blocks.test.ts": blockingTest(ledger, pidFile),
+        });
+        const run = await runAreaEntry(root, ["slow"], {
+          signalAt: { ledger, line: "started", signal },
+          processGroup: true,
+        });
+        const childPid = Number(readFileSync(pidFile, "utf8").trim());
+        expect({
+          exit: run.exit,
+          leftovers: run.leftovers,
+          childAlive: processAlive(childPid),
+        }).toEqual({
+          exit,
+          leftovers: [],
+          childAlive: false,
+        });
+      },
+      processWatchdog(1),
+    );
+
+  test(
+    "a report path replaced with a symbolic link or directory during a run is refused as not a regular file",
+    async () => {
+      const reports = folder("test-area-post-special-");
+      const target = join(reports, "target.xml");
+      const link = join(reports, "link.xml");
+      const dir = join(reports, "dir.xml");
+      writeFileSync(target, bunReport("1", "0"));
+      const root = areaRepository(
+        [
+          { name: "link", folder: "tests/link", holds: "folder" },
+          { name: "dir", folder: "tests/dir", holds: "folder" },
+        ],
+        {
+          "tests/link/link.test.ts": `import { test } from "bun:test";
+import { symlinkSync } from "node:fs";
+test("replaces the report path with a symlink", () => {
+  symlinkSync(${JSON.stringify(target)}, ${JSON.stringify(link)});
+  process.exit(0);
+});
+`,
+          "tests/dir/dir.test.ts": `import { test } from "bun:test";
+import { mkdirSync } from "node:fs";
+test("replaces the report path with a directory", () => {
+  mkdirSync(${JSON.stringify(dir)});
+  process.exit(0);
+});
+`,
+        },
+      );
+
+      const linkRun = await capturedArea(root, [
+        "link",
+        `--reporter-outfile=${link}`,
+      ]);
+      const dirRun = await capturedArea(root, [
+        "dir",
+        `--reporter-outfile=${dir}`,
+      ]);
+
+      expect({
+        linkRun,
+        linkKept: lstatSync(link).isSymbolicLink(),
+        dirRun,
+        dirKept: lstatSync(dir).isDirectory(),
+      }).toEqual({
+        linkRun: {
+          exitCode: 1,
+          stderr: `${specialReport(link, "symbolic link")}\n`,
+        },
+        linkKept: true,
+        dirRun: {
+          exitCode: 1,
+          stderr: `${specialReport(dir, "directory")}\n`,
+        },
+        dirKept: true,
+      });
+    },
+    processWatchdog(2),
+  );
+
+  test(
+    "an unreadable JUnit report written during a run is refused as unreadable",
+    async () => {
+      const reports = folder("test-area-unreadable-");
+      const report = join(reports, "junit.xml");
+      const valid = join(reports, "valid.xml");
+      writeFileSync(valid, bunReport("1", "0"));
+      const root = singleArea("unreadable", {
+        "tests/unreadable/unreadable.test.ts": `import { test } from "bun:test";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+test("writes an unreadable report", () => {
+  writeFileSync(${JSON.stringify(report)}, readFileSync(${JSON.stringify(valid)}, "utf8"));
+  chmodSync(${JSON.stringify(report)}, 0o000);
+  process.exit(0);
+});
+`,
+      });
+      let run: Awaited<ReturnType<typeof capturedArea>>;
+      try {
+        run = await capturedArea(root, [
+          "unreadable",
+          `--reporter-outfile=${report}`,
+        ]);
+      } finally {
+        if (existsSync(report)) chmodSync(report, 0o600);
+      }
+
+      expect({
+        exitCode: run.exitCode,
+        startsWithReason: run.stderr.startsWith(unreadableReportStart(report)),
+        endsWithRepair: run.stderr.endsWith(unreadableReportEnd),
+      }).toEqual({
+        exitCode: 1,
+        startsWithReason: true,
+        endsWithRepair: true,
+      });
+    },
+    processWatchdog(1),
   );
 });

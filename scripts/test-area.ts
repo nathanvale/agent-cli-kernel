@@ -8,7 +8,7 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { doctor } from "./doctor.ts";
 import { readRepository, type TestArea } from "./repository.ts";
@@ -100,6 +100,75 @@ function areas(root: string): {
   };
 }
 
+const stopSignals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+type StopSignal = (typeof stopSignals)[number];
+const stopGraceMilliseconds = 2_000;
+
+function signalExitCode(signal: StopSignal): number {
+  return 128 + constants.signals[signal];
+}
+
+async function runTestCommand(
+  root: string,
+  argv: readonly string[],
+  reportPath: string,
+  runFolder: string | undefined,
+): Promise<{
+  readonly exitCode: number;
+  readonly reportRefusal: string | undefined;
+}> {
+  const state: { stoppedBy?: StopSignal } = {};
+  let run: ReturnType<typeof Bun.spawn> | undefined;
+  let escalation: ReturnType<typeof setTimeout> | undefined;
+
+  const stopChild = (signal: StopSignal) => {
+    if (run === undefined) return;
+    run.kill(signal);
+    escalation ??= setTimeout(() => {
+      run?.kill("SIGKILL");
+    }, stopGraceMilliseconds);
+    escalation.unref();
+  };
+
+  const listeners = stopSignals.map((signal) => {
+    const onSignal = () => {
+      state.stoppedBy ??= signal;
+      stopChild(state.stoppedBy);
+    };
+    process.on(signal, onSignal);
+    return [signal, onSignal] as const;
+  });
+
+  try {
+    if (state.stoppedBy !== undefined)
+      return {
+        exitCode: signalExitCode(state.stoppedBy),
+        reportRefusal: undefined,
+      };
+    run = Bun.spawn([...argv], {
+      cwd: root,
+      env: { ...process.env },
+      stdio: ["inherit", "inherit", "inherit"],
+    });
+    const exitCode = await run.exited;
+    if (state.stoppedBy !== undefined)
+      return {
+        exitCode: signalExitCode(state.stoppedBy),
+        reportRefusal: undefined,
+      };
+    return {
+      exitCode,
+      reportRefusal:
+        exitCode === 0 ? testAreaReportRefusal(reportPath) : undefined,
+    };
+  } finally {
+    clearTimeout(escalation);
+    for (const [signal, onSignal] of listeners) process.off(signal, onSignal);
+    if (runFolder !== undefined)
+      rmSync(runFolder, { recursive: true, force: true });
+  }
+}
+
 export async function testArea(
   root: string,
   args: readonly string[],
@@ -142,29 +211,19 @@ export async function testArea(
   } else {
     reportPath = resolve(root, callerReport);
   }
-  let exitCode: number;
-  let reportRefusal: string | undefined;
-  try {
-    const run = Bun.spawn(
-      [
-        process.execPath,
-        "test",
-        ...paths,
-        ...options,
-        "--reporter=junit",
-        `--reporter-outfile=${reportPath}`,
-      ],
-      {
-        cwd: root,
-        stdio: ["inherit", "inherit", "inherit"],
-      },
-    );
-    exitCode = await run.exited;
-    if (exitCode === 0) reportRefusal = testAreaReportRefusal(reportPath);
-  } finally {
-    if (runFolder !== undefined)
-      rmSync(runFolder, { recursive: true, force: true });
-  }
+  const { exitCode, reportRefusal } = await runTestCommand(
+    root,
+    [
+      process.execPath,
+      "test",
+      ...paths,
+      ...options,
+      "--reporter=junit",
+      `--reporter-outfile=${reportPath}`,
+    ],
+    reportPath,
+    runFolder,
+  );
   if (reportRefusal !== undefined) {
     process.stderr.write(`${reportRefusal}\n`);
     return 1;
