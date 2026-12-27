@@ -1,0 +1,7 @@
+{
+  "id": "e7d0c4e1-linux-nightly",
+  "patch": "tests/planted-faults/patches/e7d0c4e1-linux-nightly.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "a re-run is ranked and aged by startedAt, not createdAt",
+  "source": "e7d0c4e1 fix(workflow): rank and age Linux nightly runs by startedAt"
+}

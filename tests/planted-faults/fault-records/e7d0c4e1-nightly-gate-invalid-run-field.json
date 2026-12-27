@@ -1,0 +1,7 @@
+{
+  "id": "e7d0c4e1-nightly-gate-invalid-run-field",
+  "patch": "tests/planted-faults/patches/e7d0c4e1-nightly-gate-invalid-run-field.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "a scheduled run replays when the run list is not JSON or misses required fields",
+  "source": "e7d0c4e1 fix(workflow): rank and age Linux nightly runs by startedAt"
+}

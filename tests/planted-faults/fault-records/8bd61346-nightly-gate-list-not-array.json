@@ -1,0 +1,7 @@
+{
+  "id": "8bd61346-nightly-gate-list-not-array",
+  "patch": "tests/planted-faults/patches/8bd61346-nightly-gate-list-not-array.patch",
+  "testFile": "tests/template/fault-replay/linux-nightly-workflow.test.ts",
+  "title": "a scheduled run replays when the run list is not JSON or misses required fields",
+  "source": "8bd61346 fix(workflow): gate Linux nightly on newest real replay within 7 days"
+}

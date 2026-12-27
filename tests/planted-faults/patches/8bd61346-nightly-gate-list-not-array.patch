@@ -1,0 +1,12 @@
+diff --git a/.github/workflows/linux-nightly.yml b/.github/workflows/linux-nightly.yml
+--- a/.github/workflows/linux-nightly.yml
++++ b/.github/workflows/linux-nightly.yml
+@@ -60,7 +60,7 @@ jobs:
+             exit 0
+           fi
+ 
+-          if ! run_count=$(printf '%s' "$runs" | jq -er 'if type == "array" then length else error("not array") end' 2>/dev/null); then
++          if ! run_count=$(printf '%s' "$runs" | jq -er 'length' 2>/dev/null); then
+             echo "Replaying: gh run list returned unreadable JSON; replaying on doubt."
+             echo "replay=true" >> "$GITHUB_OUTPUT"
+             exit 0
