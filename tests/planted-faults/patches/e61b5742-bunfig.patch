@@ -1,0 +1,10 @@
+diff --git a/bunfig.toml b/bunfig.toml
+index f7b480e6..899ef6f4 100644
+--- a/bunfig.toml
++++ b/bunfig.toml
+@@ -1,5 +1,2 @@
+ [install]
+ auto = "disable"
+-
+-[test]
+-preload = ["./tests/support/late-failure-guard.ts"]

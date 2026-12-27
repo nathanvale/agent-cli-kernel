@@ -1,0 +1,9 @@
+diff --git a/tests/support/late-failure-guard.ts b/tests/support/late-failure-guard.ts
+--- a/tests/support/late-failure-guard.ts
++++ b/tests/support/late-failure-guard.ts
+@@ -14,4 +14,4 @@ async function guardLateFailures(): Promise<void> {
+     );
+ }
+ 
+-afterAll(guardLateFailures, { timeout: lateFailureWaitMilliseconds + 1_000 });
++afterAll(guardLateFailures);
