@@ -1,0 +1,7 @@
+{
+  "id": "fe481519-test-area-late-error",
+  "patch": "tests/planted-faults/patches/fe481519-test-area-late-error.patch",
+  "testFile": "tests/template/test-area/test-area.test.ts",
+  "title": "after its own test has ended fails an area of several files",
+  "source": "fe481519 fix(test-area): fail an area when an error lands after its test ended"
+}

@@ -15,9 +15,25 @@
 ## Checks
 
 Run focused tests with `bun run test:area <area>`. Run it without an area
-to list the choices. It refuses a run that stopped before its end. Run the
-full suite and timing-sensitive cases on a hosted check or on the test host
-named in the brief.
+to list the choices. It refuses a run that stopped before its end. It runs an
+area of more than three test files in three workers, and a smaller one in one
+process. Your own `--parallel=<count>` replaces that count. With `--bail` it
+keeps one worker, so the run still stops at the failing test. With workers, a
+test file that ends its own process fails the run with exit code 1, whatever
+code it gave.
+
+With workers it also passes `--no-isolate`, so an error thrown after its own
+test has ended still fails the run while its worker has another file to run.
+The preloaded late failure guard waits 1 s after every file under workers, and
+once at the end of a single-process run, so a late error in any file (including
+the last file a worker runs) fails the run if it lands within that second; an
+error landing more than 1 s after a file's last hook stays uncovered. Your own
+`--isolate` or `--no-isolate` replaces the flag. Your own `--parallel` drops
+it, and Bun then isolates each file. `--bail` drops it too, but its one worker
+doesn't isolate files.
+
+Run the full suite and timing-sensitive cases on a hosted check or on the
+test host named in the brief.
 
 The commit hook runs its checks side by side and prints every failing one. To
 run one alone on the staged files, name it:

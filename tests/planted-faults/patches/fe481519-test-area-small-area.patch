@@ -1,0 +1,12 @@
+diff --git a/scripts/test-area.ts b/scripts/test-area.ts
+index d909964e..dde13657 100644
+--- a/scripts/test-area.ts
++++ b/scripts/test-area.ts
+@@ -26,7 +26,6 @@ function givesAny(
+ // ended. With no more files than workers, that can be any file, so a small area
+ // runs in one process. A larger area can still lose one from up to three files.
+ function workerOptions(options: readonly string[], files: number): string[] {
+-  if (files <= testAreaWorkers) return [];
+   if (givesAny(options, optionsThatSetWorkers)) return [];
+   const workers = `--parallel=${testAreaWorkers}`;
+   return givesAny(options, optionsThatSetIsolation)

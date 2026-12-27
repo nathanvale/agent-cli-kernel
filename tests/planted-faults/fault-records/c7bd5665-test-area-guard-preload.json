@@ -1,0 +1,8 @@
+{
+  "id": "c7bd5665-test-area-guard-preload",
+  "patch": "tests/planted-faults/patches/c7bd5665-test-area-guard-preload.patch",
+  "testFile": "tests/template/test-area/test-area-workers.test.ts",
+  "title": "an area of more than three files fails when a late error lands in the last file a worker runs",
+  "source": "c7bd5665 test(test-area): prove workers keep R004 and late failure guard",
+  "keepLateFailureGuard": true
+}
