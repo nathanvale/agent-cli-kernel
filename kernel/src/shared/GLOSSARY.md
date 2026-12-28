@@ -84,9 +84,11 @@ idle, connect, request, and shutdown bounds.
 A non-blocking, close-on-exec, exclusive file lock on a local disk, held and
 checked through `takeFileLock(path)` and `checkFileLock(path)` from
 `agent-cli-kernel/file-lock` (implemented in `kernel/src/shared/file-lock.ts`
-and exported through `kernel/src/shared/file-lock-entry.ts`). Uses `O_EXLOCK`
-and `F_GETLK` on macOS and `F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps
-each lock file with its own inode number, and refuses links, non-plain files,
-wrong owners, wrong modes, non-private folders, replaced files, and network or
-shared disks. Returns `TakeFileLockResult` (with `HeldFileLock` carrying
-`stillHeld()` and `release()`), `CheckFileLockResult`, and `FileLockCause`.
+and exported through `kernel/src/shared/file-lock-entry.ts`). Resolves a
+relative path once at the call, uses `O_EXLOCK` and `F_GETLK` on macOS and
+`F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps each file lock with its own
+inode number, and refuses links, non-plain files, wrong owners, wrong modes,
+non-private folders, replaced files, and unreadable, unknown, network, FUSE, or
+shared disks before creating any file. Returns `TakeFileLockResult` (with
+`HeldFileLock` carrying `stillHeld()` and `release()`), `CheckFileLockResult`,
+and `FileLockCause`.

@@ -39,15 +39,19 @@ creating the file, changing its bytes, or taking a lock. It returns a
 
 ## Limits
 
+- Relative paths are resolved once at the `takeFileLock` or `checkFileLock`
+  call, so `stillHeld()` keeps checking the original path even if the process
+  later changes its working folder.
 - The private folder (`0700`, owned by the current user) is the protection. If
-  someone deletes the lock file or swaps in an empty one, a second program can
+  someone deletes the file lock or swaps in an empty one, a second program can
   take the new file while the first still runs; the first sees this only when
   it asks `stillHeld()`.
 - Ask `stillHeld()` just before a step that cannot be undone.
 - A holder killed between creating and marking a new file leaves it empty;
   `checkFileLock` answers `unusable` until the next `takeFileLock` repairs it.
-- Local disks only. Network and shared disks answer `unsupported` before any
-  file is created and before any answer of `free`, `held`, or `missing`.
-- Never share a lock file with the state add-on's lock. On Linux, `file-lock`
-  uses open file description locks (`F_OFD_SETLK` / `F_OFD_GETLK`), which do
-  not see the state add-on's `flock` locks.
+- Local disks only. Unreadable, unknown, network, FUSE, and shared disks answer
+  `unsupported` before any file is created and before any answer of `free`,
+  `held`, or `missing`.
+- Never share a file lock with the state add-on's coordination lock. On Linux,
+  `file-lock` uses open file description locks (`F_OFD_SETLK` / `F_OFD_GETLK`),
+  which do not see the state add-on's `flock` locks.
