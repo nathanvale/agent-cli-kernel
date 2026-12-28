@@ -1003,50 +1003,35 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(afterReplaceFd).toBe(baselineFd);
   });
 
-  if (process.platform === "linux") {
-    test("take answers unsupported on Linux when fcntl fails with an error other than EAGAIN or EACCES", () => {
-      const dir = privateDir("file-lock-linux-fcntl-");
-      const lockPath = join(dir, "fcntl-fail.lock");
-      const probePath = join(dir, "fd-probe.txt");
-      writeFileSync(probePath, "probe", { mode: 0o600 });
-      const baselineFd = openSync(probePath, "r");
-      closeSync(baselineFd);
+  test("take answers unsupported on Linux when fcntl fails with an error other than EAGAIN or EACCES", () => {
+    const dir = privateDir("file-lock-linux-fcntl-");
+    const lockPath = join(dir, "fcntl-fail.lock");
+    writeFileSync(lockPath, "", { mode: 0o600 });
+    const probePath = join(dir, "fd-probe.txt");
+    writeFileSync(probePath, "probe", { mode: 0o600 });
+    const baselineFd = openSync(probePath, "r");
+    closeSync(baselineFd);
 
+    for (const [errno, detail] of [
+      [5, "errno-5"],
+      [undefined, "errno-unknown"],
+    ] as const) {
       expect(
         takeWithSeam(lockPath, {
+          platform: "linux",
+          readFilesystemType: () => 0xef53,
           loadFfi: () => ({
             ok: true,
-            calls: {
-              fcntl: () => -1,
-              errno: () => 5,
-            },
+            calls: { fcntl: () => -1, errno: () => errno },
           }),
         }),
-      ).toEqual({ status: "unsupported", detail: "errno-5" });
-      const afterKnownFd = openSync(probePath, "r");
-      closeSync(afterKnownFd);
-      expect(afterKnownFd).toBe(baselineFd);
-
-      expect(
-        takeWithSeam(lockPath, {
-          loadFfi: () => ({
-            ok: true,
-            calls: {
-              fcntl: () => -1,
-              errno: () => undefined,
-            },
-          }),
-        }),
-      ).toEqual({ status: "unsupported", detail: "errno-unknown" });
-      const afterUnknownFd = openSync(probePath, "r");
-      closeSync(afterUnknownFd);
-      expect(afterUnknownFd).toBe(baselineFd);
-    });
-  } else {
-    test(`take Linux fcntl error test UNPROVED on ${process.platform}: requires Linux OFD lock flags`, () => {
-      expect(process.platform).not.toBe("linux");
-    });
-  }
+      ).toEqual({ status: "unsupported", detail });
+      expect(readFileSync(lockPath, "utf8")).toBe("");
+      const afterFd = openSync(probePath, "r");
+      closeSync(afterFd);
+      expect(afterFd).toBe(baselineFd);
+    }
+  });
 
   test("take answers unusable replaced when the file is unlinked or replaced before stamping", () => {
     const dir = privateDir("file-lock-take-stamp-path-");
