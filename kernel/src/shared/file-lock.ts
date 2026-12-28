@@ -99,7 +99,7 @@ const lockFileMode = 0o600;
 const stampBufferBytes = 128;
 const stampPrefix = "agent-cli-kernel file lock 1 ";
 const loaderDetailCharacters = 160;
-// Platform: Linux <linux/magic.h> f_type values for local filesystems (btrfs, ext2/3/4, xfs, tmpfs, zfs, f2fs, bcachefs, and overlay); macOS assigns statfs f_type per boot by VFS registration order, so only the root volume "/" f_type is accepted as local APFS.
+// Platform: Copies the state add-on's localFilesystem rule (linuxLocalFilesystems plus linuxOverlayFilesystem in kernel/src/addons/state/qualification.ts) because src/shared sits in base.roots and cannot import optional add-on roots; Linux <linux/magic.h> f_type values for local filesystems (btrfs, ext2/3/4, xfs, tmpfs, zfs, f2fs, bcachefs, and overlay); macOS assigns statfs f_type per boot by VFS registration order, so only the root volume "/" f_type is accepted as local APFS.
 const linuxLocalDiskTypes: ReadonlySet<number> = new Set([
   0x9123683e, 0xef53, 0x58465342, 0x01021994, 0x2fc12fc1, 0xf2f52010,
   0xca451a4e, 0x794c7630,
@@ -182,7 +182,7 @@ function openLinuxFfi(): FileLockFfiLoadResult {
   }
 }
 
-function loadPlatformFfi(
+export function loadPlatformFfi(
   isDarwin: boolean,
   seam?: FileLockSeam,
 ): FileLockFfiLoadResult {
@@ -575,10 +575,11 @@ export function checkFileLock(
   try {
     const problem = checkOpenedFile(fd, uid, seam);
     if (problem !== undefined) return problem;
+    const stampMatched = readStampText(fd, seam) === stampFor(fd);
     const held = askLockHeld(fd, isDarwin, seam);
     if (!held.ok) return { status: "unsupported", detail: held.detail };
     if (held.held) return { status: "held" };
-    return readStampText(fd, seam) === stampFor(fd)
+    return stampMatched && descriptorMatchesPath(resolvedPath, fd)
       ? { status: "free" }
       : unusable("replaced");
   } catch (error) {

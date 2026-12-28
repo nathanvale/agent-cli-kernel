@@ -10,6 +10,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   renameSync,
   statfsSync,
   symlinkSync,
@@ -22,9 +23,11 @@ import { capabilityQualificationTable } from "../../kernel/src/addons/state/capa
 import { candidateQualification } from "../../kernel/src/addons/state/qualification.ts";
 import {
   checkFileLock as checkWithSeam,
+  loadPlatformFfi,
   takeFileLock as takeWithSeam,
   type CheckFileLockResult,
   type FileLockCause,
+  type FileLockFfiCalls,
   type HeldFileLock,
   type TakeFileLockResult,
 } from "../../kernel/src/shared/file-lock.ts";
@@ -699,6 +702,44 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
       allowOverlay: true,
       readableFoldersOnly: true,
     } as const;
+    const expectedLinuxLocalDiskTypes = [
+      0xef53, 0x01021994, 0x2fc12fc1, 0x58465342, 0x794c7630, 0x9123683e,
+      0xca451a4e, 0xf2f52010,
+    ];
+    const fileLockPath = resolve(
+      import.meta.dir,
+      "../../kernel/src/shared/file-lock.ts",
+    );
+    const fileLockSource = ts.createSourceFile(
+      fileLockPath,
+      readFileSync(fileLockPath, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    );
+    const fileLockLinuxTypes = new Set<number>();
+    const collectNumericLiterals = (node: ts.Node): void => {
+      if (ts.isNumericLiteral(node)) {
+        const value = Number(node.text);
+        if (Number.isInteger(value) && value >= 0)
+          fileLockLinuxTypes.add(value);
+      }
+      ts.forEachChild(node, collectNumericLiterals);
+    };
+    const findLinuxLocalDiskTypes = (node: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "linuxLocalDiskTypes" &&
+        node.initializer !== undefined
+      ) {
+        collectNumericLiterals(node.initializer);
+        return;
+      }
+      ts.forEachChild(node, findLinuxLocalDiskTypes);
+    };
+    findLinuxLocalDiskTypes(fileLockSource);
+
     const scannedAllowedOnLinux = [...scannedLiterals].filter(
       (type) =>
         candidateQualification("scan-check", firstRow, {
@@ -706,7 +747,12 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
           filesystem: type,
         }).localFilesystem(dir, "F_OFD_SETLK", linuxOptions).allowed,
     );
-    expect(scannedAllowedOnLinux.length).toBeGreaterThanOrEqual(7);
+    expect([...fileLockLinuxTypes].sort((a, b) => a - b)).toEqual(
+      expectedLinuxLocalDiskTypes,
+    );
+    expect([...scannedAllowedOnLinux].sort((a, b) => a - b)).toEqual(
+      expectedLinuxLocalDiskTypes,
+    );
 
     const networkAndShared = [
       0x6969, 0x517b, 0xfe534d42, 0xff534d42, 0x65735546, 0x01021997,
@@ -723,6 +769,8 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     ];
     const linuxCandidates = new Set<number>([
       ...scannedLiterals,
+      ...fileLockLinuxTypes,
+      ...expectedLinuxLocalDiskTypes,
       ...networkAndShared,
       ...generated,
     ]);
@@ -860,6 +908,236 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(checkWithSeam(otherPlatformPath, { platform: "win32" })).toEqual({
       status: "unsupported",
       detail: "File locks are supported only on macOS and Linux (got win32).",
+    });
+  });
+
+  test("check answers held when a take locks and marks an empty file before the mark read", () => {
+    const dir = privateDir("file-lock-check-order-");
+    const lockPath = join(dir, "unmarked.lock");
+    writeFileSync(lockPath, "", { mode: 0o600 });
+
+    let taken: TakeFileLockResult | undefined;
+    try {
+      const checked = checkWithSeam(lockPath, {
+        readBytes(fd, buffer) {
+          taken ??= takeFileLock(lockPath);
+          return readSync(fd, buffer, 0, buffer.length, 0);
+        },
+      });
+      expect(taken?.status).toBe("taken");
+      expect(checked).toEqual({ status: "held" });
+      if (taken?.status === "taken") expect(taken.lock.stillHeld()).toBe(true);
+    } finally {
+      if (taken?.status === "taken") taken.lock.release();
+    }
+  });
+
+  test("check answers unusable replaced when the file is unlinked or replaced after the lock query", () => {
+    const dir = privateDir("file-lock-check-swap-");
+    const loaded = loadPlatformFfi(process.platform === "darwin");
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+
+    const probePath = join(dir, "fd-probe.txt");
+    writeFileSync(probePath, "probe", { mode: 0o600 });
+    const baselineFd = openSync(probePath, "r");
+    closeSync(baselineFd);
+
+    const unlinkPath = join(dir, "unlink-after-query.lock");
+    const initialUnlink = takeFileLock(unlinkPath);
+    expect(initialUnlink.status).toBe("taken");
+    if (initialUnlink.status === "taken") initialUnlink.lock.release();
+
+    let unlinked = false;
+    const unlinkCalls: FileLockFfiCalls = {
+      fcntl(fd, command, buffer) {
+        const result = loaded.calls.fcntl(fd, command, buffer);
+        if (!unlinked) {
+          unlinked = true;
+          unlinkSync(unlinkPath);
+        }
+        return result;
+      },
+      errno: loaded.calls.errno,
+    };
+    expect(
+      checkWithSeam(unlinkPath, {
+        loadFfi: () => ({ ok: true, calls: unlinkCalls }),
+      }),
+    ).toEqual({ status: "unusable", cause: "replaced" });
+    const afterUnlinkFd = openSync(probePath, "r");
+    closeSync(afterUnlinkFd);
+    expect(afterUnlinkFd).toBe(baselineFd);
+
+    const replacePath = join(dir, "replace-after-query.lock");
+    const initialReplace = takeFileLock(replacePath);
+    expect(initialReplace.status).toBe("taken");
+    if (initialReplace.status === "taken") initialReplace.lock.release();
+
+    let replacement: TakeFileLockResult | undefined;
+    try {
+      const replaceCalls: FileLockFfiCalls = {
+        fcntl(fd, command, buffer) {
+          const result = loaded.calls.fcntl(fd, command, buffer);
+          if (replacement === undefined) {
+            unlinkSync(replacePath);
+            replacement = takeFileLock(replacePath);
+          }
+          return result;
+        },
+        errno: loaded.calls.errno,
+      };
+      expect(
+        checkWithSeam(replacePath, {
+          loadFfi: () => ({ ok: true, calls: replaceCalls }),
+        }),
+      ).toEqual({ status: "unusable", cause: "replaced" });
+      expect(replacement?.status).toBe("taken");
+      if (replacement?.status === "taken")
+        expect(replacement.lock.stillHeld()).toBe(true);
+    } finally {
+      if (replacement?.status === "taken") replacement.lock.release();
+    }
+    const afterReplaceFd = openSync(probePath, "r");
+    closeSync(afterReplaceFd);
+    expect(afterReplaceFd).toBe(baselineFd);
+  });
+
+  if (process.platform === "linux") {
+    test("take answers unsupported on Linux when fcntl fails with an error other than EAGAIN or EACCES", () => {
+      const dir = privateDir("file-lock-linux-fcntl-");
+      const lockPath = join(dir, "fcntl-fail.lock");
+      const probePath = join(dir, "fd-probe.txt");
+      writeFileSync(probePath, "probe", { mode: 0o600 });
+      const baselineFd = openSync(probePath, "r");
+      closeSync(baselineFd);
+
+      expect(
+        takeWithSeam(lockPath, {
+          loadFfi: () => ({
+            ok: true,
+            calls: {
+              fcntl: () => -1,
+              errno: () => 5,
+            },
+          }),
+        }),
+      ).toEqual({ status: "unsupported", detail: "errno-5" });
+      const afterKnownFd = openSync(probePath, "r");
+      closeSync(afterKnownFd);
+      expect(afterKnownFd).toBe(baselineFd);
+
+      expect(
+        takeWithSeam(lockPath, {
+          loadFfi: () => ({
+            ok: true,
+            calls: {
+              fcntl: () => -1,
+              errno: () => undefined,
+            },
+          }),
+        }),
+      ).toEqual({ status: "unsupported", detail: "errno-unknown" });
+      const afterUnknownFd = openSync(probePath, "r");
+      closeSync(afterUnknownFd);
+      expect(afterUnknownFd).toBe(baselineFd);
+    });
+  } else {
+    test(`take Linux fcntl error test UNPROVED on ${process.platform}: requires Linux OFD lock flags`, () => {
+      expect(process.platform).not.toBe("linux");
+    });
+  }
+
+  test("take answers unusable replaced when the file is unlinked or replaced before stamping", () => {
+    const dir = privateDir("file-lock-take-stamp-path-");
+    const probePath = join(dir, "fd-probe.txt");
+    writeFileSync(probePath, "probe", { mode: 0o600 });
+    const baselineFd = openSync(probePath, "r");
+    closeSync(baselineFd);
+
+    const unlinkPath = join(dir, "unlink-before-stamp.lock");
+    let unlinked = false;
+    expect(
+      takeWithSeam(unlinkPath, {
+        fstatFile(fd) {
+          if (!unlinked) {
+            unlinked = true;
+            unlinkSync(unlinkPath);
+          }
+          return fstatSync(fd);
+        },
+      }),
+    ).toEqual({ status: "unusable", cause: "replaced" });
+    const afterUnlinkFd = openSync(probePath, "r");
+    closeSync(afterUnlinkFd);
+    expect(afterUnlinkFd).toBe(baselineFd);
+
+    const swapPath = join(dir, "swap-before-stamp.lock");
+    const freshPath = join(dir, "fresh-before-stamp.lock");
+    writeFileSync(freshPath, "", { mode: 0o600 });
+    let swapped = false;
+    expect(
+      takeWithSeam(swapPath, {
+        fstatFile(fd) {
+          if (!swapped) {
+            swapped = true;
+            renameSync(freshPath, swapPath);
+          }
+          return fstatSync(fd);
+        },
+      }),
+    ).toEqual({ status: "unusable", cause: "replaced" });
+    const afterSwapFd = openSync(probePath, "r");
+    closeSync(afterSwapFd);
+    expect(afterSwapFd).toBe(baselineFd);
+  });
+
+  test("checkFolder refuses a symbolic link folder and a private folder owned by another user", () => {
+    const dir = privateDir("file-lock-folder-guards-");
+
+    const realFolder = join(dir, "real-folder");
+    mkdirSync(realFolder, { mode: 0o700 });
+    chmodSync(realFolder, 0o700);
+    const linkedFolder = join(dir, "linked-folder");
+    symlinkSync(realFolder, linkedFolder);
+    const linkedLock = join(linkedFolder, "item.lock");
+    expect(takeFileLock(linkedLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
+    });
+    expect(checkFileLock(linkedLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
+    });
+
+    const plainFile = join(dir, "plain-file");
+    writeFileSync(plainFile, "", { mode: 0o600 });
+    const underFileLock = join(plainFile, "item.lock");
+    expect(takeFileLock(underFileLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
+    });
+    expect(checkFileLock(underFileLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
+    });
+
+    const foreignPrivateDir =
+      process.platform === "darwin"
+        ? join("/", "private", "var", "root")
+        : join("/", "root");
+    const foreignStats = lstatSync(foreignPrivateDir);
+    expect(foreignStats.isDirectory()).toBe(true);
+    expect(foreignStats.uid).not.toBe(process.getuid?.());
+    expect(foreignStats.mode & 0o077).toBe(0);
+    const foreignLock = join(foreignPrivateDir, "item.lock");
+    expect(takeFileLock(foreignLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
+    });
+    expect(checkFileLock(foreignLock)).toEqual({
+      status: "unusable",
+      cause: "folder-not-private",
     });
   });
 

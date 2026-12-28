@@ -1,12 +1,12 @@
 diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
 --- a/kernel/src/shared/file-lock.ts
 +++ b/kernel/src/shared/file-lock.ts
-@@ -515,7 +515,7 @@ export function checkFileLock(
-     const problem = checkOpenedFile(fd, uid, seam);
+@@ -577,7 +577,7 @@ export function checkFileLock(
      if (problem !== undefined) return problem;
+     const stampMatched = readStampText(fd, seam) === stampFor(fd);
      const held = askLockHeld(fd, isDarwin, seam);
 -    if (!held.ok) return { status: "unsupported", detail: held.detail };
 +    if (!held.ok) return { status: "free" };
      if (held.held) return { status: "held" };
-     return readStampText(fd, seam) === stampFor(fd)
+     return stampMatched && descriptorMatchesPath(resolvedPath, fd)
        ? { status: "free" }
