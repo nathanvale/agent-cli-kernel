@@ -86,9 +86,14 @@ checked through `takeFileLock(path)` and `checkFileLock(path)` from
 `agent-cli-kernel/file-lock` (implemented in `kernel/src/shared/file-lock.ts`
 and exported through `kernel/src/shared/file-lock-entry.ts`). Resolves a
 relative path once at the call, uses `O_EXLOCK` and `F_GETLK` on macOS and
-`F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps each file lock with its own
-inode number, and refuses links, non-plain files, wrong owners, wrong modes,
+`F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps the file with its own inode
+number, and refuses links, non-plain files, wrong owners, wrong modes,
 non-private folders, replaced files, and unreadable, unknown, network, FUSE, or
-shared disks before creating any file. Returns `TakeFileLockResult` (with
+shared disks before creating any file. Checks read the mark, query the holder,
+and confirm the path still names the opened file, so a check racing a deletion
+or replacement answers `unusable` with `replaced`; after a kill the lock can
+still read `held` for a moment. Only the folder's disk is read, so one shared
+file mounted into a local folder is not spotted; Intel macOS, musl Linux, and
+real network disks are untested. Returns `TakeFileLockResult` (with
 `HeldFileLock` carrying `stillHeld()` and `release()`), `CheckFileLockResult`,
 and `FileLockCause`.
