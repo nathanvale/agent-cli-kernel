@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -433,7 +433,7 @@ function acquireLinuxOfdLock(
+ function makeHeldLock(path: string, fd: number): HeldFileLock {
+   let open = true;
+   return {
+-    stillHeld: () => open && pathNamesDescriptor(path, fd),
++    stillHeld: () => { void path; return open; },
+     release() {
+       if (!open) return;
+       open = false;

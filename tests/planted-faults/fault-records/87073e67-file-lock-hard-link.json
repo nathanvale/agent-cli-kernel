@@ -1,0 +1,7 @@
+{
+  "id": "87073e67-file-lock-hard-link",
+  "patch": "tests/planted-faults/patches/87073e67-file-lock-hard-link.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class every cause for take and check$",
+  "source": "87073e67 feat(kernel): add agent-cli-kernel/file-lock export"
+}

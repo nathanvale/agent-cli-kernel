@@ -1,0 +1,7 @@
+{
+  "id": "87073e67-file-lock-check-failed-syscall",
+  "patch": "tests/planted-faults/patches/87073e67-file-lock-check-failed-syscall.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class library load failure, failed fcntl, and post-open read error never throw or read as free$",
+  "source": "87073e67 feat(kernel): add agent-cli-kernel/file-lock export"
+}

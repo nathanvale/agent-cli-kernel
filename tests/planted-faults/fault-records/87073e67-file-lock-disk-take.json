@@ -1,0 +1,7 @@
+{
+  "id": "87073e67-file-lock-disk-take",
+  "patch": "tests/planted-faults/patches/87073e67-file-lock-disk-take.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class unsupported disk answers unsupported before creating any file or answering free, held, or missing$",
+  "source": "87073e67 feat(kernel): add agent-cli-kernel/file-lock export"
+}

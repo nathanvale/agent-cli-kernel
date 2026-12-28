@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -459,7 +459,7 @@ export function takeFileLock(
+   path: string,
+   seam?: FileLockSeam,
+ ): TakeFileLockResult {
+-  const pre = checkPlatformAndPreconditions(path, true, seam);
++  const pre = checkPlatformAndPreconditions(path, false, seam);
+   if (!pre.ok) return pre.result;
+   const { isDarwin, uid } = pre;
+ 
