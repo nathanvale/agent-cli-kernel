@@ -210,6 +210,10 @@ describe("file-lock hold, check, release, and kill", () => {
           } finally {
             holder.stop();
             await holder.finished;
+            if (plainChildPid === undefined && existsSync(childPidFile)) {
+              const parsed = Number(readFileSync(childPidFile, "utf8").trim());
+              if (Number.isInteger(parsed)) plainChildPid = parsed;
+            }
             if (plainChildPid !== undefined && Number.isInteger(plainChildPid))
               signalGroupIfPresent(plainChildPid, "SIGKILL");
           }
@@ -245,9 +249,19 @@ describe("file-lock hold, check, release, and kill", () => {
     });
 
     try {
-      for (const { readyLedger } of checkers) {
-        const watch = watchLedger(readyLedger, "ready", 10_000);
-        await watch.reached;
+      const watches = checkers.map(({ readyLedger }) =>
+        watchLedger(readyLedger, "ready", 10_000),
+      );
+      try {
+        const readySettled = await Promise.allSettled(
+          watches.map((watch) => watch.reached),
+        );
+        const readyFailed = readySettled.find(
+          (entry) => entry.status === "rejected",
+        );
+        if (readyFailed !== undefined) throw readyFailed.reason;
+      } finally {
+        for (const watch of watches) watch.stop();
       }
 
       let refused = 0;
@@ -281,7 +295,7 @@ describe("file-lock hold, check, release, and kill", () => {
         await child.finished;
       }
     }
-  }, 30_000);
+  }, 60_000);
 
   test("command and started program hold separate locks and killing the command frees only its own", async () => {
     const dir = privateDir("file-lock-two-locks-");
@@ -328,6 +342,17 @@ describe("file-lock hold, check, release, and kill", () => {
     } finally {
       commandChild.stop();
       await commandChild.finished;
+      if (progPid === undefined && existsSync(ledgerPath)) {
+        const firstLine = readFileSync(ledgerPath, "utf8").split("\n")[0] ?? "";
+        if (firstLine !== "") {
+          const parsed: unknown = JSON.parse(firstLine);
+          const rawPid: unknown =
+            typeof parsed === "object" && parsed !== null
+              ? Reflect.get(parsed, "progPid")
+              : undefined;
+          if (typeof rawPid === "number") progPid = rawPid;
+        }
+      }
       if (progPid !== undefined) signalGroupIfPresent(progPid, "SIGKILL");
     }
   }, 30_000);

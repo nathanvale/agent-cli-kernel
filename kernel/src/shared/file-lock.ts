@@ -364,11 +364,15 @@ function writeFullStamp(fd: number, stamp: string): void {
   }
 }
 
+function descriptorMatchesPath(path: string, fd: number): boolean {
+  const now = lstatSync(path, { throwIfNoEntry: false, bigint: true });
+  const mine = fstatSync(fd, { bigint: true });
+  return now !== undefined && now.ino === mine.ino && now.dev === mine.dev;
+}
+
 function pathNamesDescriptor(path: string, fd: number): boolean {
   try {
-    const now = lstatSync(path, { throwIfNoEntry: false, bigint: true });
-    const mine = fstatSync(fd, { bigint: true });
-    return now !== undefined && now.ino === mine.ino && now.dev === mine.dev;
+    return descriptorMatchesPath(path, fd);
   } catch {
     return false;
   }
@@ -470,7 +474,7 @@ function stampLockedFile(
   fd: number,
   seam?: FileLockSeam,
 ): UnusableResult | undefined {
-  if (!pathNamesDescriptor(path, fd)) return unusable("replaced");
+  if (!descriptorMatchesPath(path, fd)) return unusable("replaced");
   const expectedStamp = stampFor(fd);
   const currentText = readStampText(fd, seam);
   if (currentText === "") writeFullStamp(fd, expectedStamp);

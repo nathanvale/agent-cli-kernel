@@ -25,14 +25,11 @@ function recordLine(path: string, value: string): void {
   appendFileSync(path, `${value}\n`, "utf8");
 }
 
-function findTrueBinary(): string {
-  if (existsSync("/usr/bin/true")) return "/usr/bin/true";
-  return "/bin/true";
-}
-
-function findSleepBinary(): string {
-  if (existsSync("/bin/sleep")) return "/bin/sleep";
-  return "/usr/bin/sleep";
+function findSystemBinary(name: string): string {
+  const resolved = Bun.which(name);
+  if (resolved === null)
+    throw new Error(`Required system binary not found on PATH: ${name}`);
+  return resolved;
 }
 
 function runHold(lockPath: string, ledgerPath: string): void {
@@ -61,12 +58,20 @@ async function runCommand(
     limitMilliseconds: 20_000,
     graceMilliseconds: 0,
   });
-  const watch = watchLedger(progLedger, "taken", 10_000);
-  await watch.reached;
   recordLine(
     ledgerPath,
-    JSON.stringify({ cmd: "taken", prog: "taken", progPid: child.pid }),
+    JSON.stringify({ cmd: "taken", prog: "starting", progPid: child.pid }),
   );
+  const watch = watchLedger(progLedger, "taken", 10_000);
+  try {
+    await watch.reached;
+  } catch (error) {
+    child.stop();
+    await child.finished;
+    throw error;
+  } finally {
+    watch.stop();
+  }
   recordLine(ledgerPath, "ready");
   keepAlive();
 }
@@ -82,14 +87,14 @@ async function runSpawnLoop(
     process.exitCode = 1;
     return;
   }
-  const sleeper = startChild([findSleepBinary(), "30"], {
+  const sleeper = startChild([findSystemBinary("sleep"), "30"], {
     ownGroup: true,
     limitMilliseconds: 35_000,
     graceMilliseconds: 0,
   });
   writeFileSync(childPidFile, String(sleeper.pid), "utf8");
   recordLine(ledgerPath, "taken");
-  const trueBinary = findTrueBinary();
+  const trueBinary = findSystemBinary("true");
   for (let index = 0; index < 1_000; index++) {
     const shortChild = startChild([trueBinary], {
       ownGroup: false,

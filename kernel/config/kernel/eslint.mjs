@@ -146,7 +146,6 @@ function hostRules({
   banFfi = true,
   logging = loggingImports,
   kernelReach = kernelIndexOnly,
-  stateReach = stateIndexOnly,
 } = {}) {
   return {
     "no-restricted-syntax": [
@@ -189,7 +188,7 @@ function hostRules({
           childProcessImports,
           kernelReach,
           logging,
-          stateReach,
+          stateIndexOnly,
           {
             regex:
               "//|/\\.(?:/|$)|^\\./\\.\\.(?:/|$)|(?:^|/)(?!\\.\\.?/)[^/]+/\\.\\.(?:/|$)",
