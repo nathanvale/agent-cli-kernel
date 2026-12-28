@@ -234,3 +234,29 @@ test("linux-broker lint exemptions stay confined to linux-broker-ffi.ts and linu
     });
   }
 }, 15_000);
+
+test("file-lock lint exemptions stay confined to file-lock.ts", async () => {
+  const fileLock = resolve(source, "shared/file-lock.ts");
+  const fileLockEntry = resolve(source, "shared/file-lock-entry.ts");
+  const errorCode = resolve(source, "shared/error-code.ts");
+  const staticFfi = `import { dlopen } from "bun:ffi";\nvoid dlopen;\n`;
+  const dynamicFfi = `export const load = () => import("bun:ffi");\n`;
+  const qualificationImport = `import { resolveQualification } from "../addons/state/qualification.ts";\nvoid resolveQualification;\n`;
+  const fixtureImport = `import { stateAddonWithTestSeams } from "../addons/state/fixture.ts";\nvoid stateAddonWithTestSeams;\n`;
+  const installImport = `import { install } from "../addons/state/install.ts";\nvoid install;\n`;
+
+  expect(await banned(staticFfi, "ffi", fileLock)).toBe(false);
+  expect(await banned(qualificationImport, "state", fileLock)).toBe(false);
+  expect(await banned(fixtureImport, "state", fileLock)).toBe(true);
+  expect(await banned(installImport, "state", fileLock)).toBe(true);
+
+  expect(await banned(staticFfi, "ffi", fileLockEntry)).toBe(true);
+  expect(await banned(dynamicFfi, "ffi", fileLockEntry)).toBe(true);
+  expect(await banned(qualificationImport, "state", fileLockEntry)).toBe(true);
+  expect(await banned(qualificationImport, "state", errorCode)).toBe(true);
+
+  for (const filePath of [fileLock, fileLockEntry]) {
+    const [committed] = await eslint.lintFiles([filePath]);
+    expect(committed?.errorCount).toBe(0);
+  }
+}, 15_000);

@@ -36,6 +36,11 @@ const stateIndexOnly = {
   message:
     "Code outside the state add-on imports it through its public index only; its fixture and internals are test-only or internal.",
 };
+const fileLockStateReach = {
+  regex: "(?:^|/)addons/state/(?!(?:index|qualification)\\.(?:ts|mts|cts)$)",
+  message:
+    "Code outside the state add-on imports it through its public index only; shared/file-lock.ts also reaches addons/state/qualification.ts.",
+};
 const kernelIndexOnly = {
   regex: "(?:^|/)kernel/(?!index\\.(?:ts|mts|cts)$)",
   message:
@@ -58,7 +63,7 @@ const childProcessImports = {
   allowTypeImports: true,
 };
 const ffiMessage =
-  "bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts.";
+  "bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts and file-lock.ts.";
 const ffiPath = { name: "bun:ffi", message: ffiMessage };
 const ffiImport = {
   selector:
@@ -146,6 +151,7 @@ function hostRules({
   banFfi = true,
   logging = loggingImports,
   kernelReach = kernelIndexOnly,
+  stateReach = stateIndexOnly,
 } = {}) {
   return {
     "no-restricted-syntax": [
@@ -188,7 +194,7 @@ function hostRules({
           childProcessImports,
           kernelReach,
           logging,
-          stateIndexOnly,
+          stateReach,
           {
             regex:
               "//|/\\.(?:/|$)|^\\./\\.\\.(?:/|$)|(?:^|/)(?!\\.\\.?/)[^/]+/\\.\\.(?:/|$)",
@@ -424,6 +430,7 @@ export function kernelLint(options) {
   ];
   const brokerFfiRoute = `${srcDir}/shared/linux-broker-ffi.ts`;
   const brokerSocketRoute = `${srcDir}/shared/linux-broker-socket.ts`;
+  const fileLockRoute = `${srcDir}/shared/file-lock.ts`;
   const addon = (name) => `${srcDir}/addons/${name}/${ts}`;
   const when = (name, block) => (selected(name) ? [block] : []);
   return tseslint.config(
@@ -482,6 +489,7 @@ export function kernelLint(options) {
       ignores: kernelPaths(
         `${srcDir}/kernel/**`,
         brokerFfiRoute,
+        fileLockRoute,
         ...(selected("state") ? ffiRoutes : []),
       ),
       rules: hostRules(),
@@ -495,6 +503,10 @@ export function kernelLint(options) {
       {
         files: [brokerFfiRoute],
         rules: hostRules({ banFfi: false }),
+      },
+      {
+        files: [fileLockRoute],
+        rules: hostRules({ banFfi: false, stateReach: fileLockStateReach }),
       },
       {
         files: [brokerSocketRoute],

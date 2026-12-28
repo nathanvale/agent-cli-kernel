@@ -79,3 +79,14 @@ The `SO_PEERCRED`-authenticated Unix-socket IPC pair
 against required non-empty positive UID lists, exchange 5-byte length-prefixed
 frames with `drain` backpressure, and enforce connection, queue, pending,
 idle, connect, request, and shutdown bounds.
+
+**File lock**:
+A non-blocking, close-on-exec, exclusive file lock on a local disk, held and
+checked through `takeFileLock(path)` and `checkFileLock(path)` from
+`agent-cli-kernel/file-lock` (implemented in `kernel/src/shared/file-lock.ts`
+and exported through `kernel/src/shared/file-lock-entry.ts`). Uses `O_EXLOCK`
+and `F_GETLK` on macOS and `F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps
+each lock file with its own inode number, and refuses links, non-plain files,
+wrong owners, wrong modes, non-private folders, replaced files, and network or
+shared disks. Returns `TakeFileLockResult` (with `HeldFileLock` carrying
+`stillHeld()` and `release()`), `CheckFileLockResult`, and `FileLockCause`.

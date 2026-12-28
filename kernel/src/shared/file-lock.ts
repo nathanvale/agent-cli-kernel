@@ -1,0 +1,528 @@
+import { dlopen, ptr, read } from "bun:ffi";
+import {
+  closeSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  writeSync,
+  type Stats,
+} from "node:fs";
+import { dirname, resolve } from "node:path";
+import {
+  resolveQualification,
+  type LocalFilesystemCheck,
+} from "../addons/state/qualification.ts";
+import { errorCode } from "./error-code.ts";
+
+export type FileLockCause =
+  | "link"
+  | "not-a-plain-file"
+  | "wrong-owner"
+  | "wrong-mode"
+  | "folder-not-private"
+  | "replaced"
+  | "cannot-open";
+
+export type HeldFileLock = {
+  readonly stillHeld: () => boolean;
+  readonly release: () => void;
+};
+
+export type TakeFileLockResult =
+  | { readonly status: "taken"; readonly lock: HeldFileLock }
+  | { readonly status: "held" }
+  | {
+      readonly status: "unusable";
+      readonly cause: FileLockCause;
+      readonly detail?: string;
+    }
+  | { readonly status: "unsupported"; readonly detail: string };
+
+export type CheckFileLockResult =
+  | { readonly status: "held" }
+  | { readonly status: "free" }
+  | { readonly status: "missing" }
+  | {
+      readonly status: "unusable";
+      readonly cause: FileLockCause;
+      readonly detail?: string;
+    }
+  | { readonly status: "unsupported"; readonly detail: string };
+
+export type FileLockFfiCalls = {
+  readonly fcntl: (fd: number, command: number, buffer: Uint8Array) => number;
+  readonly errno: () => number | undefined;
+};
+
+export type FileLockFfiLoadResult =
+  | { readonly ok: true; readonly calls: FileLockFfiCalls }
+  | { readonly ok: false; readonly detail: string };
+
+export type FileLockSeam = {
+  readonly platform?: string;
+  readonly localFilesystem?: (
+    folder: string,
+    primitive: string,
+  ) => LocalFilesystemCheck;
+  readonly loadFfi?: () => FileLockFfiLoadResult;
+  readonly fstatFile?: (
+    fd: number,
+  ) => Pick<Stats, "isFile" | "nlink" | "uid" | "mode">;
+  readonly readBytes?: (fd: number, buffer: Uint8Array) => number;
+};
+
+type UnusableResult = {
+  readonly status: "unusable";
+  readonly cause: FileLockCause;
+  readonly detail?: string;
+};
+
+// Platform: <sys/fcntl.h> on macOS and <asm-generic/fcntl.h> / <asm/fcntl.h> on Linux (arm64 O_NOFOLLOW is 0o100000; x86_64 is 0o400000).
+const darwinFlags = {
+  rdwr: 2,
+  nonblock: 4,
+  exlock: 0x20,
+  nofollow: 0x100,
+  creat: 0x200,
+  cloexec: 0x01000000,
+} as const;
+const linuxFlags = {
+  rdwr: 2,
+  creat: 0o100,
+  nonblock: 0o4000,
+  nofollow: process.arch === "arm64" ? 0o100000 : 0o400000,
+  cloexec: 0o2000000,
+} as const;
+// Platform: F_GETLK is 7 on macOS; F_OFD_GETLK (36) and F_OFD_SETLK (37) are Linux open file description locks.
+const darwinGetLock = 7;
+const linuxOfdGetLock = 36;
+const linuxOfdSetLock = 37;
+const flockUnlockType = 2;
+const linuxEagain = 11;
+const linuxEacces = 13;
+const lockFileMode = 0o600;
+const stampBufferBytes = 128;
+const stampPrefix = "agent-cli-kernel file lock 1 ";
+const loaderDetailCharacters = 160;
+
+let cachedDarwinFfi: FileLockFfiLoadResult | undefined;
+let cachedLinuxFfi: FileLockFfiLoadResult | undefined;
+
+function unusable(cause: FileLockCause, detail?: string): UnusableResult {
+  return detail === undefined
+    ? { status: "unusable", cause }
+    : { status: "unusable", cause, detail };
+}
+
+function errorDetail(error: unknown): string {
+  return (
+    errorCode(error) ?? (error instanceof Error ? error.message : String(error))
+  );
+}
+
+function closeQuietly(fd: number): void {
+  try {
+    closeSync(fd);
+  } catch {
+    return;
+  }
+}
+
+function readErrno(
+  location: () => ReturnType<typeof ptr> | bigint | null,
+): number | undefined {
+  const pointer = location();
+  return pointer === null || pointer === 0 || typeof pointer === "bigint"
+    ? undefined
+    : read.i32(pointer, 0);
+}
+
+function openDarwinFfi(): FileLockFfiLoadResult {
+  try {
+    const { symbols } = dlopen("/usr/lib/system/libsystem_kernel.dylib", {
+      __fcntl: { args: ["i32", "i32", "ptr"], returns: "i32" },
+      __error: { args: [], returns: "ptr" },
+    });
+    return {
+      ok: true,
+      calls: {
+        fcntl: (fd, command, buffer) =>
+          symbols.__fcntl(fd, command, ptr(buffer)),
+        errno: () => readErrno(() => symbols.__error()),
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      detail: `load: ${message.slice(0, loaderDetailCharacters)}`,
+    };
+  }
+}
+
+function openLinuxFfi(): FileLockFfiLoadResult {
+  try {
+    const { symbols } = dlopen("libc.so.6", {
+      fcntl: { args: ["i32", "i32", "ptr"], returns: "i32" },
+      __errno_location: { args: [], returns: "ptr" },
+    });
+    return {
+      ok: true,
+      calls: {
+        fcntl: (fd, command, buffer) => symbols.fcntl(fd, command, ptr(buffer)),
+        errno: () => readErrno(() => symbols.__errno_location()),
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      detail: `load: ${message.slice(0, loaderDetailCharacters)}`,
+    };
+  }
+}
+
+function loadPlatformFfi(
+  isDarwin: boolean,
+  seam?: FileLockSeam,
+): FileLockFfiLoadResult {
+  if (seam?.loadFfi !== undefined) return seam.loadFfi();
+  if (isDarwin) {
+    cachedDarwinFfi ??= openDarwinFfi();
+    return cachedDarwinFfi;
+  }
+  cachedLinuxFfi ??= openLinuxFfi();
+  return cachedLinuxFfi;
+}
+
+// Platform: struct flock whole-file write lock (l_type F_WRLCK is 3 at offset 20 on macOS, 1 at offset 0 on Linux; l_whence SEEK_SET is 0, l_start 0, l_len 0, l_pid 0).
+function createWriteLockRecord(isDarwin: boolean): {
+  readonly buffer: Uint8Array;
+  readonly readType: () => number;
+} {
+  const buffer = new Uint8Array(32);
+  const view = new DataView(buffer.buffer);
+  if (isDarwin) view.setInt16(20, 3, true);
+  else view.setInt16(0, 1, true);
+  return {
+    buffer,
+    readType: () => view.getInt16(isDarwin ? 20 : 0, true),
+  };
+}
+
+function askLockHeld(
+  fd: number,
+  isDarwin: boolean,
+  seam?: FileLockSeam,
+):
+  | { readonly ok: true; readonly held: boolean }
+  | { readonly ok: false; readonly detail: string } {
+  const loaded = loadPlatformFfi(isDarwin, seam);
+  if (!loaded.ok) return loaded;
+  const record = createWriteLockRecord(isDarwin);
+  const command = isDarwin ? darwinGetLock : linuxOfdGetLock;
+  if (loaded.calls.fcntl(fd, command, record.buffer) !== 0) {
+    const errno = loaded.calls.errno();
+    return {
+      ok: false,
+      detail: errno === undefined ? "errno-unknown" : `errno-${errno}`,
+    };
+  }
+  return { ok: true, held: record.readType() !== flockUnlockType };
+}
+
+function currentProcessUid(): number | undefined {
+  return process.getuid === undefined ? undefined : process.getuid();
+}
+
+function checkFolder(path: string, uid: number): UnusableResult | undefined {
+  try {
+    const stats = lstatSync(dirname(path));
+    if (!stats.isDirectory() || stats.uid !== uid || (stats.mode & 0o077) !== 0)
+      return unusable("folder-not-private");
+    return undefined;
+  } catch (error) {
+    return unusable("cannot-open", errorDetail(error));
+  }
+}
+
+function checkLocalDisk(
+  path: string,
+  isDarwin: boolean,
+  seam?: FileLockSeam,
+): { readonly status: "unsupported"; readonly detail: string } | undefined {
+  const folder = resolve(dirname(path));
+  const primitive = isDarwin ? "O_EXLOCK" : "F_OFD_SETLK";
+  const result =
+    seam?.localFilesystem !== undefined
+      ? seam.localFilesystem(folder, primitive)
+      : resolveQualification().localFilesystem(folder, primitive, {
+          allowOverlay: true,
+          readableFoldersOnly: true,
+        });
+  return result.allowed
+    ? undefined
+    : { status: "unsupported", detail: result.detail };
+}
+
+function checkOpenedFile(
+  fd: number,
+  uid: number,
+  seam?: FileLockSeam,
+): UnusableResult | undefined {
+  const stats =
+    seam?.fstatFile !== undefined ? seam.fstatFile(fd) : fstatSync(fd);
+  if (!stats.isFile()) return unusable("not-a-plain-file");
+  if (stats.nlink > 1) return unusable("link");
+  if (stats.uid !== uid) return unusable("wrong-owner");
+  if ((stats.mode & 0o077) !== 0) return unusable("wrong-mode");
+  return undefined;
+}
+
+function inspectPathTypeForUnsupportedOpen(
+  path: string,
+  code: string,
+):
+  | UnusableResult
+  | { readonly status: "unsupported"; readonly detail: string } {
+  try {
+    const now = lstatSync(path, { throwIfNoEntry: false });
+    if (now?.isSymbolicLink()) return unusable("link");
+    if (now !== undefined && !now.isFile()) return unusable("not-a-plain-file");
+    return { status: "unsupported", detail: code };
+  } catch (error) {
+    return unusable("cannot-open", errorDetail(error));
+  }
+}
+
+function classifyOpenError(
+  path: string,
+  error: unknown,
+):
+  | UnusableResult
+  | { readonly status: "unsupported"; readonly detail: string } {
+  const code = errorCode(error);
+  if (code === "EOPNOTSUPP" || code === "ENOTSUP" || code === "ENOLCK")
+    return inspectPathTypeForUnsupportedOpen(path, code);
+  if (code === "ELOOP") return unusable("link");
+  if (code === "EISDIR" || code === "ENXIO")
+    return unusable("not-a-plain-file");
+  return unusable("cannot-open", errorDetail(error));
+}
+
+function stampFor(fd: number): string {
+  const inode = fstatSync(fd, { bigint: true }).ino;
+  return `${stampPrefix}${inode}\n`;
+}
+
+function readStampText(fd: number, seam?: FileLockSeam): string {
+  const buffer = Buffer.alloc(stampBufferBytes);
+  const count =
+    seam?.readBytes !== undefined
+      ? seam.readBytes(fd, buffer)
+      : readSync(fd, buffer, 0, buffer.length, 0);
+  return buffer.subarray(0, count).toString("utf8");
+}
+
+function writeFullStamp(fd: number, stamp: string): void {
+  const bytes = Buffer.from(stamp, "utf8");
+  let offset = 0;
+  while (offset < bytes.length) {
+    const written = writeSync(fd, bytes, offset, bytes.length - offset, offset);
+    if (written <= 0) throw new Error("Short write while stamping lock file.");
+    offset += written;
+  }
+}
+
+function pathNamesDescriptor(path: string, fd: number): boolean {
+  try {
+    const now = lstatSync(path, { throwIfNoEntry: false, bigint: true });
+    const mine = fstatSync(fd, { bigint: true });
+    return now !== undefined && now.ino === mine.ino && now.dev === mine.dev;
+  } catch {
+    return false;
+  }
+}
+
+function checkPlatformAndPreconditions(
+  path: string,
+  verifyDisk: boolean,
+  seam?: FileLockSeam,
+):
+  | {
+      readonly ok: true;
+      readonly isDarwin: boolean;
+      readonly uid: number;
+    }
+  | {
+      readonly ok: false;
+      readonly result:
+        | UnusableResult
+        | { readonly status: "unsupported"; readonly detail: string };
+    } {
+  const platform = seam?.platform ?? process.platform;
+  if (platform !== "darwin" && platform !== "linux")
+    return {
+      ok: false,
+      result: {
+        status: "unsupported",
+        detail: `File locks are supported only on macOS and Linux (got ${platform}).`,
+      },
+    };
+  const uid = currentProcessUid();
+  if (uid === undefined)
+    return {
+      ok: false,
+      result: {
+        status: "unsupported",
+        detail: "Process user identity is unavailable.",
+      },
+    };
+  const isDarwin = platform === "darwin";
+  const folder = checkFolder(path, uid);
+  if (folder !== undefined) return { ok: false, result: folder };
+  if (verifyDisk) {
+    const disk = checkLocalDisk(path, isDarwin, seam);
+    if (disk !== undefined) return { ok: false, result: disk };
+  }
+  return { ok: true, isDarwin, uid };
+}
+
+function takeOpenFlags(isDarwin: boolean): number {
+  return isDarwin
+    ? darwinFlags.rdwr |
+        darwinFlags.creat |
+        darwinFlags.nofollow |
+        darwinFlags.nonblock |
+        darwinFlags.exlock |
+        darwinFlags.cloexec
+    : linuxFlags.rdwr |
+        linuxFlags.creat |
+        linuxFlags.nofollow |
+        linuxFlags.nonblock |
+        linuxFlags.cloexec;
+}
+
+function checkOpenFlags(isDarwin: boolean): number {
+  return isDarwin
+    ? darwinFlags.nofollow | darwinFlags.nonblock | darwinFlags.cloexec
+    : linuxFlags.nofollow | linuxFlags.nonblock | linuxFlags.cloexec;
+}
+
+function acquireLinuxOfdLock(
+  fd: number,
+  seam?: FileLockSeam,
+):
+  | { readonly status: "held" }
+  | { readonly status: "unsupported"; readonly detail: string }
+  | undefined {
+  const loaded = loadPlatformFfi(false, seam);
+  if (!loaded.ok) return { status: "unsupported", detail: loaded.detail };
+  const record = createWriteLockRecord(false);
+  if (loaded.calls.fcntl(fd, linuxOfdSetLock, record.buffer) === 0)
+    return undefined;
+  const errno = loaded.calls.errno();
+  if (errno === linuxEagain || errno === linuxEacces) return { status: "held" };
+  return {
+    status: "unsupported",
+    detail: errno === undefined ? "errno-unknown" : `errno-${errno}`,
+  };
+}
+
+function makeHeldLock(path: string, fd: number): HeldFileLock {
+  let open = true;
+  return {
+    stillHeld: () => open && pathNamesDescriptor(path, fd),
+    release() {
+      if (!open) return;
+      open = false;
+      closeSync(fd);
+    },
+  };
+}
+
+function stampLockedFile(
+  path: string,
+  fd: number,
+  seam?: FileLockSeam,
+): UnusableResult | undefined {
+  if (!pathNamesDescriptor(path, fd)) return unusable("replaced");
+  const expectedStamp = stampFor(fd);
+  const currentText = readStampText(fd, seam);
+  if (currentText === "") writeFullStamp(fd, expectedStamp);
+  else if (currentText !== expectedStamp) return unusable("replaced");
+  return undefined;
+}
+
+export function takeFileLock(
+  path: string,
+  seam?: FileLockSeam,
+): TakeFileLockResult {
+  const pre = checkPlatformAndPreconditions(path, true, seam);
+  if (!pre.ok) return pre.result;
+  const { isDarwin, uid } = pre;
+
+  let fd: number;
+  try {
+    fd = openSync(path, takeOpenFlags(isDarwin), lockFileMode);
+  } catch (error) {
+    const code = errorCode(error);
+    if (isDarwin && (code === "EAGAIN" || code === "EWOULDBLOCK"))
+      return { status: "held" };
+    return classifyOpenError(path, error);
+  }
+
+  let keepOpen = false;
+  try {
+    const problem = checkOpenedFile(fd, uid, seam);
+    if (problem !== undefined) return problem;
+
+    if (!isDarwin) {
+      const lockError = acquireLinuxOfdLock(fd, seam);
+      if (lockError !== undefined) return lockError;
+    }
+
+    const stampError = stampLockedFile(path, fd, seam);
+    if (stampError !== undefined) return stampError;
+
+    keepOpen = true;
+    return { status: "taken", lock: makeHeldLock(path, fd) };
+  } catch (error) {
+    return unusable("cannot-open", errorDetail(error));
+  } finally {
+    if (!keepOpen) closeQuietly(fd);
+  }
+}
+
+export function checkFileLock(
+  path: string,
+  seam?: FileLockSeam,
+): CheckFileLockResult {
+  const pre = checkPlatformAndPreconditions(path, true, seam);
+  if (!pre.ok) return pre.result;
+  const { isDarwin, uid } = pre;
+
+  let fd: number;
+  try {
+    fd = openSync(path, checkOpenFlags(isDarwin));
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return { status: "missing" };
+    return classifyOpenError(path, error);
+  }
+
+  try {
+    const problem = checkOpenedFile(fd, uid, seam);
+    if (problem !== undefined) return problem;
+    const held = askLockHeld(fd, isDarwin, seam);
+    if (!held.ok) return { status: "unsupported", detail: held.detail };
+    if (held.held) return { status: "held" };
+    return readStampText(fd, seam) === stampFor(fd)
+      ? { status: "free" }
+      : unusable("replaced");
+  } catch (error) {
+    return unusable("cannot-open", errorDetail(error));
+  } finally {
+    closeQuietly(fd);
+  }
+}
