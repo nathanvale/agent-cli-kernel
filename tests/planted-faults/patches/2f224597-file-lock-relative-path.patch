@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -390,7 +390,7 @@ function checkPlatformAndPreconditions(
+         | UnusableResult
+         | { readonly status: "unsupported"; readonly detail: string };
+     } {
+-  const resolvedPath = resolve(path);
++  const resolvedPath = path;
+   const platform = seam?.platform ?? process.platform;
+   if (platform !== "darwin" && platform !== "linux")
+     return {

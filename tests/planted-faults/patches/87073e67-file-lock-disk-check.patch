@@ -1,12 +1,13 @@
 diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
 --- a/kernel/src/shared/file-lock.ts
 +++ b/kernel/src/shared/file-lock.ts
-@@ -499,7 +499,7 @@ export function checkFileLock(
-   path: string,
-   seam?: FileLockSeam,
- ): CheckFileLockResult {
--  const pre = checkPlatformAndPreconditions(path, true, seam);
-+  const pre = checkPlatformAndPreconditions(path, false, seam);
+@@ -557,8 +557,7 @@ export function checkFileLock(
    if (!pre.ok) return pre.result;
-   const { isDarwin, uid } = pre;
+   const { resolvedPath, isDarwin, uid } = pre;
  
+-  const disk = checkLocalDisk(resolvedPath, isDarwin, seam);
+-  if (disk !== undefined) return disk;
++  void checkLocalDisk;
+ 
+   let fd: number;
+   try {

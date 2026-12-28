@@ -1,0 +1,19 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -392,14 +392,7 @@ function checkPlatformAndPreconditions(
+     } {
+   const resolvedPath = resolve(path);
+   const platform = seam?.platform ?? process.platform;
+-  if (platform !== "darwin" && platform !== "linux")
+-    return {
+-      ok: false,
+-      result: {
+-        status: "unsupported",
+-        detail: `File locks are supported only on macOS and Linux (got ${platform}).`,
+-      },
+-    };
++  void platform;
+   const uid = currentProcessUid();
+   if (uid === undefined)
+     return {

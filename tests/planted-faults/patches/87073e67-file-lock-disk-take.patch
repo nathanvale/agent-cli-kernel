@@ -1,12 +1,13 @@
 diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
 --- a/kernel/src/shared/file-lock.ts
 +++ b/kernel/src/shared/file-lock.ts
-@@ -459,7 +459,7 @@ export function takeFileLock(
-   path: string,
-   seam?: FileLockSeam,
- ): TakeFileLockResult {
--  const pre = checkPlatformAndPreconditions(path, true, seam);
-+  const pre = checkPlatformAndPreconditions(path, false, seam);
+@@ -534,8 +534,7 @@ export function takeFileLock(
    if (!pre.ok) return pre.result;
-   const { isDarwin, uid } = pre;
+   const { resolvedPath, isDarwin, uid } = pre;
  
+-  const disk = checkLocalDisk(resolvedPath, isDarwin, seam);
+-  if (disk !== undefined) return disk;
++  void checkLocalDisk;
+ 
+   let linuxFfi: FileLockFfiCalls | undefined;
+   if (!isDarwin) {
