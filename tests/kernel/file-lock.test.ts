@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
@@ -1122,23 +1122,22 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
       cause: "folder-not-private",
     });
 
-    const foreignPrivateDir =
-      process.platform === "darwin"
-        ? join("/", "private", "var", "root")
-        : join("/", "root");
-    const foreignStats = lstatSync(foreignPrivateDir);
-    expect(foreignStats.isDirectory()).toBe(true);
-    expect(foreignStats.uid).not.toBe(process.getuid?.());
-    expect(foreignStats.mode & 0o077).toBe(0);
-    const foreignLock = join(foreignPrivateDir, "item.lock");
-    expect(takeFileLock(foreignLock)).toEqual({
-      status: "unusable",
-      cause: "folder-not-private",
-    });
-    expect(checkFileLock(foreignLock)).toEqual({
-      status: "unusable",
-      cause: "folder-not-private",
-    });
+    const uid = lstatSync(realFolder).uid;
+    const anotherUser = spyOn(process, "getuid").mockReturnValue(uid + 1);
+    try {
+      const foreignLock = join(realFolder, "item.lock");
+      expect(takeFileLock(foreignLock)).toEqual({
+        status: "unusable",
+        cause: "folder-not-private",
+      });
+      expect(checkFileLock(foreignLock)).toEqual({
+        status: "unusable",
+        cause: "folder-not-private",
+      });
+      expect(existsSync(foreignLock)).toBe(false);
+    } finally {
+      anotherUser.mockRestore();
+    }
   });
 
   test("generated class of what is at the path: take and check agree and only a plain private own-marked file is taken, held, or free", async () => {
