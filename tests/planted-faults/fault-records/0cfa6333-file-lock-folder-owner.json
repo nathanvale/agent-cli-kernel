@@ -2,6 +2,6 @@
   "id": "0cfa6333-file-lock-folder-owner",
   "patch": "tests/planted-faults/patches/0cfa6333-file-lock-folder-owner.patch",
   "testFile": "tests/kernel/file-lock.test.ts",
-  "title": "^file-lock causes, disk rule, error handling, and generated class checkFolder refuses a symbolic link folder and a private folder owned by another user$",
+  "title": "^file-lock causes, disk rule, error handling, and generated class take and check refuse a symbolic link folder and a private folder owned by another user$",
   "source": "0cfa6333 fix(kernel): order checkFileLock mark read, holder query, and path check"
 }

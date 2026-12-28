@@ -1092,7 +1092,7 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(afterSwapFd).toBe(baselineFd);
   });
 
-  test("checkFolder refuses a symbolic link folder and a private folder owned by another user", () => {
+  test("take and check refuse a symbolic link folder and a private folder owned by another user", () => {
     const dir = privateDir("file-lock-folder-guards-");
 
     const realFolder = join(dir, "real-folder");
