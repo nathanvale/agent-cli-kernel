@@ -48,7 +48,6 @@ async function runCommand(
   cmdLockPath: string,
   progLockPath: string,
   ledgerPath: string,
-  mode: string,
 ): Promise<void> {
   const result = takeFileLock(cmdLockPath);
   if (result.status !== "taken") {
@@ -56,28 +55,19 @@ async function runCommand(
     process.exitCode = 1;
     return;
   }
-  if (mode === "own") {
-    const progLedger = `${ledgerPath}.prog`;
-    const child = startChild(selfCommand(["hold", progLockPath, progLedger]), {
-      ownGroup: true,
-      limitMilliseconds: 20_000,
-      graceMilliseconds: 0,
-    });
-    const watch = watchLedger(progLedger, "taken", 10_000);
-    await watch.reached;
-    recordLine(
-      ledgerPath,
-      JSON.stringify({ cmd: "taken", prog: "taken", progPid: child.pid }),
-    );
-    keepAlive();
-    return;
-  }
-  const child = startChild([findSleepBinary(), "30"], {
+  const progLedger = `${ledgerPath}.prog`;
+  const child = startChild(selfCommand(["hold", progLockPath, progLedger]), {
     ownGroup: true,
-    limitMilliseconds: 35_000,
+    limitMilliseconds: 20_000,
     graceMilliseconds: 0,
   });
-  recordLine(ledgerPath, JSON.stringify({ cmd: "taken", childPid: child.pid }));
+  const watch = watchLedger(progLedger, "taken", 10_000);
+  await watch.reached;
+  recordLine(
+    ledgerPath,
+    JSON.stringify({ cmd: "taken", prog: "taken", progPid: child.pid }),
+  );
+  recordLine(ledgerPath, "ready");
   keepAlive();
 }
 
@@ -168,11 +158,10 @@ async function runCompiledRound(workDir: string): Promise<void> {
   }
 }
 
-const [, , role = "", arg1 = "", arg2 = "", arg3 = "", arg4 = ""] =
-  process.argv;
+const [, , role = "", arg1 = "", arg2 = "", arg3 = ""] = process.argv;
 
 if (role === "hold") runHold(arg1, arg2);
-else if (role === "command") await runCommand(arg1, arg2, arg3, arg4);
+else if (role === "command") await runCommand(arg1, arg2, arg3);
 else if (role === "spawn-loop") await runSpawnLoop(arg1, arg2, arg3);
 else if (role === "checker") runChecker(arg1, arg2, arg3);
 else if (role === "compiled-round") await runCompiledRound(arg1);

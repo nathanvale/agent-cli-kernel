@@ -5,14 +5,11 @@ import {
   lstatSync,
   openSync,
   readSync,
+  statfsSync,
   writeSync,
   type Stats,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
-import {
-  resolveQualification,
-  type LocalFilesystemCheck,
-} from "../addons/state/qualification.ts";
 import { errorCode } from "./error-code.ts";
 
 export type FileLockCause =
@@ -61,10 +58,7 @@ export type FileLockFfiLoadResult =
 
 export type FileLockSeam = {
   readonly platform?: string;
-  readonly localFilesystem?: (
-    folder: string,
-    primitive: string,
-  ) => LocalFilesystemCheck;
+  readonly readFilesystemType?: (folder: string) => number;
   readonly loadFfi?: () => FileLockFfiLoadResult;
   readonly fstatFile?: (
     fd: number,
@@ -105,6 +99,11 @@ const lockFileMode = 0o600;
 const stampBufferBytes = 128;
 const stampPrefix = "agent-cli-kernel file lock 1 ";
 const loaderDetailCharacters = 160;
+// Platform: Linux <linux/magic.h> f_type values for local filesystems (btrfs, ext2/3/4, xfs, tmpfs, zfs, f2fs, bcachefs, and overlay); macOS assigns statfs f_type per boot by VFS registration order, so only the root volume "/" f_type is accepted as local APFS.
+const linuxLocalDiskTypes: ReadonlySet<number> = new Set([
+  0x9123683e, 0xef53, 0x58465342, 0x01021994, 0x2fc12fc1, 0xf2f52010,
+  0xca451a4e, 0x794c7630,
+]);
 
 let cachedDarwinFfi: FileLockFfiLoadResult | undefined;
 let cachedLinuxFfi: FileLockFfiLoadResult | undefined;
@@ -138,6 +137,14 @@ function readErrno(
     : read.i32(pointer, 0);
 }
 
+function ffiLoadFailure(error: unknown): FileLockFfiLoadResult {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    ok: false,
+    detail: `load: ${message.slice(0, loaderDetailCharacters)}`,
+  };
+}
+
 function openDarwinFfi(): FileLockFfiLoadResult {
   try {
     const { symbols } = dlopen("/usr/lib/system/libsystem_kernel.dylib", {
@@ -153,11 +160,7 @@ function openDarwinFfi(): FileLockFfiLoadResult {
       },
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      ok: false,
-      detail: `load: ${message.slice(0, loaderDetailCharacters)}`,
-    };
+    return ffiLoadFailure(error);
   }
 }
 
@@ -175,11 +178,7 @@ function openLinuxFfi(): FileLockFfiLoadResult {
       },
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      ok: false,
-      detail: `load: ${message.slice(0, loaderDetailCharacters)}`,
-    };
+    return ffiLoadFailure(error);
   }
 }
 
@@ -247,23 +246,53 @@ function checkFolder(path: string, uid: number): UnusableResult | undefined {
   }
 }
 
+function formatDiskType(type: number): string {
+  return `0x${type.toString(16).toUpperCase()}`;
+}
+
+function readDiskType(
+  folder: string,
+  seam?: FileLockSeam,
+):
+  | { readonly ok: true; readonly type: number }
+  | { readonly ok: false; readonly detail: string } {
+  try {
+    const type =
+      seam?.readFilesystemType !== undefined
+        ? seam.readFilesystemType(folder)
+        : statfsSync(folder).type;
+    return { ok: true, type };
+  } catch (error) {
+    return {
+      ok: false,
+      detail: `filesystem unreadable (${errorDetail(error)})`,
+    };
+  }
+}
+
 function checkLocalDisk(
   path: string,
   isDarwin: boolean,
   seam?: FileLockSeam,
 ): { readonly status: "unsupported"; readonly detail: string } | undefined {
-  const folder = resolve(dirname(path));
-  const primitive = isDarwin ? "O_EXLOCK" : "F_OFD_SETLK";
-  const result =
-    seam?.localFilesystem !== undefined
-      ? seam.localFilesystem(folder, primitive)
-      : resolveQualification().localFilesystem(folder, primitive, {
-          allowOverlay: true,
-          readableFoldersOnly: true,
-        });
-  return result.allowed
+  const folder = readDiskType(dirname(path), seam);
+  if (!folder.ok) return { status: "unsupported", detail: folder.detail };
+  if (isDarwin) {
+    const root = readDiskType("/", seam);
+    if (!root.ok) return { status: "unsupported", detail: root.detail };
+    return folder.type === root.type
+      ? undefined
+      : {
+          status: "unsupported",
+          detail: `filesystem ${formatDiskType(folder.type)} is not the local root disk (${formatDiskType(root.type)})`,
+        };
+  }
+  return linuxLocalDiskTypes.has(folder.type)
     ? undefined
-    : { status: "unsupported", detail: result.detail };
+    : {
+        status: "unsupported",
+        detail: `filesystem ${formatDiskType(folder.type)} is not a supported local disk`,
+      };
 }
 
 function checkOpenedFile(
@@ -330,7 +359,7 @@ function writeFullStamp(fd: number, stamp: string): void {
   let offset = 0;
   while (offset < bytes.length) {
     const written = writeSync(fd, bytes, offset, bytes.length - offset, offset);
-    if (written <= 0) throw new Error("Short write while stamping lock file.");
+    if (written <= 0) throw new Error("Short write while stamping file lock.");
     offset += written;
   }
 }
@@ -347,11 +376,11 @@ function pathNamesDescriptor(path: string, fd: number): boolean {
 
 function checkPlatformAndPreconditions(
   path: string,
-  verifyDisk: boolean,
   seam?: FileLockSeam,
 ):
   | {
       readonly ok: true;
+      readonly resolvedPath: string;
       readonly isDarwin: boolean;
       readonly uid: number;
     }
@@ -361,6 +390,7 @@ function checkPlatformAndPreconditions(
         | UnusableResult
         | { readonly status: "unsupported"; readonly detail: string };
     } {
+  const resolvedPath = resolve(path);
   const platform = seam?.platform ?? process.platform;
   if (platform !== "darwin" && platform !== "linux")
     return {
@@ -380,13 +410,9 @@ function checkPlatformAndPreconditions(
       },
     };
   const isDarwin = platform === "darwin";
-  const folder = checkFolder(path, uid);
+  const folder = checkFolder(resolvedPath, uid);
   if (folder !== undefined) return { ok: false, result: folder };
-  if (verifyDisk) {
-    const disk = checkLocalDisk(path, isDarwin, seam);
-    if (disk !== undefined) return { ok: false, result: disk };
-  }
-  return { ok: true, isDarwin, uid };
+  return { ok: true, resolvedPath, isDarwin, uid };
 }
 
 function takeOpenFlags(isDarwin: boolean): number {
@@ -412,17 +438,14 @@ function checkOpenFlags(isDarwin: boolean): number {
 
 function acquireLinuxOfdLock(
   fd: number,
-  seam?: FileLockSeam,
+  calls: FileLockFfiCalls,
 ):
   | { readonly status: "held" }
   | { readonly status: "unsupported"; readonly detail: string }
   | undefined {
-  const loaded = loadPlatformFfi(false, seam);
-  if (!loaded.ok) return { status: "unsupported", detail: loaded.detail };
   const record = createWriteLockRecord(false);
-  if (loaded.calls.fcntl(fd, linuxOfdSetLock, record.buffer) === 0)
-    return undefined;
-  const errno = loaded.calls.errno();
+  if (calls.fcntl(fd, linuxOfdSetLock, record.buffer) === 0) return undefined;
+  const errno = calls.errno();
   if (errno === linuxEagain || errno === linuxEacces) return { status: "held" };
   return {
     status: "unsupported",
@@ -455,39 +478,47 @@ function stampLockedFile(
   return undefined;
 }
 
-export function takeFileLock(
-  path: string,
-  seam?: FileLockSeam,
-): TakeFileLockResult {
-  const pre = checkPlatformAndPreconditions(path, true, seam);
-  if (!pre.ok) return pre.result;
-  const { isDarwin, uid } = pre;
-
-  let fd: number;
+function openForTake(
+  resolvedPath: string,
+  isDarwin: boolean,
+):
+  | { readonly ok: true; readonly fd: number }
+  | { readonly ok: false; readonly result: TakeFileLockResult } {
   try {
-    fd = openSync(path, takeOpenFlags(isDarwin), lockFileMode);
+    return {
+      ok: true,
+      fd: openSync(resolvedPath, takeOpenFlags(isDarwin), lockFileMode),
+    };
   } catch (error) {
     const code = errorCode(error);
     if (isDarwin && (code === "EAGAIN" || code === "EWOULDBLOCK"))
-      return { status: "held" };
-    return classifyOpenError(path, error);
+      return { ok: false, result: { status: "held" } };
+    return { ok: false, result: classifyOpenError(resolvedPath, error) };
   }
+}
 
+function finalizeTakenDescriptor(
+  resolvedPath: string,
+  fd: number,
+  uid: number,
+  linuxFfi: FileLockFfiCalls | undefined,
+  seam?: FileLockSeam,
+): TakeFileLockResult {
   let keepOpen = false;
   try {
     const problem = checkOpenedFile(fd, uid, seam);
     if (problem !== undefined) return problem;
 
-    if (!isDarwin) {
-      const lockError = acquireLinuxOfdLock(fd, seam);
+    if (linuxFfi !== undefined) {
+      const lockError = acquireLinuxOfdLock(fd, linuxFfi);
       if (lockError !== undefined) return lockError;
     }
 
-    const stampError = stampLockedFile(path, fd, seam);
+    const stampError = stampLockedFile(resolvedPath, fd, seam);
     if (stampError !== undefined) return stampError;
 
     keepOpen = true;
-    return { status: "taken", lock: makeHeldLock(path, fd) };
+    return { status: "taken", lock: makeHeldLock(resolvedPath, fd) };
   } catch (error) {
     return unusable("cannot-open", errorDetail(error));
   } finally {
@@ -495,20 +526,46 @@ export function takeFileLock(
   }
 }
 
+export function takeFileLock(
+  path: string,
+  seam?: FileLockSeam,
+): TakeFileLockResult {
+  const pre = checkPlatformAndPreconditions(path, seam);
+  if (!pre.ok) return pre.result;
+  const { resolvedPath, isDarwin, uid } = pre;
+
+  const disk = checkLocalDisk(resolvedPath, isDarwin, seam);
+  if (disk !== undefined) return disk;
+
+  let linuxFfi: FileLockFfiCalls | undefined;
+  if (!isDarwin) {
+    const loaded = loadPlatformFfi(false, seam);
+    if (!loaded.ok) return { status: "unsupported", detail: loaded.detail };
+    linuxFfi = loaded.calls;
+  }
+
+  const opened = openForTake(resolvedPath, isDarwin);
+  if (!opened.ok) return opened.result;
+  return finalizeTakenDescriptor(resolvedPath, opened.fd, uid, linuxFfi, seam);
+}
+
 export function checkFileLock(
   path: string,
   seam?: FileLockSeam,
 ): CheckFileLockResult {
-  const pre = checkPlatformAndPreconditions(path, true, seam);
+  const pre = checkPlatformAndPreconditions(path, seam);
   if (!pre.ok) return pre.result;
-  const { isDarwin, uid } = pre;
+  const { resolvedPath, isDarwin, uid } = pre;
+
+  const disk = checkLocalDisk(resolvedPath, isDarwin, seam);
+  if (disk !== undefined) return disk;
 
   let fd: number;
   try {
-    fd = openSync(path, checkOpenFlags(isDarwin));
+    fd = openSync(resolvedPath, checkOpenFlags(isDarwin));
   } catch (error) {
     if (errorCode(error) === "ENOENT") return { status: "missing" };
-    return classifyOpenError(path, error);
+    return classifyOpenError(resolvedPath, error);
   }
 
   try {

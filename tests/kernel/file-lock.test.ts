@@ -11,11 +11,13 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  statfsSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import ts from "typescript";
 import { capabilityQualificationTable } from "../../kernel/src/addons/state/capability-qualification-table.ts";
 import { candidateQualification } from "../../kernel/src/addons/state/qualification.ts";
 import {
@@ -134,7 +136,7 @@ describe("file-lock hold, check, release, and kill", () => {
       holder.stop();
       await holder.finished;
     }
-  });
+  }, 30_000);
 
   test("SIGKILL frees the lock across 25 hold, kill, check, and retake rounds", async () => {
     const dir = privateDir("file-lock-kill-25-");
@@ -144,10 +146,10 @@ describe("file-lock hold, check, release, and kill", () => {
       const ledgerPath = join(dir, `round-${round}.ledger`);
       const holder = startChild(
         [process.execPath, workerPath, "hold", lockPath, ledgerPath],
-        { ownGroup: true, limitMilliseconds: 15_000, graceMilliseconds: 0 },
+        { ownGroup: true, limitMilliseconds: 5_000, graceMilliseconds: 0 },
       );
       try {
-        const watch = watchLedger(ledgerPath, "taken", 10_000);
+        const watch = watchLedger(ledgerPath, "taken", 4_000);
         await watch.reached;
         signalIfPresent(holder.pid, "SIGKILL");
         await holder.finished;
@@ -160,7 +162,7 @@ describe("file-lock hold, check, release, and kill", () => {
         await holder.finished;
       }
     }
-  }, 60_000);
+  }, 150_000);
 
   test("holder killed while starting children releases the lock within a stated bound and a surviving plain child does not keep it held (100 rounds)", async () => {
     const dir = privateDir("file-lock-spawn-kill-");
@@ -169,7 +171,7 @@ describe("file-lock hold, check, release, and kill", () => {
     const batchSize = 5;
 
     for (let base = 0; base < totalRounds; base += batchSize) {
-      await Promise.all(
+      const settled = await Promise.allSettled(
         Array.from({ length: batchSize }, async (_, offset) => {
           const round = base + offset;
           const lockPath = join(dir, `spawn-${round}.lock`);
@@ -184,13 +186,13 @@ describe("file-lock hold, check, release, and kill", () => {
               ledgerPath,
               childPidFile,
             ],
-            { ownGroup: true, limitMilliseconds: 15_000, graceMilliseconds: 0 },
+            { ownGroup: true, limitMilliseconds: 10_000, graceMilliseconds: 0 },
           );
           let plainChildPid: number | undefined;
           try {
             const targetLine =
               round % 6 === 0 ? "taken" : `spawn:${(round % 6) - 1}`;
-            const watch = watchLedger(ledgerPath, targetLine, 10_000);
+            const watch = watchLedger(ledgerPath, targetLine, 8_000);
             await watch.reached;
             plainChildPid = Number(readFileSync(childPidFile, "utf8").trim());
             signalIfPresent(holder.pid, "SIGKILL");
@@ -213,8 +215,10 @@ describe("file-lock hold, check, release, and kill", () => {
           }
         }),
       );
+      const rejected = settled.find((entry) => entry.status === "rejected");
+      if (rejected !== undefined) throw rejected.reason;
     }
-  }, 60_000);
+  }, 220_000);
 
   test("checkers running against repeated takes never make a take fail", async () => {
     const dir = privateDir("file-lock-checkers-");
@@ -286,29 +290,18 @@ describe("file-lock hold, check, release, and kill", () => {
     const ledgerPath = join(dir, "cmd.ledger");
 
     const commandChild = startChild(
-      [
-        process.execPath,
-        workerPath,
-        "command",
-        cmdLock,
-        progLock,
-        ledgerPath,
-        "own",
-      ],
+      [process.execPath, workerPath, "command", cmdLock, progLock, ledgerPath],
       { ownGroup: true, limitMilliseconds: 20_000, graceMilliseconds: 0 },
     );
     let progPid: number | undefined;
     try {
-      const started = performance.now();
-      while (
-        !existsSync(ledgerPath) ||
-        !readFileSync(ledgerPath, "utf8").includes("\n")
-      ) {
-        if (performance.now() - started > 10_000)
-          throw new Error("command worker did not write its ledger line.");
-        await new Promise<void>((resolve) => setImmediate(resolve));
+      const watch = watchLedger(ledgerPath, "ready", 10_000);
+      try {
+        await watch.reached;
+      } finally {
+        watch.stop();
       }
-      const line = readFileSync(ledgerPath, "utf8").trim();
+      const line = readFileSync(ledgerPath, "utf8").split("\n")[0] ?? "";
       const info: unknown = JSON.parse(line);
       const rawPid: unknown =
         typeof info === "object" && info !== null
@@ -337,7 +330,7 @@ describe("file-lock hold, check, release, and kill", () => {
       await commandChild.finished;
       if (progPid !== undefined) signalGroupIfPresent(progPid, "SIGKILL");
     }
-  });
+  }, 30_000);
 
   test("second take in the same process is held and closing other descriptors does not drop the lock", async () => {
     const dir = privateDir("file-lock-same-proc-");
@@ -367,7 +360,7 @@ describe("file-lock hold, check, release, and kill", () => {
     } finally {
       first.lock.release();
     }
-  });
+  }, 30_000);
 
   test("stillHeld is false after release, deletion, fresh replacement, and copied replacement", () => {
     const dir = privateDir("file-lock-still-held-");
@@ -435,6 +428,27 @@ describe("file-lock hold, check, release, and kill", () => {
       expect(fstatSync(reusedFd).isFile()).toBe(true);
     } finally {
       closeSync(reusedFd);
+    }
+  });
+
+  test("relative path is resolved once so stillHeld stays true after changing working folder", () => {
+    const dirA = privateDir("file-lock-rel-a-");
+    const dirB = privateDir("file-lock-rel-b-");
+    const previousCwd = process.cwd();
+    let held: HeldFileLock | undefined;
+    try {
+      process.chdir(dirA);
+      const taken = takeFileLock("relative.lock");
+      expect(taken.status).toBe("taken");
+      if (taken.status !== "taken") return;
+      held = taken.lock;
+      process.chdir(dirB);
+      expect(held.stillHeld()).toBe(true);
+      held.release();
+      expect(held.stillHeld()).toBe(false);
+    } finally {
+      held?.release();
+      process.chdir(previousCwd);
     }
   });
 });
@@ -547,7 +561,7 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(statusTag(checkWithSeam(wrongOwnerPath, foreignOwnerSeam))).toBe(
       "unusable:wrong-owner",
     );
-  });
+  }, 30_000);
 
   test("check creates nothing and changes no bytes", () => {
     const dir = privateDir("file-lock-no-side-effect-");
@@ -573,39 +587,170 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(created.status).toBe("taken");
     if (created.status === "taken") created.lock.release();
 
-    const firstRow = capabilityQualificationTable[0];
-    if (firstRow === undefined)
-      throw new Error("Expected at least one capability qualification row.");
-    const nfsQualification = candidateQualification("nfs-refusal", firstRow, {
-      os: "linux",
-      filesystem: 0x6969,
-    });
     const nfsSeam = {
-      localFilesystem: (lockFolder: string, primitive: string) =>
-        nfsQualification.localFilesystem(lockFolder, primitive, {
-          allowOverlay: true,
-          readableFoldersOnly: true,
-        }),
+      platform: "linux",
+      readFilesystemType: () => 0x6969,
     };
 
     const takeMissing = takeWithSeam(missingPath, nfsSeam);
-    expect(takeMissing.status).toBe("unsupported");
+    expect(takeMissing).toEqual({
+      status: "unsupported",
+      detail: "filesystem 0x6969 is not a supported local disk",
+    });
     expect(existsSync(missingPath)).toBe(false);
 
     const checkMissing = checkWithSeam(missingPath, nfsSeam);
-    expect(checkMissing.status).toBe("unsupported");
+    expect(checkMissing).toEqual({
+      status: "unsupported",
+      detail: "filesystem 0x6969 is not a supported local disk",
+    });
     expect(existsSync(missingPath)).toBe(false);
 
     const checkExisting = checkWithSeam(existingPath, nfsSeam);
-    expect(checkExisting.status).toBe("unsupported");
+    expect(checkExisting).toEqual({
+      status: "unsupported",
+      detail: "filesystem 0x6969 is not a supported local disk",
+    });
 
     const takeExisting = takeWithSeam(existingPath, nfsSeam);
-    expect(takeExisting.status).toBe("unsupported");
+    expect(takeExisting).toEqual({
+      status: "unsupported",
+      detail: "filesystem 0x6969 is not a supported local disk",
+    });
+
+    const unreadableSeam = {
+      readFilesystemType: () => {
+        const error: Error & { code?: string } = new Error("statfs failed");
+        error.code = "EIO";
+        throw error;
+      },
+    };
+    expect(takeWithSeam(missingPath, unreadableSeam)).toEqual({
+      status: "unsupported",
+      detail: "filesystem unreadable (EIO)",
+    });
+    expect(existsSync(missingPath)).toBe(false);
+    expect(checkWithSeam(existingPath, unreadableSeam)).toEqual({
+      status: "unsupported",
+      detail: "filesystem unreadable (EIO)",
+    });
 
     const realTake = takeFileLock(existingPath);
     expect(realTake.status).toBe("taken");
     if (realTake.status === "taken") realTake.lock.release();
     expect(checkFileLock(existingPath)).toEqual({ status: "free" });
+  });
+
+  test("local disk rule matches the state add-on on Linux and macOS across all qualification literals, network types, and generated types", () => {
+    const dir = privateDir("file-lock-disk-parity-");
+    const missingPath = join(dir, "parity.lock");
+    const firstRow = capabilityQualificationTable[0];
+    if (firstRow === undefined)
+      throw new Error("Expected at least one capability qualification row.");
+
+    const qualificationPath = resolve(
+      import.meta.dir,
+      "../../kernel/src/addons/state/qualification.ts",
+    );
+    const sourceText = readFileSync(qualificationPath, "utf8");
+    const sourceFile = ts.createSourceFile(
+      qualificationPath,
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS,
+    );
+    const scannedLiterals = new Set<number>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isNumericLiteral(node)) {
+        const value = Number(node.text);
+        if (Number.isInteger(value) && value >= 0) scannedLiterals.add(value);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+
+    const linuxOptions = {
+      allowOverlay: true,
+      readableFoldersOnly: true,
+    } as const;
+    const scannedAllowedOnLinux = [...scannedLiterals].filter(
+      (type) =>
+        candidateQualification("scan-check", firstRow, {
+          os: "linux",
+          filesystem: type,
+        }).localFilesystem(dir, "F_OFD_SETLK", linuxOptions).allowed,
+    );
+    expect(scannedAllowedOnLinux.length).toBeGreaterThanOrEqual(7);
+
+    const networkAndShared = [
+      0x6969, 0x517b, 0xfe534d42, 0xff534d42, 0x65735546, 0x01021997,
+    ];
+    const generated = [
+      0,
+      1,
+      2,
+      0x12345678,
+      0xdeadbeef,
+      0x7fffffff,
+      0xffffffff,
+      ...scannedAllowedOnLinux.flatMap((type) => [type - 1, type + 1]),
+    ];
+    const linuxCandidates = new Set<number>([
+      ...scannedLiterals,
+      ...networkAndShared,
+      ...generated,
+    ]);
+
+    for (const type of linuxCandidates) {
+      const addon = candidateQualification("linux-parity", firstRow, {
+        os: "linux",
+        filesystem: type,
+      }).localFilesystem(dir, "F_OFD_SETLK", linuxOptions);
+      const lockCheck = checkWithSeam(missingPath, {
+        platform: "linux",
+        readFilesystemType: () => type,
+      });
+      expect({
+        type: `0x${type.toString(16)}`,
+        allowed: lockCheck.status !== "unsupported",
+      }).toEqual({
+        type: `0x${type.toString(16)}`,
+        allowed: addon.allowed,
+      });
+      if (lockCheck.status === "unsupported")
+        expect(lockCheck.detail.length).toBeGreaterThan(0);
+    }
+
+    const rootType = statfsSync("/").type;
+    const darwinCandidates = new Set<number>([
+      rootType,
+      rootType + 1,
+      Math.max(0, rootType - 1),
+      ...networkAndShared,
+      0xef53,
+      0x794c7630,
+      0,
+    ]);
+    for (const type of darwinCandidates) {
+      const addon = candidateQualification("darwin-parity", firstRow, {
+        os: "darwin",
+        filesystem: type,
+      }).localFilesystem(dir, "O_EXLOCK", linuxOptions);
+      const lockCheck = checkWithSeam(missingPath, {
+        platform: "darwin",
+        readFilesystemType: (target) => (target === "/" ? rootType : type),
+      });
+      expect({
+        type: `0x${type.toString(16)}`,
+        allowed: lockCheck.status !== "unsupported",
+      }).toEqual({
+        type: `0x${type.toString(16)}`,
+        allowed: addon.allowed,
+      });
+      if (lockCheck.status === "unsupported")
+        expect(lockCheck.detail.length).toBeGreaterThan(0);
+    }
   });
 
   test("library load failure, failed fcntl, and post-open read error never throw or read as free", () => {
@@ -622,11 +767,19 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
       status: "unsupported",
       detail: "dlopen refused",
     });
-    if (process.platform === "linux")
-      expect(takeWithSeam(lockPath, unloadableFfi)).toEqual({
-        status: "unsupported",
-        detail: "dlopen refused",
-      });
+
+    const neverCreatedOnFfiFail = join(dir, "ffi-fail-never-created.lock");
+    expect(
+      takeWithSeam(neverCreatedOnFfiFail, {
+        platform: "linux",
+        readFilesystemType: () => 0xef53,
+        ...unloadableFfi,
+      }),
+    ).toEqual({
+      status: "unsupported",
+      detail: "dlopen refused",
+    });
+    expect(existsSync(neverCreatedOnFfiFail)).toBe(false);
 
     const failingFcntl = {
       loadFfi: () => ({
@@ -674,13 +827,15 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     expect(afterTakeFd).toBe(baselineFd);
 
     const otherPlatformPath = join(dir, "win.lock");
-    expect(takeWithSeam(otherPlatformPath, { platform: "win32" }).status).toBe(
-      "unsupported",
-    );
+    expect(takeWithSeam(otherPlatformPath, { platform: "win32" })).toEqual({
+      status: "unsupported",
+      detail: "File locks are supported only on macOS and Linux (got win32).",
+    });
     expect(existsSync(otherPlatformPath)).toBe(false);
-    expect(checkWithSeam(otherPlatformPath, { platform: "win32" }).status).toBe(
-      "unsupported",
-    );
+    expect(checkWithSeam(otherPlatformPath, { platform: "win32" })).toEqual({
+      status: "unsupported",
+      detail: "File locks are supported only on macOS and Linux (got win32).",
+    });
   });
 
   test("generated class of what is at the path: take and check agree and only a plain private own-marked file is taken, held, or free", async () => {
@@ -721,141 +876,141 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
 
     const socketPath = join(dir, "class-sock.lock");
     const server = Bun.listen({ unix: socketPath, socket: { data() {} } });
-    chmodSync(socketPath, 0o600);
-
-    const subDir = join(dir, "sub-dir.lock");
-    mkdirSync(subDir, { mode: 0o700 });
-
-    const wrongModes = [0o640, 0o604, 0o644, 0o666].map((mode) => {
-      const path = join(dir, `mode-${mode.toString(8)}.lock`);
-      expect(statusTag(takeFileLock(path))).toBe("taken");
-      chmodSync(path, mode);
-      return {
-        name: `mode 0${mode.toString(8)}`,
-        path,
-        take: "unusable:wrong-mode",
-        check: "unusable:wrong-mode",
-      };
-    });
-
-    const unreadable = join(dir, "mode-000.lock");
-    writeFileSync(unreadable, "", { mode: 0o600 });
-    chmodSync(unreadable, 0o000);
-
-    const openFolder755 = join(dir, "open-755");
-    mkdirSync(openFolder755, { mode: 0o755 });
-    chmodSync(openFolder755, 0o755);
-
-    const openFolder770 = join(dir, "open-770");
-    mkdirSync(openFolder770, { mode: 0o770 });
-    chmodSync(openFolder770, 0o770);
-
-    const cases: readonly {
-      readonly name: string;
-      readonly path: string;
-      readonly take: string;
-      readonly check: string;
-    }[] = [
-      {
-        name: "plain private stamped",
-        path: stamped,
-        take: "taken",
-        check: "free",
-      },
-      {
-        name: "missing path",
-        path: join(dir, "brand-new.lock"),
-        take: "taken",
-        check: "missing",
-      },
-      {
-        name: "empty plain file",
-        path: empty,
-        take: "taken",
-        check: "unusable:replaced",
-      },
-      {
-        name: "copied stamp",
-        path: copied,
-        take: "unusable:replaced",
-        check: "unusable:replaced",
-      },
-      {
-        name: "foreign text",
-        path: foreign,
-        take: "unusable:replaced",
-        check: "unusable:replaced",
-      },
-      {
-        name: "symlink to file",
-        path: symToFile,
-        take: "unusable:link",
-        check: "unusable:link",
-      },
-      {
-        name: "dangling symlink",
-        path: symDangling,
-        take: "unusable:link",
-        check: "unusable:link",
-      },
-      {
-        name: "symlink to fifo",
-        path: symToFifo,
-        take: "unusable:link",
-        check: "unusable:link",
-      },
-      {
-        name: "hard link",
-        path: hardLink,
-        take: "unusable:link",
-        check: "unusable:link",
-      },
-      {
-        name: "named pipe",
-        path: fifo,
-        take: "unusable:not-a-plain-file",
-        check: "unusable:not-a-plain-file",
-      },
-      {
-        name: "unix socket",
-        path: socketPath,
-        take: "unusable:not-a-plain-file",
-        check: "unusable:not-a-plain-file",
-      },
-      {
-        name: "directory",
-        path: subDir,
-        take: "unusable:not-a-plain-file",
-        check: "unusable:not-a-plain-file",
-      },
-      ...wrongModes,
-      {
-        name: "mode 0000",
-        path: unreadable,
-        take: "unusable:cannot-open",
-        check: "unusable:cannot-open",
-      },
-      {
-        name: "folder 0755",
-        path: join(openFolder755, "x.lock"),
-        take: "unusable:folder-not-private",
-        check: "unusable:folder-not-private",
-      },
-      {
-        name: "folder 0770",
-        path: join(openFolder770, "x.lock"),
-        take: "unusable:folder-not-private",
-        check: "unusable:folder-not-private",
-      },
-      {
-        name: "missing folder",
-        path: join(dir, "no-such-folder", "x.lock"),
-        take: "unusable:cannot-open",
-        check: "unusable:cannot-open",
-      },
-    ];
-
     try {
+      chmodSync(socketPath, 0o600);
+
+      const subDir = join(dir, "sub-dir.lock");
+      mkdirSync(subDir, { mode: 0o700 });
+
+      const wrongModes = [0o640, 0o604, 0o644, 0o666].map((mode) => {
+        const path = join(dir, `mode-${mode.toString(8)}.lock`);
+        expect(statusTag(takeFileLock(path))).toBe("taken");
+        chmodSync(path, mode);
+        return {
+          name: `mode 0${mode.toString(8)}`,
+          path,
+          take: "unusable:wrong-mode",
+          check: "unusable:wrong-mode",
+        };
+      });
+
+      const unreadable = join(dir, "mode-000.lock");
+      writeFileSync(unreadable, "", { mode: 0o600 });
+      chmodSync(unreadable, 0o000);
+
+      const openFolder755 = join(dir, "open-755");
+      mkdirSync(openFolder755, { mode: 0o755 });
+      chmodSync(openFolder755, 0o755);
+
+      const openFolder770 = join(dir, "open-770");
+      mkdirSync(openFolder770, { mode: 0o770 });
+      chmodSync(openFolder770, 0o770);
+
+      const cases: readonly {
+        readonly name: string;
+        readonly path: string;
+        readonly take: string;
+        readonly check: string;
+      }[] = [
+        {
+          name: "plain private stamped",
+          path: stamped,
+          take: "taken",
+          check: "free",
+        },
+        {
+          name: "missing path",
+          path: join(dir, "brand-new.lock"),
+          take: "taken",
+          check: "missing",
+        },
+        {
+          name: "empty plain file",
+          path: empty,
+          take: "taken",
+          check: "unusable:replaced",
+        },
+        {
+          name: "copied stamp",
+          path: copied,
+          take: "unusable:replaced",
+          check: "unusable:replaced",
+        },
+        {
+          name: "foreign text",
+          path: foreign,
+          take: "unusable:replaced",
+          check: "unusable:replaced",
+        },
+        {
+          name: "symlink to file",
+          path: symToFile,
+          take: "unusable:link",
+          check: "unusable:link",
+        },
+        {
+          name: "dangling symlink",
+          path: symDangling,
+          take: "unusable:link",
+          check: "unusable:link",
+        },
+        {
+          name: "symlink to fifo",
+          path: symToFifo,
+          take: "unusable:link",
+          check: "unusable:link",
+        },
+        {
+          name: "hard link",
+          path: hardLink,
+          take: "unusable:link",
+          check: "unusable:link",
+        },
+        {
+          name: "named pipe",
+          path: fifo,
+          take: "unusable:not-a-plain-file",
+          check: "unusable:not-a-plain-file",
+        },
+        {
+          name: "unix socket",
+          path: socketPath,
+          take: "unusable:not-a-plain-file",
+          check: "unusable:not-a-plain-file",
+        },
+        {
+          name: "directory",
+          path: subDir,
+          take: "unusable:not-a-plain-file",
+          check: "unusable:not-a-plain-file",
+        },
+        ...wrongModes,
+        {
+          name: "mode 0000",
+          path: unreadable,
+          take: "unusable:cannot-open",
+          check: "unusable:cannot-open",
+        },
+        {
+          name: "folder 0755",
+          path: join(openFolder755, "x.lock"),
+          take: "unusable:folder-not-private",
+          check: "unusable:folder-not-private",
+        },
+        {
+          name: "folder 0770",
+          path: join(openFolder770, "x.lock"),
+          take: "unusable:folder-not-private",
+          check: "unusable:folder-not-private",
+        },
+        {
+          name: "missing folder",
+          path: join(dir, "no-such-folder", "x.lock"),
+          take: "unusable:cannot-open",
+          check: "unusable:cannot-open",
+        },
+      ];
+
       for (const entry of cases) {
         const checked = statusTag(checkFileLock(entry.path));
         const taken = statusTag(takeFileLock(entry.path));
@@ -868,7 +1023,7 @@ describe("file-lock causes, disk rule, error handling, and generated class", () 
     } finally {
       server.stop(true);
     }
-  });
+  }, 50_000);
 
   test("full hold, check, kill, and retake round runs from a bun build --compile binary", async () => {
     const dir = privateDir("file-lock-compiled-");

@@ -242,11 +242,15 @@ test("file-lock lint exemptions stay confined to file-lock.ts", async () => {
   const staticFfi = `import { dlopen } from "bun:ffi";\nvoid dlopen;\n`;
   const dynamicFfi = `export const load = () => import("bun:ffi");\n`;
   const qualificationImport = `import { resolveQualification } from "../addons/state/qualification.ts";\nvoid resolveQualification;\n`;
+  const dynamicQualificationImport = `export const load = () => import("../addons/state/qualification.ts");\n`;
   const fixtureImport = `import { stateAddonWithTestSeams } from "../addons/state/fixture.ts";\nvoid stateAddonWithTestSeams;\n`;
   const installImport = `import { install } from "../addons/state/install.ts";\nvoid install;\n`;
 
   expect(await banned(staticFfi, "ffi", fileLock)).toBe(false);
-  expect(await banned(qualificationImport, "state", fileLock)).toBe(false);
+  expect(await banned(qualificationImport, "state", fileLock)).toBe(true);
+  expect(await banned(dynamicQualificationImport, "state", fileLock)).toBe(
+    true,
+  );
   expect(await banned(fixtureImport, "state", fileLock)).toBe(true);
   expect(await banned(installImport, "state", fileLock)).toBe(true);
 

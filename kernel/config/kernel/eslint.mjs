@@ -36,11 +36,6 @@ const stateIndexOnly = {
   message:
     "Code outside the state add-on imports it through its public index only; its fixture and internals are test-only or internal.",
 };
-const fileLockStateReach = {
-  regex: "(?:^|/)addons/state/(?!(?:index|qualification)\\.(?:ts|mts|cts)$)",
-  message:
-    "Code outside the state add-on imports it through its public index only; shared/file-lock.ts also reaches addons/state/qualification.ts.",
-};
 const kernelIndexOnly = {
   regex: "(?:^|/)kernel/(?!index\\.(?:ts|mts|cts)$)",
   message:
@@ -506,7 +501,7 @@ export function kernelLint(options) {
       },
       {
         files: [fileLockRoute],
-        rules: hostRules({ banFfi: false, stateReach: fileLockStateReach }),
+        rules: hostRules({ banFfi: false }),
       },
       {
         files: [brokerSocketRoute],
