@@ -28,14 +28,15 @@ There is no waiting, expiry, shared mode, or holder process number.
 creating the file, changing its bytes, or taking a lock. It returns a
 `CheckFileLockResult`:
 
-- `{ status: "held" }`: an active holder holds the lock.
+- `{ status: "held" }`: the opened file had a holder when asked. The check does
+  not then confirm that the file is still at `path`.
 - `{ status: "free" }`: the file exists, carries its own inode mark, has no
   holder, and still sits at `path`.
 - `{ status: "missing" }`: no file exists at `path`.
 - `{ status: "unusable", cause, detail? }`: same seven causes as
-  `takeFileLock`. An empty file, or a check racing a deletion or replacement,
-  answers `unusable` with `cause: "replaced"`; the next `takeFileLock` repairs
-  an empty file.
+  `takeFileLock`. With no holder, an empty file, or one deleted or replaced
+  during the check, answers `unusable` with `cause: "replaced"`; the next
+  `takeFileLock` repairs an empty file.
 - `{ status: "unsupported", detail }`: unsupported platform, library, or disk.
 
 ## Limits
@@ -47,6 +48,8 @@ creating the file, changing its bytes, or taking a lock. It returns a
   someone deletes the file or swaps in an empty one, a second program can take
   the new file while the first still runs; the first sees this only when it
   asks `stillHeld()`.
+- Keep the private folder where no other user can rename or replace it. The
+  folders above it are not checked.
 - Ask `stillHeld()` just before a step that cannot be undone.
 - After a kill, the lock can still read `held` for a moment until the operating
   system finishes closing the dead process's descriptors.

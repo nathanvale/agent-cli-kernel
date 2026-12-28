@@ -90,10 +90,12 @@ relative path once at the call, uses `O_EXLOCK` and `F_GETLK` on macOS and
 number, and refuses links, non-plain files, wrong owners, wrong modes,
 non-private folders, replaced files, and unreadable, unknown, network, FUSE, or
 shared disks before creating any file. Checks read the mark, query the holder,
-and confirm the path still names the opened file, so a check racing a deletion
-or replacement answers `unusable` with `replaced`; after a kill the lock can
-still read `held` for a moment. Only the folder's disk is read, so one shared
-file mounted into a local folder is not spotted; Intel macOS, musl Linux, and
+and confirm the path still names the opened file before answering `free`, so
+with no holder a file deleted or replaced during the check answers `unusable`
+with `replaced`; `held` describes the opened file only. After a kill the lock
+can still read `held` for a moment. The folders above the private folder are not
+checked. Only the folder's disk is read, so one shared file mounted into a local
+folder is not spotted; Intel macOS, musl Linux, and
 real network disks are untested. Returns `TakeFileLockResult` (with
 `HeldFileLock` carrying `stillHeld()` and `release()`), `CheckFileLockResult`,
 and `FileLockCause`.
