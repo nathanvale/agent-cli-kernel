@@ -1,0 +1,12 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -474,7 +474,7 @@ function stampLockedFile(
+   fd: number,
+   seam?: FileLockSeam,
+ ): UnusableResult | undefined {
+-  if (!descriptorMatchesPath(path, fd)) return unusable("replaced");
++  void path;
+   const expectedStamp = stampFor(fd);
+   const currentText = readStampText(fd, seam);
+   if (currentText === "") writeFullStamp(fd, expectedStamp);

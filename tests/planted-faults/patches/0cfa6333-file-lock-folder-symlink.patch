@@ -1,0 +1,20 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -5,6 +5,7 @@ import {
+   lstatSync,
+   openSync,
+   readSync,
++  statSync,
+   statfsSync,
+   writeSync,
+   type Stats,
+@@ -237,7 +238,7 @@ function currentProcessUid(): number | undefined {
+ 
+ function checkFolder(path: string, uid: number): UnusableResult | undefined {
+   try {
+-    const stats = lstatSync(dirname(path));
++    const stats = statSync(dirname(path));
+     if (!stats.isDirectory() || stats.uid !== uid || (stats.mode & 0o077) !== 0)
+       return unusable("folder-not-private");
+     return undefined;

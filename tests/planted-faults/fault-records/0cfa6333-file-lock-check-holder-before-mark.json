@@ -1,0 +1,7 @@
+{
+  "id": "0cfa6333-file-lock-check-holder-before-mark",
+  "patch": "tests/planted-faults/patches/0cfa6333-file-lock-check-holder-before-mark.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class check answers held when a take locks and marks an empty file before the mark read$",
+  "source": "0cfa6333 fix(kernel): order checkFileLock mark read, holder query, and path check"
+}
