@@ -13,6 +13,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { release } from "node:os";
 import { join } from "node:path";
 import {
   at,
@@ -1353,7 +1354,7 @@ supportingTest(
 );
 
 const tmpfs = existsSync("/dev/shm") ? "/dev/shm" : undefined;
-const productionEntry = { SX_ENTRY: "production" };
+const production = { SX_ENTRY: "production" };
 const unqualifiedRelease = {
   SX_OS_RELEASE: "99.0.0",
   BUN_OPTIONS: `--preload ${join(import.meta.dir, "fixtures", "os-release-preload.ts")}`,
@@ -1365,15 +1366,15 @@ supportingTest(
     within({ base: tmpfs }, async (world) => {
       const onMac = process.platform === "darwin";
       if (!onMac) expect(productionRowMatch(tmpfs).matched).toBe(false);
-      const production = onMac
-        ? { ...productionEntry, ...unqualifiedRelease }
-        : productionEntry;
-      await world.killAt(apply("a"), "effect", production);
+      const unqualified = onMac
+        ? { ...production, ...unqualifiedRelease }
+        : production;
+      await world.killAt(apply("a"), "effect", unqualified);
       const id = only(world);
       const before = outsideCoordination(world, "state/");
       const refused = await world.run(
         closeArgs(id, await world.revision(id)),
-        production,
+        unqualified,
       );
       expectRefusedUnchanged(refused, "DOMAIN_SX_UNAVAILABLE");
       const message = str(refused.envelope.message);
@@ -1390,7 +1391,7 @@ supportingTest(
       }
       expect(outsideCoordination(world, "state/")).toBe(before);
       expect(existsSync(closurePath(world, id))).toBe(false);
-      const report = await capabilitiesUnder(world, production);
+      const report = await capabilitiesUnder(world, unqualified);
       expect(at(report, "qualification")).toBe("unqualified");
       expect(at(report, "stoppedOwnerProof")).toBe("unavailable");
       expect(JSON.stringify(at(report, "reasons"))).toContain(
@@ -1405,16 +1406,22 @@ supportingTest(
 supportingTest(
   "X27 supporting: through index.ts, closure and the capability report follow whether this machine matches a capability qualification row",
   plain(async (world) => {
-    await world.killAt(apply("a"), "effect", productionEntry);
+    await world.killAt(apply("a"), "effect", production);
     const id = only(world);
-    const report = await capabilitiesUnder(world, productionEntry);
+    const report = await capabilitiesUnder(world, production);
     const closed = await world.run(
       closeArgs(id, await world.revision(id)),
-      productionEntry,
+      production,
     );
     const match = productionRowMatch();
+    const major = release().split(".")[0] ?? "";
+    if (process.platform === "darwin" && ["25", "27"].includes(major))
+      expect(match).toMatchObject({ label: `darwin-${major}-apfs` });
     if (!match.matched) {
       expectRefusedUnchanged(closed, "DOMAIN_SX_UNAVAILABLE");
+      expect(str(closed.envelope.message)).toStartWith(
+        "State unavailable: stopped-owner-proof-unqualified (observed os ",
+      );
       expect(at(report, "qualification")).toBe("unqualified");
       expect(at(report, "stoppedOwnerProof")).toBe("unavailable");
       expect(existsSync(closurePath(world, id))).toBe(false);
@@ -1456,7 +1463,6 @@ caseTest(
 
 const sameBoot = under(candidate(), readable);
 const bootTwo = under(candidate(), { ...readable, bootIdentity: "boot-two" });
-const production = { SX_ENTRY: "production" };
 const observed = {};
 
 function closedAs(world: World, id: string, disposition: string): void {
