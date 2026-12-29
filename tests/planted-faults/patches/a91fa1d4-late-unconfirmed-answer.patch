@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..7c0b7073 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -619,6 +619,8 @@ async function afterDeadline(
+       run.host.now,
+     ),
+   ]);
++  if (stopped !== true)
++    await new Promise((resolve) => setTimeout(resolve, 200));
+   const issued =
+     run.runtime.trustedSummary(run.runId) ??
+     (started === false ? noneStarted(command) : undefined);

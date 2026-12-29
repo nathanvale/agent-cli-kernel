@@ -1,0 +1,7 @@
+{
+  "id": "6596d09f-long-kill-wait",
+  "patch": "tests/planted-faults/patches/6596d09f-long-kill-wait.patch",
+  "testFile": "tests/kernel/verify-skill/drive-stop.test.ts",
+  "title": "killed with its child, on time",
+  "source": "6596d09f test(verify-skill): bound the kill wait from above and clean up its programs"
+}

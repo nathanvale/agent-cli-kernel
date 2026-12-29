@@ -1,0 +1,7 @@
+{
+  "id": "a91fa1d4-late-unconfirmed-answer",
+  "patch": "tests/planted-faults/patches/a91fa1d4-late-unconfirmed-answer.patch",
+  "testFile": "tests/kernel/lifecycle/timers.test.ts",
+  "title": "KF3\\.exact-wait change settle-throw",
+  "source": "a91fa1d4 test(kernel): pin the exact answer time when a program's stop is unconfirmed"
+}
