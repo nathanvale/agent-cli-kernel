@@ -206,14 +206,28 @@ function attachOnFirstUse(programs: ProgramsCapability): Promise<unknown> {
   return programs.inspect(shell("exit 0")).catch(() => undefined);
 }
 
+const heldScope = {
+  command: "rc.change",
+  scope: { resources: [{ resource: "rc.item", key: "rc.item" }] },
+} as const;
+const recordedEffects = {
+  completed: ["rc.note", "rc.other"],
+  partial: ["rc.note"],
+  unchanged: [],
+} as const;
+
 describe("KF3 a deadline whose programs are not confirmed stopped", () => {
   const deadline = 300;
-  for (const [route, causeCode] of [
-    ["hold", "DOMAIN_RC_DEADLINE_PROGRAM_STOP_UNCONFIRMED"],
-    ["change", "DOMAIN_DEADLINE_UNKNOWN"],
+  for (const [route, proof, causeCode] of [
+    ["hold", "none", "DOMAIN_RC_DEADLINE_PROGRAM_STOP_UNCONFIRMED"],
+    ["change", "completed", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "partial", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "unchanged", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "none", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "stalled", "DOMAIN_DEADLINE_UNKNOWN"],
   ] as const)
     for (const settle of ["false", "throw"] as const)
-      test(`KF3.exact-wait ${route} settle-${settle} answers exactly one cancellation wait after the deadline`, async () => {
+      test(`KF3.exact-wait ${route} ${proof} settle-${settle} answers exactly one cancellation wait after the deadline`, async () => {
         const root = testFolder("kernel-exact-wait-");
         jest.useFakeTimers();
         const entered = deferred();
@@ -235,7 +249,27 @@ describe("KF3 a deadline whose programs are not confirmed stopped", () => {
                 () => recorder.host,
               )
             : runProcessOn(
-                stateHoldContract(root, work, state.descriptor).contract,
+                stateHoldContract(
+                  root,
+                  async (programs, capability) => {
+                    if (proof === "none") return work(programs);
+                    await state.transaction(
+                      capability,
+                      heldScope,
+                      async (tx) => {
+                        if (proof === "stalled") return work(programs);
+                        for (const effect of recordedEffects[proof])
+                          await tx.record(
+                            effect,
+                            () => Promise.resolve(),
+                            () => Promise.resolve(true),
+                          );
+                      },
+                    );
+                    if (proof !== "stalled") await work(programs);
+                  },
+                  state.descriptor,
+                ).contract,
                 { addons: { programs } },
                 () => recorder.host,
               );

@@ -46,6 +46,7 @@ import {
   turns,
   until,
 } from "./recording-host.ts";
+import type { HeldEffect } from "./recording-host.ts";
 
 const timeout = 30_000;
 afterEach(() => {
@@ -556,7 +557,7 @@ function stateHolding(
   stateFolders.push(folder);
   const queue: ReturnType<typeof held>[] = [];
   const controls: RunControl[] = [];
-  const states: StateCapability<"rc.note">[] = [];
+  const states: StateCapability<HeldEffect>[] = [];
   const { contract, descriptor } = stateHoldContract(
     join(folder, "state"),
     async (programs, state) => {
