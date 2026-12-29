@@ -26,7 +26,7 @@ export const scenarioTimeLimit = 3_600_000;
 export const targetLimits = {
   timeoutMilliseconds: 20_000,
   outputLimitBytes: 1_048_576,
-  shutdownMilliseconds: 500,
+  shutdownMilliseconds: 2_000,
 } as const;
 
 export function targetArgs(
