@@ -362,28 +362,32 @@ caller must pass both so the child drops primary and supplementary root groups.
   The case stays unresolved: the `report` command lists it, and the next
   change to that scope is refused with the unresolved-case station.
 
-## A case no command can close
+## Closing an unresolved case
 
 Because a clean non-zero opener exit ends `failed` and `completed`, an
-unresolved case is a rare last resort: a stop in mid-launch, a timed-out
+unresolved case is rare: a stop in mid-launch, a timed-out
 launch, a launcher killed by a signal or not seen to stop, or an unconfirmed
 page write.
 
-On macOS the state add-on cannot close an unresolved case. A host's close
-command, `state.close(context.state, request)`, returns `unavailable` with
-reason `stopped-owner-proof-unqualified`, and `state.capabilities()`
-reports `stoppedOwnerProof` as `unavailable`. So:
+`state.close(context.state, request)` works only where `state.capabilities()`
+reports `stoppedOwnerProof` as `available`: Darwin 25 or 27 on local APFS, or
+Linux 7 on btrfs. Elsewhere it returns `unavailable` with reason
+`stopped-owner-proof-unqualified`. Where it works:
+
+- Closing as `completed` returns `evidence-insufficient` unless `observers`,
+  passed to `stateAddon`, reports each effect `present`.
+- A case whose run started a program is refused, `delegate-recorded`, until
+  the machine restarts.
+
+So:
 
 - Keep each scope narrow. A stuck case then blocks one destination, not the
   tool.
-- Never advise moving or deleting state files to get round the protocol
-  (Command Contract 3 REC-7: "A person is not advised to bypass this
-  protocol by deleting files").
+- Never advise moving or deleting state files (Command Contract 3 REC-7).
 - In the unresolved-case, partial and unconfirmed stations' repair action,
-  name the command that reports the case (`pending`, which lists each
-  case's `operationId`, `planet` and `effects`), say what the person checks
-  by hand (that planet's page and viewer), and state that the case stays
-  until a qualified close exists:
+  name the command that lists the case (`pending`), say what the person
+  checks by hand, and that the case stays until a qualified close
+  exists:
 
 ```ts
 const unresolvedRepair =
