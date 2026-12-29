@@ -5,7 +5,7 @@ import { processWatchdog } from "../kernel-repair/swarm-process.ts";
 import {
   deadline,
   emptyComplete,
-  expectOneCancellationWait,
+  expectPromptAnswer,
   materialiseKf,
   oneEnvelope,
   runKf,
@@ -108,8 +108,11 @@ describe("KF3.a changing-deadline-unconfirmed [proof gap: a host programs add-on
     test(
       `KF3.a ${proof}`,
       async () => {
-        for (const settle of ["false", "throw"]) {
-          const run = await deadlineRun(proof, settle);
+        const runs = [
+          await deadlineRun(proof, "false"),
+          await deadlineRun(proof, "throw"),
+        ] as const;
+        for (const run of runs) {
           expect({ exit: run.exit, one: oneEnvelope(run) }).toEqual({
             exit: 3,
             one: true,
@@ -125,8 +128,8 @@ describe("KF3.a changing-deadline-unconfirmed [proof gap: a host programs add-on
           });
           expectHandoff(run);
           expect(run.ledger).toContain("program-started");
-          expectOneCancellationWait(run);
         }
+        expectPromptAnswer(runs);
         const twin = await deadlineRun(proof, "true");
         expect(twin.exit).toBe(3);
         expect(twin.result).toMatchObject(confirmed[proof]);

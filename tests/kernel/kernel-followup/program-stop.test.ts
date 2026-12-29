@@ -17,7 +17,7 @@ import {
 import {
   deadline,
   emptyComplete,
-  expectOneCancellationWait,
+  expectPromptAnswer,
   humanOneLine,
   materialiseKf,
   oneEnvelope,
@@ -51,14 +51,16 @@ const ruledRepair =
 const deadlineArgv = ["watch", "--deadline-ms", String(deadline)];
 
 describe("KF3.b inspect-deadline-unconfirmed [proof gap: a host programs add-on's settle is the trigger; the shipped programs add-on is not exercised]", () => {
-  for (const settle of ["false", "throw"] as const)
-    test(
-      `KF3.b settle-${settle}: the kernel selects the declared program-stop station`,
-      async () => {
-        const run = await runKf(entry, "watch", [...deadlineArgv, "--json"], {
+  test(
+    "KF3.b settle-false and settle-throw: the kernel selects the declared program-stop station, promptly",
+    async () => {
+      const watched = (settle: string) =>
+        runKf(entry, "watch", [...deadlineArgv, "--json"], {
           KF_SETTLE: settle,
           KF_WAIT: "2000",
         });
+      const runs = [await watched("false"), await watched("throw")] as const;
+      for (const run of runs) {
         expect({ exit: run.exit, one: oneEnvelope(run) }).toEqual({
           exit: 3,
           one: true,
@@ -80,10 +82,11 @@ describe("KF3.b inspect-deadline-unconfirmed [proof gap: a host programs add-on'
         });
         expect(String(run.envelope?.message)).not.toBe("");
         expect(run.ledger).toContain("program-started");
-        expectOneCancellationWait(run);
-      },
-      processWatchdog(1),
-    );
+      }
+      expectPromptAnswer(runs);
+    },
+    processWatchdog(2),
+  );
   test(
     "KF3.b human: human mode prints one line on stderr and exits 3",
     async () => {

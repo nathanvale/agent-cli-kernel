@@ -120,13 +120,13 @@ const hostedMacFirstByteMilliseconds = {
     median: 815,
     largest: 838,
   },
-  "missed the earlier 900 and 1000 ms limits": [1004, 1057, 1076],
+  "one slow run each": [1004, 1057, 1076, 1405],
 };
 
-export function expectOneCancellationWait(run: KfRun): void {
+export function expectPromptAnswer(runs: readonly [KfRun, KfRun]): void {
   const secondWaitEnds = deadline + 2 * cancellationWait;
   expect(
-    run.firstByte,
-    `The kernel answers after one ${cancellationWait} ms cancellation wait; a second would end at ${secondWaitEnds} ms. One stop in run 52502314226 came 400 ms late, so a tighter limit can fail a correct kernel: ${JSON.stringify(hostedMacFirstByteMilliseconds)}. timers.test.ts holds the exact wait on a fake clock.`,
+    Math.min(...runs.map((run) => run.firstByte ?? Number.POSITIVE_INFINITY)),
+    `Work that blocks the kernel after the deadline delays both runs; a frozen hosted Mac delayed one: ${JSON.stringify(hostedMacFirstByteMilliseconds)}. timers.test.ts holds the exact wait on a fake clock, which blocking work does not move.`,
   ).toBeLessThan(secondWaitEnds);
 }
