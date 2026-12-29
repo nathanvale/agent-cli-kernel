@@ -37,6 +37,8 @@ export type KfRun = {
   readonly result: Readonly<Record<string, unknown>> | undefined;
   readonly ledger: readonly string[];
   readonly firstByte: number | undefined;
+  readonly firstByteAt: number | undefined;
+  readonly startAt: string | undefined;
 };
 
 function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
@@ -79,6 +81,8 @@ export async function runKf(
     envelope,
     result: record(envelope?.result),
     ledger: lines,
+    firstByteAt: child.firstByteAt,
+    startAt: start,
     firstByte:
       start === undefined || child.firstByteAt === undefined
         ? undefined

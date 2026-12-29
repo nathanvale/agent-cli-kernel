@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { writeFile, readFile } from "node:fs/promises";
 import {
   changing,
@@ -231,6 +232,15 @@ const pending = command({
   },
 });
 
+const times = process.env.NOTES_TIMES;
+if (times !== undefined) {
+  process.prependListener("SIGTERM", () => {
+    appendFileSync(times, `term ${String(Date.now())}\n`);
+  });
+  process.on("exit", (code) => {
+    appendFileSync(times, `exit ${String(Date.now())} ${String(code)}\n`);
+  });
+}
 await runProcess(
   contractFor({
     cli: "notes",

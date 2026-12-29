@@ -26,6 +26,24 @@ function note(line: string): void {
   if (env.KF_LEDGER) appendFileSync(env.KF_LEDGER, `${line}\n`);
 }
 note(`start ${Date.now()}`);
+if (env.KF_TIMES) {
+  const file = env.KF_TIMES;
+  let last = performance.now();
+  let gap = 0;
+  setInterval(() => {
+    const now = performance.now();
+    gap = Math.max(gap, now - last);
+    last = now;
+  }, 5).unref();
+  const written = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((...given: Parameters<typeof written>) => {
+    appendFileSync(file, `written ${Date.now()} gap ${Math.round(gap)}\n`);
+    return written(...given);
+  }) as typeof process.stdout.write;
+  process.on("exit", () => {
+    appendFileSync(file, `exit ${Date.now()} gap ${Math.round(gap)}\n`);
+  });
+}
 const sleep = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 function block(milliseconds: number): void {
