@@ -1,0 +1,7 @@
+{
+  "id": "23e8e283-blocked-inspect",
+  "patch": "tests/planted-faults/patches/23e8e283-blocked-inspect.patch",
+  "testFile": "tests/kernel/kernel-followup/program-stop.test.ts",
+  "title": "KF3\\.b settle-false and settle-throw",
+  "source": "23e8e283 test(kernel): judge a late deadline answer by the faster of two runs"
+}

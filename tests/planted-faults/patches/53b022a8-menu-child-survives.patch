@@ -1,0 +1,13 @@
+diff --git a/tests/kernel/menu/terminal.test.ts b/tests/kernel/menu/terminal.test.ts
+index a355f01a..4f76b491 100644
+--- a/tests/kernel/menu/terminal.test.ts
++++ b/tests/kernel/menu/terminal.test.ts
+@@ -583,7 +583,7 @@ describe("menu real-process PTY proofs", () => {
+           argv: [
+             "/bin/sh",
+             "-c",
+-            `sleep 30 & pid=$!; printf '%d' "$pid" > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; printf 'READY\n'; wait "$pid"`,
++            `set -m; sleep 30 & pid=$!; printf '%d' "$pid" > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; printf 'READY\n'; wait "$pid"`,
+           ],
+           onOutput(output) {
+             if (output.includes("READY")) {

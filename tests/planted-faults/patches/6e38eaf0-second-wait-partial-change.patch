@@ -1,0 +1,17 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..ff678bd2 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -622,6 +622,12 @@ async function afterDeadline(
+   const issued =
+     run.runtime.trustedSummary(run.runId) ??
+     (started === false ? noneStarted(command) : undefined);
++  if (stopped !== true && issued?.transactionState === "partially-completed")
++    await within(
++      new Promise(() => undefined),
++      cancellationMilliseconds,
++      run.host.now,
++    );
+   const summary = stopped === true ? issued : unconfirmedSummary(issued);
+   const programStop =
+     command.effectClass === "inspect" && stopped !== true

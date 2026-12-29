@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..965c7a9e 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -622,6 +622,8 @@ async function afterDeadline(
+   const issued =
+     run.runtime.trustedSummary(run.runId) ??
+     (started === false ? noneStarted(command) : undefined);
++  if (stopped !== true && issued?.transactionState === "partially-completed")
++    Bun.spawnSync(["/bin/sleep", "0.5"]);
+   const summary = stopped === true ? issued : unconfirmedSummary(issued);
+   const programStop =
+     command.effectClass === "inspect" && stopped !== true

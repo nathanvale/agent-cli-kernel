@@ -1,0 +1,7 @@
+{
+  "id": "53b022a8-survivor-reads-as-gone",
+  "patch": "tests/planted-faults/patches/53b022a8-survivor-reads-as-gone.patch",
+  "testFile": "tests/template/test-helpers/signal.test.ts",
+  "title": "waitGone reports false at its bound",
+  "source": "53b022a8 test(menu): wait for a killed child to be reaped, within a bound"
+}
