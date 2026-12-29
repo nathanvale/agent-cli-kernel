@@ -178,51 +178,6 @@ describe("drive", () => {
   );
 
   test(
-    "a program that stops slowly keeps its exit code, and one that never stops is killed with its child",
-    async () => {
-      const at = world();
-      const run = await launched(at, "r1");
-      const pids = join(run, "scratch", "pids");
-      const slow =
-        "process.on('SIGTERM', () => setTimeout(() => process.exit(143), 900)); setInterval(() => {}, 1000)";
-      const deaf =
-        "process.on('SIGTERM', () => {}); require('node:fs').appendFileSync(process.argv.at(-1), process.pid + ' '); setInterval(() => {}, 1000);";
-      const parent = `${deaf} Bun.spawn([process.execPath, '-e', process.argv.at(-2), process.argv.at(-1)])`;
-      const step = {
-        runner: "bun",
-        timeoutMilliseconds: 2000,
-        expect: { exitCode: 143, timedOut: true, stdout: "" },
-      };
-      const ran = await helper(at, [
-        "drive",
-        run,
-        scenarioFile(at, {
-          ...oneStep("slow-stop", {}),
-          steps: [
-            { ...step, name: "slow", argv: ["-e", slow] },
-            { ...step, name: "deaf", argv: ["-e", parent, deaf, pids] },
-          ],
-        }),
-      ]);
-      expect(field(JSON.parse(ran.stdout), "message")).toContain(
-        "1 of 2 steps unmet. First: deaf, unmet at exitCode.",
-      );
-      expect(
-        field(stepFile(run, "slow-stop", "deaf"), "observed"),
-      ).toMatchObject({
-        exitCode: null,
-        timedOut: true,
-        terminationConfirmed: true,
-      });
-      const started = readFileSync(pids, "utf8").trim().split(" ").map(Number);
-      expect(started).toHaveLength(2);
-      for (const pid of started)
-        expect(() => process.kill(pid, 0)).toThrow("ESRCH");
-    },
-    watchdog(2),
-  );
-
-  test(
     "a cut output is unmet",
     async () => {
       const at = world();

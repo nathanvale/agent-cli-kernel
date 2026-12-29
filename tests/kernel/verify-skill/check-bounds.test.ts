@@ -22,6 +22,7 @@ import {
   fixture,
   fixtures,
   helperBound,
+  killInGroup,
   ledgerHolds,
   ledgeredPid,
   parsed,
@@ -47,16 +48,6 @@ function ledgeredValue(ledger: string, prefix: string): number | undefined {
     return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined;
   } catch {
     return undefined;
-  }
-}
-
-function killInGroup(pid: number | undefined, group: number | undefined): void {
-  if (pid === undefined || group === undefined || processGroup(pid) !== group)
-    return;
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch (error) {
-    if (field(error, "code") !== "ESRCH") throw error;
   }
 }
 
