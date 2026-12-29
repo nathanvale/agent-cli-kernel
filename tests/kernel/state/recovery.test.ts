@@ -1353,13 +1353,21 @@ supportingTest(
 );
 
 const tmpfs = existsSync("/dev/shm") ? "/dev/shm" : undefined;
+const productionEntry = { SX_ENTRY: "production" };
+const unqualifiedRelease = {
+  SX_OS_RELEASE: "99.0.0",
+  BUN_OPTIONS: `--preload ${join(import.meta.dir, "fixtures", "os-release-preload.ts")}`,
+};
 
 supportingTest(
   "X27 supporting: through index.ts, where no capability qualification row matches, closure refuses with the observed facts",
   () =>
     within({ base: tmpfs }, async (world) => {
-      expect(productionRowMatch(tmpfs).matched).toBe(false);
-      const production = { SX_ENTRY: "production" };
+      const onMac = process.platform === "darwin";
+      if (!onMac) expect(productionRowMatch(tmpfs).matched).toBe(false);
+      const production = onMac
+        ? { ...productionEntry, ...unqualifiedRelease }
+        : productionEntry;
       await world.killAt(apply("a"), "effect", production);
       const id = only(world);
       const before = outsideCoordination(world, "state/");
@@ -1376,6 +1384,10 @@ supportingTest(
         "; qualified: linux-7-btrfs (os linux, major 7, ",
       );
       expect(message).toMatch(/\): differs in [a-z ,]+\)\.$/);
+      if (onMac) {
+        expect(message).toContain(", release 99.0.0 (major 99), ");
+        expect(message).toEndWith("): differs in major release).");
+      }
       expect(outsideCoordination(world, "state/")).toBe(before);
       expect(existsSync(closurePath(world, id))).toBe(false);
       const report = await capabilitiesUnder(world, production);
@@ -1388,6 +1400,32 @@ supportingTest(
         world.ledger().filter((line) => line === "entry production"),
       ).toEqual(["entry production", "entry production", "entry production"]);
     }),
+);
+
+supportingTest(
+  "X27 supporting: through index.ts, closure and the capability report follow whether this machine matches a capability qualification row",
+  plain(async (world) => {
+    await world.killAt(apply("a"), "effect", productionEntry);
+    const id = only(world);
+    const report = await capabilitiesUnder(world, productionEntry);
+    const closed = await world.run(
+      closeArgs(id, await world.revision(id)),
+      productionEntry,
+    );
+    const match = productionRowMatch();
+    if (!match.matched) {
+      expectRefusedUnchanged(closed, "DOMAIN_SX_UNAVAILABLE");
+      expect(at(report, "qualification")).toBe("unqualified");
+      expect(at(report, "stoppedOwnerProof")).toBe("unavailable");
+      expect(existsSync(closurePath(world, id))).toBe(false);
+      return;
+    }
+    expectCompleted(closed);
+    expect(at(report, "qualification")).toBe(match.label);
+    expect(at(report, "stoppedOwnerProof")).toBe("available");
+    const closure = world.cases().find((entry) => entry.id === id)?.closure;
+    expect(at(closure?.records[0]?.payload, "qualification")).toBe(match.label);
+  }),
 );
 
 caseTest(
