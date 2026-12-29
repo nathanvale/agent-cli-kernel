@@ -365,29 +365,25 @@ caller must pass both so the child drops primary and supplementary root groups.
 ## Closing an unresolved case
 
 Because a clean non-zero opener exit ends `failed` and `completed`, an
-unresolved case is rare: a stop in mid-launch, a timed-out
-launch, a launcher killed by a signal or not seen to stop, or an unconfirmed
-page write.
+unresolved case is rare: a stop mid-launch, a timed-out launch, a launcher
+killed by a signal or not seen to stop, or an unconfirmed page write.
 
-`state.close(context.state, request)` works only where `state.capabilities()`
-reports `stoppedOwnerProof` as `available`: Darwin 25 or 27 on local APFS, or
-Linux 7 on btrfs. Elsewhere it returns `unavailable` with reason
-`stopped-owner-proof-unqualified`. Where it works:
+Except for a missing target folder (below),
+`state.close(context.state, request)` needs `stoppedOwnerProof` from
+`state.capabilities()` to be `available`: Darwin 25 or 27 on local APFS, or
+Linux 7 on btrfs. Elsewhere it returns `unavailable`,
+`stopped-owner-proof-unqualified`. Where available:
 
 - Closing as `completed` returns `evidence-insufficient` unless `observers`,
-  passed to `stateAddon`, reports each effect `present`.
+  passed to `stateAddon`, reports `present` for each effect not marked
+  unneeded.
 - A case whose run started a program is refused, `delegate-recorded`, until
   the machine restarts.
-
-So:
-
-- Keep each scope narrow. A stuck case then blocks one destination, not the
-  tool.
+- Keep each scope narrow, so a stuck case blocks one destination.
 - Never advise moving or deleting state files (Command Contract 3 REC-7).
 - In the unresolved-case, partial and unconfirmed stations' repair action,
-  name the command that lists the case (`pending`), say what the person
-  checks by hand, and that the case stays until a qualified close
-  exists:
+  name the command that lists the case (`pending`), what the person checks
+  by hand, and the close command, or say the case stays without one:
 
 ```ts
 const unresolvedRepair =
