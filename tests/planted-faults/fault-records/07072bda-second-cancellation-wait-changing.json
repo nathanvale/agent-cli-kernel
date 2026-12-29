@@ -1,0 +1,7 @@
+{
+  "id": "07072bda-second-cancellation-wait-changing",
+  "patch": "tests/planted-faults/patches/07072bda-second-cancellation-wait-changing.patch",
+  "testFile": "tests/kernel/kernel-followup/decision-3.test.ts",
+  "title": "KF3\\.a completed",
+  "source": "07072bda test(kernel): fail a deadline answer only when a second cancellation wait shows"
+}

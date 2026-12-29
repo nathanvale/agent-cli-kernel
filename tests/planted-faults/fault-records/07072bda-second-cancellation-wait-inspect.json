@@ -1,0 +1,7 @@
+{
+  "id": "07072bda-second-cancellation-wait-inspect",
+  "patch": "tests/planted-faults/patches/07072bda-second-cancellation-wait-inspect.patch",
+  "testFile": "tests/kernel/kernel-followup/program-stop.test.ts",
+  "title": "KF3\\.b settle-throw",
+  "source": "07072bda test(kernel): fail a deadline answer only when a second cancellation wait shows"
+}
