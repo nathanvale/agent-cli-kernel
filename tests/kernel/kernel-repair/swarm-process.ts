@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { signalGroupIfPresent } from "../../support/signal.ts";
+import { signalGroupIfPresent, waitGone } from "../../support/signal.ts";
 import { exitBound } from "../lifecycle/harness.ts";
 
 export const entry = new URL("swarm-cli.ts", import.meta.url).pathname;
@@ -211,24 +211,6 @@ function ptyGroupAlive(group: number): boolean {
   }
 }
 
-function waitPtyGroupGone(
-  group: number,
-  milliseconds: number,
-): Promise<boolean> {
-  if (!ptyGroupAlive(group)) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const finish = (gone: boolean) => {
-      clearInterval(poll);
-      clearTimeout(timer);
-      resolve(gone);
-    };
-    const poll = setInterval(() => {
-      if (!ptyGroupAlive(group)) finish(true);
-    }, 5);
-    const timer = setTimeout(() => finish(!ptyGroupAlive(group)), milliseconds);
-  });
-}
-
 async function stopPtyGroup(
   child: Bun.Subprocess,
   label: string,
@@ -237,7 +219,7 @@ async function stopPtyGroup(
   if (child.exitCode === null && child.signalCode === null)
     child.kill("SIGKILL");
   const exited = await settledWithin(child.exited, killedExitBound);
-  const gone = await waitPtyGroupGone(child.pid, killedExitBound);
+  const gone = await waitGone(() => ptyGroupAlive(child.pid), killedExitBound);
   if (exited === "expired" || !gone)
     throw new Error(
       `PTY process group ${String(child.pid)} (${label}) did not exit within ${String(killedExitBound)} ms of SIGKILL.`,
@@ -304,7 +286,10 @@ export async function spawnPtyBounded(
         `PTY child ${label} did not exit within ${String(bound)} ms.`,
       );
     }
-    const gone = await waitPtyGroupGone(child.pid, killedExitBound);
+    const gone = await waitGone(
+      () => ptyGroupAlive(child.pid),
+      killedExitBound,
+    );
     if (!gone) await stopPtyGroup(child, label);
     return {
       exitCode: outcome,
