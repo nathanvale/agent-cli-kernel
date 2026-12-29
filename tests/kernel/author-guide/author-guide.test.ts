@@ -9,6 +9,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { release } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ESLint } from "eslint";
 import ts from "typescript";
@@ -3782,8 +3783,13 @@ describe("kernel behaviour changing.md states in words", () => {
     });
   });
 
-  test("changing.md: on macOS, state.capabilities reports stoppedOwnerProof unavailable and state.close returns stopped-owner-proof-unqualified", async () => {
-    const state = stateIn();
+  test("changing.md: state.close needs stoppedOwnerProof available, as on Darwin 25 and 27, and an observer that reports the effect present", async () => {
+    let observation: "unobservable" | "present" = "unobservable";
+    const state = stateAddon({
+      root: join(ownedFolder("kernel-author-guide-state-"), "state"),
+      report: "guide.pending",
+      observers: { "guide.write": () => Promise.resolve(observation) },
+    });
     const contract = kernel.contractFor({
       ...stateful(state),
       commands: [
@@ -3808,7 +3814,7 @@ describe("kernel behaviour changing.md states in words", () => {
     expect(history.ok).toBe(true);
     const revision = history.ok ? history.history.journal.revision : "";
     const capabilities = state.capabilities();
-    let closeResult: unknown;
+    const closeResults: unknown[] = [];
     const closer = kernel.changing({
       identity: "guide.close",
       route: ["close"],
@@ -3844,7 +3850,7 @@ describe("kernel behaviour changing.md states in words", () => {
         }),
       ],
       run: async (_input, context) => {
-        closeResult = await state.close(context.state, {
+        const closed = await state.close(context.state, {
           command: "guide.close",
           effect: "guide.close",
           operationId,
@@ -3853,6 +3859,7 @@ describe("kernel behaviour changing.md states in words", () => {
           revision,
           reason: "Check close availability.",
         });
+        closeResults.push(closed);
         return context.result(
           {
             commandIdentity: "guide.close",
@@ -3870,17 +3877,23 @@ describe("kernel behaviour changing.md states in words", () => {
       { emergencyRecord: state.emergencyRecord },
     );
     await runClose(["close"]);
-    if (process.platform === "darwin") {
-      expect(capabilities.stoppedOwnerProof).toBe("unavailable");
-      expect(closeResult).toMatchObject({
-        kind: "unavailable",
-        reason: "stopped-owner-proof-unqualified",
-      });
-    } else {
-      expect(["available", "unavailable", "fixture-only"]).toContain(
-        capabilities.stoppedOwnerProof,
+    observation = "present";
+    await runClose(["close"]);
+    if (process.platform === "darwin")
+      expect(capabilities.stoppedOwnerProof).toBe(
+        ["25", "27"].includes(release().split(".")[0] ?? "")
+          ? "available"
+          : "unavailable",
       );
-    }
+    const unqualified = {
+      kind: "unavailable",
+      reason: "stopped-owner-proof-unqualified",
+    };
+    expect(closeResults).toMatchObject(
+      capabilities.stoppedOwnerProof === "available"
+        ? [{ kind: "evidence-insufficient" }, { kind: "closed" }]
+        : [unqualified, unqualified],
+    );
   });
 
   const stopScript = (root: string) =>
