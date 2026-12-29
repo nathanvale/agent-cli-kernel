@@ -215,16 +215,18 @@ describe("drive", () => {
         ["drive", run, scenarioFile(at, changingScenario)],
         { ...at.env, NOTES_STATE: state },
       );
+      const interrupted = stepFile(run, "changing-command", "interrupted-run");
       expect({
+        interruptedExitCode: field(interrupted, "observed", "exitCode"),
         exit: ran.exit,
         cause: causeOf(ran),
         message: field(JSON.parse(ran.stdout), "message"),
       }).toEqual({
+        interruptedExitCode: 143,
         exit: 0,
         cause: "SUCCESS_COMPLETED",
         message: "6 steps met.",
       });
-      const interrupted = stepFile(run, "changing-command", "interrupted-run");
       expect(field(interrupted, "observed")).toMatchObject({
         exitCode: 143,
         timedOut: true,
