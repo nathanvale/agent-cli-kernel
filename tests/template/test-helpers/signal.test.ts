@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { signalGroupIfPresent, signalIfPresent } from "../../support/signal.ts";
+import {
+  pidPresent,
+  signalGroupIfPresent,
+  signalIfPresent,
+  waitGone,
+} from "../../support/signal.ts";
 
 const root = process.getuid?.() === 0;
 
@@ -53,4 +58,14 @@ test("signalGroupIfPresent signals a live group and reports true", async () => {
   const child = Bun.spawn(["sleep", "30"], { detached: true });
   expect(signalGroupIfPresent(child.pid, "SIGKILL")).toBe(true);
   expect(await child.exited).not.toBe(0);
+});
+
+test("waitGone reports false at its bound for a process that is still running", async () => {
+  expect(await waitGone(() => pidPresent(process.pid), 50)).toBe(false);
+});
+
+test("waitGone keeps asking until the process has gone", async () => {
+  const answers = [true, true, false];
+  expect(await waitGone(() => answers.shift() ?? false, 5_000)).toBe(true);
+  expect(answers).toEqual([]);
 });

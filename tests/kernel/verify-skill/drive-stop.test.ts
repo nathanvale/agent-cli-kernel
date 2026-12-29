@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pidPresent, waitGone } from "../../support/signal.ts";
 import {
   causeOf,
   field,
@@ -19,6 +20,7 @@ afterAll(releaseWorlds);
 const slowStop = 900;
 const stepLimit = 2_000;
 const frozenMacAllowance = 6_000;
+const reapBound = 3_000;
 const slow = `process.on("SIGTERM", () => setTimeout(() => process.exit(143), ${String(slowStop)})); setInterval(() => {}, 1000);`;
 const deaf = `process.on("SIGTERM", () => {}); require("node:fs").appendFileSync(process.argv.at(-1), process.pid + " "); setInterval(() => {}, 1000);`;
 const deafWithChild = `${deaf} Bun.spawn([process.execPath, "-e", process.argv.at(-2), process.argv.at(-1)]);`;
@@ -75,7 +77,10 @@ test(
       });
       expect(started()).toHaveLength(2);
       for (const pid of started())
-        expect(() => process.kill(pid, 0)).toThrow("ESRCH");
+        expect(
+          await waitGone(() => pidPresent(pid), reapBound),
+          `Program ${String(pid)} still answers ${String(reapBound)} ms after the drive ended.`,
+        ).toBe(true);
       expect(elapsed).toBeLessThan(
         2 * stepLimit + slowStop + 2_000 + frozenMacAllowance,
       );

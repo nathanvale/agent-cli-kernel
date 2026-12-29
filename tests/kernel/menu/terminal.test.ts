@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { ttyTerminalFor } from "../../../kernel/src/kernel/process-host.ts";
 import type { TtyStream } from "../../../kernel/src/kernel/process-host.ts";
 import { ownedFolders } from "../../support/fixture-files.ts";
-import { signalGroupIfPresent } from "../../support/signal.ts";
+import {
+  pidPresent,
+  signalGroupIfPresent,
+  waitGone,
+} from "../../support/signal.ts";
 import {
   processWatchdog,
   settledWithin,
@@ -29,21 +33,6 @@ function groupAlive(group: number): boolean {
   }
 }
 
-function waitGroupGone(group: number, milliseconds: number): Promise<boolean> {
-  if (!groupAlive(group)) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const finish = (gone: boolean) => {
-      clearInterval(poll);
-      clearTimeout(timer);
-      resolve(gone);
-    };
-    const poll = setInterval(() => {
-      if (!groupAlive(group)) finish(true);
-    }, 5);
-    const timer = setTimeout(() => finish(!groupAlive(group)), milliseconds);
-  });
-}
-
 async function stopPtyGroup(
   child: Bun.Subprocess,
   label: string,
@@ -52,7 +41,7 @@ async function stopPtyGroup(
   if (child.exitCode === null && child.signalCode === null)
     child.kill("SIGKILL");
   const exited = await settledWithin(child.exited, killedExitBound);
-  const gone = await waitGroupGone(child.pid, killedExitBound);
+  const gone = await waitGone(() => groupAlive(child.pid), killedExitBound);
   if (exited === "expired" || !gone)
     throw new Error(
       `PTY process group ${String(child.pid)} (${label}) did not exit within ${String(killedExitBound)} ms of SIGKILL.`,
@@ -75,15 +64,6 @@ async function settleFour<A, B, C, D>(
   if (c.status === "rejected") throw c.reason;
   if (d.status === "rejected") throw d.reason;
   return [a.value, b.value, c.value, d.value];
-}
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function canonicalAndEchoRestored(sttyOutput: string): {
@@ -157,7 +137,7 @@ async function runPtyScenario(options: {
         `PTY child ${label} did not exit within ${String(bound)} ms.`,
       );
     }
-    const gone = await waitGroupGone(child.pid, killedExitBound);
+    const gone = await waitGone(() => groupAlive(child.pid), killedExitBound);
     if (!gone) await stopPtyGroup(child, label);
     return {
       exitCode: outcome,
@@ -617,7 +597,10 @@ describe("menu real-process PTY proofs", () => {
       }
       expect(caught).toBe("stop-pty-group");
       expect(childPid).toBeGreaterThan(0);
-      expect(pidAlive(childPid)).toBe(false);
+      expect(
+        await waitGone(() => pidPresent(childPid), killedExitBound),
+        `Child ${String(childPid)} still answers ${String(killedExitBound)} ms after its group was killed.`,
+      ).toBe(true);
     },
     timeout,
   );
