@@ -1,0 +1,7 @@
+{
+  "id": "0cfa6333-file-lock-disk-adds-unknown-type",
+  "patch": "tests/planted-faults/patches/0cfa6333-file-lock-disk-adds-unknown-type.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class local disk rule matches the state add-on on Linux and macOS across all qualification literals, network types, and generated types$",
+  "source": "0cfa6333 fix(kernel): order checkFileLock mark read, holder query, and path check"
+}

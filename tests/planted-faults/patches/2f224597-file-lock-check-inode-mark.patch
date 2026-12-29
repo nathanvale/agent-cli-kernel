@@ -1,0 +1,14 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -578,9 +578,9 @@ export function checkFileLock(
+     const stampMatched = readStampText(fd, seam) === stampFor(fd);
+     const held = askLockHeld(fd, isDarwin, seam);
+     if (!held.ok) return { status: "unsupported", detail: held.detail };
+     if (held.held) return { status: "held" };
+-    return stampMatched && descriptorMatchesPath(resolvedPath, fd)
++    return descriptorMatchesPath(resolvedPath, fd) || !stampMatched
+       ? { status: "free" }
+       : unusable("replaced");
+   } catch (error) {
+     return unusable("cannot-open", errorDetail(error));

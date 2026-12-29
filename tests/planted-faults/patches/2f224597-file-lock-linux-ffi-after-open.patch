@@ -1,0 +1,23 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -537,15 +537,15 @@ export function takeFileLock(
+   const disk = checkLocalDisk(resolvedPath, isDarwin, seam);
+   if (disk !== undefined) return disk;
+ 
++  const opened = openForTake(resolvedPath, isDarwin);
++  if (!opened.ok) return opened.result;
++
+   let linuxFfi: FileLockFfiCalls | undefined;
+   if (!isDarwin) {
+     const loaded = loadPlatformFfi(false, seam);
+-    if (!loaded.ok) return { status: "unsupported", detail: loaded.detail };
++    if (!loaded.ok) { closeQuietly(opened.fd); return { status: "unsupported", detail: loaded.detail }; }
+     linuxFfi = loaded.calls;
+   }
+ 
+-  const opened = openForTake(resolvedPath, isDarwin);
+-  if (!opened.ok) return opened.result;
+   return finalizeTakenDescriptor(resolvedPath, opened.fd, uid, linuxFfi, seam);
+ }
+ 

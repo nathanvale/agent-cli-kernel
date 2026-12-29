@@ -1,0 +1,15 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -451,10 +451,7 @@ function acquireLinuxOfdLock(
+   if (calls.fcntl(fd, linuxOfdSetLock, record.buffer) === 0) return undefined;
+   const errno = calls.errno();
+   if (errno === linuxEagain || errno === linuxEacces) return { status: "held" };
+-  return {
+-    status: "unsupported",
+-    detail: errno === undefined ? "errno-unknown" : `errno-${errno}`,
+-  };
++  return undefined;
+ }
+ 
+ function makeHeldLock(path: string, fd: number): HeldFileLock {

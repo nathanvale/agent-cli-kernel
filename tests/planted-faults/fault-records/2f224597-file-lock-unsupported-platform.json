@@ -1,0 +1,7 @@
+{
+  "id": "2f224597-file-lock-unsupported-platform",
+  "patch": "tests/planted-faults/patches/2f224597-file-lock-unsupported-platform.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class library load failure, failed fcntl, and post-open read error never throw or read as free$",
+  "source": "2f224597 fix(kernel): own local disk rule and harden file-lock"
+}

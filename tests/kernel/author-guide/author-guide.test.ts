@@ -1110,6 +1110,7 @@ describe("the author skill's documents, shipped in the kernel package", () => {
       "references/diagnostics.md",
       "references/example-tests.md",
       "references/example.md",
+      "references/file-lock.md",
       "references/lint.md",
       "references/linux-broker.md",
       "references/menu.md",

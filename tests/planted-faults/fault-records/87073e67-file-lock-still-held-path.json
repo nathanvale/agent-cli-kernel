@@ -1,0 +1,7 @@
+{
+  "id": "87073e67-file-lock-still-held-path",
+  "patch": "tests/planted-faults/patches/87073e67-file-lock-still-held-path.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock hold, check, release, and kill stillHeld is false after release, deletion, fresh replacement, and copied replacement$",
+  "source": "87073e67 feat(kernel): add agent-cli-kernel/file-lock export"
+}

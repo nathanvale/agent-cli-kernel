@@ -812,6 +812,27 @@ describe("glossary check proof", () => {
     ).toBe(0);
   });
 
+  test("R9 Lock: file lock is accepted in visible text while bare lock is refused", () => {
+    const file = "kernel/src/shared/probe.ts";
+    expect(
+      count(
+        file,
+        'throw new Error("Short write while stamping file lock.");\n',
+        "Lock",
+      ),
+    ).toBe(0);
+    expect(
+      count(
+        file,
+        'throw new Error("Short write while stamping lock file.");\n',
+        "Lock",
+      ),
+    ).toBe(1);
+    expect(
+      count(file, 'throw new Error("Unable to open the lock.");\n', "Lock"),
+    ).toBe(1);
+  });
+
   const contractFolder = table.contractFolder;
   if (contractFolder !== undefined)
     test("R5b every quote id is a clause in the frozen contract or a decision id", () => {

@@ -2838,6 +2838,7 @@ test("paths-use-rooted-file scope ignores only the qualified source files and th
     "addons/diagnostics/custody.ts",
     "addons/diagnostics/io.ts",
     "kernel/process-host.ts",
+    "shared/file-lock.ts",
     "shared/linux-broker-process.ts",
     "shared/linux-broker-socket.ts",
     "shared/rooted-file.ts",
@@ -3286,7 +3287,7 @@ test(
     expect(
       await scopedHits(optedIn, 'export { dlopen } from "bun:ffi";'),
     ).toEqual([
-      "no-restricted-imports: 'bun:ffi' import is restricted from being used. bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts.",
+      "no-restricted-imports: 'bun:ffi' import is restricted from being used. bun:ffi belongs only to the state add-on's linux-flock.ts and darwin-system.ts, and the shared linux-broker-ffi.ts and file-lock.ts.",
     ]);
   },
   runtimeLintBound,

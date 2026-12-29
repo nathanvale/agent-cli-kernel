@@ -1,0 +1,7 @@
+{
+  "id": "0cfa6333-file-lock-check-path-match-before-holder",
+  "patch": "tests/planted-faults/patches/0cfa6333-file-lock-check-path-match-before-holder.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class check answers unusable replaced when the file is unlinked or replaced after the lock query$",
+  "source": "0cfa6333 fix(kernel): order checkFileLock mark read, holder query, and path check"
+}

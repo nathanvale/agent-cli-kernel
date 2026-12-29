@@ -1,0 +1,11 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -451,7 +451,6 @@ function stampLockedFile(
+   const expectedStamp = stampFor(fd);
+   const currentText = readStampText(fd, seam);
+   if (currentText === "") writeFullStamp(fd, expectedStamp);
+-  else if (currentText !== expectedStamp) return unusable("replaced");
+   return undefined;
+ }
+ 

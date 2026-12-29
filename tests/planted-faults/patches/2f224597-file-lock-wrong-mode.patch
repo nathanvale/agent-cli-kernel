@@ -1,0 +1,11 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -305,7 +305,6 @@ function checkOpenedFile(
+   if (!stats.isFile()) return unusable("not-a-plain-file");
+   if (stats.nlink > 1) return unusable("link");
+   if (stats.uid !== uid) return unusable("wrong-owner");
+-  if ((stats.mode & 0o077) !== 0) return unusable("wrong-mode");
+   return undefined;
+ }
+ 

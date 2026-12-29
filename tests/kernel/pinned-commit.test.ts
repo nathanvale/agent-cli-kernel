@@ -474,6 +474,7 @@ const applicationFiles = {
     'export { getLogger } from "@logtape/logtape";',
   "src/addons/state/linux-flock.ts": 'export { dlopen } from "bun:ffi";',
   "src/shared/linux-broker-ffi.ts": 'export { dlopen } from "bun:ffi";',
+  "src/shared/file-lock.ts": 'export { dlopen } from "bun:ffi";',
   "src/shared/linux-broker-socket.ts":
     "export const pair = [Bun.listen, Bun.connect];",
   "src/app/cause.ts":
@@ -673,6 +674,7 @@ test("the kernel repository's manifest names agent-cli-kernel, is a module with 
     "./lint-rules",
     "./kernel-declaration.json",
     "./linux-broker",
+    "./file-lock",
     "./package.json",
   ]);
   expect(Object.keys(record(manifest.dependencies))).toEqual([
@@ -1037,6 +1039,10 @@ const kernelPathFindings = [
   {
     file: "src/kernel/validation/brand.ts",
     ruleId: "no-restricted-syntax",
+  },
+  {
+    file: "src/shared/file-lock.ts",
+    ruleId: "no-restricted-imports",
   },
   {
     file: "src/shared/linux-broker-ffi.ts",

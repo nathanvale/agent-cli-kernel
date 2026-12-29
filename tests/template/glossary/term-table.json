@@ -262,13 +262,14 @@
         "compile-time lock",
         "compiler lock",
         "lockfile",
-        "allocation lock"
+        "allocation lock",
+        "file lock"
       ],
       "avoid": [
         {
-          "pattern": "(?<![.\\w-])(?<!coordination )(?<!admission )(?<!allocation )(?<!compile-time )(?<!compiler )\\block\\b(?!file)",
+          "pattern": "(?<![.\\w-])(?<!coordination )(?<!admission )(?<!allocation )(?<!compile-time )(?<!compiler )(?<!file )\\block\\b(?!file)",
           "surfaces": ["visible-text"],
-          "message": "Qualify the lock: coordination lock, admission lock, allocation lock (diagnostics only) or compile-time lock."
+          "message": "Qualify the lock: coordination lock, admission lock, allocation lock (diagnostics only), compile-time lock or file lock."
         }
       ]
     },

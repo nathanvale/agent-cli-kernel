@@ -1,0 +1,11 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -334,7 +334,6 @@ function classifyOpenError(
+   const code = errorCode(error);
+   if (code === "EOPNOTSUPP" || code === "ENOTSUP" || code === "ENOLCK")
+     return inspectPathTypeForUnsupportedOpen(path, code);
+-  if (code === "ELOOP") return unusable("link");
+   if (code === "EISDIR" || code === "ENXIO")
+     return unusable("not-a-plain-file");
+   return unusable("cannot-open", errorDetail(error));

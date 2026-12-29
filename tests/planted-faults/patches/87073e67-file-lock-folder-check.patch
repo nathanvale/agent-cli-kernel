@@ -1,0 +1,13 @@
+diff --git a/kernel/src/shared/file-lock.ts b/kernel/src/shared/file-lock.ts
+--- a/kernel/src/shared/file-lock.ts
++++ b/kernel/src/shared/file-lock.ts
+@@ -410,8 +410,7 @@ function checkPlatformAndPreconditions(
+       },
+     };
+   const isDarwin = platform === "darwin";
+-  const folder = checkFolder(resolvedPath, uid);
+-  if (folder !== undefined) return { ok: false, result: folder };
++  void checkFolder;
+   return { ok: true, resolvedPath, isDarwin, uid };
+ }
+ 

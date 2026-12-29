@@ -79,3 +79,23 @@ The `SO_PEERCRED`-authenticated Unix-socket IPC pair
 against required non-empty positive UID lists, exchange 5-byte length-prefixed
 frames with `drain` backpressure, and enforce connection, queue, pending,
 idle, connect, request, and shutdown bounds.
+
+**File lock**:
+A non-blocking, close-on-exec, exclusive file lock on a local disk, held and
+checked through `takeFileLock(path)` and `checkFileLock(path)` from
+`agent-cli-kernel/file-lock` (implemented in `kernel/src/shared/file-lock.ts`
+and exported through `kernel/src/shared/file-lock-entry.ts`). Resolves a
+relative path once at the call, uses `O_EXLOCK` and `F_GETLK` on macOS and
+`F_OFD_SETLK` and `F_OFD_GETLK` on Linux, stamps the file with its own inode
+number, and refuses links, non-plain files, wrong owners, wrong modes,
+non-private folders, replaced files, and unreadable, unknown, network, FUSE, or
+shared disks before creating any file. Checks read the mark, query the holder,
+and confirm the path still names the opened file before answering `free`, so
+with no holder a file deleted or replaced during the check answers `unusable`
+with `replaced`; `held` describes the opened file only. After a kill the lock
+can still read `held` for a moment. The folders above the private folder are not
+checked. Only the folder's disk is read, so one shared file mounted into a local
+folder is not spotted; Intel macOS, musl Linux, and
+real network disks are untested. Returns `TakeFileLockResult` (with
+`HeldFileLock` carrying `stillHeld()` and `release()`), `CheckFileLockResult`,
+and `FileLockCause`.

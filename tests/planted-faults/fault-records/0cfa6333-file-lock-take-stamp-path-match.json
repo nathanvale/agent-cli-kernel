@@ -1,0 +1,7 @@
+{
+  "id": "0cfa6333-file-lock-take-stamp-path-match",
+  "patch": "tests/planted-faults/patches/0cfa6333-file-lock-take-stamp-path-match.patch",
+  "testFile": "tests/kernel/file-lock.test.ts",
+  "title": "^file-lock causes, disk rule, error handling, and generated class take answers unusable replaced when the file is unlinked or replaced before stamping$",
+  "source": "0cfa6333 fix(kernel): order checkFileLock mark read, holder query, and path check"
+}
