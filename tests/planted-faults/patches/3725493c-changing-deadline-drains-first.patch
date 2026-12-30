@@ -1,0 +1,30 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..0bf5e8ef 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -604,12 +604,14 @@ async function capabilities(
+   return context;
+ }
+ 
++let drainFirst = false;
+ async function afterDeadline(
+   run: Run,
+   command: CommandDeclaration,
+   execution: Promise<Execution>,
+ ): Promise<Delivery> {
+   run.controller.abort();
++  drainFirst = command.effectClass !== "inspect";
+   const started = run.runtime.closeStateAtDeadline(run.runId);
+   const [, stopped] = await Promise.all([
+     within(execution, cancellationMilliseconds, run.host.now),
+@@ -1069,6 +1071,10 @@ function finishProcessRun(run: Run, code: number | undefined): number {
+     run.host.exitWhenDrained(status);
+     return status;
+   }
++  if (drainFirst) {
++    run.host.exitWhenDrained(code);
++    return code;
++  }
+   run.host.exit(code);
+   return code;
+ }
