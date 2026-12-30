@@ -227,7 +227,7 @@ describe("KF3 a deadline whose programs are not confirmed stopped", () => {
     ["change", "stalled", "DOMAIN_DEADLINE_UNKNOWN"],
   ] as const)
     for (const settle of ["false", "throw"] as const)
-      test(`KF3.exact-wait ${route} ${proof} settle-${settle} answers exactly one cancellation wait after the deadline`, async () => {
+      test(`KF3.exact-wait ${route} ${proof} settle-${settle} answers and asks to exit exactly one cancellation wait after the deadline`, async () => {
         const root = testFolder("kernel-exact-wait-");
         jest.useFakeTimers();
         const entered = deferred();
@@ -293,6 +293,8 @@ describe("KF3 a deadline whose programs are not confirmed stopped", () => {
           expect((write?.at ?? 0) - startedAt).toBe(
             deadline + cancellationWait,
           );
+          await until(() => recorder.exits.length > 0, 1);
+          expect(recorder.exits).toEqual([3]);
         } finally {
           released.resolve();
           await advance(cancellationWait);
