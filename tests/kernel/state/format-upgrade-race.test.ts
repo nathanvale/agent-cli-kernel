@@ -234,15 +234,14 @@ supportingTest(
       upgrader.release("upgrade-staged");
       expectCompleted(await upgrader.done);
 
-      racerTransaction.release("ensure-format-open");
       racerReport.release("report-format-open");
       racerHistory.release("history-format-open");
-
-      const [racerResult, reportResult, historyResult] = await Promise.all([
-        racerTransaction.done,
+      const [reportResult, historyResult] = await Promise.all([
         racerReport.done,
         racerHistory.done,
       ]);
+      racerTransaction.release("ensure-format-open");
+      const racerResult = await racerTransaction.done;
       expectCompleted(racerResult);
       expect(reportResult.exit).toBe(0);
       expect(at(reportResult.result.raw, "data", "unfinished")).toEqual([]);
