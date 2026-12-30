@@ -1,0 +1,16 @@
+diff --git a/kernel/src/addons/state/install.ts b/kernel/src/addons/state/install.ts
+index 638b0dab..49af4155 100644
+--- a/kernel/src/addons/state/install.ts
++++ b/kernel/src/addons/state/install.ts
+@@ -3238,6 +3238,11 @@ export function install(options: StateOptions, seams: Seams) {
+       return { ok: false, reason: "not-found" };
+     const opened = openStoreForRead();
+     if (!opened.ok) return opened;
++    const admission = route.available
++      ? route.tryLock(opened.store, storePaths.admission, false)
++      : undefined;
++    if (admission?.kind === "held") admission.release();
++    else if (admission) return { ok: false, reason: "unreadable" };
+     const problem = storeProblem(opened.store);
+     if (problem) return { ok: false, reason: problem };
+     const operation = readCase(opened.store, operationId);
