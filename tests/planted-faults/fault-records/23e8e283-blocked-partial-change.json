@@ -1,0 +1,7 @@
+{
+  "id": "23e8e283-blocked-partial-change",
+  "patch": "tests/planted-faults/patches/23e8e283-blocked-partial-change.patch",
+  "testFile": "tests/kernel/kernel-followup/decision-3.test.ts",
+  "title": "KF3\\.a partial",
+  "source": "23e8e283 test(kernel): judge a late deadline answer by the faster of two runs"
+}

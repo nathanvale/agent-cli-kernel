@@ -5,9 +5,11 @@ import {
   realpath,
   writeFile,
 } from "node:fs/promises";
+import { expect } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnBounded } from "../kernel-repair/swarm-process.ts";
+import { cancellationWait } from "../lifecycle/oracle.ts";
 
 const repository = new URL("../../../", import.meta.url).pathname;
 
@@ -111,3 +113,20 @@ export const emptyComplete = {
   uncertain: [],
   inventoryComplete: true,
 } as const;
+
+export const deadline = 300;
+const hostedMacFirstByteMilliseconds = {
+  "160 runs, Actions runs 52502314226 and 52502320312": {
+    median: 815,
+    largest: 838,
+  },
+  "one slow run each": [1004, 1057, 1076, 1405],
+};
+
+export function expectPromptAnswer(runs: readonly [KfRun, KfRun]): void {
+  const secondWaitEnds = deadline + 2 * cancellationWait;
+  expect(
+    Math.min(...runs.map((run) => run.firstByte ?? Number.POSITIVE_INFINITY)),
+    `Work that blocks the kernel after the deadline delays both runs; a frozen hosted Mac delayed one: ${JSON.stringify(hostedMacFirstByteMilliseconds)}. timers.test.ts holds the exact wait on a fake clock, which blocking work does not move.`,
+  ).toBeLessThan(secondWaitEnds);
+}

@@ -1,0 +1,7 @@
+{
+  "id": "6e38eaf0-second-wait-partial-change",
+  "patch": "tests/planted-faults/patches/6e38eaf0-second-wait-partial-change.patch",
+  "testFile": "tests/kernel/lifecycle/timers.test.ts",
+  "title": "KF3\\.exact-wait change partial settle-false",
+  "source": "6e38eaf0 test(kernel): pin the exact deadline answer for every outcome of a change"
+}

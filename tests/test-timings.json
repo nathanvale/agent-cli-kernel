@@ -162,6 +162,7 @@
     "tests/kernel/verify-skill/check-bounds.test.ts": 3119,
     "tests/kernel/verify-skill/document.test.ts": 15,
     "tests/kernel/verify-skill/drive-scenarios.test.ts": 3200,
+    "tests/kernel/verify-skill/drive-stop.test.ts": 8000,
     "tests/kernel/verify-skill/drive.test.ts": 31250,
     "tests/kernel/verify-skill/forensics.test.ts": 2816,
     "tests/kernel/verify-skill/in-process.test.ts": 5259,

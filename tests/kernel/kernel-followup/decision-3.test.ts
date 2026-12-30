@@ -2,8 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { processWatchdog } from "../kernel-repair/swarm-process.ts";
-import { cancellationWait } from "../lifecycle/oracle.ts";
-import { emptyComplete, materialiseKf, oneEnvelope, runKf } from "./harness.ts";
+import {
+  deadline,
+  emptyComplete,
+  expectPromptAnswer,
+  materialiseKf,
+  oneEnvelope,
+  runKf,
+} from "./harness.ts";
 import type { KfRun } from "./harness.ts";
 
 let entry = "";
@@ -18,20 +24,6 @@ afterAll(async () => {
 });
 
 const pendingStep = { kind: "command", command: "kf.pending", args: [] };
-const deadline = 300;
-const hostedFirstByteMilliseconds = {
-  "pull request 143": [809, 810, 810, 810, 811, 812, 812, 813, 814, 815],
-  "run 45727061696": [902],
-};
-const allowanceStep = 50;
-const largestHostedOverhead =
-  Math.max(...Object.values(hostedFirstByteMilliseconds).flat()) -
-  deadline -
-  cancellationWait;
-const hostedOverheadAllowance =
-  Math.ceil(largestHostedOverhead / allowanceStep) * allowanceStep +
-  allowanceStep;
-const deadlineBound = deadline + cancellationWait + hostedOverheadAllowance;
 
 function deadlineRun(proof: string, settle: string) {
   return runKf(
@@ -116,8 +108,11 @@ describe("KF3.a changing-deadline-unconfirmed [proof gap: a host programs add-on
     test(
       `KF3.a ${proof}`,
       async () => {
-        for (const settle of ["false", "throw"]) {
-          const run = await deadlineRun(proof, settle);
+        const runs = [
+          await deadlineRun(proof, "false"),
+          await deadlineRun(proof, "throw"),
+        ] as const;
+        for (const run of runs) {
           expect({ exit: run.exit, one: oneEnvelope(run) }).toEqual({
             exit: 3,
             one: true,
@@ -133,8 +128,8 @@ describe("KF3.a changing-deadline-unconfirmed [proof gap: a host programs add-on
           });
           expectHandoff(run);
           expect(run.ledger).toContain("program-started");
-          expect(run.firstByte).toBeLessThanOrEqual(deadlineBound);
         }
+        expectPromptAnswer(runs);
         const twin = await deadlineRun(proof, "true");
         expect(twin.exit).toBe(3);
         expect(twin.result).toMatchObject(confirmed[proof]);

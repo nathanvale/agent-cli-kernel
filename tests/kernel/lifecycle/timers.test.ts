@@ -1,13 +1,16 @@
 // Platform: Bun 1.4.4 fake timers clamp a raw delay above 2,147,483,647 ms to
 // 1 ms while still advancing performance.now().
 import { afterEach, describe, expect, jest, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { programsAddon } from "../../../kernel/src/addons/programs/index.ts";
+import { stateAddon } from "../../../kernel/src/addons/state/index.ts";
 import type {
   ProgramsCapability,
   RunAddon,
 } from "../../../kernel/src/kernel/index.ts";
 import { runProcessOn } from "../../../kernel/src/kernel/lifecycle.ts";
 import type { StopSignal } from "../../../kernel/src/kernel/process-types.ts";
+import { testFolder } from "../../support/test-folder.ts";
 import {
   aborted,
   advance,
@@ -15,7 +18,9 @@ import {
   holdContract,
   recordingHost,
   shell,
+  stateHoldContract,
   turns,
+  until,
 } from "./recording-host.ts";
 import {
   cancellationWait,
@@ -182,9 +187,121 @@ function slowSettlingPrograms(): RunAddon<ProgramsCapability> {
   };
 }
 
+function unconfirmedPrograms(
+  settle: "false" | "throw",
+): RunAddon<ProgramsCapability> {
+  const inner = slowSettlingPrograms();
+  return {
+    attach: (run) => ({
+      ...inner.attach(run),
+      settle: () =>
+        settle === "false"
+          ? Promise.resolve(false)
+          : Promise.reject(new Error("The programs did not settle.")),
+    }),
+  };
+}
+
 function attachOnFirstUse(programs: ProgramsCapability): Promise<unknown> {
   return programs.inspect(shell("exit 0")).catch(() => undefined);
 }
+
+const heldScope = {
+  command: "rc.change",
+  scope: { resources: [{ resource: "rc.item", key: "rc.item" }] },
+} as const;
+const recordedEffects = {
+  completed: ["rc.note", "rc.other"],
+  partial: ["rc.note"],
+  unchanged: [],
+} as const;
+
+describe("KF3 a deadline whose programs are not confirmed stopped", () => {
+  const deadline = 300;
+  for (const [route, proof, causeCode] of [
+    ["hold", "none", "DOMAIN_RC_DEADLINE_PROGRAM_STOP_UNCONFIRMED"],
+    ["change", "completed", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "partial", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "unchanged", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "none", "DOMAIN_DEADLINE_UNKNOWN"],
+    ["change", "stalled", "DOMAIN_DEADLINE_UNKNOWN"],
+  ] as const)
+    for (const settle of ["false", "throw"] as const)
+      test(`KF3.exact-wait ${route} ${proof} settle-${settle} answers exactly one cancellation wait after the deadline`, async () => {
+        const root = testFolder("kernel-exact-wait-");
+        jest.useFakeTimers();
+        const entered = deferred();
+        const released = deferred();
+        const recorder = recordingHost();
+        const startedAt = performance.now();
+        const work = async (programs: ProgramsCapability) => {
+          await attachOnFirstUse(programs);
+          entered.resolve();
+          await released.promise;
+        };
+        const programs = unconfirmedPrograms(settle);
+        const state = stateAddon({ root, report: "rc.pending" });
+        const start =
+          route === "hold"
+            ? runProcessOn(
+                holdContract(work),
+                { addons: { programs } },
+                () => recorder.host,
+              )
+            : runProcessOn(
+                stateHoldContract(
+                  root,
+                  async (programs, capability) => {
+                    if (proof === "none") return work(programs);
+                    await state.transaction(
+                      capability,
+                      heldScope,
+                      async (tx) => {
+                        if (proof === "stalled") return work(programs);
+                        for (const effect of recordedEffects[proof])
+                          await tx.record(
+                            effect,
+                            () => Promise.resolve(),
+                            () => Promise.resolve(true),
+                          );
+                      },
+                    );
+                    if (proof !== "stalled") await work(programs);
+                  },
+                  state.descriptor,
+                ).contract,
+                { addons: { programs } },
+                () => recorder.host,
+              );
+        const done = start([
+          route,
+          "--deadline-ms",
+          String(deadline),
+          "--json",
+        ]);
+        try {
+          await entered.promise;
+          await turns();
+          await advance(
+            startedAt + deadline + cancellationWait - 1 - performance.now(),
+          );
+          expect(recorder.writes).toEqual([]);
+          await advance(1);
+          await until(() => recorder.writes.length > 0, 1);
+          const [write] = recorder.writes;
+          expect(causeOf(write?.text ?? "null")).toBe(causeCode);
+          expect((write?.at ?? 0) - startedAt).toBe(
+            deadline + cancellationWait,
+          );
+        } finally {
+          released.resolve();
+          await advance(cancellationWait);
+          jest.useRealTimers();
+          await done;
+          rmSync(root, { recursive: true, force: true });
+        }
+      });
+});
 
 async function heldUntilStop(
   work: (

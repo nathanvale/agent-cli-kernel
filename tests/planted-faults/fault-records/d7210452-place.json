@@ -1,0 +1,7 @@
+{
+  "id": "d7210452-place",
+  "patch": "tests/planted-faults/patches/d7210452-place.patch",
+  "testFile": "tests/kernel/verify-skill/drive-stop.test.ts",
+  "title": "stops slowly keeps its exit code",
+  "source": "d7210452 fix(verify-skill): give a stopping program 2 s before it is killed"
+}

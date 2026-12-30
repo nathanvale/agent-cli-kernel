@@ -254,11 +254,12 @@ const inspectCases = {
   next: { kind: "instruction", text: "Inspect listed cases." },
 } as const;
 
+export type HeldEffect = "rc.note" | "rc.other";
 export function stateHoldContract(
   root: string,
   work: (
     programs: ProgramsCapability,
-    state: StateCapability<"rc.note">,
+    state: StateCapability<HeldEffect>,
   ) => Promise<void>,
   descriptor: StateAddonDescriptor = stateAddon({
     root,
@@ -310,7 +311,7 @@ export function stateHoldContract(
     input: { ...emptyInput, deadlineSupported: true },
     capabilities: { programs: true },
     effectClass: "repository-local",
-    effects: ["rc.note"],
+    effects: ["rc.note", "rc.other"],
     ifNoResult: descriptor.ifNoResult,
     heldLockCause: "DOMAIN_RC_LOCK_HELD",
     unresolvedCaseCause: "DOMAIN_RC_UNRESOLVED",

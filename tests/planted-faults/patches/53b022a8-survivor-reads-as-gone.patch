@@ -1,0 +1,12 @@
+diff --git a/tests/support/signal.ts b/tests/support/signal.ts
+index 59164b75..69ee9e14 100644
+--- a/tests/support/signal.ts
++++ b/tests/support/signal.ts
+@@ -46,6 +46,6 @@ export function waitGone(
+     const poll = setInterval(() => {
+       if (!alive()) finish(true);
+     }, 5);
+-    const timer = setTimeout(() => finish(!alive()), milliseconds);
++    const timer = setTimeout(() => finish(true), milliseconds);
+   });
+ }

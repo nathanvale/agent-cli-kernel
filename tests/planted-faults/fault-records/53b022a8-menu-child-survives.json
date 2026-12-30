@@ -1,0 +1,7 @@
+{
+  "id": "53b022a8-menu-child-survives",
+  "patch": "tests/planted-faults/patches/53b022a8-menu-child-survives.patch",
+  "testFile": "tests/kernel/menu/terminal.test.ts",
+  "title": "stops and confirms the whole PTY process group",
+  "source": "53b022a8 test(menu): wait for a killed child to be reaped, within a bound"
+}

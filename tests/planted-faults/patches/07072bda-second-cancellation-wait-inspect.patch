@@ -1,0 +1,13 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..64db3b06 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -69,7 +69,7 @@ import { createWriter } from "./writer.ts";
+ import type { StatusReport } from "./writer.ts";
+ 
+ const settleLimitMilliseconds = 300;
+-const cancellationMilliseconds = 500;
++const cancellationMilliseconds = 1_000;
+ const flushMilliseconds = 500;
+ 
+ const messages = {

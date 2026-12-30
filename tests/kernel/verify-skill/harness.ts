@@ -16,6 +16,7 @@ import { spawnBounded } from "../kernel-repair/swarm-process.ts";
 import { exampleFiles } from "../author-guide/example-files.ts";
 import { gitEnv, inherited } from "../../support/git-fixture.ts";
 import { testFolder } from "../../support/test-folder.ts";
+import { processGroup } from "../lifecycle/harness.ts";
 
 export const repository = join(import.meta.dir, "../../..");
 export const skill = join(repository, "skills/verify-cli");
@@ -434,3 +435,16 @@ export const changingScenario = {
     },
   ],
 };
+
+export function killInGroup(
+  pid: number | undefined,
+  group: number | undefined,
+): void {
+  if (pid === undefined || group === undefined || processGroup(pid) !== group)
+    return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch (error) {
+    if (field(error, "code") !== "ESRCH") throw error;
+  }
+}
