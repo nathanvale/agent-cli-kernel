@@ -1,0 +1,7 @@
+{
+  "id": "3725493c-changing-deadline-drains-first",
+  "patch": "tests/planted-faults/patches/3725493c-changing-deadline-drains-first.patch",
+  "testFile": "tests/kernel/lifecycle/timers.test.ts",
+  "title": "KF3\\.exact-wait change",
+  "source": "3725493c test(kernel): check a changing command asks to exit when it answers a deadline"
+}
