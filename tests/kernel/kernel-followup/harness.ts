@@ -122,6 +122,11 @@ const hostedMacFirstByteMilliseconds = {
   },
   "one slow run each": [1004, 1057, 1076, 1405],
 };
+export const largestHostedMacDelay =
+  Math.max(...hostedMacFirstByteMilliseconds["one slow run each"]) -
+  hostedMacFirstByteMilliseconds[
+    "160 runs, Actions runs 52502314226 and 52502320312"
+  ].median;
 
 export function expectPromptAnswer(runs: readonly [KfRun, KfRun]): void {
   const secondWaitEnds = deadline + 2 * cancellationWait;

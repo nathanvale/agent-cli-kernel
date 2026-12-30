@@ -1,0 +1,7 @@
+{
+  "id": "1632fe0a-process-outlives-answer",
+  "patch": "tests/planted-faults/patches/1632fe0a-process-outlives-answer.patch",
+  "testFile": "tests/kernel/kernel-followup/deadline-window.test.ts",
+  "title": "KF9\\.a D=1500",
+  "source": "1632fe0a test(kernel): call long after the wait to prove a late process has ended"
+}

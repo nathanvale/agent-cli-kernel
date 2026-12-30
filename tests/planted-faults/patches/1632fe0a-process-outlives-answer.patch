@@ -1,0 +1,15 @@
+diff --git a/kernel/src/kernel/lifecycle.ts b/kernel/src/kernel/lifecycle.ts
+index e1117b35..e58aec6f 100644
+--- a/kernel/src/kernel/lifecycle.ts
++++ b/kernel/src/kernel/lifecycle.ts
+@@ -1069,6 +1069,10 @@ function finishProcessRun(run: Run, code: number | undefined): number {
+     run.host.exitWhenDrained(status);
+     return status;
+   }
++  if (run.controller.signal.aborted) {
++    process.exitCode = code;
++    return code;
++  }
+   run.host.exit(code);
+   return code;
+ }

@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { processWatchdog } from "../kernel-repair/swarm-process.ts";
-import { emptyComplete, materialiseKf, oneEnvelope, runKf } from "./harness.ts";
+import { cancellationWait } from "../lifecycle/oracle.ts";
+import {
+  emptyComplete,
+  largestHostedMacDelay,
+  materialiseKf,
+  oneEnvelope,
+  runKf,
+} from "./harness.ts";
 
 let entry = "";
 beforeAll(async () => {
@@ -16,6 +23,7 @@ afterAll(async () => {
 });
 
 const deadline = 300;
+const longAfterTheWait = 1_500;
 const deadlineNext = {
   kind: "instruction",
   text: "Inspect the deadline and the input, then explicitly decide whether to start a new run.",
@@ -60,10 +68,10 @@ describe("KF9.a transaction-after-deadline-refused", () => {
     processWatchdog(3),
   );
   test(
-    "KF9.a D=520: the process ends before a transaction called after the lifecycle stopped waiting",
+    "KF9.a D=1500: the process ends before a transaction called long after the lifecycle stopped waiting",
     async () => {
       for (let round = 0; round < 3; round++) {
-        const run = await late("transaction", deadline + 520);
+        const run = await late("transaction", deadline + longAfterTheWait);
         expect({ round, exit: run.exit, one: oneEnvelope(run) }).toEqual({
           round,
           exit: 3,
@@ -73,8 +81,11 @@ describe("KF9.a transaction-after-deadline-refused", () => {
           causeCode: "DOMAIN_DEADLINE_UNCHANGED",
           effects: { ...emptyComplete, remaining: ["kf.e"] },
         });
-        expect(run.ledger).not.toContain("late-call");
         expect(applied(run.ledger, "kf.e")).toBe(0);
+        expect(
+          run.ledger,
+          `The process outlived its answer by about ${String(longAfterTheWait - cancellationWait)} ms. The largest delay seen on a hosted Mac is ${String(largestHostedMacDelay)} ms.`,
+        ).not.toContain("late-call");
       }
     },
     processWatchdog(3),
