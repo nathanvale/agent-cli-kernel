@@ -203,6 +203,46 @@ caseTest(
   }),
 );
 
+async function whileChangeHoldsAdmission(
+  body: (world: World, unresolved: string) => Promise<void>,
+): Promise<void> {
+  await within(async (world) => {
+    await world.killAt(apply("a"), "effect");
+    const unresolved = only(world);
+    const admission = join(world.root, "coordination", "admission.lock");
+    const live = world.start(apply("b"), { SX_BARRIER: "staged" });
+    await live.reached("staged");
+    expect(lockFree(admission)).toBe(false);
+    await body(world, unresolved);
+    expect(lockFree(admission)).toBe(false);
+    live.release("staged");
+    expectCompleted(await live.done);
+  });
+}
+
+supportingTest(
+  "the unfinished report succeeds while a change holds the admission lock",
+  () =>
+    whileChangeHoldsAdmission(async (world, unresolved) => {
+      const report = await world.run(["pending", "--json"]);
+      expect(report.exit).toBe(0);
+      expect(at(report.result.raw, "data", "unfinished")).toMatchObject([
+        { operationId: unresolved },
+      ]);
+    }),
+);
+
+supportingTest("history succeeds while a change holds the admission lock", () =>
+  whileChangeHoldsAdmission(async (world, unresolved) => {
+    const history = await world.history(unresolved);
+    expect(history.exit).toBe(0);
+    expect(at(history.result.raw, "data")).toMatchObject({
+      operationId: unresolved,
+      status: "unresolved",
+    });
+  }),
+);
+
 caseTest(
   "P04.a-scope-before-coordination",
   plain(async (world) => {

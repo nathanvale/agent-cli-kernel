@@ -1,0 +1,7 @@
+{
+  "id": "1e104cf5-history-takes-admission-lock",
+  "patch": "tests/planted-faults/patches/1e104cf5-history-takes-admission-lock.patch",
+  "testFile": "tests/kernel/state/coordination.test.ts",
+  "title": "^history succeeds while a change holds the admission lock",
+  "source": "1e104cf5 test(state): read a report and a history while a change holds the admission lock"
+}
